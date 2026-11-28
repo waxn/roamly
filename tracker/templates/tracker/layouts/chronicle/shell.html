@@ -83,10 +83,11 @@ Layout contract (see chronicle.css): --lx-ch-side, --nav-h:0, body padding-left.
 
     <div class="lx-ch-side-foot">
         {% include 'tracker/_nav_yago.html' %}
-        <label class="lx-ch-jump" data-tip="Jump to day" title="Jump to a day on the timeline">
+        <button type="button" class="lx-ch-jump" data-ch-jump-open data-tip="Jump to day" aria-haspopup="dialog" aria-label="Jump to day: open the calendar" title="Open the calendar">
             {% include 'tracker/layouts/chronicle/_icon.html' with name='calendar' %}
-            <input type="date" class="lx-ch-jump-input rly-native" data-ch-jump aria-label="Jump to day">
-        </label>
+            <span class="lx-ch-label">Jump to day</span>
+            <span class="lx-ch-jump-val" data-ch-jump-val aria-hidden="true"></span>
+        </button>
         <div class="lx-ch-foot-row">
             <div class="lx-ch-menu lx-ch-acct-wrap" data-ch-menu>
                 <button type="button" class="lx-ch-acct{% if u == 'settings' or u == 'diagnostics' or u == 'admin_panel' %} is-active{% endif %}" id="lx-ch-acct" aria-haspopup="menu" aria-expanded="false" aria-controls="lx-ch-acct-menu" data-tip="{{ user.username }}">
@@ -145,11 +146,11 @@ Layout contract (see chronicle.css): --lx-ch-side, --nav-h:0, body padding-left.
     <div class="lx-ch-sheet-body">
         <div class="lx-ch-sheet-quick">
             <a class="lx-ch-sheet-search{% if u == 'search' %} is-active{% endif %}" href="{% url 'tracker:search' %}">{% include 'tracker/layouts/chronicle/_icon.html' with name='search' size=20 %}<span>Search your places and days</span></a>
-            <label class="lx-ch-sheet-jump">
+            <button type="button" class="lx-ch-sheet-jump" data-ch-jump-open aria-haspopup="dialog">
                 {% include 'tracker/layouts/chronicle/_icon.html' with name='calendar' size=20 %}
                 <span class="lx-ch-sheet-jump-label">Jump to day</span>
-                <input type="date" class="lx-ch-jump-input rly-native" data-ch-jump aria-label="Jump to day">
-            </label>
+                <span class="lx-ch-jump-val" data-ch-jump-val aria-hidden="true"></span>
+            </button>
         </div>
         <div class="lx-ch-sheet-group" role="group" aria-label="Your days">
             <a class="lx-ch-sheet-link{% if u == 'layout_home' %} is-active{% endif %}" href="{% url 'tracker:layout_home' %}">Overview</a>

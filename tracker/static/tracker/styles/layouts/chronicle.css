@@ -101,6 +101,7 @@
                       bottom). Beats component skins on purpose (!important).
                       Only ever applies inside .lx-ch-flatten.
    .lx-ch-sr          Visually hidden text.
+   .lx-ch-resizer     Grab handle for RoamlyChronicle.makeResizable (hairline + dot).
 
    ── JS (chronicle.js) ───────────────────────────────────────────────
    window.RoamlyChronicle = { selectedDate, setDate(iso, source), jumpTo(iso),
@@ -244,22 +245,17 @@ html[data-layout="chronicle"] .lx-ch-foot-row { display: flex; align-items: cent
 /* Day jump: the real date input, visible and styled. In the rail it becomes an
    invisible hit area over the calendar icon (chronicle.js asks for the picker). */
 html[data-layout="chronicle"] .lx-ch-jump {
-    position: relative; display: flex; align-items: center; gap: 10px;
-    height: 36px; padding: 0 10px; border-radius: var(--r-2, 0px);
+    position: relative; display: flex; align-items: center; gap: 10px; width: 100%;
+    height: 36px; padding: 0 10px; border: 0; background: none; border-radius: var(--r-2, 0px);
+    font-family: var(--font-body); font-size: 14px; text-align: left;
     color: var(--text-muted); cursor: pointer;
     transition: color 150ms ease-out, background-color 150ms ease-out;
 }
 html[data-layout="chronicle"] .lx-ch-jump:hover { color: var(--text); background: var(--lx-ch-tint); }
-html[data-layout="chronicle"] .lx-ch-jump:focus-within { outline: 2px solid var(--lx-ch-ring); outline-offset: -2px; color: var(--text); }
-html[data-layout="chronicle"] .lx-ch-jump-input {
-    flex: 1 1 auto; min-width: 0; height: 100%; padding: 0; margin: 0;
-    background: transparent; border: 0; outline: 0; cursor: pointer;
-    font-family: var(--font-mono); font-size: 13px; font-variant-numeric: tabular-nums; color: var(--text);
-    color-scheme: light;
+html[data-layout="chronicle"] .lx-ch-jump .lx-ch-label { flex: 1 1 auto; }
+html[data-layout="chronicle"] .lx-ch-jump-val {
+    flex: none; font-family: var(--font-mono); font-size: 12px; font-variant-numeric: tabular-nums; color: var(--text-dim, var(--text-muted));
 }
-html[data-layout="chronicle"][data-theme="dark"] .lx-ch-jump-input { color-scheme: dark; }
-html[data-layout="chronicle"] .lx-ch-jump-input::-webkit-calendar-picker-indicator { display: none; }
-html[data-layout="chronicle"] .lx-ch-jump-input::-webkit-datetime-edit { padding: 0; }
 
 /* Account */
 html[data-layout="chronicle"] .lx-ch-acct-wrap { flex: 1 1 auto; min-width: 0; display: flex; }
@@ -361,6 +357,10 @@ html[data-layout="chronicle"] .lx-ch-dock-item:focus-visible,
 html[data-layout="chronicle"] .lx-ch-sheet-link:focus-visible,
 html[data-layout="chronicle"] .lx-ch-sheet-search:focus-visible,
 html[data-layout="chronicle"] .lx-ch-sheet-close:focus-visible,
+html[data-layout="chronicle"] .lx-ch-jump:focus-visible,
+html[data-layout="chronicle"] .lx-ch-sheet-jump:focus-visible,
+html[data-layout="chronicle"] .lx-ch-cv-close:focus-visible,
+html[data-layout="chronicle"] .lx-ch-cv-retry:focus-visible,
 html[data-layout="chronicle"] .lx-ch-sheet .notif-toggle:focus-visible {
     outline: 2px solid var(--lx-ch-ring); outline-offset: -2px;
 }
@@ -393,7 +393,7 @@ html[data-layout="chronicle"] .lx-ch-brand:focus-visible { outline-offset: 2px; 
     html[data-layout="chronicle"][data-ch-side="rail"] .lx-ch-side .yago { width: 40px; }
     html[data-layout="chronicle"][data-ch-side="rail"] .lx-ch-side .yago-chip { display: flex; justify-content: center; padding: 0; height: 40px; }
     html[data-layout="chronicle"][data-ch-side="rail"] .lx-ch-jump { width: 40px; padding: 0; justify-content: center; }
-    html[data-layout="chronicle"][data-ch-side="rail"] .lx-ch-jump-input { position: absolute; inset: 0; width: 100%; opacity: 0; }
+    html[data-layout="chronicle"][data-ch-side="rail"] .lx-ch-jump-val { display: none; }
     html[data-layout="chronicle"][data-ch-side="rail"] .lx-ch-menu-panel--up { left: calc(100% + 16px); right: auto; bottom: 0; min-width: 200px; }
 }
 html[data-layout="chronicle"] .lx-ch-tip {
@@ -454,7 +454,7 @@ html[data-layout="chronicle"] .lx-ch-sheet-jump {
 }
 html[data-layout="chronicle"] .lx-ch-sheet-search > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 html[data-layout="chronicle"] .lx-ch-sheet-jump .lx-ch-sheet-jump-label { flex: 1 1 auto; }
-html[data-layout="chronicle"] .lx-ch-sheet-jump .lx-ch-jump-input { flex: 0 0 auto; width: 9.5em; height: 44px; text-align: right; font-size: 16px; }
+html[data-layout="chronicle"] .lx-ch-sheet-jump { width: 100%; font-family: var(--font-body); text-align: left; cursor: pointer; }
 html[data-layout="chronicle"] .lx-ch-sheet-group {
     display: grid; grid-template-columns: 1fr 1fr;
     margin: 0 16px; padding: 8px 0;
@@ -698,6 +698,217 @@ html[data-layout="chronicle"] .lx-ch-flatten .stat-card::after { content: none !
 html[data-layout="chronicle"] .lx-ch-flatten .table-wrap { border-bottom: 1px solid var(--border) !important; }
 html[data-layout="chronicle"] .lx-ch-flatten .card:first-child,
 html[data-layout="chronicle"] .lx-ch-flatten .stat-card:first-child { border-top-width: 0 !important; }
+
+/* ── Date picker popover (RoamlyChronicle.pickDate) ──────────────── */
+html[data-layout="chronicle"] .lx-ch-cal {
+    position: fixed; z-index: 10020; width: 296px; padding: 12px;
+    background: var(--bg-elevated); color: var(--text);
+    border: 1px solid var(--border-strong); border-radius: var(--r-3, 0px);
+    box-shadow: 0 12px 32px color-mix(in srgb, #000 28%, transparent);
+    font-family: var(--font-body);
+    opacity: 0; transform: translateY(-4px);
+    transition: opacity 120ms ease-out, transform 120ms ease-out;
+}
+html[data-layout="chronicle"] .lx-ch-cal.is-open { opacity: 1; transform: none; }
+html[data-layout="chronicle"] .lx-ch-cal-head { display: flex; align-items: center; gap: 4px; margin-bottom: 8px; }
+html[data-layout="chronicle"] .lx-ch-cal-nav,
+html[data-layout="chronicle"] .lx-ch-cal-title,
+html[data-layout="chronicle"] .lx-ch-cal-today,
+html[data-layout="chronicle"] .lx-ch-cal-day,
+html[data-layout="chronicle"] .lx-ch-cal-month {
+    font: inherit; color: inherit; background: none; border: 0; cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+}
+html[data-layout="chronicle"] .lx-ch-cal-nav {
+    flex: none; width: 36px; height: 36px; display: inline-flex; align-items: center; justify-content: center;
+    color: var(--text-muted); border-radius: var(--r-2, 0px);
+}
+html[data-layout="chronicle"] .lx-ch-cal-title {
+    flex: 1 1 auto; min-width: 0; height: 36px; padding: 0 8px; border-radius: var(--r-2, 0px);
+    font-family: var(--font-display); font-size: 17px; font-weight: 500; text-align: center;
+}
+html[data-layout="chronicle"] .lx-ch-cal-nav:hover:not(:disabled),
+html[data-layout="chronicle"] .lx-ch-cal-title:hover,
+html[data-layout="chronicle"] .lx-ch-cal-today:hover:not(:disabled),
+html[data-layout="chronicle"] .lx-ch-cal-month:hover:not(:disabled),
+html[data-layout="chronicle"] .lx-ch-cal-day:hover:not(:disabled):not(.is-selected) { background: var(--lx-ch-tint-strong); color: var(--text); }
+html[data-layout="chronicle"] .lx-ch-cal button:disabled { opacity: 0.35; cursor: default; }
+html[data-layout="chronicle"] .lx-ch-cal button:focus-visible { outline: 2px solid var(--lx-ch-ring); outline-offset: 1px; }
+html[data-layout="chronicle"] .lx-ch-cal-row { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; }
+html[data-layout="chronicle"] .lx-ch-cal-grid { display: flex; flex-direction: column; gap: 2px; }
+html[data-layout="chronicle"] .lx-ch-cal-wd {
+    height: 28px; display: flex; align-items: center; justify-content: center;
+    font-family: var(--font-mono); font-size: 11px; color: var(--text-dim, var(--text-muted)); text-transform: uppercase;
+}
+html[data-layout="chronicle"] .lx-ch-cal-day {
+    height: 36px; display: flex; align-items: center; justify-content: center;
+    font-family: var(--font-mono); font-size: 13px; font-variant-numeric: tabular-nums;
+    border-radius: var(--r-2, 0px);
+}
+html[data-layout="chronicle"] .lx-ch-cal-day.is-out { color: var(--text-dim, var(--text-muted)); opacity: 0.6; }
+html[data-layout="chronicle"] .lx-ch-cal-day.is-today { box-shadow: inset 0 0 0 1px var(--primary); }
+html[data-layout="chronicle"] .lx-ch-cal-day.is-selected,
+html[data-layout="chronicle"] .lx-ch-cal-month.is-selected { background: var(--primary); color: var(--on-primary); opacity: 1; font-weight: 600; }
+html[data-layout="chronicle"] .lx-ch-cal-months { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; padding: 4px 0; }
+html[data-layout="chronicle"] .lx-ch-cal-month { height: 44px; border-radius: var(--r-2, 0px); font-size: 14px; }
+html[data-layout="chronicle"] .lx-ch-cal-foot { display: flex; justify-content: space-between; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--border); }
+html[data-layout="chronicle"] .lx-ch-cal-today { height: 32px; padding: 0 12px; border-radius: var(--r-2, 0px); font-size: 13px; color: var(--link, var(--primary)); }
+html[data-layout="chronicle"] .lx-ch-cal-scrim {
+    position: fixed; inset: 0; z-index: 10019; background: color-mix(in srgb, #000 45%, transparent);
+    opacity: 0; transition: opacity 160ms ease-out;
+}
+html[data-layout="chronicle"] .lx-ch-cal-scrim.is-open { opacity: 1; }
+html[data-layout="chronicle"] .lx-ch-cal-grab { width: 36px; height: 4px; margin: -4px auto 8px; background: var(--border-strong); border-radius: var(--r-pill, 999px); }
+html[data-layout="chronicle"] .lx-ch-cal.is-sheet {
+    left: 0; right: 0; top: auto; bottom: 0; width: auto; max-height: 90vh; overflow-y: auto;
+    padding: 12px 16px calc(16px + env(safe-area-inset-bottom, 0px));
+    border-width: 1px 0 0; border-radius: var(--r-4, 0px) var(--r-4, 0px) 0 0;
+    transform: translateY(100%); transition: transform 200ms var(--lx-ch-ease), opacity 120ms ease-out;
+}
+html[data-layout="chronicle"] .lx-ch-cal.is-sheet.is-open { transform: none; }
+html[data-layout="chronicle"] .lx-ch-cal.is-sheet .lx-ch-cal-nav,
+html[data-layout="chronicle"] .lx-ch-cal.is-sheet .lx-ch-cal-title { height: 44px; }
+html[data-layout="chronicle"] .lx-ch-cal.is-sheet .lx-ch-cal-nav { width: 44px; }
+html[data-layout="chronicle"] .lx-ch-cal.is-sheet .lx-ch-cal-day { height: 44px; font-size: 15px; }
+html[data-layout="chronicle"] .lx-ch-cal.is-sheet .lx-ch-cal-today { height: 44px; padding: 0 16px; font-size: 15px; }
+
+/* ── Resizer handle (RoamlyChronicle.makeResizable) ──────────────── */
+/* A thin hairline with a small grab dot, centred in a wider hit area. The page
+   places it (a flex sibling, or position:absolute on the pane's edge). */
+html[data-layout="chronicle"] .lx-ch-resizer {
+    position: relative; flex: none; z-index: 5; touch-action: none; outline: 0;
+    -webkit-tap-highlight-color: transparent;
+}
+html[data-layout="chronicle"] .lx-ch-resizer--x { width: 9px; margin: 0 -4px; cursor: col-resize; }
+html[data-layout="chronicle"] .lx-ch-resizer--y { height: 9px; margin: -4px 0; cursor: row-resize; }
+html[data-layout="chronicle"] .lx-ch-resizer::before {
+    content: ''; position: absolute; background: var(--border);
+    transition: background-color 120ms ease-out;
+}
+html[data-layout="chronicle"] .lx-ch-resizer--x::before { top: 0; bottom: 0; left: 4px; width: 1px; }
+html[data-layout="chronicle"] .lx-ch-resizer--y::before { left: 0; right: 0; top: 4px; height: 1px; }
+html[data-layout="chronicle"] .lx-ch-resizer::after {
+    content: ''; position: absolute; left: 50%; top: 50%; width: 5px; height: 5px; margin: -2.5px 0 0 -2.5px;
+    border-radius: 50%; background: var(--border-strong); opacity: 0.7;
+    transition: background-color 120ms ease-out, opacity 120ms ease-out, transform 120ms ease-out;
+}
+html[data-layout="chronicle"] .lx-ch-resizer:hover::before,
+html[data-layout="chronicle"] .lx-ch-resizer:focus-visible::before,
+html[data-layout="chronicle"] .lx-ch-resizer.is-dragging::before { background: var(--primary); }
+html[data-layout="chronicle"] .lx-ch-resizer:hover::after,
+html[data-layout="chronicle"] .lx-ch-resizer:focus-visible::after,
+html[data-layout="chronicle"] .lx-ch-resizer.is-dragging::after { background: var(--primary); opacity: 1; transform: scale(1.3); }
+html[data-layout="chronicle"] .lx-ch-resizer:focus-visible { box-shadow: 0 0 0 2px var(--lx-ch-ring); }
+html[data-layout="chronicle"].lx-ch-resizing-x, html[data-layout="chronicle"].lx-ch-resizing-x * { cursor: col-resize !important; user-select: none !important; }
+html[data-layout="chronicle"].lx-ch-resizing-y, html[data-layout="chronicle"].lx-ch-resizing-y * { cursor: row-resize !important; user-select: none !important; }
+@media (max-width: 768px) {
+    html[data-layout="chronicle"] .lx-ch-resizer--x { display: none; }
+}
+
+/* ── Calendar view (Jump to day) ─────────────────────────────────── */
+/* An overlay inside the app shell: right of the sidebar (the whole screen on a
+   phone), below RoamlyDialog (10000) and above the sheet scrim's neighbours. */
+html[data-layout="chronicle"] .lx-ch-cv {
+    --cv-row: 92px;
+    position: fixed; top: 0; bottom: 0; left: var(--lx-ch-side, 0px); right: 0; z-index: 8000;
+    display: flex; flex-direction: column; background: var(--bg); color: var(--text);
+    opacity: 0; transition: opacity 160ms ease-out;
+}
+html[data-layout="chronicle"] .lx-ch-cv.is-open { opacity: 1; }
+html[data-layout="chronicle"] .lx-ch-cv-bar {
+    flex: none; display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    padding: 16px 24px 12px;
+}
+html[data-layout="chronicle"] .lx-ch-cv-title { font-family: var(--font-display); font-size: 28px; font-weight: 500; line-height: 1.1; margin: 0; }
+html[data-layout="chronicle"] .lx-ch-cv-actions { display: flex; align-items: center; gap: 8px; }
+html[data-layout="chronicle"] .lx-ch-cv-close {
+    width: 40px; height: 40px; display: inline-flex; align-items: center; justify-content: center;
+    background: none; border: 0; cursor: pointer; color: var(--text-muted); border-radius: var(--r-2, 0px);
+}
+html[data-layout="chronicle"] .lx-ch-cv-close:hover { color: var(--text); background: var(--lx-ch-tint); }
+html[data-layout="chronicle"] .lx-ch-cv-wds {
+    flex: none; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 1px;
+    margin: 0 24px; padding: 6px 0 8px; border-bottom: 1px solid var(--border);
+    font-family: var(--font-mono); font-size: 11px; text-transform: uppercase; color: var(--text-dim, var(--text-muted));
+}
+html[data-layout="chronicle"] .lx-ch-cv-wds span { padding: 0 10px; }
+html[data-layout="chronicle"] .lx-ch-cv-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 24px 48px; }
+html[data-layout="chronicle"] .lx-ch-cv-month { margin: 0; }
+html[data-layout="chronicle"] .lx-ch-cv-mh {
+    position: sticky; top: 0; z-index: 2; display: flex; align-items: baseline; justify-content: space-between; gap: 12px;
+    margin: 0; padding: 16px 0 8px; background: var(--bg);
+    font-family: var(--font-display); font-size: 20px; font-weight: 500; color: var(--text);
+}
+html[data-layout="chronicle"] .lx-ch-cv-retry {
+    display: none; background: none; border: 0; cursor: pointer; padding: 4px 8px;
+    font: inherit; font-family: var(--font-body); font-size: 13px; color: var(--link, var(--primary));
+}
+html[data-layout="chronicle"] .lx-ch-cv-month.is-error .lx-ch-cv-retry { display: inline; }
+html[data-layout="chronicle"] .lx-ch-cv-grid {
+    display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); grid-auto-rows: var(--cv-row);
+    gap: 1px; background: var(--border); border: 1px solid var(--border);
+}
+html[data-layout="chronicle"] .lx-ch-cv-pad { background: var(--bg); }
+html[data-layout="chronicle"] .lx-ch-cv-day {
+    position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: 4px;
+    min-width: 0; padding: 8px 10px; overflow: hidden; text-align: left;
+    background: var(--bg); color: var(--text); border: 0; border-radius: 0; cursor: pointer;
+    font-family: var(--font-body); -webkit-tap-highlight-color: transparent;
+    transition: background-color 120ms ease-out;
+}
+html[data-layout="chronicle"] .lx-ch-cv-day.has-data {
+    background: color-mix(in srgb, var(--primary) calc(var(--h, 0) * 20%), var(--bg));
+}
+html[data-layout="chronicle"] .lx-ch-cv-day:hover:not(:disabled) { background: color-mix(in srgb, var(--text) 8%, var(--bg)); }
+html[data-layout="chronicle"] .lx-ch-cv-day:focus-visible { outline: 2px solid var(--lx-ch-ring); outline-offset: -2px; z-index: 1; }
+html[data-layout="chronicle"] .lx-ch-cv-num { font-family: var(--font-display); font-size: 17px; line-height: 1.1; font-variant-numeric: tabular-nums; }
+html[data-layout="chronicle"] .lx-ch-cv-day.is-today .lx-ch-cv-num { color: var(--primary); font-weight: 600; }
+html[data-layout="chronicle"] .lx-ch-cv-day.is-today .lx-ch-cv-num::after {
+    content: ''; display: inline-block; width: 5px; height: 5px; margin-left: 6px; border-radius: 50%;
+    background: var(--primary); vertical-align: 3px;
+}
+html[data-layout="chronicle"] .lx-ch-cv-day.is-selected { box-shadow: inset 0 0 0 2px var(--primary); }
+html[data-layout="chronicle"] .lx-ch-cv-day.is-future { opacity: 0.35; cursor: default; }
+html[data-layout="chronicle"] .lx-ch-cv-info { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-width: 0; width: 100%; }
+html[data-layout="chronicle"] .lx-ch-cv-km { font-family: var(--font-mono); font-size: 12px; font-variant-numeric: tabular-nums; color: var(--text); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+html[data-layout="chronicle"] .lx-ch-cv-sub { font-size: 11px; color: var(--text-muted); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+html[data-layout="chronicle"] .lx-ch-cv-ind { display: flex; flex-wrap: wrap; gap: 2px 8px; margin-top: 2px; color: var(--text-muted); }
+html[data-layout="chronicle"] .lx-ch-cv-chip { display: inline-flex; align-items: center; gap: 3px; font-family: var(--font-mono); font-size: 10.5px; line-height: 1; }
+html[data-layout="chronicle"] .lx-ch-cv-chip svg { flex: none; }
+html[data-layout="chronicle"] .lx-ch-cv-day.is-loading .lx-ch-cv-info::after {
+    content: ''; display: block; width: 55%; height: 8px; margin-top: 4px;
+    background: var(--lx-ch-tint-strong); border-radius: var(--r-1, 0px);
+    animation: lx-ch-cv-pulse 1.4s ease-in-out infinite;
+}
+@keyframes lx-ch-cv-pulse { 0%, 100% { opacity: 0.5; } 50% { opacity: 1; } }
+html[data-layout="chronicle"] .lx-ch-cv-tail { height: 1px; }
+html[data-layout="chronicle"] .lx-ch-cv-tail[hidden] { display: none; }
+@media (max-width: 768px) {
+    html[data-layout="chronicle"] .lx-ch-cv { --cv-row: 68px; left: 0; padding-bottom: env(safe-area-inset-bottom, 0px); }
+    html[data-layout="chronicle"] .lx-ch-cv-bar { padding: calc(10px + env(safe-area-inset-top, 0px)) 8px 8px 16px; }
+    html[data-layout="chronicle"] .lx-ch-cv-title { font-size: 24px; }
+    html[data-layout="chronicle"] .lx-ch-cv-close { width: 44px; height: 44px; }
+    html[data-layout="chronicle"] .lx-ch-cv-wds { margin: 0 8px; }
+    html[data-layout="chronicle"] .lx-ch-cv-wds span { padding: 0 4px; font-size: 10px; }
+    html[data-layout="chronicle"] .lx-ch-cv-scroll { padding: 0 8px 32px; }
+    html[data-layout="chronicle"] .lx-ch-cv-mh { padding: 12px 4px 8px; font-size: 18px; }
+    html[data-layout="chronicle"] .lx-ch-cv-day { padding: 5px 4px; gap: 2px; align-items: center; }
+    html[data-layout="chronicle"] .lx-ch-cv-num { font-size: 15px; }
+    html[data-layout="chronicle"] .lx-ch-cv-info { align-items: center; }
+    html[data-layout="chronicle"] .lx-ch-cv-km { font-size: 11px; }
+    html[data-layout="chronicle"] .lx-ch-cv-sub { display: none; }
+    html[data-layout="chronicle"] .lx-ch-cv-ind { gap: 2px 4px; justify-content: center; }
+    html[data-layout="chronicle"] .lx-ch-cv-chip { font-size: 10px; }
+    html[data-layout="chronicle"] .lx-ch-cv-chip svg { width: 10px; height: 10px; }
+}
+@media (prefers-reduced-motion: reduce) {
+    html[data-layout="chronicle"] .lx-ch-cv, html[data-layout="chronicle"] .lx-ch-cal, html[data-layout="chronicle"] .lx-ch-cal-scrim { transition: none; }
+    html[data-layout="chronicle"] .lx-ch-cv-day.is-loading .lx-ch-cv-info::after { animation: none; }
+}
+html[data-layout="chronicle"][data-motion="calm"] .lx-ch-cv,
+html[data-layout="chronicle"][data-motion="calm"] .lx-ch-cal,
+html[data-layout="chronicle"][data-motion="calm"] .lx-ch-cal-scrim { transition: none; }
+html[data-layout="chronicle"][data-motion="calm"] .lx-ch-cv-day.is-loading .lx-ch-cv-info::after { animation: none; }
 
 /* ── Tablet ──────────────────────────────────────────────────────── */
 @media (max-width: 1100px) {

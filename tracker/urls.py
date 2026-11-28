@@ -5,6 +5,7 @@ from . import ask_views
 from . import layout_views
 from . import layout_timeline
 from . import layout_home
+from . import layout_calendar
 
 app_name = 'tracker'
 
@@ -31,6 +32,7 @@ urlpatterns = [
     path('timeline/', layout_views.timeline_view, name='layout_timeline'),
     path('api/layout/timeline/', layout_timeline.timeline_api, name='layout_timeline_api'),
     path('api/layout/home/', layout_home.home_api, name='layout_home_api'),
+    path('api/layout/calendar/', layout_calendar.calendar_api, name='layout_calendar_api'),
     path('data/', views.data_table, name='data'),
     path('api/data/sources/', views.raw_data_sources_api, name='raw_data_sources'),
     path('api/data/source/<str:key>/', views.raw_data_source_api, name='raw_data_source'),
