@@ -73,47 +73,25 @@ html[data-layout="chronicle"] .lx-ch-adv-blogsub { display: block; font-size: 13
 html[data-layout="chronicle"] .lx-ch-adv-blogrow .lx-ch-row-main { white-space: normal; }
 html[data-layout="chronicle"] .lx-ch-adv-blogrow .lx-ch-badge { flex: none; }
 
-/* ── The chronicle: rail, year rows, entries ── */
-html[data-layout="chronicle"] .lx-ch-adv-list { margin-top: 8px; }
-html[data-layout="chronicle"] .lx-ch-adv-entry,
-html[data-layout="chronicle"] .lx-ch-adv-yearrow { display: grid; grid-template-columns: 72px 24px minmax(0, 1fr); column-gap: 8px; }
-html[data-layout="chronicle"] .lx-ch-adv-entry.is-new { animation: lx-ch-in 200ms ease-out both; }
-html[data-layout="chronicle"] .lx-ch-adv-rail { position: relative; }
-html[data-layout="chronicle"] .lx-ch-adv-rail::before { content: ''; position: absolute; left: 50%; top: 0; bottom: 0; width: 1px; background: var(--border); }
-html[data-layout="chronicle"] .lx-ch-adv-list > :first-child .lx-ch-adv-rail::before { top: 16px; }
-html[data-layout="chronicle"] .lx-ch-adv-list > :last-child .lx-ch-adv-rail::before { bottom: auto; height: 44px; }
-html[data-layout="chronicle"] .lx-ch-adv-list > :first-child:last-child .lx-ch-adv-rail::before { top: 36px; height: 0; }
-html[data-layout="chronicle"] .lx-ch-adv-node {
-    position: absolute; left: 50%; top: 36px; width: 11px; height: 11px; margin-left: -5.5px;
-    border-radius: 50%; background: var(--bg); border: 1.5px solid var(--text-muted);
-}
-html[data-layout="chronicle"] .lx-ch-adv-entry[data-status="active"] .lx-ch-adv-node { background: var(--primary); border-color: var(--primary); }
-html[data-layout="chronicle"] .lx-ch-adv-entry[data-status="planned"] .lx-ch-adv-node { border-style: dashed; border-color: var(--primary); }
+/* ── The list: year headings and plain rows ── */
+html[data-layout="chronicle"] .lx-ch-adv-list { margin-top: 4px; min-height: 360px; }
+html[data-layout="chronicle"] .lx-ch-adv-yearrow { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 32px 0 8px; border-bottom: 1px solid var(--border); }
+html[data-layout="chronicle"] .lx-ch-adv-list > .lx-ch-adv-yearrow:first-child { padding-top: 16px; }
+html[data-layout="chronicle"] .lx-ch-adv-year { font-family: var(--font-display); font-size: 20px; font-weight: 500; line-height: 1.2; color: var(--text); font-variant-numeric: tabular-nums; }
+html[data-layout="chronicle"] .lx-ch-adv-yearcount { font-family: var(--font-mono); font-size: 12px; color: var(--text-muted); font-variant-numeric: tabular-nums; }
 
-html[data-layout="chronicle"] .lx-ch-adv-yearrow { align-items: end; padding-top: 28px; }
-html[data-layout="chronicle"] .lx-ch-adv-list > .lx-ch-adv-yearrow:first-child { padding-top: 12px; }
-html[data-layout="chronicle"] .lx-ch-adv-year { grid-column: 1; justify-self: end; font-family: var(--font-display); font-size: 17px; font-weight: 500; line-height: 1.2; color: var(--text-muted); font-variant-numeric: tabular-nums; }
-html[data-layout="chronicle"] .lx-ch-adv-yearcount { grid-column: 3; padding-bottom: 2px; font-family: var(--font-mono); font-size: 12px; color: var(--text-muted); font-variant-numeric: tabular-nums; }
-html[data-layout="chronicle"] .lx-ch-adv-yearrow .lx-ch-adv-rail { grid-column: 2; grid-row: 1; align-self: stretch; }
-html[data-layout="chronicle"] .lx-ch-adv-yearrow .lx-ch-adv-year { grid-row: 1; }
-
-html[data-layout="chronicle"] .lx-ch-adv-when { padding-top: 24px; text-align: right; }
-html[data-layout="chronicle"] .lx-ch-adv-day { display: block; font-family: var(--font-display); font-size: 36px; line-height: 1; font-weight: 500; letter-spacing: -0.02em; color: var(--text); font-variant-numeric: tabular-nums; }
-html[data-layout="chronicle"] .lx-ch-adv-mon { display: block; margin-top: 4px; font-family: var(--font-mono); font-size: 12px; color: var(--text-muted); }
-
-/* The whole entry is one target (the title button stretches over it); the menu sits above. */
+/* One target per row (the title stretches over it); the menu sits above. The cover has a fixed box
+   from the first paint, so nothing moves when a map thumbnail arrives. */
 html[data-layout="chronicle"] .lx-ch-adv-body {
     position: relative; min-width: 0;
-    display: grid; grid-template-columns: minmax(0, 1fr) 264px; column-gap: 28px; align-items: start;
-    padding: 24px 0 28px; border-bottom: 1px solid var(--border);
+    display: grid; grid-template-columns: 192px minmax(0, 1fr); column-gap: 24px; align-items: start;
+    padding: 20px 0; border-bottom: 1px solid var(--border);
 }
 html[data-layout="chronicle"] .lx-ch-adv-main { min-width: 0; }
-html[data-layout="chronicle"] .lx-ch-adv-kick { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; min-height: 22px; font-family: var(--font-mono); font-size: 12px; color: var(--text-muted); font-variant-numeric: tabular-nums; }
-html[data-layout="chronicle"] .lx-ch-adv-status { display: inline-flex; align-items: center; gap: 6px; font-family: var(--font-body); font-size: 12px; color: var(--text-muted); }
-html[data-layout="chronicle"] .lx-ch-adv-status::before { content: ''; width: 7px; height: 7px; border-radius: 50%; border: 1.5px solid var(--text-muted); }
-html[data-layout="chronicle"] .lx-ch-adv-status[data-s="active"] { color: var(--text); }
-html[data-layout="chronicle"] .lx-ch-adv-status[data-s="active"]::before { background: var(--primary); border-color: var(--primary); }
-html[data-layout="chronicle"] .lx-ch-adv-status[data-s="planned"]::before { border-style: dashed; border-color: var(--primary); }
+html[data-layout="chronicle"] .lx-ch-adv-kick { display: flex; align-items: center; gap: 0 10px; min-height: 22px; font-family: var(--font-mono); font-size: 12px; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+html[data-layout="chronicle"] .lx-ch-adv-kick > span:not(.lx-ch-adv-status) { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+html[data-layout="chronicle"] .lx-ch-adv-status { flex: none; font-family: var(--font-body); font-size: 12px; color: var(--text-muted); }
+html[data-layout="chronicle"] .lx-ch-adv-status[data-s="active"] { color: var(--primary); }
 html[data-layout="chronicle"] .lx-ch-adv-kebab {
     position: relative; z-index: 2; flex: none; margin: -6px -8px -6px auto; width: 32px; height: 32px;
     display: inline-flex; align-items: center; justify-content: center;
@@ -122,40 +100,34 @@ html[data-layout="chronicle"] .lx-ch-adv-kebab {
 }
 html[data-layout="chronicle"] .lx-ch-adv-kebab:hover, html[data-layout="chronicle"] .lx-ch-adv-kebab[aria-expanded="true"] { color: var(--text); background: var(--lx-ch-tint); }
 html[data-layout="chronicle"] .lx-ch-adv-kebab:focus-visible { outline: 2px solid var(--lx-ch-ring); outline-offset: 1px; }
-html[data-layout="chronicle"] .lx-ch-adv-name { margin: 4px 0 0; font-family: var(--font-display); font-size: 28px; line-height: 1.15; font-weight: 500; letter-spacing: -0.015em; color: var(--text); text-transform: none; overflow-wrap: anywhere; }
+html[data-layout="chronicle"] .lx-ch-adv-name { margin: 2px 0 0; font-family: var(--font-display); font-size: 22px; line-height: 1.25; font-weight: 500; color: var(--text); text-transform: none; overflow-wrap: anywhere; }
 html[data-layout="chronicle"] .lx-ch-adv-open { display: inline; padding: 0; margin: 0; background: none; border: 0; cursor: pointer; font: inherit; letter-spacing: inherit; color: inherit; text-align: left; text-transform: none; }
-html[data-layout="chronicle"] .lx-ch-adv-open::after { content: ''; position: absolute; inset: 0; z-index: 1; border-radius: var(--r-2, 0px); }
+html[data-layout="chronicle"] .lx-ch-adv-open::after { content: ''; position: absolute; inset: 0; z-index: 1; }
 html[data-layout="chronicle"] .lx-ch-adv-open:focus-visible { outline: none; }
-html[data-layout="chronicle"] .lx-ch-adv-open:focus-visible::after { outline: 2px solid var(--lx-ch-ring); outline-offset: 4px; }
-html[data-layout="chronicle"] .lx-ch-adv-body:hover .lx-ch-adv-open { text-decoration: underline; text-decoration-color: var(--border-strong); text-decoration-thickness: 1px; text-underline-offset: 6px; }
-html[data-layout="chronicle"] .lx-ch-adv-body:hover .lx-ch-adv-cover { border-color: var(--border-strong); }
-html[data-layout="chronicle"] .lx-ch-adv-desc { margin: 8px 0 0; max-width: 56ch; font-family: var(--font-display); font-size: 16px; line-height: 1.55; color: var(--text-muted); overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; text-transform: none; }
-html[data-layout="chronicle"] .lx-ch-adv-facts { display: flex; flex-wrap: wrap; gap: 6px 20px; margin-top: 16px; font-size: 13px; color: var(--text-muted); }
+html[data-layout="chronicle"] .lx-ch-adv-open:focus-visible::after { outline: 2px solid var(--lx-ch-ring); outline-offset: 2px; }
+html[data-layout="chronicle"] .lx-ch-adv-body:hover .lx-ch-adv-open { text-decoration: underline; text-decoration-color: var(--border-strong); text-decoration-thickness: 1px; text-underline-offset: 4px; }
+html[data-layout="chronicle"] .lx-ch-adv-desc { margin: 6px 0 0; max-width: 60ch; font-size: 14px; line-height: 1.5; color: var(--text-muted); overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; text-transform: none; }
+html[data-layout="chronicle"] .lx-ch-adv-facts { display: flex; flex-wrap: wrap; gap: 4px 16px; min-height: 20px; margin-top: 10px; font-size: 13px; color: var(--text-muted); }
 html[data-layout="chronicle"] .lx-ch-adv-fact b { font-family: var(--font-mono); font-size: 13px; font-weight: 400; color: var(--text); font-variant-numeric: tabular-nums; }
 html[data-layout="chronicle"] .lx-ch-adv-fact[data-est] b { color: var(--text-muted); }
 
-/* Cover: a real map of the route on the user's basemap (rendered offscreen, shown as an image). */
+/* Cover: a real map of the route on the user's basemap (rendered offscreen once, kept as an image). */
 html[data-layout="chronicle"] .lx-ch-adv-cover {
-    position: relative; width: 264px; height: 172px; overflow: hidden; pointer-events: none;
-    background: var(--bg-elevated); border: 1px solid var(--border); border-radius: var(--r-3, 0px);
-    transition: border-color 150ms ease-out;
+    position: relative; width: 192px; aspect-ratio: 3 / 2; overflow: hidden; pointer-events: none;
+    background: var(--bg-elevated); border: 1px solid var(--border); border-radius: var(--r-2, 0px);
 }
-html[data-layout="chronicle"] .lx-ch-adv-cimg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; opacity: 0; transition: opacity 220ms ease-out; }
+html[data-layout="chronicle"] .lx-ch-adv-cimg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; opacity: 0; transition: opacity 160ms ease-out; }
 html[data-layout="chronicle"] .lx-ch-adv-cimg:not([src]) { visibility: hidden; }
 html[data-layout="chronicle"] .lx-ch-adv-cover[data-state="ready"] .lx-ch-adv-cimg { opacity: 1; }
-html[data-layout="chronicle"] .lx-ch-adv-cover[data-state="queued"]::after,
-html[data-layout="chronicle"] .lx-ch-adv-cover[data-state="busy"]::after { content: ''; position: absolute; inset: 0; background: var(--lx-ch-tint); animation: lx-ch-adv-pulse 1.4s ease-in-out infinite; }
-@keyframes lx-ch-adv-pulse { 50% { opacity: 0.35; } }
 html[data-layout="chronicle"] .lx-ch-adv-sketch { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 html[data-layout="chronicle"] .lx-ch-adv-sketch .ln { fill: none; stroke: var(--primary); stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
 html[data-layout="chronicle"] .lx-ch-adv-sketch .a { fill: var(--bg-elevated); stroke: var(--primary); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
 html[data-layout="chronicle"] .lx-ch-adv-sketch .b { fill: var(--primary); stroke: none; }
 html[data-layout="chronicle"] .lx-ch-adv-cover-empty { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-family: var(--font-mono); font-size: 12px; color: var(--text-dim); }
-html[data-layout="chronicle"] .lx-ch-adv-offmap { position: fixed; left: -10000px; top: 0; width: 264px; height: 172px; pointer-events: none; }
+html[data-layout="chronicle"] .lx-ch-adv-offmap { position: fixed; left: -10000px; top: 0; width: 192px; height: 128px; pointer-events: none; }
 
-html[data-layout="chronicle"] .lx-ch-adv-skel { display: grid; grid-template-columns: 72px 24px minmax(0, 1fr); column-gap: 8px; }
-html[data-layout="chronicle"] .lx-ch-adv-skel > div { display: grid; grid-template-columns: minmax(0, 1fr) 264px; column-gap: 28px; padding: 28px 0; border-bottom: 1px solid var(--border); grid-column: 3; }
-html[data-layout="chronicle"] .lx-ch-adv-skel .lx-ch-skel-cover { height: 172px; border-radius: var(--r-3, 0px); }
+html[data-layout="chronicle"] .lx-ch-adv-skel { display: grid; grid-template-columns: 192px minmax(0, 1fr); column-gap: 24px; padding: 20px 0; border-bottom: 1px solid var(--border); }
+html[data-layout="chronicle"] .lx-ch-adv-skelcover { width: 192px; aspect-ratio: 3 / 2; border-radius: var(--r-2, 0px); }
 html[data-layout="chronicle"] .lx-ch-adv-empty { grid-column: 1 / -1; }
 
 /* Menus (card, panel) */
@@ -194,7 +166,7 @@ html[data-layout="chronicle"] .lx-ch-adv-sect:first-child { margin-top: 0; }
 /* ── Map workspace: fills the page beside the sidebar ── */
 html[data-layout="chronicle"] .lx-ch-adv-full {
     position: fixed; top: 0; right: 0; bottom: 0; left: var(--lx-ch-side, 0px); z-index: 900; background: var(--bg);
-    --lx-adv-pw: clamp(340px, 30vw, 408px); --lx-adv-clearl: calc(var(--lx-adv-pw) + 32px); --lx-adv-sheet: 52dvh;
+    --lx-adv-pw: clamp(340px, 30vw, 408px); --lx-adv-clearl: var(--lx-adv-pw); --lx-adv-sheet: 52dvh;
 }
 html[data-layout="chronicle"] .lx-ch-adv-full.is-collapsed { --lx-adv-clearl: 0px; }
 html[data-layout="chronicle"] #trip-map { position: absolute; inset: 0; width: 100%; height: 100%; }
@@ -246,12 +218,11 @@ html[data-layout="chronicle"] .lx-ch-adv-switch:focus-visible { outline: 2px sol
 
 /* Side panel: details live here, and it folds away to give the map the whole window */
 html[data-layout="chronicle"] .lx-ch-adv-panel {
-    position: absolute; left: 16px; top: 16px; bottom: 16px; width: var(--lx-adv-pw); z-index: 10;
+    position: absolute; left: 0; top: 0; bottom: 0; width: var(--lx-adv-pw); z-index: 10;
     display: flex; flex-direction: column; overflow: hidden;
-    background: var(--bg); border: 1px solid var(--border-strong); border-radius: var(--r-3, 0px);
-    box-shadow: 0 8px 28px rgba(0, 0, 0, 0.28);
+    background: var(--bg); border: 1px solid var(--border-strong); border-width: 0 1px 0 0; border-radius: 0;
 }
-html[data-layout="chronicle"] .lx-ch-adv-full.is-collapsed .lx-ch-adv-panel { bottom: auto; }
+html[data-layout="chronicle"] .lx-ch-adv-full.is-collapsed .lx-ch-adv-panel { bottom: auto; border-width: 0 1px 1px 0; }
 html[data-layout="chronicle"] .lx-ch-adv-full.is-collapsed .lx-ch-adv-tabs,
 html[data-layout="chronicle"] .lx-ch-adv-full.is-collapsed .lx-ch-adv-tabpanel { display: none; }
 html[data-layout="chronicle"] .lx-ch-adv-phead { flex: none; padding: 12px 8px 12px 12px; }
@@ -358,13 +329,8 @@ html[data-layout="chronicle"] .lx-ch-adv-photopreview img { width: 44px; height:
 
 /* ── Tablet / phone ── */
 @media (max-width: 1100px) {
-    html[data-layout="chronicle"] .lx-ch-adv-body { grid-template-columns: minmax(0, 1fr) 200px; column-gap: 20px; }
-    html[data-layout="chronicle"] .lx-ch-adv-cover { width: 200px; height: 136px; }
-    html[data-layout="chronicle"] .lx-ch-adv-skel > div { grid-template-columns: minmax(0, 1fr) 200px; column-gap: 20px; }
-    html[data-layout="chronicle"] .lx-ch-adv-skel .lx-ch-skel-cover { height: 136px; }
-    html[data-layout="chronicle"] .lx-ch-adv-entry, html[data-layout="chronicle"] .lx-ch-adv-yearrow, html[data-layout="chronicle"] .lx-ch-adv-skel { grid-template-columns: 56px 20px minmax(0, 1fr); column-gap: 6px; }
-    html[data-layout="chronicle"] .lx-ch-adv-day { font-size: 30px; }
-    html[data-layout="chronicle"] .lx-ch-adv-name { font-size: 25px; }
+    html[data-layout="chronicle"] .lx-ch-adv-body, html[data-layout="chronicle"] .lx-ch-adv-skel { grid-template-columns: 160px minmax(0, 1fr); column-gap: 20px; }
+    html[data-layout="chronicle"] .lx-ch-adv-cover, html[data-layout="chronicle"] .lx-ch-adv-skelcover { width: 160px; }
 }
 @media (max-width: 1000px) {
     html[data-layout="chronicle"] .lx-ch-adv-full { --lx-adv-pw: 300px; }
@@ -377,16 +343,9 @@ html[data-layout="chronicle"] .lx-ch-adv-photopreview img { width: 44px; height:
     html[data-layout="chronicle"] .lx-ch-adv-input { min-height: 44px; font-size: 16px; }
     html[data-layout="chronicle"] .lx-ch-adv-input--sm { min-height: 40px; }
     html[data-layout="chronicle"] .lx-ch-adv-grid3, html[data-layout="chronicle"] .lx-ch-adv-grid2 { grid-template-columns: 1fr; }
-    html[data-layout="chronicle"] .lx-ch-adv-entry, html[data-layout="chronicle"] .lx-ch-adv-yearrow, html[data-layout="chronicle"] .lx-ch-adv-skel { display: block; }
-    html[data-layout="chronicle"] .lx-ch-adv-when, html[data-layout="chronicle"] .lx-ch-adv-rail { display: none; }
-    html[data-layout="chronicle"] .lx-ch-adv-year { padding: 0; display: inline-block; font-size: 20px; color: var(--text); }
-    html[data-layout="chronicle"] .lx-ch-adv-yearrow { display: flex; align-items: baseline; justify-content: space-between; padding-top: 24px; border-bottom: 1px solid var(--border); padding-bottom: 6px; }
-    html[data-layout="chronicle"] .lx-ch-adv-yearrow .lx-ch-adv-rail { display: none; }
-    html[data-layout="chronicle"] .lx-ch-adv-body { display: flex; flex-direction: column; gap: 14px; padding: 20px 0 22px; }
-    html[data-layout="chronicle"] .lx-ch-adv-cover { order: -1; width: 100%; height: auto; aspect-ratio: 16 / 9; }
-    html[data-layout="chronicle"] .lx-ch-adv-skel > div { display: block; padding: 20px 0; }
-    html[data-layout="chronicle"] .lx-ch-adv-skel .lx-ch-skel-cover { height: auto; aspect-ratio: 16 / 9; margin-bottom: 14px; }
-    html[data-layout="chronicle"] .lx-ch-adv-name { font-size: 24px; }
+    html[data-layout="chronicle"] .lx-ch-adv-body, html[data-layout="chronicle"] .lx-ch-adv-skel { display: flex; flex-direction: column; gap: 12px; padding: 16px 0 18px; }
+    html[data-layout="chronicle"] .lx-ch-adv-cover, html[data-layout="chronicle"] .lx-ch-adv-skelcover { width: 100%; aspect-ratio: 16 / 9; }
+    html[data-layout="chronicle"] .lx-ch-adv-yearrow { padding-top: 24px; }
     html[data-layout="chronicle"] .lx-ch-adv-kebab { width: 44px; height: 44px; margin: -12px -12px -12px auto; }
     html[data-layout="chronicle"] .lx-ch-adv-menu > a, html[data-layout="chronicle"] .lx-ch-adv-menu > button { min-height: 44px; }
     html[data-layout="chronicle"] .lx-ch-adv-modal-overlay { align-items: flex-end; padding: 0; }
@@ -419,13 +378,9 @@ html[data-layout="chronicle"] .lx-ch-adv-photopreview img { width: 44px; height:
     html[data-layout="chronicle"] .lx-ch-adv-fmt button { min-height: 40px; min-width: 40px; }
 }
 @media (prefers-reduced-motion: reduce) {
-    html[data-layout="chronicle"] .lx-ch-adv-entry.is-new { animation: none; }
-    html[data-layout="chronicle"] .lx-ch-adv-tab::after, html[data-layout="chronicle"] .lx-ch-adv-cimg, html[data-layout="chronicle"] .lx-ch-adv-switch, html[data-layout="chronicle"] .lx-ch-adv-switch::after { transition: none; }
-    html[data-layout="chronicle"] .lx-ch-adv-cover[data-state="queued"]::after, html[data-layout="chronicle"] .lx-ch-adv-cover[data-state="busy"]::after { animation: none; }
+        html[data-layout="chronicle"] .lx-ch-adv-tab::after, html[data-layout="chronicle"] .lx-ch-adv-cimg, html[data-layout="chronicle"] .lx-ch-adv-switch, html[data-layout="chronicle"] .lx-ch-adv-switch::after { transition: none; }
     html[data-layout="chronicle"] #trip-map-loading-bar::after { animation: none; left: 0; width: 100%; opacity: 0.5; }
 }
-html[data-layout="chronicle"][data-motion="calm"] .lx-ch-adv-entry.is-new { animation: none; }
-html[data-layout="chronicle"][data-motion="calm"] .lx-ch-adv-cover[data-state="queued"]::after, html[data-layout="chronicle"][data-motion="calm"] .lx-ch-adv-cover[data-state="busy"]::after { animation: none; }
 {% endblock %}
 
 {% block content %}
@@ -435,7 +390,7 @@ html[data-layout="chronicle"][data-motion="calm"] .lx-ch-adv-cover[data-state="q
         <div>
             <span class="lx-ch-kicker" id="adv-kicker">Your journeys</span>
             <h1 class="lx-ch-title">Adventures</h1>
-            <p class="lx-ch-lede">An adventure pulls the points you recorded between two dates into a story you can edit, plan and share. Newest first.</p>
+            <p class="lx-ch-lede">The points you recorded between two dates, kept as a story you can edit, plan and share.</p>
         </div>
         <div class="lx-ch-adv-head-act">
             <button type="button" class="lx-ch-btn" id="tbl-new-btn" data-act="blog-new" aria-expanded="false" aria-controls="tbl-form">New trip blog</button>
@@ -443,29 +398,6 @@ html[data-layout="chronicle"][data-motion="calm"] .lx-ch-adv-cover[data-state="q
         </div>
     </header>
     <div id="adv-devmap" hidden>{% for device in devices %}<i data-name="{{ device.name|default:device.device_id }}" data-did="{{ device.device_id }}"></i>{% endfor %}</div>
-
-    {% comment %} Trip blogs: shared travel blogs that friends and family follow through share links
-       (see trip_blog_views). Listed here because a trip is an adventure; the featured one also gets
-       a "Trip" item in the nav. The section only appears once there is a blog or the form is open. {% endcomment %}
-    <section class="lx-ch-section lx-ch-adv-blogs" id="trip-blogs" aria-labelledby="tbl-title" hidden>
-        <div class="lx-ch-section-head">
-            <h2 class="lx-ch-section-title" id="tbl-title">Trip blogs</h2>
-        </div>
-        <p class="lx-ch-adv-blogs-lede">Post photos, videos and stories from the road. Family and friends follow with a link.</p>
-        <form class="lx-ch-adv-blogform" id="tbl-form" hidden novalidate>
-            <div class="lx-ch-adv-grid3">
-                <label class="lx-ch-adv-field">Name<input class="lx-ch-adv-input" name="name" maxlength="200" required placeholder="Around the world 2027"></label>
-                <label class="lx-ch-adv-field">Starts<input class="lx-ch-adv-input" type="date" name="start_date" required></label>
-                <label class="lx-ch-adv-field">Ends <span class="lx-ch-adv-opt">(optional)</span><input class="lx-ch-adv-input" type="date" name="end_date"></label>
-            </div>
-            <label class="lx-ch-adv-check"><input type="checkbox" name="share_location" checked> Show my city and a rough spot (about 1 km) to followers</label>
-            <div class="lx-ch-adv-formactions">
-                <button class="lx-ch-btn lx-ch-adv-btn-sm" type="button" id="tbl-cancel" data-act="blog-cancel">Cancel</button>
-                <button class="lx-ch-btn lx-ch-btn--primary lx-ch-adv-btn-sm" type="submit" id="tbl-submit">Create trip blog</button>
-            </div>
-        </form>
-        <div id="tbl-list" role="list"></div>
-    </section>
 
     <div class="lx-ch-adv-bar" role="search">
         <input type="search" class="lx-ch-adv-input lx-ch-adv-search" id="adv-search" placeholder="Search adventures" aria-label="Search adventures" autocomplete="off">
@@ -495,9 +427,32 @@ html[data-layout="chronicle"][data-motion="calm"] .lx-ch-adv-cover[data-state="q
     <div class="lx-ch-adv-count" id="adv-count" role="status" aria-live="polite"></div>
 
     <div class="lx-ch-adv-list" id="trips-list" aria-busy="true" aria-label="Adventures, newest first">
-        <div class="lx-ch-adv-skel" aria-hidden="true"><div><div><div class="skeleton lx-ch-skel-line is-short"></div><div class="skeleton lx-ch-skel-title"></div><div class="skeleton lx-ch-skel-line is-mid"></div><div class="skeleton lx-ch-skel-line is-short"></div></div><div class="skeleton lx-ch-skel-cover"></div></div></div>
-        <div class="lx-ch-adv-skel" aria-hidden="true"><div><div><div class="skeleton lx-ch-skel-line is-short"></div><div class="skeleton lx-ch-skel-title"></div><div class="skeleton lx-ch-skel-line is-mid"></div></div><div class="skeleton lx-ch-skel-cover"></div></div></div>
+        <div class="lx-ch-adv-skel" aria-hidden="true"><div class="skeleton lx-ch-adv-skelcover"></div><div><div class="skeleton lx-ch-skel-line is-short"></div><div class="skeleton lx-ch-skel-title"></div><div class="skeleton lx-ch-skel-line is-mid"></div></div></div>
+        <div class="lx-ch-adv-skel" aria-hidden="true"><div class="skeleton lx-ch-adv-skelcover"></div><div><div class="skeleton lx-ch-skel-line is-short"></div><div class="skeleton lx-ch-skel-title"></div><div class="skeleton lx-ch-skel-line is-mid"></div></div></div>
+        <div class="lx-ch-adv-skel" aria-hidden="true"><div class="skeleton lx-ch-adv-skelcover"></div><div><div class="skeleton lx-ch-skel-line is-short"></div><div class="skeleton lx-ch-skel-title"></div><div class="skeleton lx-ch-skel-line is-mid"></div></div></div>
     </div>
+    {% comment %} Trip blogs: shared travel blogs that friends and family follow through share links
+       (see trip_blog_views). Listed here because a trip is an adventure; the featured one also gets
+       a "Trip" item in the nav. The section only appears once there is a blog or the form is open. {% endcomment %}
+    <section class="lx-ch-section lx-ch-adv-blogs" id="trip-blogs" aria-labelledby="tbl-title" hidden>
+        <div class="lx-ch-section-head">
+            <h2 class="lx-ch-section-title" id="tbl-title">Trip blogs</h2>
+        </div>
+        <p class="lx-ch-adv-blogs-lede">Post photos, videos and stories from the road. Family and friends follow with a link.</p>
+        <form class="lx-ch-adv-blogform" id="tbl-form" hidden novalidate>
+            <div class="lx-ch-adv-grid3">
+                <label class="lx-ch-adv-field">Name<input class="lx-ch-adv-input" name="name" maxlength="200" required placeholder="Around the world 2027"></label>
+                <label class="lx-ch-adv-field">Starts<input class="lx-ch-adv-input" type="date" name="start_date" required></label>
+                <label class="lx-ch-adv-field">Ends <span class="lx-ch-adv-opt">(optional)</span><input class="lx-ch-adv-input" type="date" name="end_date"></label>
+            </div>
+            <label class="lx-ch-adv-check"><input type="checkbox" name="share_location" checked> Show my city and a rough spot (about 1 km) to followers</label>
+            <div class="lx-ch-adv-formactions">
+                <button class="lx-ch-btn lx-ch-adv-btn-sm" type="button" id="tbl-cancel" data-act="blog-cancel">Cancel</button>
+                <button class="lx-ch-btn lx-ch-btn--primary lx-ch-adv-btn-sm" type="submit" id="tbl-submit">Create trip blog</button>
+            </div>
+        </form>
+        <div id="tbl-list" role="list"></div>
+    </section>
     <p class="lx-ch-adv-attrib" id="adv-attrib"></p>
 </div>
 
@@ -576,6 +531,7 @@ html[data-layout="chronicle"][data-motion="calm"] .lx-ch-adv-cover[data-state="q
             <div class="lx-ch-adv-vp-h">Track</div>
             <label class="lx-ch-adv-sw">Route line<input type="checkbox" class="lx-ch-adv-switch" data-pref="roamly_connect_lines"></label>
             <label class="lx-ch-adv-sw">Heatmap<input type="checkbox" class="lx-ch-adv-switch" data-pref="roamly_show_heatmap"></label>
+            <label class="lx-ch-adv-sw">Location dots<input type="checkbox" class="lx-ch-adv-switch" data-pref="roamly_ch_adv_dots"></label>
             <label class="lx-ch-adv-sw">Colour points by speed<input type="checkbox" class="lx-ch-adv-switch" data-pref="roamly_speed_gradient"></label>
             <div class="lx-ch-adv-vp-h" style="margin-top:12px">Point size</div>
             <div class="lx-ch-seg" role="group" aria-label="Point size">
@@ -584,7 +540,12 @@ html[data-layout="chronicle"][data-motion="calm"] .lx-ch-adv-cover[data-state="q
                 <button type="button" data-act="vp-size" data-v="large" aria-pressed="false">Large</button>
             </div>
         </div>
-        <p class="lx-ch-adv-note" style="margin:16px 0 0">These follow your map settings, so the main map changes with them.</p>
+        <div class="lx-ch-adv-vp-sec">
+            <div class="lx-ch-adv-vp-h">Also show</div>
+            <label class="lx-ch-adv-sw">Pins and places<input type="checkbox" class="lx-ch-adv-switch" data-pref="roamly_ch_adv_pins"></label>
+            <label class="lx-ch-adv-sw">Other members' tracks<input type="checkbox" class="lx-ch-adv-switch" data-pref="roamly_ch_adv_members"></label>
+        </div>
+        <p class="lx-ch-adv-note" style="margin:16px 0 0">Basemap, projection and the track settings are shared with the main map.</p>
     </div>
     <div id="adv-map-info"></div>
 
@@ -870,7 +831,6 @@ html[data-layout="chronicle"][data-motion="calm"] .lx-ch-adv-cover[data-state="q
     //  LIST
     // ════════════════════════════════════════════════════════════════
     let allTrips = [];
-    let firstRender = true;
 
     function tripInfo(t, now) {
         const s = new Date(t.start_time), e = new Date(t.end_time);
@@ -1037,7 +997,39 @@ html[data-layout="chronicle"][data-motion="calm"] .lx-ch-adv-cover[data-state="q
     let rasterNow = null;
     function curRaster() { if (!rasterNow) rasterNow = rasterOf(activeBasemap()); return rasterNow; }
 
-    const snaps = new Map();               // snapshot key -> data URL
+    const snaps = new Map();               // snapshot key -> data URL (memory)
+    // Rendered covers are also kept in localStorage (newest SNAP_MAX), so a return visit paints
+    // every cover from an image at once and never spins up a map for a route it has already drawn.
+    const SNAP_PREFIX = 'lxch:adv:snap:' + UID + ':', SNAP_INDEX = 'lxch:adv:snapidx:' + UID, SNAP_MAX = 40;
+    function snapGet(key) {
+        let v = snaps.get(key);
+        if (v) return v;
+        try { v = localStorage.getItem(SNAP_PREFIX + key); } catch (e) { v = null; }
+        if (v) snaps.set(key, v);
+        return v || null;
+    }
+    // localStorage is one ~5 MB bucket shared with every roamly_* preference, so the covers get a byte
+    // budget as well as a count: oldest go first, and a write that still fails is simply skipped.
+    const SNAP_BYTES = 900 * 1024;
+    function snapPut(key, url) {
+        snaps.set(key, url);
+        try {
+            let idx = [];
+            try { idx = JSON.parse(localStorage.getItem(SNAP_INDEX) || '[]') || []; } catch (e) { idx = []; }
+            idx = idx.filter((k) => k !== key);
+            idx.push(key);
+            const size = (k) => { const v = k === key ? url : localStorage.getItem(SNAP_PREFIX + k); return v ? v.length : 0; };
+            let total = idx.reduce((n, k) => n + size(k), 0);
+            while (idx.length > 1 && (idx.length > SNAP_MAX || total > SNAP_BYTES)) {
+                const old = idx.shift();
+                total -= size(old);
+                localStorage.removeItem(SNAP_PREFIX + old);
+            }
+            if (url.length > SNAP_BYTES) return;
+            localStorage.setItem(SNAP_PREFIX + key, url);
+            localStorage.setItem(SNAP_INDEX, JSON.stringify(idx));
+        } catch (e) { /* storage full or private mode: the memory copy still serves this visit */ }
+    }
     const tripsById = new Map();
     let io = null, thumbFails = 0;
     const jobs = [], renderers = [];
@@ -1132,17 +1124,18 @@ html[data-layout="chronicle"][data-motion="calm"] .lx-ch-adv-cover[data-state="q
         }
         return best < 0 ? null : jobs.splice(best, 1)[0];
     }
+    // One offscreen map at a time, and none while the adventure map is open (it needs the GL context).
     function drain() {
-        if (document.hidden) return;
+        if (document.hidden || !$('trip-fullscreen').hidden) return;
         while (jobs.length) {
             let r = renderers.find((x) => !x.busy);
-            if (!r && renderers.length < 2) { r = newRenderer(); renderers.push(r); }
+            if (!r && renderers.length < 1) { r = newRenderer(); renderers.push(r); }
             if (!r) return;
             const job = pickJob();
             if (!job) return;
             r.busy = true; job.cover.dataset.state = 'busy';
             Promise.resolve().then(() => { if (!window.maplibregl) throw new Error('no maplibre'); return renderCover(r, job); }).then((url) => {
-                snaps.set(snapKey(job.t, job.w, job.h), url);
+                snapPut(snapKey(job.t, job.w, job.h), url);
                 const a = $('adv-attrib');
                 if (a && !a.textContent) { try { a.textContent = 'Map tiles ' + (new DOMParser().parseFromString(curRaster().attribution, 'text/html').body.textContent || '').replace(/\s+/g, ' ').trim(); } catch (e) { /* no line */ } }
                 if (job.cover.isConnected) paintCover(job.cover, url);
@@ -1154,10 +1147,21 @@ html[data-layout="chronicle"][data-motion="calm"] .lx-ch-adv-cover[data-state="q
         }
     }
     document.addEventListener('visibilitychange', () => { if (!document.hidden) drain(); });
+    function releaseRenderers() {
+        jobs.length = 0;
+        document.querySelectorAll('.lx-ch-adv-cover[data-state="queued"]').forEach((c) => { c.dataset.state = 'idle'; });
+        for (let i = renderers.length - 1; i >= 0; i--) {
+            const r = renderers[i];
+            if (r.busy) continue;
+            try { if (r.map) r.map.remove(); } catch (e) { /* gone */ }
+            if (r.host.parentNode) r.host.parentNode.removeChild(r.host);
+            renderers.splice(i, 1);
+        }
+    }
     function queueCover(cover, entry, t) {
         const w = cover.clientWidth, h = cover.clientHeight;
         if (!w || !h) return;   // not laid out (hidden or collapsed): the observer fires again when it is
-        const hit = snaps.get(snapKey(t, w, h));
+        const hit = snapGet(snapKey(t, w, h));
         if (hit) { paintCover(cover, hit); return; }
         cover.dataset.state = 'queued';
         jobs.push({ cover: cover, entry: entry, t: t, w: w, h: h });
@@ -1202,37 +1206,33 @@ html[data-layout="chronicle"][data-motion="calm"] .lx-ch-adv-cover[data-state="q
         if (!pts.length) return '<div class="lx-ch-adv-cover" data-kind="none" data-state="empty"><span class="lx-ch-adv-cover-empty">' + (info.status === 'planned' ? 'Not started' : 'No track yet') + '</span></div>';
         return '<div class="lx-ch-adv-cover" data-kind="map" data-state="idle"><img class="lx-ch-adv-cimg" alt="" decoding="async"></div>';
     }
-    function entryHtml(t, now, animate) {
+    function entryHtml(t, now) {
         const info = tripInfo(t, now);
         const id = Number(t.id);
         const pts = previewPts(t);
         const est = pts.length > 1 ? approxKm(pts) : 0;
         const days = dayCount(info, now);
         const facts = [];
-        facts.push('<span class="lx-ch-adv-fact"><b>' + days + '</b> ' + (days === 1 ? 'day' : 'days') + (info.status === 'active' ? ' so far' : '') + '</span>');
+        facts.push('<span class="lx-ch-adv-fact"><b>' + num(days) + '</b> ' + (days === 1 ? 'day' : 'days') + (info.status === 'active' ? ' so far' : '') + '</span>');
         const df = distFact(t, info, est); if (df) facts.push(df);
         facts.push('<span class="lx-ch-adv-fact"><b>' + num(t.location_count) + '</b> points</span>');
         if (t.member_count > 1) facts.push('<span class="lx-ch-adv-fact"><b>' + num(t.member_count) + '</b> members</span>');
         if (t.device) facts.push('<span class="lx-ch-adv-fact">' + esc(t.device) + '</span>');
         if (t.read_time_min) facts.push('<span class="lx-ch-adv-fact"><b>' + num(t.read_time_min) + '</b> min read</span>');
-        const badges = [];
-        if (t.is_public) badges.push('<span class="lx-ch-badge">Public</span>');
-        if (t.is_creator === false) badges.push('<span class="lx-ch-badge">Shared with you</span>');
-        const mon = info.s.toLocaleDateString([], { month: 'short' });
+        if (t.is_public) facts.push('<span class="lx-ch-adv-fact">Public</span>');
+        if (t.is_creator === false) facts.push('<span class="lx-ch-adv-fact">Shared with you</span>');
         const name = t.name || 'Untitled adventure';
-        return '<article class="lx-ch-adv-entry' + (animate ? ' is-new' : '') + '" data-id="' + id + '" data-status="' + info.status + '">'
-            + '<div class="lx-ch-adv-when" aria-hidden="true"><span class="lx-ch-adv-day">' + info.s.getDate() + '</span><span class="lx-ch-adv-mon">' + esc(mon) + '</span></div>'
-            + '<div class="lx-ch-adv-rail" aria-hidden="true"><span class="lx-ch-adv-node"></span></div>'
+        const state = info.status === 'finished' ? '' : '<span class="lx-ch-adv-status" data-s="' + info.status + '">' + STATUS_LABEL[info.status] + '</span>';
+        return '<article class="lx-ch-adv-entry" data-id="' + id + '" data-status="' + info.status + '">'
             + '<div class="lx-ch-adv-body">'
+            + coverHtml(t, info, pts)
             + '<div class="lx-ch-adv-main">'
-            + '<div class="lx-ch-adv-kick"><span class="lx-ch-adv-status" data-s="' + info.status + '">' + STATUS_LABEL[info.status] + '</span><span>' + esc(rangeText(t, info)) + '</span>' + badges.join('')
+            + '<div class="lx-ch-adv-kick">' + state + '<span>' + esc(rangeText(t, info)) + '</span>'
             + '<button type="button" class="lx-ch-adv-kebab" data-act="card-menu" data-id="' + id + '" aria-haspopup="menu" aria-expanded="false" aria-label="More for ' + esc(name) + '">' + svg('more', 18) + '</button></div>'
             + '<h3 class="lx-ch-adv-name"><button type="button" class="lx-ch-adv-open" data-act="open-trip" data-id="' + id + '" aria-label="Open ' + esc(name) + ' on the map">' + esc(name) + '</button></h3>'
             + (t.subtitle ? '<p class="lx-ch-adv-desc">' + esc(t.subtitle) + '</p>' : (t.description ? '<p class="lx-ch-adv-desc">' + esc(t.description) + '</p>' : ''))
             + '<div class="lx-ch-adv-facts">' + facts.join('') + '</div>'
-            + '</div>'
-            + coverHtml(t, info, pts)
-            + '</div></article>';
+            + '</div></div></article>';
     }
 
     function filteredTrips() {
@@ -1263,8 +1263,6 @@ html[data-layout="chronicle"][data-motion="calm"] .lx-ch-adv-cover[data-state="q
         const res = filteredTrips();
         const trips = res.trips;
         const now = new Date();
-        const animate = firstRender && !reduced();
-        firstRender = false;
         $('adv-count').textContent = allTrips.length ? (trips.length === allTrips.length ? num(allTrips.length) + (allTrips.length === 1 ? ' adventure' : ' adventures') : num(trips.length) + ' of ' + num(allTrips.length) + ' adventures') : '';
         if (!trips.length) {
             if (io) io.disconnect();
@@ -1282,13 +1280,13 @@ html[data-layout="chronicle"][data-motion="calm"] .lx-ch-adv-cover[data-state="q
             trips.forEach((t) => {
                 const y = new Date(t.start_time).getFullYear();
                 if (y !== lastYear) {
-                    html += '<div class="lx-ch-adv-yearrow" role="presentation"><span class="lx-ch-adv-year">' + y + '</span><div class="lx-ch-adv-rail" aria-hidden="true"></div><span class="lx-ch-adv-yearcount">' + counts[y] + (counts[y] === 1 ? ' adventure' : ' adventures') + '</span></div>';
+                    html += '<div class="lx-ch-adv-yearrow" role="presentation"><span class="lx-ch-adv-year">' + y + '</span><span class="lx-ch-adv-yearcount">' + counts[y] + (counts[y] === 1 ? ' adventure' : ' adventures') + '</span></div>';
                     lastYear = y;
                 }
-                html += entryHtml(t, now, animate);
+                html += entryHtml(t, now);
             });
         } else {
-            trips.forEach((t) => { html += entryHtml(t, now, animate); });
+            trips.forEach((t) => { html += entryHtml(t, now); });
         }
         host.innerHTML = html;
         hydrateCovers(host);
@@ -1318,7 +1316,7 @@ html[data-layout="chronicle"][data-motion="calm"] .lx-ch-adv-cover[data-state="q
         let painted = !!allTrips.length;
         if (!painted) {
             try {
-                const raw = sessionStorage.getItem(LIST_KEY);
+                const raw = storeGet(LIST_KEY, null);
                 const d = raw ? JSON.parse(raw) : null;
                 if (d && Array.isArray(d.trips) && d.trips.length) { setTrips(d.trips); listSig = JSON.stringify(d.trips); painted = true; host.removeAttribute('aria-busy'); renderAdventures(); }
             } catch (e) { /* no cache */ }
@@ -1332,7 +1330,7 @@ html[data-layout="chronicle"][data-motion="calm"] .lx-ch-adv-cover[data-state="q
                 listSig = sig;
                 setTrips(trips);
                 renderAdventures();
-                try { sessionStorage.setItem(LIST_KEY, JSON.stringify({ trips: trips })); } catch (e) { /* too large or private mode */ }
+                storeSet(LIST_KEY, JSON.stringify({ trips: trips }));
             }
             if (currentTripId) setPanelMeta();
         } catch (e) {
@@ -1391,8 +1389,16 @@ html[data-layout="chronicle"][data-motion="calm"] .lx-ch-adv-cover[data-state="q
     });
     window.addEventListener('scroll', () => closeMenu(false), true);
     window.addEventListener('resize', () => { closeMenu(false); if (tripMap) { try { tripMap.easeTo({ padding: mapPadding(), duration: 0 }); } catch (e) { /* gone */ } } });
+    // The same adventure on the full map page, over its dates, with the user's own map settings.
+    function mainMapUrl(t) {
+        if (!t) return '/map/';
+        const s = new Date(t.start_time || t.start), e = new Date(t.end_time || t.end), now = new Date();
+        const end = (e.getFullYear() >= 2099 || e > now) ? now : e;
+        return '/map/?start=' + toDateInput(s) + '&end=' + toDateInput(end);
+    }
     function tripLinks(id, t) {
         const items = [
+            { icon: 'map', label: 'Open on the main map', href: mainMapUrl(t) },
             { icon: 'plan', label: 'Plan', href: '/adventures/' + id + '/plan/' },
             { icon: 'edit', label: 'Edit details', href: '/adventures/' + id + '/edit/' }
         ];
@@ -1514,6 +1520,7 @@ html[data-layout="chronicle"][data-motion="calm"] .lx-ch-adv-cover[data-state="q
     let tripMap = null, currentTripId = null, currentTripData = null, currentIsCreator = false;
     let placingMode = false, blurbPlacingMode = false, composeLocation = null, visitsLoaded = false;
     let timelinePage = 1, currentPostId = null, detailSeq = 0, tlSeq = 0, openerEl = null, notesTimer = null;
+    let previewFit = false;
     let styleReady = false, tripFitted = false, tripBounds = null, watchTimer = null, mapSettled = false, shownBasemapId = '';
     let panelCollapsed = storeGet('roamly_ch_adv_panel', '0') === '1';
     const timelineEventsMap = {};
@@ -1537,7 +1544,10 @@ html[data-layout="chronicle"][data-motion="calm"] .lx-ch-adv-cover[data-state="q
             heatArgs: HEAT_INTENSITY[storeGet('roamly_heatmap_intensity', 'medium')] || HEAT_INTENSITY.medium,
             lineGapMs: (parseInt(storeGet('roamly_line_gap_minutes', '20'), 10) || 20) * 60 * 1000,
             detailZoom: parseInt(storeGet('roamly_detail_zoom', '8'), 10) || 8,
-            globe: storeGet('roamly_globe', 'off') === 'on'
+            globe: storeGet('roamly_globe', 'off') === 'on',
+            dotsOn: storeGet('roamly_ch_adv_dots', 'on') === 'on',
+            pins: storeGet('roamly_ch_adv_pins', 'on') === 'on',
+            members: storeGet('roamly_ch_adv_members', 'on') === 'on'
         };
     }
     function colors() {
@@ -1552,7 +1562,7 @@ html[data-layout="chronicle"][data-motion="calm"] .lx-ch-adv-cover[data-state="q
     function mapPadding() {
         const p = $('trip-sidebar');
         if (isPhone()) return { top: 56, left: 0, right: 0, bottom: p ? p.offsetHeight : 0 };
-        return { top: 0, right: 0, bottom: 0, left: panelCollapsed || !p ? 0 : p.offsetWidth + 32 };
+        return { top: 0, right: 0, bottom: 0, left: panelCollapsed || !p ? 0 : p.offsetWidth };
     }
 
     // — view settings popover —
@@ -1575,7 +1585,7 @@ html[data-layout="chronicle"][data-motion="calm"] .lx-ch-adv-cover[data-state="q
         const p = mapPrefs();
         document.querySelectorAll('#adv-viewpop [data-pref]').forEach((el) => {
             const key = el.dataset.pref;
-            el.checked = key === 'roamly_connect_lines' ? p.line : key === 'roamly_show_heatmap' ? p.heat : p.speed;
+            el.checked = key === 'roamly_connect_lines' ? p.line : key === 'roamly_show_heatmap' ? p.heat : key === 'roamly_ch_adv_dots' ? p.dotsOn : key === 'roamly_ch_adv_pins' ? p.pins : key === 'roamly_ch_adv_members' ? p.members : p.speed;
         });
         document.querySelectorAll('#adv-viewpop [data-act="vp-proj"]').forEach((b) => b.setAttribute('aria-pressed', (b.dataset.v === 'on') === p.globe ? 'true' : 'false'));
         const size = storeGet('roamly_dot_size', 'medium');
@@ -1624,9 +1634,10 @@ html[data-layout="chronicle"][data-motion="calm"] .lx-ch-adv-cover[data-state="q
         closeMenu(false);
         const full = $('trip-fullscreen');
         full.hidden = false;
+        releaseRenderers();
         document.body.style.overflow = 'hidden';
         applyPanel(false); switchTab('journal', true); toggleViewPop(false); buildBasemapPicker(); syncViewPop();
-        visitsLoaded = false; timelinePage = 1; allPhotos = []; styleReady = false; tripFitted = false; tripBounds = null; currentTripData = null;
+        visitsLoaded = false; timelinePage = 1; allPhotos = []; styleReady = false; tripFitted = false; tripBounds = null; currentTripData = null; previewFit = false;
         $('sidebar-trip-name').textContent = 'Loading';
         setPanelMeta();
         $('adv-load-err').hidden = true;
@@ -1650,6 +1661,13 @@ html[data-layout="chronicle"][data-motion="calm"] .lx-ch-adv-cover[data-state="q
                 tripMap.on('style.load', () => { styleReady = true; applyProjection(); if (currentTripData) { renderTripOnMap(currentTripData, tripFitted); if (composeLocation) drawBlurbPin(composeLocation.lat, composeLocation.lng); } });
                 bindMapEvents();
                 armWatch();
+                // Start where the route is (from the list's sketch), not on the whole world.
+                const pp = previewPts(tripsById.get(id) || {});
+                if (pp.length) {
+                    const la = pp.map((q) => q[0]), ln = pp.map((q) => q[1]);
+                    tripBounds = [[Math.min.apply(null, ln), Math.min.apply(null, la)], [Math.max.apply(null, ln), Math.max.apply(null, la)]];
+                    fitTrip(false); previewFit = true;
+                }
             } catch (e) { tripMap = null; showBanner('The map could not start on this device.'); }
         }
         loadTripDetail(id);
@@ -1665,7 +1683,7 @@ html[data-layout="chronicle"][data-motion="calm"] .lx-ch-adv-cover[data-state="q
         currentTripId = null; currentTripData = null; placingMode = false; blurbPlacingMode = false; composeLocation = null; visitsLoaded = false; timelinePage = 1; styleReady = false;
         $('place-hint').classList.remove('active'); $('blurb-pin-hint').classList.remove('active');
         try { history.replaceState(null, '', location.pathname + location.search); } catch (e) { /* sandboxed */ }
-        if (checkThumbStyle()) renderAdventures();
+        if (checkThumbStyle()) renderAdventures(); else if (allTrips.length) hydrateCovers($('trips-list'));
         loadAdventures();
         if (openerEl && document.contains(openerEl)) { try { openerEl.focus({ preventScroll: true }); } catch (e) { /* gone */ } }
     }
@@ -1779,7 +1797,7 @@ html[data-layout="chronicle"][data-motion="calm"] .lx-ch-adv-cover[data-state="q
                 tripMap.addLayer({ id: 'adv-line', type: 'line', source: 'adv-line', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': c.primary, 'line-width': 3, 'line-opacity': 0.95 } });
             }
         }
-        tripMap.addLayer({ id: 'adv-dots', type: 'circle', source: 'adv-pts', minzoom: p.detailZoom,
+        tripMap.addLayer({ id: 'adv-dots', type: 'circle', source: 'adv-pts', minzoom: p.detailZoom, layout: { visibility: p.dotsOn ? 'visible' : 'none' },
             paint: { 'circle-color': p.speed ? SPEED_COLOR : c.primary, 'circle-radius': ['interpolate', ['linear'], ['zoom']].concat(p.dots), 'circle-stroke-width': 1, 'circle-stroke-color': 'rgba(255,255,255,0.6)', 'circle-opacity': ['interpolate', ['linear'], ['zoom'], p.detailZoom, 0, p.detailZoom + 2, 1] } });
         tripMap.addSource('adv-ends', { type: 'geojson', data: { type: 'FeatureCollection', features: [
             { type: 'Feature', geometry: { type: 'Point', coordinates: [locs[0].lng, locs[0].lat] }, properties: { k: 'start' } },
@@ -1787,13 +1805,13 @@ html[data-layout="chronicle"][data-motion="calm"] .lx-ch-adv-cover[data-state="q
         tripMap.addLayer({ id: 'adv-ends', type: 'circle', source: 'adv-ends', paint: { 'circle-radius': 6, 'circle-color': ['case', ['==', ['get', 'k'], 'start'], tokenColor('--bg', '#1a1a1a'), c.primary], 'circle-stroke-width': 2, 'circle-stroke-color': ['case', ['==', ['get', 'k'], 'start'], c.primary, '#ffffff'] } });
         renderPlaceMarkers(data.places || []);
         let all = locs.map((l) => [l.lng, l.lat]);
-        Object.keys(data.member_locations || {}).forEach((username, i) => {
+        Object.keys(p.members ? (data.member_locations || {}) : {}).forEach((username, i) => {
             const ml = data.member_locations[username] || [];
             if (!ml.length) return;
             const color = c.members[i % c.members.length];
             all = all.concat(ml.map((l) => [l.lng, l.lat]));
             tripMap.addSource('member-pts-' + i, { type: 'geojson', data: { type: 'FeatureCollection', features: ml.map((l) => ({ type: 'Feature', geometry: { type: 'Point', coordinates: [l.lng, l.lat] }, properties: { timestamp: l.timestamp, speed: l.speed, member: username } })) } });
-            tripMap.addLayer({ id: 'member-dots-' + i, type: 'circle', source: 'member-pts-' + i, minzoom: p.detailZoom,
+            tripMap.addLayer({ id: 'member-dots-' + i, type: 'circle', source: 'member-pts-' + i, minzoom: p.detailZoom, layout: { visibility: p.dotsOn ? 'visible' : 'none' },
                 paint: { 'circle-color': color, 'circle-radius': ['interpolate', ['linear'], ['zoom']].concat(p.dots), 'circle-stroke-width': 1, 'circle-stroke-color': 'rgba(255,255,255,0.6)', 'circle-opacity': ['interpolate', ['linear'], ['zoom'], p.detailZoom, 0, p.detailZoom + 2, 1] } });
             if (ml.length > 1) {
                 const lf = lineSegments(ml, p.lineGapMs);
@@ -1805,7 +1823,7 @@ html[data-layout="chronicle"][data-motion="calm"] .lx-ch-adv-cover[data-state="q
         });
         const lngs = all.map((q) => q[0]), lats = all.map((q) => q[1]);
         tripBounds = [[Math.min.apply(null, lngs), Math.min.apply(null, lats)], [Math.max.apply(null, lngs), Math.max.apply(null, lats)]];
-        if (!keepView) { tripFitted = true; fitTrip(true); }
+        if (!keepView) { tripFitted = true; fitTrip(!previewFit); previewFit = false; }
         const li = tripsById.get(Number(data.id)), km = li ? exactKm(li) : null;
         const infoText = (km != null ? fmtDist(km) + ' ' + distUnit() + ', ' : '') + num(data.total_location_count || locs.length) + ' points';
         tripMap.once('idle', () => hideMapLoading(infoText));
@@ -1826,7 +1844,7 @@ html[data-layout="chronicle"][data-motion="calm"] .lx-ch-adv-cover[data-state="q
     function renderPlaceMarkers(places) {
         if (!tripMap) return;
         ['place-circles', 'place-markers'].forEach(dropLayer);
-        if (!places.length) return;
+        if (!places.length || !mapPrefs().pins) return;
         const c = colors();
         tripMap.addSource('place-circles', { type: 'geojson', data: { type: 'FeatureCollection', features: places.map((p) => ({ type: 'Feature', geometry: { type: 'Polygon', coordinates: [makeCircle(p.longitude, p.latitude, p.radius || 100)] }, properties: { id: p.id, name: p.name } })) } });
         tripMap.addLayer({ id: 'place-circles', type: 'fill', source: 'place-circles', paint: { 'fill-color': c.sky, 'fill-opacity': 0.12 } });

@@ -766,28 +766,53 @@ html[data-layout="chronicle"][data-motion="calm"] .lx-ch-pl-view .maplibregl-ctr
         }
         return e && e.sig === sigOf(p) ? e : null;
     }
-    function fetchDetail(p) {
+    // The server answers at once: a finished payload, a stale one with `computing`
+    // (the scan is re-running in the background), or `pending` (nothing yet). Poll
+    // until it settles; `onInterim` receives any stale payload meanwhile, and `first`
+    // resolves with the first response so other work need not wait for the scan.
+    const POLL_MS = 1500, POLL_MAX_MS = 4000, POLL_GIVEUP_MS = 10 * 60 * 1000;
+    const detailListeners = new Map();       // id -> Set<fn(d)> for stale payloads
+    function fetchDetail(p, kickOnly) {
         const id = p.id;
-        if (detailFlight.has(id)) return detailFlight.get(id);
+        if (detailFlight.has(id)) return kickOnly ? Promise.resolve() : detailFlight.get(id);
         const sig = sigOf(p);
-        const pr = rfetch('/api/places/' + id + '/', { toast: false }).then(d => {
-            if (!d || typeof d !== 'object') throw new Error('bad detail');
-            const e = { d: d, at: Date.now(), sig: sig };
-            detailMem.set(id, e);
-            store.set(KEY_DETAIL + id, JSON.stringify(e));
-            return d;
-        });
-        detailFlight.set(id, pr);
-        const clear = () => { if (detailFlight.get(id) === pr) detailFlight.delete(id); };
-        pr.then(clear, clear);
-        return pr;
+        let firstResolve;
+        const first = new Promise(r => { firstResolve = r; });
+        const done = (async () => {
+            const t0 = Date.now();
+            let wait = POLL_MS;
+            for (;;) {
+                let d;
+                try { d = await rfetch('/api/places/' + id + '/?async=1', { toast: false }); }
+                catch (e) { firstResolve(); throw e; }
+                if (!d || typeof d !== 'object') { firstResolve(); throw new Error('bad detail'); }
+                firstResolve();
+                if (!d.pending && !d.computing) {
+                    const e = { d: d, at: Date.now(), sig: sig };
+                    detailMem.set(id, e);
+                    store.set(KEY_DETAIL + id, JSON.stringify(e));
+                    return d;
+                }
+                if (kickOnly) return d;
+                if (!d.pending) { const ls = detailListeners.get(id); if (ls) ls.forEach(fn => { try { fn(d); } catch (e) {} }); }
+                if (Date.now() - t0 > POLL_GIVEUP_MS) throw new Error('detail timed out');
+                await new Promise(r => setTimeout(r, wait));
+                wait = Math.min(POLL_MAX_MS, Math.round(wait * 1.3));
+            }
+        })();
+        done.first = first;
+        if (kickOnly) return done;        // a warm-up must never stand in for the real, polling request
+        detailFlight.set(id, done);
+        const clear = () => { if (detailFlight.get(id) === done) detailFlight.delete(id); };
+        done.then(clear, clear);
+        return done;
     }
     function prefetchDetail(id) {
         const p = placesById.get(id);
         if (!p) return Promise.resolve();
         const c = cachedDetail(p);
         if (c && Date.now() - c.at < DETAIL_FRESH_MS) return Promise.resolve();
-        return fetchDetail(p).then(() => {}, () => {});
+        return fetchDetail(p, true).then(() => {}, () => {});
     }
     let hoverTimer = 0;
     function hoverPrefetch(el) {
@@ -1220,10 +1245,10 @@ html[data-layout="chronicle"][data-motion="calm"] .lx-ch-pl-view .maplibregl-ctr
     function statCell(value, label, extra) { return '<div class="lx-ch-stat' + (extra || '') + '"><span class="lx-ch-stat-value">' + value + '</span><span class="lx-ch-stat-label">' + esc(label) + '</span></div>'; }
     function statsHtml(p, d) {
         const days = d ? (d.days || []) : null;
-        const capped = days && days.length >= 100;
+        const dayN = d ? (Number(d.day_count) >= 0 && d.day_count != null ? Number(d.day_count) : days.length) : 0;
         const last = (d && d.last_seen) || p.last_seen;
         return statCell(esc(((d ? Number(d.point_count) : Number(p.point_count)) || 0).toLocaleString()), 'points')
-            + statCell(days ? esc(days.length + (capped ? '+' : '')) : skelValue(3), 'days')
+            + statCell(d ? esc(dayN.toLocaleString()) : skelValue(3), 'days')
             + (d ? '<button type="button" class="lx-ch-stat lx-ch-pl-statbtn" data-act="time" data-s="' + (Number(d.time_spent) || 0) + '" aria-label="Time spent: ' + esc(fmtDurFull(d.time_spent)) + '. Switch between hours and minutes."><span class="lx-ch-stat-value">' + esc(timeRaw ? fmtDurMins(d.time_spent) : fmtDurFull(d.time_spent)) + '</span><span class="lx-ch-stat-label">time spent</span></button>'
                 : statCell(skelValue(6), 'time spent'))
             + statCell(esc(Math.round(Number(p.radius_m) || 0).toLocaleString() + ' m'), 'radius')
@@ -1311,11 +1336,20 @@ html[data-layout="chronicle"][data-motion="calm"] .lx-ch-pl-view .maplibregl-ctr
         if (hit) { shown = JSON.stringify(hit.d); renderDetail(c, hit.d); }
         const stale = !hit || (Date.now() - hit.at) > DETAIL_FRESH_MS;
         if (!stale) { startPoints(c, Promise.resolve()); return; }
+        const listener = d => {
+            if (!cur || cur.token !== c.token) return;
+            const j = JSON.stringify(d);
+            if (j !== shown) { shown = j; renderDetail(c, d); }
+        };
+        if (!detailListeners.has(p.id)) detailListeners.set(p.id, new Set());
+        detailListeners.get(p.id).add(listener);
         const pr = fetchDetail(p);
-        startPoints(c, pr.catch(() => {}));
+        const unlisten = () => { const ls = detailListeners.get(p.id); if (ls) { ls.delete(listener); if (!ls.size) detailListeners.delete(p.id); } };
+        pr.then(unlisten, unlisten);
+        startPoints(c, (pr.first || Promise.resolve()).catch(() => {}));
         pr.then(d => {
             if (!cur || cur.token !== c.token) return;
-            if (JSON.stringify(d) !== shown) renderDetail(c, d);
+            if (JSON.stringify(d) !== shown) { shown = JSON.stringify(d); renderDetail(c, d); }
         }, () => {
             if (!cur || cur.token !== c.token || hit) return;      // a cached view is still showing: stay quiet
             renderDetailError(c);
@@ -1357,7 +1391,7 @@ html[data-layout="chronicle"][data-motion="calm"] .lx-ch-pl-view .maplibregl-ctr
             if (title) title.innerHTML = 'Visit history';
             return;
         }
-        if (title) title.innerHTML = 'Visit history <small>' + esc(plural(days.length, 'day', 'days') + (allDays.length >= 100 ? ', most recent' : '')) + '</small>';
+        if (title) title.innerHTML = 'Visit history <small>' + esc(plural(Number(d.day_count) > 0 ? Number(d.day_count) : days.length, 'day', 'days')) + '</small>';
         const oldest = days[days.length - 1].date;
         const span = Math.max(1, epochDay(localToday()) - epochDay(oldest));
         const maxT = Math.max.apply(null, days.map(x => Number(x.time_spent) || 0).concat([0]));
