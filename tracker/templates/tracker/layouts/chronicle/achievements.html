@@ -217,4 +217,115 @@ html[data-layout="chronicle"] main#main-content .map-tip { background: var(--bg-
     html[data-layout="chronicle"] main#main-content .hero-title { font-size: 26px; }
     html[data-layout="chronicle"] main#main-content .tbl-wrap { max-height: 380px; }
 }
+/* Clickable counts and records: a tile that goes somewhere is a real link with a quiet hint line. */
+html[data-layout="chronicle"] main#main-content a.lx-ch-ach-link { display: block; color: inherit; text-decoration: none; cursor: pointer; }
+html[data-layout="chronicle"] main#main-content a.lx-ch-ach-link:hover { border-color: var(--border-strong); }
+html[data-layout="chronicle"] main#main-content a.lx-ch-ach-link:focus-visible { outline: 2px solid var(--lx-ch-ring); outline-offset: 2px; }
+html[data-layout="chronicle"] main#main-content .lx-ch-ach-go {
+    display: block; margin-top: 10px; font-family: var(--font-mono); font-size: 11px; line-height: 1.3;
+    letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-dim); transition: color 120ms ease-out;
+}
+html[data-layout="chronicle"] main#main-content a.lx-ch-ach-link:hover .lx-ch-ach-go, html[data-layout="chronicle"] main#main-content a.lx-ch-ach-link:focus-visible .lx-ch-ach-go { color: var(--primary); }
+html[data-layout="chronicle"] main#main-content #col-sub a { color: inherit; text-decoration: underline; text-decoration-color: var(--border-strong); text-underline-offset: 3px; }
+html[data-layout="chronicle"] main#main-content #col-sub a:hover { text-decoration-color: var(--primary); }
+html[data-layout="chronicle"] main#main-content .tile, html[data-layout="chronicle"] main#main-content .pct-tile { min-height: 44px; }
+/* Flat table header: one hairline, small mono caps. Component skins paint th (black bars, accent
+   fills, double rules); this is deliberately specific enough to outrank all of them. Sticky headers
+   only gain a surface once the rows have scrolled under them. */
+html[data-layout="chronicle"] main#main-content table thead th, html[data-layout="chronicle"] main#main-content .tbl th {
+    position: sticky; top: 0; z-index: 2;
+    background: transparent; background-image: none; box-shadow: none; text-shadow: none; border-radius: 0;
+    border: 0; border-bottom: 1px solid var(--border-strong);
+    font-family: var(--font-mono); font-size: 11px; font-weight: 400; line-height: 1.3;
+    letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-muted); white-space: nowrap;
+}
+html[data-layout="chronicle"] main#main-content .lx-ch-scrolled table thead th { background: var(--bg); }
+html[data-layout="chronicle"] main#main-content table thead tr, html[data-layout="chronicle"] main#main-content table thead { background: none; }
+html[data-layout="chronicle"] main#main-content table thead th.sortable:hover, html[data-layout="chronicle"] main#main-content table thead th.sortable.active-sort { color: var(--text); }
+html[data-layout="chronicle"] main#main-content table tbody tr td { background: transparent; }
+html[data-layout="chronicle"] main#main-content table tbody tr:hover td { background: transparent; }
+{% endblock %}
+
+{% block extra_js %}
+{{ block.super }}
+<script>
+// A scrolled table lets its sticky header take a surface (flat at rest).
+document.addEventListener('scroll', function (e) {
+    var el = e.target;
+    if (el && el.classList && (el.classList.contains('table-responsive') || el.classList.contains('tbl-wrap'))) el.classList.toggle('lx-ch-scrolled', el.scrollTop > 2);
+}, { capture: true, passive: true });
+// Clickable counts. The classic page draws the tiles; this turns the ones that name places or records
+// into links: Nature & culture counts open a map of exactly those places, the US towns tile and the
+// towns-collected line open a dark map of each town's outline with your track inside it, the longest
+// activity opens that activity, and flights / cell sites / journals / health open their own pages.
+(function () {
+    var MAP = '/achievements/map/';
+    var NATURE = { 'parks & nature': 'park', 'museums & landmarks': 'culture', 'beaches': 'beach', 'places to eat & drink': 'food' };
+    var GOTO = {
+        'flights': ['/flights/', 'Open Flights'], 'flown': ['/flights/', 'Open Flights'], 'favourite route': ['/flights/', 'Open Flights'],
+        'aircraft types': ['/flights/', 'Open Flights'], 'cell sites seen': ['/cells/', 'Open Cell signal'],
+        'longest journal streak': ['/journals/', 'Open Journals'], 'activities recorded': ['/activities/', 'Open Activities'],
+        'steps': ['/health/', 'Open Health'], '10k-step days': ['/health/', 'Open Health'], 'walked & run': ['/health/', 'Open Health'],
+        'active kcal burned': ['/health/', 'Open Health'], 'workouts imported': ['/health/', 'Open Health']
+    };
+    var longest = null, longestAsked = false;
+
+    function linkify(el, href, hint) {
+        if (!el || el.tagName === 'A' || el.querySelector('a') || el.closest('a')) return;
+        var a = document.createElement('a');
+        a.className = el.className + ' lx-ch-ach-link';
+        a.href = href;
+        if (el.title) a.title = el.title;
+        a.style.display = 'block';
+        while (el.firstChild) a.appendChild(el.firstChild);
+        var go = document.createElement('span');
+        go.className = 'lx-ch-ach-go'; go.textContent = hint;
+        a.appendChild(go);
+        el.parentNode.replaceChild(a, el);
+    }
+    function label(el) { var t = el.querySelector('.t'); return t ? t.textContent.trim().toLowerCase() : ''; }
+
+    function askLongest() {
+        if (longestAsked) return; longestAsked = true;
+        fetch('/api/achievements/longest-activity/', { credentials: 'same-origin' })
+            .then(function (r) { return r.ok ? r.json() : null; })
+            .then(function (d) { longest = d && d.found ? d : { url: '/activities/' }; decorate(); })
+            .catch(function () { longest = { url: '/activities/' }; decorate(); });
+    }
+
+    function decorate() {
+        document.querySelectorAll('#nature .tile').forEach(function (t) {
+            var k = NATURE[label(t)];
+            if (k) linkify(t, MAP + k + '/', 'View on a map');
+        });
+        document.querySelectorAll('.pct-tile').forEach(function (c) {
+            var h = c.querySelector('h3');
+            if (h && h.textContent.trim() === 'US towns') linkify(c, MAP + 'towns/', 'View on a map');
+        });
+        var sub = document.getElementById('col-sub');
+        if (sub && !sub.querySelector('a') && /towns collected/.test(sub.textContent)) {
+            var a = document.createElement('a');
+            a.href = MAP + 'towns/'; a.title = 'See every town on a map';
+            a.textContent = sub.textContent;
+            sub.textContent = ''; sub.appendChild(a);
+        }
+        document.querySelectorAll('#health .tile, #sky .tile').forEach(function (t) {
+            var l = label(t);
+            if (l === 'longest activity') {
+                if (!longest) { askLongest(); return; }
+                linkify(t, longest.url, 'Open the activity');
+            } else if (GOTO[l]) {
+                linkify(t, GOTO[l][0], GOTO[l][1]);
+            }
+        });
+    }
+    var queued = false;
+    function schedule() { if (queued) return; queued = true; requestAnimationFrame(function () { queued = false; try { decorate(); } catch (e) { /* the page works without the links */ } }); }
+    ['nature', 'health', 'sky', 'exp-tiles', 'collector', 'col-sub'].forEach(function (id) {
+        var el = document.getElementById(id);
+        if (el) new MutationObserver(schedule).observe(el, { childList: true, subtree: id === 'col-sub' ? false : true });
+    });
+    schedule();
+})();
+</script>
 {% endblock %}

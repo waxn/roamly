@@ -2673,6 +2673,7 @@ const addplaceSaveBtn = document.getElementById('addplace-save');
 
 let ctxLngLat = null;
 let ctxPointId = null;
+let ctxPointWhen = '';
 let ctxPoint = null;
 let addplaceMarker = null;
 let addplaceRadius = 150;
@@ -2690,19 +2691,51 @@ function deletableDotLayers() {
     return layers;
 }
 
+// The recorded point nearest a screen position, among every feature the page has loaded (the
+// decimated track and the detail layer), within `maxPx`. Suspects the user has hidden are skipped:
+// they are not on screen, so they must not be offered for deletion.
+function nearestLoadedPoint(pt, maxPx) {
+    let best = null, bestD = maxPx * maxPx;
+    const consider = (f) => {
+        const p = f && f.properties;
+        if (!p || p.id == null || !f.geometry || !f.geometry.coordinates) return;
+        if (hideSuspect && p.flag === 'suspect') return;
+        const s = map.project(f.geometry.coordinates);
+        const dx = s.x - pt.x, dy = s.y - pt.y, d = dx * dx + dy * dy;
+        if (d < bestD) { bestD = d; best = f; }
+    };
+    trackFeatures.forEach(list => list.forEach(consider));
+    accMap.forEach(consider);
+    return best;
+}
+
 map.on('contextmenu', (e) => {
     ctxLngLat = e.lngLat;
     ctxPoint = e.point;
     ctxCoordsEl.textContent = `${e.lngLat.lat.toFixed(5)}, ${e.lngLat.lng.toFixed(5)}`;
     ctxCopyCoordsBtn.textContent = 'copy coordinates';
 
-    // Is an individual GPS point under the cursor? If so, offer to delete it.
+    // Is an individual GPS point under the cursor? If so, offer to delete it. Rendered dots are
+    // tried first; failing that, the nearest point among everything loaded (any layer, any zoom,
+    // whichever device or source it came from, an imported flight fix included), so a point that
+    // is only drawn by the decimated track or sits under another layer is still deletable.
     ctxPointId = null;
+    ctxPointWhen = '';
     const layers = deletableDotLayers();
+    let hitProps = null;
     if (layers.length) {
         const hit = map.queryRenderedFeatures(e.point, { layers })
             .find(f => f.properties && f.properties.id != null);
-        if (hit) ctxPointId = hit.properties.id;
+        if (hit) hitProps = hit.properties;
+    }
+    if (!hitProps) {
+        const near = nearestLoadedPoint(e.point, 14);
+        if (near) hitProps = near.properties;
+    }
+    if (hitProps) {
+        ctxPointId = hitProps.id;
+        const when = hitProps.timestamp ? new Date(hitProps.timestamp) : (hitProps.ts ? new Date(hitProps.ts * 1000) : null);
+        ctxPointWhen = when && !isNaN(when) ? when.toLocaleString() : '';
     }
     ctxDeletePointBtn.style.display = (ctxPointId != null) ? '' : 'none';
 
@@ -2730,9 +2763,16 @@ ctxDeletePointBtn.addEventListener('click', async () => {
     if (ctxPointId == null) return;
     const id = ctxPointId;
     closeCtxMenu();
-    if (!await roamlyConfirm('Delete this GPS point? This cannot be undone.', {danger:true})) return;
+    const when = ctxPointWhen ? ` from ${ctxPointWhen}` : '';
+    if (!await roamlyConfirm(`Delete this GPS point${when}? It moves to the Trash, where it can be restored for 30 days (Diagnostics, Trash).`, {danger:true})) return;
     try {
-        const res = await fetch(`/api/locations/${id}/delete/`, { method: 'DELETE', headers: { 'X-CSRFToken': csrfToken } });
+        // The editor's delete: a full snapshot goes to the Trash and the edit can be undone,
+        // unlike the plain /api/locations/<id>/delete/ this menu used to call (a hard delete).
+        const res = await fetch('/api/editor/delete/', {
+            method: 'POST',
+            headers: { 'X-CSRFToken': csrfToken, 'Content-Type': 'application/json' },
+            body: JSON.stringify({ ids: [id] }),
+        });
         if (!res.ok) {
             const err = await res.json().catch(() => ({}));
             await roamlyAlert(err.error || 'Failed to delete point.');
@@ -2740,6 +2780,7 @@ ctxDeletePointBtn.addEventListener('click', async () => {
         }
         removeAccPointById(id);
         loadTrack(false);
+        if (window.roamlyToast) window.roamlyToast('Point moved to the Trash.', { type: 'success' });
     } catch (_) {
         await roamlyAlert('Failed to delete point.');
     }

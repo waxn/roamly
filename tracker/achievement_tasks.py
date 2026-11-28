@@ -87,6 +87,9 @@ _AIRPORT_ROLL_MPS = 55.0           # this fast at a large/medium airport: runway
 # as a flight once one is at cruise speed; 130 m/s clears a 120 m/s maglev.
 _AIR_FAST_MPS = _AIRPORT_ROLL_MPS
 _AIR_CRUISE_MPS = 130.0
+# Above any road or railway on Earth (the Qinghai-Tibet line tops out near 5,100 m,
+# at under 30 m/s): a fix this high that is also moving this fast was flown.
+_AIR_ALT_M = 6000.0
 _AIR_RUN_GAP_S = 3600              # a hole this long ends a run
 _ALT_MAX_ACC_M = 25.0
 _ALT_HYST_M = 5.0
@@ -211,15 +214,32 @@ class _FlightFilter:
     which suits a speed record but would lose the town you flew out of.
     """
 
-    def __init__(self, credit):
+    def __init__(self, credit, logged=None):
         self.credit = credit
         self.held = []
         self.flown = False
         self.fast = False
+        self.peak = 0.0   # fastest Doppler in the held run
         self.prev = None  # (lat, lon, epoch)
+        # (starts, ends): merged times a logged flight says the user was aloft.
+        self.logged = logged
 
-    def add(self, fix, lat, lon, ep, spd):
+    def _aloft(self, ep):
+        if not self.logged:
+            return False
+        from bisect import bisect_right
+        starts, ends = self.logged
+        i = bisect_right(starts, ep) - 1
+        return i >= 0 and ep <= ends[i]
+
+    def add(self, fix, lat, lon, ep, spd, alt=None):
         prev, self.prev = self.prev, (lat, lon, ep)
+        if self._aloft(ep):
+            # The flight log says the user was in the air: whatever this fix
+            # reads, it is not a place visited. (A lone fix, or one with no
+            # speed at all, can't prove that on its own.)
+            self.close()
+            return
         if prev and ep - prev[2] > _AIR_RUN_GAP_S:
             self.close()
         if spd is not None and not 0 <= spd < _HOP_MAX_MPS:
@@ -238,18 +258,29 @@ class _FlightFilter:
             self.credit(fix)
             return
         self.held.append(fix)
+        if spd is not None and spd > self.peak:
+            self.peak = spd
         # Doppler and displacement must agree: either alone can glitch, and one
         # bad reading must not throw away a whole train ride.
         if hop is not None and hop >= _AIR_CRUISE_MPS and (spd is None or spd >= _AIR_CRUISE_MPS):
             self.flown = True
+        # Fast and above anything that has a road or a rail under it.
+        if alt is not None and alt >= _AIR_ALT_M:
+            self.flown = True
 
     def close(self):
+        # A run of one has no displacement to corroborate it (a single imported
+        # or sparsely logged fix), but nothing on the ground reads cruise speed
+        # on Doppler, and a train ride is many fixes, not one.
+        if len(self.held) == 1 and self.peak >= _AIR_CRUISE_MPS:
+            self.flown = True
         if not self.flown:
             for fix in self.held:
                 self.credit(fix)
         self.held = []
         self.flown = False
         self.fast = False
+        self.peak = 0.0
 
 
 def _flight_windows(user):
@@ -270,6 +301,31 @@ def _flight_windows(user):
             # The date is the departure's local day: allow the widest offsets.
             out.append((day.timestamp() - 14 * 3600, day.timestamp() + 38 * 3600, ports))
     return out
+
+
+def _logged_flight_windows(user):
+    """Times a logged flight says the user was aloft, merged: ``(starts, ends)``
+    as epoch seconds, or None. Unpadded (the takeoff and the landing are the
+    flight's own times), unlike `_flight_windows`, which suits a speed record.
+    A recorded track's own span counts too. Date-only flights have no times and
+    add nothing here."""
+    from .models import Flight
+    spans = []
+    for f in Flight.objects.filter(user=user):
+        for a, b in ((f.actual_dep, f.actual_arr), (f.sched_dep, f.sched_arr), (f.track_start, f.track_end)):
+            if a and b and b > a:
+                spans.append((a.timestamp(), b.timestamp()))
+                break
+    if not spans:
+        return None
+    spans.sort()
+    merged = [list(spans[0])]
+    for a, b in spans[1:]:
+        if a <= merged[-1][1]:
+            merged[-1][1] = max(merged[-1][1], b)
+        else:
+            merged.append([a, b])
+    return [m[0] for m in merged], [m[1] for m in merged]
 
 
 def _ground_speed_records(speed_top, mode_top, airborne, flights):
@@ -495,7 +551,11 @@ def _history_pass(user, prog):
     from .models import Device, Location
     from .views import _gated_distance_segments
 
-    devices = list(Device.objects.filter(user=user).values_list('id', flat=True))
+    from .flight_points import FLIGHT_KML_DEVICE
+    # Imported flight tracks are somebody's flight path, not the user's own movement.
+    devices = list(Device.objects.filter(user=user).exclude(device_id=FLIGHT_KML_DEVICE)
+                   .values_list('id', flat=True))
+    logged = _logged_flight_windows(user)
     from django.db.models import Count
     counts = dict(
         Location.objects.filter(device_id__in=devices).order_by()
@@ -585,7 +645,7 @@ def _history_pass(user, prog):
         alt_ref = None
         alt_ts = None
         jr = None  # current journey
-        air = _FlightFilter(credit)
+        air = _FlightFilter(credit, logged)
 
         def close_journey():
             nonlocal jr
@@ -623,7 +683,7 @@ def _history_pass(user, prog):
                     continue
 
                 ep = ts.timestamp()
-                air.add((lat, lon, ts, acc, city, state, country, cc, d), lat, lon, ep, spd)
+                air.add((lat, lon, ts, acc, city, state, country, cc, d), lat, lon, ep, spd, alt)
 
                 if (acc is None or acc <= 100) and local.hour < 5:
                     night_counts[(round(lat * _HOME_CELL), round(lon * _HOME_CELL))] += 1
@@ -1429,6 +1489,27 @@ def classify_poi(name, category):
     return out
 
 
+# What each tile of Nature & culture counts, and what its map highlights: one definition, so the
+# number on the tile is exactly the number of places the map shows. `food` is the tile's "places to
+# eat & drink" (a restaurant, a café or a bar).
+POI_KINDS = {
+    'park': ('Parks & nature', {'park'}),
+    'culture': ('Museums & landmarks', {'culture'}),
+    'beach': ('Beaches', {'beach'}),
+    'food': ('Places to eat & drink', {'food', 'cafe', 'bar'}),
+    'cafe': ('Cafés', {'cafe'}),
+    'bar': ('Bars', {'bar'}),
+    'fuel': ('Fuel stops', {'fuel'}),
+    'grocery': ('Grocery stores', {'grocery'}),
+    'store': ('Stores', {'store'}),
+}
+
+
+def poi_in_kind(buckets, kind):
+    """True when a POI whose `classify_poi` buckets are `buckets` counts toward `kind`."""
+    return bool(set(buckets) & POI_KINDS[kind][1])
+
+
 def _places(user, metrics, home):
     from .models import Visit, StatsSnapshot
 
@@ -1484,10 +1565,10 @@ def _places(user, metrics, home):
     metrics['new_places_this_year'] = (sum(1 for p in poi.values()
                                            if timezone.localtime(p['first']).year == this_year)
                                        if poi else None)
-    metrics['parks'] = len([p for p in poi.values() if 'park' in p['buckets']]) if poi else None
-    metrics['culture'] = len([p for p in poi.values() if 'culture' in p['buckets']]) if poi else None
-    metrics['beaches'] = len([p for p in poi.values() if 'beach' in p['buckets']]) if poi else None
-    metrics['food_places'] = (len([p for p in poi.values() if p['buckets'] & {'food', 'cafe', 'bar'}])
+    metrics['parks'] = len([p for p in poi.values() if poi_in_kind(p['buckets'], 'park')]) if poi else None
+    metrics['culture'] = len([p for p in poi.values() if poi_in_kind(p['buckets'], 'culture')]) if poi else None
+    metrics['beaches'] = len([p for p in poi.values() if poi_in_kind(p['buckets'], 'beach')]) if poi else None
+    metrics['food_places'] = (len([p for p in poi.values() if poi_in_kind(p['buckets'], 'food')])
                               if poi else None)
 
     commute = None
@@ -1613,11 +1694,11 @@ def _extras(user, metrics):
         n = acts.count()
         if n:
             lg = acts.exclude(distance_km__isnull=True).order_by('-distance_km').values(
-                'kind', 'title', 'distance_km', 'start_time').first()
+                'id', 'kind', 'title', 'distance_km', 'start_time').first()
             out['activities'] = {
                 'count': n,
                 'by_kind': dict(Counter(acts.values_list('kind', flat=True))),
-                'longest': ({'kind': lg['kind'], 'title': lg['title'], 'km': round(lg['distance_km'], 1),
+                'longest': ({'id': lg['id'], 'kind': lg['kind'], 'title': lg['title'], 'km': round(lg['distance_km'], 1),
                              'date': timezone.localtime(lg['start_time']).date().isoformat()} if lg else None),
                 'fastest_kmh': round(acts.aggregate(m=Max('max_speed_kmh'))['m'] or 0, 1),
             }

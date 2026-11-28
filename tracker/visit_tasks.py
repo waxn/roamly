@@ -59,7 +59,7 @@ def _visit_worker(user_id):
     # worker process unless it is closed explicitly. log_writer.py documents
     # the same hazard: under real traffic this leaks until max_connections.
     close_old_connections()
-    from .models import Location, Visit, VisitJob, POI
+    from .models import Device, Location, Visit, VisitJob, POI
     
     MIN_DURATION_S = 300  # 5 minutes
     RADIUS_M = 150
@@ -92,6 +92,12 @@ def _visit_worker(user_id):
                    .values_list('device_id', flat=True)
                    .distinct())
         
+        # Imported flight tracks are somebody's flight path, not stays on the ground: their
+        # points are marked processed without ever forming a Visit (flight_points.py).
+        from .flight_points import FLIGHT_KML_DEVICE
+        flight_devices = set(Device.objects.filter(user_id=user_id, device_id=FLIGHT_KML_DEVICE)
+                             .values_list('id', flat=True))
+
         for device_id in devices:
             while True:
                 # Check stop flag
@@ -109,7 +115,11 @@ def _visit_worker(user_id):
 
                 if not locations:
                     break
-                
+
+                if device_id in flight_devices:
+                    Location.objects.filter(id__in=[l.id for l in locations]).update(processed_for_visits=True)
+                    continue
+
                 # Active visit state
                 current_visit = None
                 visits_to_create = []

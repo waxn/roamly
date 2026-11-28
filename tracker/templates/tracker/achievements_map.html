@@ -1,0 +1,424 @@
+{% extends "tracker/base.html" %}
+{% comment %}
+The map behind a clickable Achievements count (/achievements/map/<kind>/), served by
+tracker/achievement_map.py. `towns` is a dark map: each visited town's outline filled and stroked, and your
+own track inside it drawn on top (fetched per town, lazily). Every other kind (parks, museums, beaches,
+places to eat...) is a point per place you visited, on the basemap you chose. Same basemap list as the map
+and Adventures pages (#roamly-basemaps). Layout-agnostic: classes are lx-am-, colours are tokens.
+{% endcomment %}
+{% block title %}{{ kind_label }} - Roamly{% endblock %}
+
+{% block extra_css %}
+.lx-am { position: relative; height: calc(100dvh - var(--nav-h, 60px)); min-height: 360px; overflow: hidden; background: var(--bg); }
+.lx-am [hidden] { display: none !important; }
+.lx-am-map { position: absolute; inset: 0; }
+.lx-am-map .maplibregl-canvas { outline: none; }
+.lx-am-head {
+    position: absolute; z-index: 5; top: 16px; left: 16px; max-width: min(420px, calc(100% - 32px));
+    padding: 12px 16px 14px; background: var(--bg-elevated); border: 1px solid var(--border);
+    border-radius: var(--r-3, 0px);
+}
+.lx-am-back {
+    display: inline-flex; align-items: center; gap: 4px; min-height: 28px; margin: 0 0 4px; padding: 0;
+    font-family: var(--font-mono); font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase;
+    color: var(--text-muted); text-decoration: none;
+}
+.lx-am-back:hover { color: var(--text); }
+.lx-am-back:focus-visible, .lx-am button:focus-visible, .lx-am select:focus-visible, .lx-am input:focus-visible, .lx-am-row:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.lx-am-head h1 { margin: 0; font-family: var(--font-display); font-size: 26px; line-height: 1.15; font-weight: 500; letter-spacing: -0.012em; color: var(--text); }
+.lx-am-sub { margin: 6px 0 0; font-size: 13px; line-height: 1.5; color: var(--text-muted); }
+.lx-am-sub b { font-family: var(--font-mono); font-weight: 400; color: var(--text); font-variant-numeric: tabular-nums; }
+.lx-am-tools { position: absolute; z-index: 5; top: 16px; right: 16px; display: flex; gap: 8px; align-items: center; }
+.lx-am-btn, .lx-am-sel {
+    box-sizing: border-box; min-height: 36px; padding: 0 12px; background: var(--bg-elevated); color: var(--text);
+    border: 1px solid var(--border); border-radius: var(--r-2, 0px); font-family: var(--font-body); font-size: 13px; font-weight: 500; cursor: pointer;
+}
+.lx-am-btn:hover, .lx-am-sel:hover { border-color: var(--border-strong); }
+.lx-am-sel { max-width: 180px; }
+.lx-am-panel {
+    position: absolute; z-index: 5; top: 88px; bottom: 16px; right: 16px; width: 320px; display: flex; flex-direction: column;
+    background: var(--bg-elevated); border: 1px solid var(--border); border-radius: var(--r-3, 0px); overflow: hidden;
+}
+.lx-am-panel-h { display: flex; gap: 8px; align-items: center; padding: 12px 12px 8px; border-bottom: 1px solid var(--border); }
+.lx-am-find { flex: 1; min-width: 0; box-sizing: border-box; min-height: 36px; padding: 0 10px; background: var(--bg-input); color: var(--text); border: 1px solid var(--border); border-radius: var(--r-2, 0px); font-size: 13px; }
+.lx-am-list { flex: 1; overflow-y: auto; overscroll-behavior: contain; margin: 0; padding: 0; list-style: none; }
+.lx-am-row { display: flex; align-items: baseline; gap: 12px; width: 100%; box-sizing: border-box; min-height: 44px; padding: 10px 14px; background: none; border: 0; border-bottom: 1px solid var(--border); text-align: left; color: var(--text); cursor: pointer; font: inherit; }
+.lx-am-row:hover, .lx-am-row.on { background: color-mix(in srgb, var(--primary) 10%, transparent); }
+.lx-am-row .nm { flex: 1; min-width: 0; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lx-am-row .nm small { display: block; margin-top: 1px; font-size: 12px; color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; }
+.lx-am-row .n { flex: none; font-family: var(--font-mono); font-size: 12px; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.lx-am-note { padding: 16px 14px; font-size: 13px; line-height: 1.55; color: var(--text-muted); }
+.lx-am-sk { height: 12px; margin: 16px 14px; border-radius: var(--r-1, 0px); background: color-mix(in srgb, var(--text) 8%, transparent); }
+.lx-am-banner { position: absolute; z-index: 6; left: 50%; bottom: 24px; transform: translateX(-50%); display: flex; gap: 12px; align-items: center; max-width: calc(100% - 32px); padding: 10px 14px; background: var(--bg-elevated); border: 1px solid var(--border-strong); border-radius: var(--r-2, 0px); font-size: 13px; color: var(--text); }
+.lx-am-legend { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 10px 0 0; padding: 0; list-style: none; font-size: 12px; color: var(--text-muted); }
+.lx-am-legend i { display: inline-block; width: 12px; height: 12px; margin-right: 6px; vertical-align: -1px; border: 1.5px solid var(--primary); background: color-mix(in srgb, var(--primary) 25%, transparent); }
+.lx-am-legend i.ln { height: 0; border-width: 0 0 2px; background: none; border-color: var(--clay-sky, var(--text-muted)); vertical-align: 3px; }
+.lx-am-legend i.dot { border-radius: 50%; background: var(--primary); }
+.lx-am .maplibregl-popup-content { background: var(--bg-elevated); color: var(--text); border: 1px solid var(--border-strong); border-radius: var(--r-2, 0px); padding: 10px 12px; font-size: 13px; line-height: 1.5; box-shadow: none; }
+.lx-am .maplibregl-popup-tip { display: none; }
+.lx-am-pop b { display: block; font-size: 14px; font-weight: 500; }
+.lx-am-pop span { color: var(--text-muted); font-family: var(--font-mono); font-size: 12px; }
+.lx-am-pop a { color: var(--link); }
+@media (max-width: 768px) {
+    .lx-am { height: calc(100dvh - var(--nav-h, 0px) - var(--bottom-nav-height, 0px)); }
+    .lx-am-head { top: 8px; left: 8px; right: 8px; max-width: none; padding: 10px 12px 12px; }
+    .lx-am-head h1 { font-size: 22px; }
+    .lx-am-tools { top: auto; bottom: 16px; right: 8px; }
+    .lx-am-btn, .lx-am-sel { min-height: 44px; }
+    .lx-am-panel { top: auto; left: 8px; right: 8px; bottom: 68px; width: auto; height: 46%; }
+    .lx-am-banner { bottom: 76px; }
+    .lx-am-row { min-height: 48px; }
+}
+@media (prefers-reduced-motion: reduce) { .lx-am * { transition: none !important; animation: none !important; } }
+{% endblock %}
+
+{% block content %}
+<div class="lx-am" id="am" data-kind="{{ kind }}" data-towns="{% if is_towns %}1{% else %}0{% endif %}" data-tile-qs="{{ tile_qs }}">
+    <div class="lx-am-map" id="am-map" role="application" aria-label="{{ kind_label }} map"></div>
+
+    <header class="lx-am-head">
+        <a class="lx-am-back" href="{% url 'tracker:achievements' %}">&lsaquo; Achievements</a>
+        <h1>{{ kind_label }}</h1>
+        <p class="lx-am-sub" id="am-sub" aria-live="polite">Loading&hellip;</p>
+        <ul class="lx-am-legend" id="am-legend" hidden></ul>
+    </header>
+
+    <div class="lx-am-tools">
+        <select class="lx-am-sel" id="am-bm" aria-label="Basemap"></select>
+        <button type="button" class="lx-am-btn" id="am-list-btn" aria-expanded="true" aria-controls="am-panel">List</button>
+    </div>
+
+    <aside class="lx-am-panel" id="am-panel" aria-label="{{ kind_label }}">
+        <div class="lx-am-panel-h"><input class="lx-am-find" id="am-find" type="search" placeholder="Filter" aria-label="Filter the list" autocomplete="off"></div>
+        <ul class="lx-am-list" id="am-list"><li><div class="lx-am-sk" style="width:70%"></div><div class="lx-am-sk" style="width:55%"></div><div class="lx-am-sk" style="width:62%"></div></li></ul>
+    </aside>
+
+    <div class="lx-am-banner" id="am-banner" role="status" hidden><span id="am-banner-msg"></span><button type="button" class="lx-am-btn" id="am-banner-retry">Retry</button></div>
+</div>
+{{ basemaps|json_script:"roamly-basemaps" }}
+{% endblock %}
+
+{% block extra_js %}
+<script>
+(function () {
+    'use strict';
+    var root = document.getElementById('am');
+    if (!root) return;
+    var KIND = root.dataset.kind, IS_TOWNS = root.dataset.towns === '1', TILE_QS = root.dataset.tileQs || '';
+    function $(id) { return document.getElementById(id); }
+    function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+    function sget(k, d) { try { var v = localStorage.getItem(k); return v == null ? d : v; } catch (e) { return d; } }
+    function sset(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* private mode */ } }
+    function num(v) { return Number(v || 0).toLocaleString(); }
+    function fmtSecs(s) {
+        s = Math.round(s || 0);
+        if (s < 60) return s ? '<1m' : '0m';
+        var d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600), m = Math.floor(s % 3600 / 60);
+        return [d ? d + 'd' : '', h ? h + 'h' : '', !d && m ? m + 'm' : ''].filter(Boolean).join(' ') || '0m';
+    }
+    function fmtDay(iso) { var d = iso ? new Date(iso) : null; return d && !isNaN(d) ? d.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' }) : ''; }
+
+    // Theme tokens as colours MapLibre can parse (a token may be oklch or color-mix).
+    var probe = document.createElement('canvas').getContext('2d');
+    function tok(name, fallback) {
+        try {
+            var el = document.createElement('span');
+            el.style.color = 'var(' + name + ')'; el.style.display = 'none';
+            document.body.appendChild(el);
+            var c = getComputedStyle(el).color; el.remove();
+            probe.clearRect(0, 0, 1, 1); probe.fillStyle = '#000'; probe.fillStyle = c; probe.fillRect(0, 0, 1, 1);
+            var d = probe.getImageData(0, 0, 1, 1).data;
+            return 'rgb(' + d[0] + ',' + d[1] + ',' + d[2] + ')';
+        } catch (e) { return fallback; }
+    }
+
+    // ── Basemaps: the same list as the map page ──
+    function builtin() {
+        function raster(id, tiles, attr) { return { id: id, group: 'built-in', label: id, name: id, style: { version: 8, sources: { base: { type: 'raster', tiles: tiles, tileSize: 256, attribution: attr } }, layers: [{ id: 'base', type: 'raster', source: 'base' }] } }; }
+        var a = '&copy; OpenStreetMap contributors &copy; CARTO';
+        return [raster('Streets', ['https://basemaps.cartocdn.com/light_all/{z}/{x}/{y}.png' + TILE_QS], a), raster('Dark', ['https://basemaps.cartocdn.com/dark_all/{z}/{x}/{y}.png' + TILE_QS], a)];
+    }
+    var BASEMAPS = (function () {
+        try {
+            var el = $('roamly-basemaps'), list = el ? JSON.parse(el.textContent) : null;
+            if (Array.isArray(list)) { var ok = list.filter(function (b) { return b && b.id && b.style; }); if (ok.length) return ok; }
+        } catch (e) { /* built-ins */ }
+        return builtin();
+    })();
+    function isDark(b) { return /dark|night|black|noir/i.test((b.id || '') + ' ' + (b.name || '') + ' ' + (b.label || '')); }
+    function pickBasemap() {
+        var own = sget('roamly_ach_map_style', ''), saved = sget('roamly_map_tile_style', '');
+        var b = BASEMAPS.filter(function (x) { return x.id === own; })[0] || BASEMAPS.filter(function (x) { return x.id === saved; })[0];
+        // The towns map is a dark map unless the person picked a basemap for it themselves.
+        if (IS_TOWNS && !own && (!b || !isDark(b))) b = BASEMAPS.filter(isDark)[0] || b;
+        return b || BASEMAPS[0];
+    }
+    var basemap = pickBasemap();
+    function cloneStyle(s) { return typeof s === 'string' ? s : JSON.parse(JSON.stringify(s)); }
+    (function fillBasemapSelect() {
+        var sel = $('am-bm');
+        sel.innerHTML = BASEMAPS.map(function (b) { return '<option value="' + esc(b.id) + '">' + esc(b.label || b.name || b.id) + '</option>'; }).join('');
+        sel.value = basemap.id;
+        sel.addEventListener('change', function () {
+            var b = BASEMAPS.filter(function (x) { return x.id === sel.value; })[0];
+            if (!b) return;
+            basemap = b; sset('roamly_ach_map_style', b.id);
+            if (map) { styleReady = false; try { map.setStyle(cloneStyle(b.style), { diff: false }); } catch (e) { banner('That basemap could not be loaded.'); } armWatch(); }
+        });
+    })();
+
+    // ── Map ──
+    var map = null, styleReady = false, dataFC = null, watch = null, settled = false;
+    var C = {};
+    function colors() { C = { primary: tok('--primary', '#c2410c'), track: tok('--clay-sky', '#7cc4e8'), bg: tok('--bg', '#14160f'), halo: 'rgba(0,0,0,0.55)' }; }
+    function banner(msg) { $('am-banner-msg').textContent = msg; $('am-banner').hidden = false; }
+    function unbanner() { $('am-banner').hidden = true; }
+    function armWatch() {
+        clearTimeout(watch); settled = false; unbanner();
+        if (!map) return;
+        map.once('idle', function () { settled = true; clearTimeout(watch); unbanner(); });
+        watch = setTimeout(function () { if (!settled) banner('The map background is taking too long, or could not be loaded.'); }, 12000);
+    }
+    $('am-banner-retry').addEventListener('click', function () {
+        if (!map) return;
+        styleReady = false; try { map.setStyle(cloneStyle(basemap.style), { diff: false }); } catch (e) { /* stays on the banner */ } armWatch();
+    });
+
+    function initMap() {
+        if (!window.maplibregl) { banner('The map library did not load.'); return; }
+        colors();
+        map = new maplibregl.Map({ container: 'am-map', style: cloneStyle(basemap.style), center: [-40, 30], zoom: 1.4, attributionControl: { compact: true }, dragRotate: false, pitchWithRotate: false });
+        map.touchZoomRotate.disableRotation();
+        map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'bottom-right');
+        map.on('style.load', function () { styleReady = true; addLayers(); });
+        map.on('moveend', onMoveEnd);
+        armWatch();
+    }
+
+    function emptyFC() { return { type: 'FeatureCollection', features: [] }; }
+    function addLayers() {
+        if (!map || !dataFC) return;
+        ['am-track', 'am-track-case', 'am-fill', 'am-line', 'am-dots', 'am-dots-halo', 'am-sel'].forEach(function (id) { if (map.getLayer(id)) map.removeLayer(id); });
+        ['am-data', 'am-tracks', 'am-selsrc'].forEach(function (id) { if (map.getSource(id)) map.removeSource(id); });
+        if (IS_TOWNS) {
+            map.addSource('am-data', { type: 'geojson', data: dataFC, promoteId: 'id' });
+            map.addSource('am-tracks', { type: 'geojson', data: trackFC() });
+            map.addLayer({ id: 'am-fill', type: 'fill', source: 'am-data', paint: { 'fill-color': C.primary, 'fill-opacity': ['case', ['boolean', ['feature-state', 'on'], false], 0.5, ['boolean', ['feature-state', 'hover'], false], 0.38, 0.22] } });
+            map.addLayer({ id: 'am-line', type: 'line', source: 'am-data', paint: { 'line-color': C.primary, 'line-width': ['interpolate', ['linear'], ['zoom'], 4, 0.8, 12, 2], 'line-opacity': 0.95 } });
+            map.addLayer({ id: 'am-track-case', type: 'line', source: 'am-tracks', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': C.halo, 'line-width': ['interpolate', ['linear'], ['zoom'], 8, 2.5, 16, 6] } });
+            map.addLayer({ id: 'am-track', type: 'line', source: 'am-tracks', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': C.track, 'line-width': ['interpolate', ['linear'], ['zoom'], 8, 1.2, 16, 3], 'line-opacity': 0.95 } });
+            bindTownEvents();
+        } else {
+            map.addSource('am-data', { type: 'geojson', data: dataFC });
+            map.addLayer({ id: 'am-dots-halo', type: 'circle', source: 'am-data', paint: { 'circle-radius': ['+', 3, ['interpolate', ['linear'], ['sqrt', ['get', 'visits']], 1, 4, 10, 9, 30, 14]], 'circle-color': C.halo } });
+            map.addLayer({ id: 'am-dots', type: 'circle', source: 'am-data', paint: { 'circle-radius': ['interpolate', ['linear'], ['sqrt', ['get', 'visits']], 1, 4, 10, 9, 30, 14], 'circle-color': C.primary, 'circle-stroke-width': 1.5, 'circle-stroke-color': C.bg } });
+            bindPoiEvents();
+        }
+        if (activeId != null && IS_TOWNS) setOn(activeId, true);
+    }
+
+    var popup = null;
+    function showPopup(lngLat, html) {
+        if (popup) popup.remove();
+        popup = new maplibregl.Popup({ closeButton: false, offset: 10, maxWidth: '260px' }).setLngLat(lngLat).setHTML(html).addTo(map);
+    }
+
+    // ── Towns ──
+    var towns = [], tracks = {}, trackBusy = {}, trackQueue = [], inflight = 0, activeId = null, hoverId = null, eventsBound = false;
+    function trackFC() {
+        var feats = [];
+        Object.keys(tracks).forEach(function (id) { (tracks[id].lines || []).forEach(function (l) { feats.push({ type: 'Feature', geometry: { type: 'LineString', coordinates: l }, properties: { id: +id } }); }); });
+        return { type: 'FeatureCollection', features: feats };
+    }
+    function setOn(id, on) { if (map && styleReady && map.getSource('am-data')) { try { map.setFeatureState({ source: 'am-data', id: id }, { on: on }); } catch (e) { /* not in the source */ } } }
+    function setHover(id, on) { if (map && styleReady && map.getSource('am-data')) { try { map.setFeatureState({ source: 'am-data', id: id }, { hover: on }); } catch (e) { /* not in the source */ } } }
+    function townHtml(p) {
+        var t = tracks[p.id];
+        return '<div class="lx-am-pop"><b>' + esc(p.name) + (p.state ? ', ' + esc(p.state) : '') + '</b><span>' + num(p.points) + ' points · ' + fmtSecs(p.seconds) + '</span>'
+            + (p.first ? '<br><span>since ' + esc(fmtDay(p.first)) + '</span>' : '')
+            + (t ? '' : '<br><span>loading your track…</span>')
+            + '<br><a href="' + esc('/map/?' + new URLSearchParams({ city: p.name, state: p.state || '' }).toString()) + '">Open on the map</a></div>';
+    }
+    function bindTownEvents() {
+        if (eventsBound) return; eventsBound = true;
+        map.on('mousemove', 'am-fill', function (e) {
+            map.getCanvas().style.cursor = 'pointer';
+            var f = e.features && e.features[0]; if (!f) return;
+            if (hoverId !== f.id) { if (hoverId != null) setHover(hoverId, false); hoverId = f.id; setHover(hoverId, true); }
+        });
+        map.on('mouseleave', 'am-fill', function () { map.getCanvas().style.cursor = ''; if (hoverId != null) setHover(hoverId, false); hoverId = null; });
+        map.on('click', 'am-fill', function (e) { var f = e.features && e.features[0]; if (f) selectTown(f.properties.id, e.lngLat, false); });
+    }
+    function selectTown(id, lngLat, fit) {
+        id = +id;
+        if (activeId != null) setOn(activeId, false);
+        activeId = id; setOn(id, true);
+        var t = towns.filter(function (x) { return x.properties.id === id; })[0];
+        if (!t) return;
+        if (fit) { var b = bounds(t.geometry); if (b) map.fitBounds(b, { padding: 80, duration: 600, maxZoom: 15 }); }
+        showPopup(lngLat || center(t.geometry), townHtml(t.properties));
+        loadTrack(id, true);
+        markRow(id);
+    }
+    function loadTrack(id, urgent) {
+        if (tracks[id] || trackBusy[id]) return;
+        trackBusy[id] = true;
+        if (urgent) trackQueue.unshift(id); else trackQueue.push(id);
+        pump();
+    }
+    function pump() {
+        while (inflight < 2 && trackQueue.length) {
+            var id = trackQueue.shift(); inflight++;
+            fetch('/api/achievements/highlight/towns/' + id + '/track/', { credentials: 'same-origin' })
+                .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+                .then(function (d) { tracks[id] = d; if (map && styleReady && map.getSource('am-tracks')) map.getSource('am-tracks').setData(trackFC()); refreshPopupFor(id); })
+                .catch(function () { /* the outline stays; the track is the extra */ })
+                .then((function (idc) { return function () { delete trackBusy[idc]; inflight--; pump(); }; })(id));
+        }
+    }
+    function refreshPopupFor(id) {
+        if (activeId !== id || !popup) return;
+        var t = towns.filter(function (x) { return x.properties.id === id; })[0];
+        if (t) popup.setHTML(townHtml(t.properties));
+    }
+    function onMoveEnd() {
+        if (!IS_TOWNS || !map || !styleReady || map.getZoom() < 9) return;
+        var vb = map.getBounds(), n = 0;
+        towns.forEach(function (t) {
+            if (n >= 30) return;
+            var b = t._b || (t._b = bounds(t.geometry));
+            if (!b || tracks[t.properties.id] || trackBusy[t.properties.id]) return;
+            if (b[1][0] < vb.getWest() || b[0][0] > vb.getEast() || b[1][1] < vb.getSouth() || b[0][1] > vb.getNorth()) return;
+            n++; loadTrack(t.properties.id, false);
+        });
+    }
+
+    // ── Geometry helpers ──
+    function walk(geom, fn) {
+        if (!geom) return;
+        (function rec(c) { if (typeof c[0] === 'number') fn(c); else c.forEach(rec); })(geom.coordinates);
+    }
+    function bounds(geom) {
+        var x0 = 180, y0 = 90, x1 = -180, y1 = -90, any = false;
+        walk(geom, function (c) { any = true; if (c[0] < x0) x0 = c[0]; if (c[0] > x1) x1 = c[0]; if (c[1] < y0) y0 = c[1]; if (c[1] > y1) y1 = c[1]; });
+        return any ? [[x0, y0], [x1, y1]] : null;
+    }
+    function center(geom) { var b = bounds(geom); return b ? [(b[0][0] + b[1][0]) / 2, (b[0][1] + b[1][1]) / 2] : [0, 0]; }
+    function fitAll(features) {
+        var x0 = 180, y0 = 90, x1 = -180, y1 = -90, any = false;
+        features.forEach(function (f) { walk(f.geometry, function (c) { any = true; if (c[0] < x0) x0 = c[0]; if (c[0] > x1) x1 = c[0]; if (c[1] < y0) y0 = c[1]; if (c[1] > y1) y1 = c[1]; }); });
+        if (any && map) map.fitBounds([[x0, y0], [x1, y1]], { padding: { top: 120, bottom: 60, left: 60, right: 360 }, duration: 0, maxZoom: 13 });
+    }
+
+    // ── POIs ──
+    function bindPoiEvents() {
+        if (eventsBound) return; eventsBound = true;
+        map.on('mouseenter', 'am-dots', function () { map.getCanvas().style.cursor = 'pointer'; });
+        map.on('mouseleave', 'am-dots', function () { map.getCanvas().style.cursor = ''; });
+        map.on('click', 'am-dots', function (e) { var f = e.features && e.features[0]; if (f) showPoi(f.properties, f.geometry.coordinates.slice()); });
+    }
+    function showPoi(p, ll) {
+        showPopup(ll, '<div class="lx-am-pop"><b>' + esc(p.name) + '</b><span>' + num(p.visits) + (+p.visits === 1 ? ' visit' : ' visits') + ' · ' + esc(p.hours) + ' h'
+            + (p.city ? ' · ' + esc(p.city) : '') + '</span>' + (p.last ? '<br><span>last ' + esc(fmtDay(p.last)) + '</span>' : '')
+            + '<br><a href="/map/?lat=' + ll[1] + '&lng=' + ll[0] + '&zoom=17&range=all">Open on the map</a></div>');
+    }
+
+    // ── Panel ──
+    var rows = [];   // {id, name, sub, n, feature}
+    function markRow(id) {
+        var list = $('am-list');
+        [].forEach.call(list.querySelectorAll('.lx-am-row'), function (b) { b.classList.toggle('on', +b.dataset.id === id); });
+    }
+    function renderList(filter) {
+        var q = (filter || '').trim().toLowerCase(), list = $('am-list');
+        var shown = rows.filter(function (r) { return !q || r.name.toLowerCase().indexOf(q) >= 0 || r.sub.toLowerCase().indexOf(q) >= 0; }).slice(0, 400);
+        if (!shown.length) { list.innerHTML = '<li class="lx-am-note">' + (rows.length ? 'Nothing matches that.' : 'Nothing to show yet.') + '</li>'; return; }
+        list.innerHTML = shown.map(function (r) {
+            return '<li><button type="button" class="lx-am-row' + (r.id === activeId ? ' on' : '') + '" data-id="' + esc(r.id) + '"><span class="nm">' + esc(r.name) + (r.sub ? '<small>' + esc(r.sub) + '</small>' : '') + '</span><span class="n">' + esc(r.n) + '</span></button></li>';
+        }).join('');
+    }
+    $('am-list').addEventListener('click', function (e) {
+        var b = e.target.closest ? e.target.closest('.lx-am-row') : null;
+        if (!b || !map) return;
+        var id = +b.dataset.id, r = rows.filter(function (x) { return x.id === id; })[0];
+        if (!r) return;
+        if (IS_TOWNS) { selectTown(id, null, true); }
+        else {
+            var c = r.feature.geometry.coordinates;
+            map.flyTo({ center: c, zoom: Math.max(map.getZoom(), 15), duration: 600 });
+            showPoi(r.feature.properties, c.slice()); activeId = id; markRow(id);
+        }
+        if (window.matchMedia('(max-width: 768px)').matches) togglePanel(false);
+    });
+    $('am-find').addEventListener('input', function () { renderList(this.value); });
+    function togglePanel(on) {
+        var p = $('am-panel'); p.hidden = !on; $('am-list-btn').setAttribute('aria-expanded', on ? 'true' : 'false');
+    }
+    $('am-list-btn').addEventListener('click', function () { togglePanel($('am-panel').hidden); });
+    if (window.matchMedia('(max-width: 768px)').matches) togglePanel(false);
+
+    // ── Data ──
+    function setSub(html) { $('am-sub').innerHTML = html; }
+    function legend(items) {
+        var ul = $('am-legend'); ul.hidden = !items.length;
+        ul.innerHTML = items.map(function (i) { return '<li><i class="' + i.cls + '"></i>' + esc(i.text) + '</li>'; }).join('');
+    }
+    function fail(msg) {
+        setSub(esc(msg));
+        $('am-list').innerHTML = '<li class="lx-am-note">' + esc(msg) + ' <button type="button" class="lx-am-btn" id="am-retry">Try again</button></li>';
+        var b = $('am-retry'); if (b) b.addEventListener('click', load);
+    }
+    var polls = 0;
+    function load() {
+        $('am-list').innerHTML = '<li><div class="lx-am-sk" style="width:70%"></div><div class="lx-am-sk" style="width:55%"></div><div class="lx-am-sk" style="width:62%"></div></li>';
+        setSub('Loading…');
+        fetch('/api/achievements/highlight/' + encodeURIComponent(KIND) + '/', { credentials: 'same-origin' })
+            .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+            .then(function (d) {
+                if (d.status === 'pending') {
+                    setSub('Your towns are still being worked out. This page will fill in when they are.');
+                    if (polls++ < 24) setTimeout(load, 5000); else fail('Still calculating. Try again in a minute.');
+                    return;
+                }
+                IS_TOWNS ? applyTowns(d) : applyPois(d);
+            })
+            .catch(function () { fail('Could not load this map.'); });
+    }
+    function applyTowns(d) {
+        var fc = d.towns || emptyFC();
+        towns = fc.features || [];
+        dataFC = fc;
+        rows = towns.map(function (f) { var p = f.properties; return { id: p.id, name: p.name, sub: p.state || '', n: num(p.points), feature: f }; });
+        var s = '<b>' + num(d.count) + '</b> towns visited';
+        if (d.outlined != null) s += ', <b>' + num(towns.length) + '</b> outlined here';
+        if (d.unmatched > 0) s += '. ' + num(d.unmatched) + ' have no outline loaded' + (d.unmatched === 1 ? '' : ' (outside the US, or not downloaded)') + '.';
+        if (d.truncated) s += ' Showing the most visited.';
+        setSub(s);
+        legend(towns.length ? [{ cls: '', text: 'Town outline' }, { cls: 'ln', text: 'Your track inside it' }] : []);
+        renderList($('am-find').value);
+        if (!towns.length) { setSub(esc('No town outlines are loaded for the places you have been. An admin can load them from Admin Panel, Downloads, Region Boundaries.')); }
+        if (map && styleReady) { addLayers(); }
+        fitAll(towns);
+        // The ones you have been in most first; the rest as they come into view.
+        rows.slice(0, 24).forEach(function (r) { loadTrack(r.id, false); });
+    }
+    function applyPois(d) {
+        var fc = d.places || emptyFC();
+        dataFC = fc;
+        rows = (fc.features || []).map(function (f) {
+            var p = f.properties;
+            return { id: p.id, name: p.name || 'Unnamed place', sub: p.city || '', n: p.visits + '×', feature: f };
+        });
+        setSub('<b>' + num(d.count) + '</b> ' + esc(d.label.toLowerCase()) + (d.truncated ? '. Showing the most visited.' : ''));
+        legend(rows.length ? [{ cls: 'dot', text: 'A place you visited (bigger = more visits)' }] : []);
+        renderList($('am-find').value);
+        if (!rows.length) setSub('Nothing here yet. This fills in once your visits are matched to named places.');
+        if (map && styleReady) addLayers();
+        fitAll(fc.features || []);
+    }
+
+    initMap();
+    load();
+})();
+</script>
+{% endblock %}
