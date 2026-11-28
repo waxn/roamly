@@ -53,7 +53,8 @@ All stored in `localStorage` with `roamly_` prefix:
 | `roamly_ch_tm_feedw` | px | unset (Chronicle `/timeline/`: width of the day feed, set by dragging the divider; double-click resets) |
 | `roamly_ch_side` | 1 / 0 | 0 (Chronicle layout: sidebar collapsed to the 64px rail) |
 | `roamly_ch_more` | 1 / 0 | 0 (Chronicle sidebar: the More group is open) |
-| `roamly_ch_home_v1` | JSON `{order, hidden}` | default (Chronicle Overview tile order and hidden tiles) |
+| `roamly_ch_home_v1` | JSON `{v:2, order, hidden, lg, sm}` (`lg`/`sm` = `{tileId:{x,y,w,h}}` in grid cells; v1 `{order, hidden}` still reads) | default = auto layout (Chronicle Overview) |
 | `roamly_ch_j_info` | 1 / 0 | auto (Chronicle Journals: entry column open) |
 | `roamly_ch_pl_*` | JSON | Chronicle Places caches (detail, sort) |
+| `roamly_ch_adv_*` | string | Chronicle Adventures: `_panel` (`1` = panel folded), `_dots` / `_pins` / `_members` (`on`/`off`, default on) |
 | `roamly_ch_date` | YYYY-MM-DD (**sessionStorage**) | unset (Chronicle: the day last selected, so switching sections keeps it; `?d=` wins) |

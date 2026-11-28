@@ -69,10 +69,12 @@ from .models import (
 )
 from .email_utils import email_enabled, gen_code, send_code_email, send_invite_email, send_password_reset_email, send_contact_email
 from .dwell_utils import bridges_gap, credit_gap, credit_gap_in_place
+from .flight_points import exclude_flight_import, FLIGHT_KML_DEVICE
 from .tz_utils import aware_local
 from . import cell_utils
 from .layouts import layout_templates
 from . import activity_track
+from . import health_calc
 from .image_utils import resize_image, resize_photo
 from . import geoip_utils
 from .geocoding_tasks import start_geocoding, get_status as get_geocoding_status, stop_geocoding, ensure_auto_geocode
@@ -4831,9 +4833,11 @@ def locations_geojson_api(request):
 def _compute_overview_from_qs(locations, user):
     """Overall counts (points, countries, cities, states, devices, span)."""
     total = locations.count()
-    countries = locations.exclude(country='').values('country').distinct().count()
-    cities = locations.exclude(city='').values('city', 'country').distinct().count()
-    states = locations.exclude(state='').values('state', 'country').distinct().count()
+    # A flown-over country is not a visited one: imported flight tracks stay out of the place counts.
+    ground = exclude_flight_import(locations)
+    countries = ground.exclude(country='').values('country').distinct().count()
+    cities = ground.exclude(city='').values('city', 'country').distinct().count()
+    states = ground.exclude(state='').values('state', 'country').distinct().count()
     devices = Device.objects.filter(user=user).count()
     first = locations.order_by('timestamp').values_list('timestamp', flat=True).first()
     last = locations.order_by('-timestamp').values_list('timestamp', flat=True).first()
@@ -5087,7 +5091,7 @@ def _visited_cells(user, device_id=None, place=None, modes=None):
     if cached is not None:
         return cached
 
-    qs = Location.objects.filter(device__user=user)
+    qs = exclude_flight_import(Location.objects.filter(device__user=user))
     if device_id:
         qs = qs.filter(device__device_id=device_id)
     if place:
@@ -5183,7 +5187,7 @@ def yearly_overview_api(request):
     return JsonResponse(result)
 
 
-def _compute_yearly_payload(user, place_stats=None):
+def _compute_yearly_payload(user, place_stats=None, visits=None):
     """Week/month/year comparison stats, monthly breakdown, and top
     cities/countries/places (POI visits + custom places). Always all-time.
 
@@ -5192,6 +5196,14 @@ def _compute_yearly_payload(user, place_stats=None):
     dwell). `place_stats` lets the snapshot's partials cache supply those as
     ``{place_id: {'days': int, 'dwell': int}}`` and skip both scans. ``None`` —
     every live call site — behaves exactly as before.
+
+    ``visits`` is the snapshot's ``_compute_visits_from_qs`` payload (it already
+    carries ``time_spent`` per city and country). With it the payload also holds
+    ``top_cities_time`` / ``top_countries_time``, the same lists ranked by time
+    spent instead of points recorded, each row with ``seconds``. Without it (a
+    live call: the whole-history dwell walk is not something to run per request)
+    those two keys are absent. ``top_places_time`` needs no walk and is always
+    present. The original ``top_*`` lists are unchanged.
     """
     # Local, so "this week"/"this month"/"this year" start at the user's own
     # midnight. The .replace(hour=0, ...) boundaries below are only local ones
@@ -5282,8 +5294,41 @@ def _compute_yearly_payload(user, place_stats=None):
             'total_time': total_time,
             'is_custom': True,
         })
+    custom_rows = [p for p in top_places if p.get('is_custom')]
     top_places.sort(key=lambda x: -x['count'])
     top_places = top_places[:10]
+
+    # The same places ranked by time spent there (the Stats page shows durations,
+    # not point or visit counts).
+    poi_by_time = []
+    for p in (VisitModel.objects.filter(device__user=user, poi__isnull=False)
+              .values('poi_id', 'poi__name', 'poi__address')
+              .annotate(visit_count=Count('id'),
+                        total_duration=Sum(ExpressionWrapper(
+                            F('end_time') - F('start_time'), output_field=DurationField())))
+              .order_by('-total_duration')[:10]):
+        label = p['poi__name']
+        if p['poi__address']:
+            label = f"{p['poi__name']}, {p['poi__address']}"
+        poi_by_time.append({
+            'name': label, 'count': p['visit_count'],
+            'total_time': int(p['total_duration'].total_seconds()) if p['total_duration'] else 0,
+        })
+    top_places_time = sorted(poi_by_time + custom_rows, key=lambda x: -x['total_time'])[:10]
+
+    top_cities_time = top_countries_time = None
+    if visits is not None:
+        by_city = defaultdict(float)
+        for c in visits.get('cities') or []:
+            if c.get('time_spent'):
+                by_city[(c['city'], c['country'])] += c['time_spent']
+        top_cities_time = [
+            {'city': c, 'country': ct, 'seconds': round(sec)}
+            for (c, ct), sec in sorted(by_city.items(), key=lambda kv: -kv[1])[:10]]
+        top_countries_time = sorted(
+            ({'country': c['country'], 'seconds': c['time_spent']}
+             for c in visits.get('countries') or [] if c.get('time_spent')),
+            key=lambda r: -r['seconds'])[:10]
 
     result = {
         "this_week": this_week, "last_week": last_week,
@@ -5293,8 +5338,12 @@ def _compute_yearly_payload(user, place_stats=None):
         "top_cities": top_cities,
         "top_countries": top_countries,
         "top_places": top_places,
+        "top_places_time": top_places_time,
         "year": now.year,
     }
+    if top_cities_time is not None:
+        result["top_cities_time"] = top_cities_time
+        result["top_countries_time"] = top_countries_time
     return result
 
 
@@ -6344,6 +6393,9 @@ def _compute_visits_from_qs(locations, dwell=None):
     tuple-keyed dicts and skip the scan entirely. Left as ``None`` — every live
     call site — the behaviour is exactly what it always was.
     """
+    # An imported flight track is somebody's flight path, not time spent on the
+    # ground at each fix: it must never count as a visit (flight_points.py).
+    locations = exclude_flight_import(locations)
     city_stats = locations.values('city', 'state', 'country', 'country_code').annotate(
         count=Count('id'), first_seen=Min('timestamp'), last_seen=Max('timestamp')
     ).order_by('-count')
@@ -6558,14 +6610,15 @@ def trips_api(request):
              .order_by('-start_time'))
     data = []
     for trip in trips:
-        # trip.locations.count() was an unbounded COUNT(*) over the adventure's
-        # whole date range, per trip, every time the list loaded — a month-long
-        # adventure is six figures of rows counted to render a card. The list
-        # only ever showed it as a rough size, so it is capped: past the cap the
-        # client renders "30,000+" rather than paying for an exact figure.
+        # The true point count, cached. It used to be capped at LOCATION_LIMIT to
+        # avoid an unbounded COUNT(*) per card on every load, which made every big
+        # adventure read "30,000" whatever it held. The count is now exact and
+        # kept for a day once the adventure has ended (it cannot change any more),
+        # five minutes while it is still running.
+        ended = trip.end_time < timezone.now() - timedelta(days=1)
         loc_count = cache.get_or_set(
-            f'trip_loccount:{trip.id}:{trip.start_time.timestamp():.0f}:{trip.end_time.timestamp():.0f}',
-            lambda: trip.locations.values_list('id', flat=True)[:LOCATION_LIMIT].count(), 600)
+            f'trip_loccount_v2:{trip.id}:{trip.start_time.timestamp():.0f}:{trip.end_time.timestamp():.0f}',
+            lambda: trip.locations.count(), 86400 if ended else 300)
         member_count = trip.member_count
         is_creator = trip.device.user == request.user or (trip.creator == request.user)
         word_count = _body_word_count(trip.body or [])
@@ -6608,9 +6661,8 @@ def _trip_preview(trip, loc_count):
     if cached is not None:
         return cached
     qs = trip.locations
-    # The exact size (loc_count is capped), so a long trip's stride spans the whole
-    # route rather than just its first stretch. Paid only on a cache miss.
-    total = qs.count()
+    # loc_count is the exact size, so a long trip's stride spans the whole route.
+    total = loc_count
     n = _TRIP_PREVIEW_POINTS
     stride = max(1, total // n)
     if stride > 1:
@@ -10761,13 +10813,23 @@ def import_kml(request):
     f = request.FILES.get('file')
     if not f:
         return JsonResponse({"error": "No file uploaded"}, status=400)
-    points, err = _parse_kml_upload(f)
+    meta = {}
+    points, err = _parse_kml_upload(f, meta=meta)
     if err:
         return err
-    device_id = request.POST.get('device_id', 'kml-import')
+    device_id = request.POST.get('device_id', '')
+    name = device_id
+    if not device_id:
+        # A Flightradar24 KML (its header names the flight) is somebody's flight path, not
+        # the user on the ground: file it under the imported-flight-tracks device so no
+        # ground-visit aggregate reads it (flight_points.py). Anything else keeps its old home.
+        if meta.get('flight_number') or (meta.get('dep_iata') and meta.get('arr_iata')):
+            device_id, name = FLIGHT_KML_DEVICE, 'Imported flight tracks'
+        else:
+            device_id = name = 'kml-import'
     device, _ = Device.objects.get_or_create(
         user=request.user, device_id=device_id,
-        defaults={'name': device_id}
+        defaults={'name': name}
     )
     count, errors, first_error = _store_kml_points(request.user, device, points)
     result = {"status": "ok", "imported": count, "errors": errors}
@@ -11875,7 +11937,122 @@ def boundary_delete_api(request):
 def place_detail_api(request, place_id):
     """Full stats for one custom place: points, days, time spent, cities, sample track."""
     place = get_object_or_404(CustomPlace, id=place_id, user=request.user)
-    return JsonResponse(_compute_place_detail(request.user, place))
+    if request.GET.get('async'):
+        # The Chronicle page: never scans on the request, polls while `computing`.
+        data = _place_detail_cached(request.user, place)
+    else:
+        # Every other client expects the finished payload in one response.
+        data = _place_detail_peek_fresh(request.user, place)
+        if data is None:
+            gen = _slow_gen(request.user.id)   # before the scan, as the job does
+            data = _compute_place_detail(request.user, place)
+            _place_detail_store(request.user.id, place, data, gen)
+    resp = JsonResponse(data)
+    resp['Cache-Control'] = 'private, no-store'
+    return resp
+
+
+# ── Place detail: stale-while-revalidate ──────────────────────────────────────
+# The aggregate is a full ordered scan of every point inside the geofence, so a
+# heavily-visited place took many seconds on every open. The result is now kept
+# in the cache (no migration) under a key that carries the place geometry, with
+# the coarse cache generation recorded inside the entry. A request:
+#   * fresh entry (same generation)  -> served as is
+#   * older generation               -> served as is + a background refresh
+#   * no entry                       -> a background compute is started and the
+#                                       response is `{pending: true, ...place}`
+# The response carries `computing: true` while a job is in flight, and the page
+# polls until it clears. `_slow_gen` moves at most once per _SLOW_GEN_DEBOUNCE_S
+# of new data, so a busy tracker still gets a warm hit between bumps.
+_PLACE_DETAIL_TTL = 86400 * 30
+_PLACE_DETAIL_LOCK_TTL = 600
+# How long a request waits for a just-started job before answering `pending`:
+# a small place finishes inside this, so it opens complete without a second poll.
+_PLACE_DETAIL_WAIT_S = 1.0
+
+
+def _place_detail_key(user_id, place):
+    return "place_detail:%s:%s:%.6f,%.6f,%d" % (
+        user_id, place.id, place.latitude, place.longitude, int(round(place.radius_m or 0)))
+
+
+def _place_detail_lock_key(user_id, place_id):
+    return "place_detail_lock:%s:%s" % (user_id, place_id)
+
+
+def _place_detail_store(user_id, place, data, gen):
+    cache.set(_place_detail_key(user_id, place),
+              {'data': data, 'gen': gen, 'at': time.time()}, _PLACE_DETAIL_TTL)
+
+
+def _place_detail_peek_fresh(user, place):
+    """The stored payload only if it is from the current generation."""
+    entry = cache.get(_place_detail_key(user.id, place))
+    if entry and entry.get('gen') == _slow_gen(user.id):
+        data = dict(entry['data'])
+        data.update(_serialize_place(place))
+        return data
+    return None
+
+
+def _place_detail_job(user_id, place_id):
+    """Compute one place's detail and store it. Runs on a background thread;
+    always releases the in-flight lock, and a failure leaves any old entry in place."""
+    try:
+        place = CustomPlace.objects.select_related('user').filter(id=place_id, user_id=user_id).first()
+        if place is None:
+            return
+        gen = _slow_gen(user_id)   # read before the scan: data landing mid-scan must read as stale
+        data = _compute_place_detail(place.user, place)
+        _place_detail_store(user_id, place, data, gen)
+    except Exception:
+        logging.getLogger(__name__).exception('place detail compute failed (place %s)', place_id)
+    finally:
+        cache.delete(_place_detail_lock_key(user_id, place_id))
+
+
+def _start_place_detail_compute(user_id, place_id):
+    """Start the background compute unless one is already running for this place.
+    Returns True when this call started it. (Tests replace this to run inline.)"""
+    if not cache.add(_place_detail_lock_key(user_id, place_id), 1, _PLACE_DETAIL_LOCK_TTL):
+        return False
+    try:
+        db_thread(_place_detail_job, args=(user_id, place_id), name='place-detail').start()
+    except Exception:
+        cache.delete(_place_detail_lock_key(user_id, place_id))
+        raise
+    return True
+
+
+def _place_detail_cached(user, place):
+    """The detail payload for the API: never scans on the request thread."""
+    entry = cache.get(_place_detail_key(user.id, place))
+    gen = _slow_gen(user.id)
+    if entry is None or entry.get('gen') != gen:
+        _start_place_detail_compute(user.id, place.id)
+        if entry is None:
+            deadline = time.monotonic() + _PLACE_DETAIL_WAIT_S
+            while True:
+                entry = cache.get(_place_detail_key(user.id, place))
+                if entry is not None or time.monotonic() >= deadline:
+                    break
+                time.sleep(0.1)
+    if entry is None:
+        data = _serialize_place(place)
+        data.update({'pending': True, 'computing': True})
+        return data
+    data = dict(entry['data'])
+    data.update(_serialize_place(place))   # name / notes / alerts are never stale
+    data['pending'] = False
+    data['computing'] = (entry.get('gen') != _slow_gen(user.id)
+                         and bool(cache.get(_place_detail_lock_key(user.id, place.id))))
+    return data
+
+
+def _place_detail_peek(user, place):
+    """A stored detail payload for this place, or None (the AI tool uses it to skip a rescan)."""
+    entry = cache.get(_place_detail_key(user.id, place))
+    return dict(entry['data']) if entry else None
 
 
 _PLACE_GAP_CAP_S = 600   # a gap this short is ordinary sampling — credit it in full
@@ -11945,10 +12122,12 @@ def _compute_place_detail(user, place):
             total_dwell += _credit((ts - prev_ts).total_seconds())
         prev_ts = ts
 
+    # Every day, newest first. This used to stop at 100, which made the page say
+    # "100+" for any well-visited place; `day_count` is the true figure.
     days = sorted(
         ({'date': v['date'], 'count': v['count'], 'time_spent': v['time_spent']} for v in by_day.values()),
         key=lambda x: x['date'], reverse=True,
-    )[:100]
+    )
 
     data = _serialize_place(place)
     data.update({
@@ -11956,6 +12135,7 @@ def _compute_place_detail(user, place):
         'first_seen': first_ts.isoformat() if first_ts else None,
         'last_seen': last_ts.isoformat() if last_ts else None,
         'time_spent': total_dwell,
+        'day_count': len(days),
         'days': days,
         'cities': cities,
     })
@@ -16174,12 +16354,20 @@ def _health_window_totals(user, start, end, preferred=''):
     return out
 
 
-def _health_activity_payload(act, preferred=''):
+def _health_activity_payload(act, preferred='', weight_kg=None):
     """An Activity shaped like _health_workout_payload, flagged ``recorded``."""
     totals = _health_window_totals(act.user, act.start_time, act.end_time, preferred)
     kcal = totals.get('calories_active') or totals.get('calories_total')
     steps = totals.get('steps')
     dist_m = act.distance_km * 1000 if act.distance_km else (totals.get('distance') or None)
+    # No recorded calories for the window: an estimate from the kind, the time
+    # and the average speed (health_calc), flagged so the page can say "est.".
+    est_kcal = None
+    if not kcal:
+        est_kcal = health_calc.estimate_activity_kcal(
+            act.kind, act.moving_seconds or act.elapsed_seconds
+            or (act.end_time - act.start_time).total_seconds(),
+            weight_kg, act.avg_speed_kmh)
     return {
         'id': act.id,
         'external_id': f'activity:{act.id}',
@@ -16195,6 +16383,7 @@ def _health_activity_payload(act, preferred=''):
         'steps': int(round(steps)) if steps else None,
         'distance_m': dist_m,
         'calories_kcal': round(kcal, 1) if kcal else None,
+        'calories_estimated_kcal': est_kcal,
         'avg_heart_rate': None,
         'source': 'Roamly',
         'imported_at': None,
@@ -16205,6 +16394,199 @@ def _health_activity_payload(act, preferred=''):
 def _health_preferred(user):
     profile = getattr(user, 'profile', None)
     return getattr(profile, 'health_preferred_source', '') or ''
+
+
+def _health_body_profile(user):
+    """Weight / height / age / sex for the calorie estimates, or ``{}`` entries None.
+
+    There is no body-measurement field on ``UserProfile`` today, so this returns
+    nothing and ``health_calc`` falls back to its defaults (and says so). It reads
+    each by name (``weight_kg``, ``height_cm``, ``birth_year``, ``sex``) so adding
+    those fields later needs no change here.
+    """
+    profile = getattr(user, 'profile', None)
+    weight = getattr(profile, 'weight_kg', None)
+    height = getattr(profile, 'height_cm', None)
+    birth_year = getattr(profile, 'birth_year', None)
+    age = None
+    try:
+        if birth_year:
+            age = timezone.now().year - int(birth_year)
+    except (TypeError, ValueError):
+        age = None
+    return {'weight_kg': weight, 'height_cm': height, 'age_years': age,
+            'sex': getattr(profile, 'sex', None)}
+
+
+def _health_bmr(user):
+    """The user's resting-burn estimate (``health_calc.estimate_bmr``'s dict)."""
+    b = _health_body_profile(user)
+    return health_calc.estimate_bmr(b['weight_kg'], b['height_cm'], b['age_years'], b['sex'])
+
+
+def _health_burn_payload(user, totals, workouts_kcal, day_fraction=1.0):
+    """The estimated total burn for one day, as the Health page and the AI show it.
+
+    ``totals`` is the day's per-kind totals (``steps``, ``calories_active``, ...).
+    """
+    bmr = _health_bmr(user)
+    burn = health_calc.estimate_daily_burn(
+        bmr['kcal'],
+        active_recorded_kcal=(totals or {}).get('calories_active'),
+        total_recorded_kcal=(totals or {}).get('calories_total'),
+        workouts_kcal=workouts_kcal,
+        steps=(totals or {}).get('steps'),
+        weight_kg=bmr['weight_kg'],
+        day_fraction=day_fraction)
+    burn['bmr_basis'] = bmr['basis']
+    burn['day_fraction'] = round(day_fraction, 3)
+    return burn
+
+
+def _health_day_fraction(d, tz_offset):
+    """How much of local day ``d`` has elapsed: 1 for a past day, 0 for a future one."""
+    local_now = timezone.now().replace(tzinfo=None) - timedelta(minutes=tz_offset or 0)
+    today = local_now.date()
+    if d < today:
+        return 1.0
+    if d > today:
+        return 0.0
+    return (local_now.hour * 3600 + local_now.minute * 60 + local_now.second) / 86400.0
+
+
+def _health_workouts_kcal(workouts):
+    """Sum of a day's workout calories, using the estimate where none was recorded."""
+    total = 0.0
+    for w in workouts:
+        total += float(w.get('calories_kcal') or w.get('calories_estimated_kcal') or 0)
+    return total
+
+
+_HEALTH_SUMMARY_MAX_DAYS = 62
+_HEALTH_SUMMARY_MAX_WORKOUTS = 60
+
+
+def _server_tz_offset():
+    """Browser-style offset (minutes, UTC minus local) of the zone active now."""
+    off = timezone.localtime().utcoffset()
+    return int(-off.total_seconds() // 60) if off is not None else 0
+
+
+def _health_summary_window(user, win_start, win_end, include_days=True):
+    """``_health_summary`` for an aware [win_start, win_end) window in the active zone.
+
+    Returns None when the window is longer than the summary's cap (a year's
+    recap would otherwise silently describe only its last two months), or empty.
+    """
+    d0 = timezone.localtime(win_start).date()
+    d1 = timezone.localtime(win_end - timedelta(seconds=1)).date()
+    if (d1 - d0).days + 1 > _HEALTH_SUMMARY_MAX_DAYS:
+        return None
+    try:
+        return _health_summary(user, d0, d1, _server_tz_offset(), include_days)
+    except Exception:
+        logger.exception("health summary failed for user %s", getattr(user, 'id', None))
+        return None
+
+
+def _health_summary(user, d0, d1, tz_offset=0, include_days=True):
+    """Steps, calories and the estimated total burn for local days ``d0``..``d1``.
+
+    One compact structure for everything that reads health on the user's behalf
+    (the Ask ``get_health`` tool, the journal recap, the summary and year-ago
+    emails). Returns ``None`` when nothing was recorded in the span, so a caller
+    can leave the key out instead of telling a model about an empty record.
+
+    Per day: steps, distance, recorded active / total calories, the estimated
+    total burn (``health_calc.estimate_daily_burn``) and the day's workouts and
+    recorded activities with their steps and calories. ``include_days=False``
+    keeps only the totals. Capped at ``_HEALTH_SUMMARY_MAX_DAYS`` days.
+    """
+    if d1 < d0:
+        d0, d1 = d1, d0
+    if (d1 - d0).days + 1 > _HEALTH_SUMMARY_MAX_DAYS:
+        d0 = d1 - timedelta(days=_HEALTH_SUMMARY_MAX_DAYS - 1)
+    start = _journal_day_bounds(d0, tz_offset)[0]
+    end = _journal_day_bounds(d1, tz_offset)[1]
+    tz_delta = timedelta(minutes=tz_offset or 0)
+    preferred = _health_preferred(user)
+    totals, _chosen = _health_daily_totals(user, start, end, tz_offset, preferred)
+
+    weight = _health_body_profile(user).get('weight_kg')
+    by_day = defaultdict(list)
+    for w in HealthWorkout.objects.filter(user=user, start_time__gte=start, start_time__lte=end):
+        by_day[(w.start_time - tz_delta).strftime('%Y-%m-%d')].append(_health_workout_payload(w))
+    acts = (Activity.objects.filter(user=user, start_time__gte=start, start_time__lte=end)
+            .order_by('start_time')[:_HEALTH_SUMMARY_MAX_WORKOUTS])
+    for a in acts:
+        by_day[(a.start_time - tz_delta).strftime('%Y-%m-%d')].append(
+            _health_activity_payload(a, preferred, weight))
+
+    days = []
+    grand = defaultdict(float)
+    workouts_listed = 0
+    d = d0
+    while d <= d1:
+        key = d.isoformat()
+        day_totals = {k: totals.get((key, k)) for k in _HEALTH_KIND_SET}
+        day_workouts = sorted(by_day.get(key, []), key=lambda w: w['start'])
+        if not any(day_totals.values()) and not day_workouts:
+            d += timedelta(days=1)
+            continue
+        burn = _health_burn_payload(user, day_totals, _health_workouts_kcal(day_workouts),
+                                    _health_day_fraction(d, tz_offset))
+        row = {
+            'date': key,
+            'steps': int(round(day_totals['steps'])) if day_totals.get('steps') else None,
+            'distance_km': round(day_totals['distance'] / 1000, 2) if day_totals.get('distance') else None,
+            'active_calories_kcal': round(day_totals['calories_active']) if day_totals.get('calories_active') else None,
+            'total_calories_recorded_kcal': round(day_totals['calories_total']) if day_totals.get('calories_total') else None,
+            'estimated_total_burn_kcal': burn['total_kcal'],
+            'estimated_rest_kcal': burn['bmr_kcal'],
+            'estimated_active_kcal': burn['active_kcal'],
+            'active_kcal_basis': burn['active_source'],
+        }
+        if day_workouts:
+            row['workouts'] = []
+            for w in day_workouts:
+                if workouts_listed >= _HEALTH_SUMMARY_MAX_WORKOUTS:
+                    break
+                workouts_listed += 1
+                row['workouts'].append({
+                    'title': w.get('title') or w.get('exercise_slug'),
+                    'type': w.get('exercise_slug'),
+                    'recorded_in_roamly': bool(w.get('recorded')),
+                    'minutes': round((w.get('duration_s') or 0) / 60),
+                    'steps': w.get('steps'),
+                    'distance_km': round(w['distance_m'] / 1000, 2) if w.get('distance_m') else None,
+                    'calories_kcal': round(w['calories_kcal']) if w.get('calories_kcal') else None,
+                    'calories_estimated_kcal': (round(w['calories_estimated_kcal'])
+                                                if w.get('calories_estimated_kcal') else None),
+                })
+        days.append(row)
+        for k in ('steps', 'active_calories_kcal', 'estimated_total_burn_kcal'):
+            grand[k] += row[k] or 0
+        grand['workouts'] += len(day_workouts)
+        d += timedelta(days=1)
+
+    if not days:
+        return None
+    n = len(days)
+    out = {
+        'from': d0.isoformat(), 'to': d1.isoformat(), 'days_with_data': n,
+        'total_steps': int(grand['steps']),
+        'average_steps_per_day': int(round(grand['steps'] / n)),
+        'total_active_calories_kcal': int(grand['active_calories_kcal']) or None,
+        'average_estimated_total_burn_kcal': int(round(grand['estimated_total_burn_kcal'] / n)),
+        'workouts': int(grand['workouts']),
+        'note': ('estimated_total_burn_kcal = an estimated resting burn (from a default body profile, '
+                 'not measured) + active calories (recorded where the phone/watch gave them, else '
+                 'estimated from workouts or steps). Treat it as an estimate, say so, and never quote '
+                 'it as exact.'),
+    }
+    if include_days:
+        out['days'] = days
+    return out
 
 
 # ── Health page ──────────────────────────────────────────────────────────────
@@ -16576,13 +16958,18 @@ def _health_day_api_inner(request, date_str):
                   .filter(user=request.user, start_time__gte=start, start_time__lte=end)
                   .select_related('user').order_by('start_time'))
     day_workouts = [_health_workout_payload(w) for w in workouts]
-    day_workouts += [_health_activity_payload(a, preferred) for a in activities]
+    weight = _health_body_profile(request.user).get('weight_kg')
+    day_workouts += [_health_activity_payload(a, preferred, weight) for a in activities]
     day_workouts.sort(key=lambda w: w['start'])
 
+    day_totals = {kind: round(sum(hourly[kind]), 2) for kind in hourly}
     payload = {
         'date': date_str,
         'hourly': hourly,
-        'totals': {kind: round(sum(hourly[kind]), 2) for kind in hourly},
+        'totals': day_totals,
+        'burn': _health_burn_payload(
+            request.user, day_totals, _health_workouts_kcal(day_workouts),
+            _health_day_fraction(d, tz_offset)),
         'raw': raw,
         'workouts': day_workouts,
         'cities': _health_day_cities(request.user, start, end),
@@ -16618,7 +17005,8 @@ def health_workouts_api(request):
     total = w_total + a_total
     preferred = _health_preferred(request.user)
     merged = [_health_workout_payload(w) for w in wqs.order_by('-start_time')[:offset + limit]]
-    merged += [_health_activity_payload(a, preferred)
+    weight = _health_body_profile(request.user).get('weight_kg')
+    merged += [_health_activity_payload(a, preferred, weight)
                for a in aqs.order_by('-start_time')[:offset + limit]]
     merged.sort(key=lambda w: w['start'], reverse=True)
     return JsonResponse({
@@ -17352,6 +17740,44 @@ def _get_activity(request, activity_id):
         pk=activity_id, user=request.user).select_related('device').first()
 
 
+def _activity_health_payload(act, user):
+    """Steps and calories for one activity, for the top of its page.
+
+    Read back out of ``HealthSample`` for the activity's own window (one source
+    per kind, edge records pro-rated: see ``_health_window_totals``). Calories are
+    the phone's recorded active total (else its total) when there is one;
+    otherwise ``calories_estimated_kcal`` is the MET estimate and the page labels
+    it as an estimate. Either field is None when it does not apply.
+    """
+    totals = _health_window_totals(user, act.start_time, act.end_time,
+                                   _health_preferred(user))
+    recorded = totals.get('calories_active') or totals.get('calories_total')
+    steps = totals.get('steps')
+    duration_s = (act.moving_seconds or act.elapsed_seconds
+                  or (act.end_time - act.start_time).total_seconds())
+    bmr = _health_bmr(user)
+    est = None
+    if not recorded:
+        est = health_calc.estimate_activity_kcal(
+            act.kind, duration_s, bmr['weight_kg'], act.avg_speed_kmh)
+    # What the body burned over the activity's own time: resting burn for that long
+    # plus the active part, or the phone's recorded total when it has one (which
+    # already includes resting burn and is never added to).
+    burn = health_calc.estimate_daily_burn(
+        bmr['kcal'], active_recorded_kcal=totals.get('calories_active'),
+        total_recorded_kcal=totals.get('calories_total') if not totals.get('calories_active') else None,
+        workouts_kcal=est, steps=steps, weight_kg=bmr['weight_kg'],
+        day_fraction=min(float(duration_s or 0) / 86400.0, 1.0))
+    return {
+        'steps': int(round(steps)) if steps else None,
+        'calories_kcal': round(recorded) if recorded else None,
+        'calories_kind': ('active' if totals.get('calories_active') else 'total') if recorded else None,
+        'calories_estimated_kcal': round(est) if est else None,
+        'burn_kcal': burn['total_kcal'] or None,
+        'burn_estimated': burn['estimated'],
+    }
+
+
 @login_required
 @require_http_methods(["GET"])
 def activity_detail_api(request, activity_id):
@@ -17363,12 +17789,16 @@ def activity_detail_api(request, activity_id):
     # so there is nothing to invalidate by hand.
     stamp = int(act.stats_computed_at.timestamp()) if act.stats_computed_at else 0
     key = f"act:detail:{request.user.id}:{act.id}:{stamp}:{act.kind}"
-    cached = cache.get(key)
-    if cached is not None:
-        return JsonResponse(cached)
-    payload = {'activity': _activity_payload(act)}
-    cache.set(key, payload, 86400)
-    return JsonResponse(payload)
+    payload = cache.get(key)
+    if payload is None:
+        payload = {'activity': _activity_payload(act)}
+        cache.set(key, payload, 86400)
+    # Steps and calories are read fresh on every call, outside the cache above:
+    # a phone can sync its health records long after the activity was saved.
+    # Folded into ``activity`` (not a sibling key) so a page that already renders
+    # ``d.activity`` gets steps and calories without a second request.
+    return JsonResponse({'activity': {**payload['activity'],
+                                      'health': _activity_health_payload(act, request.user)}})
 
 
 @login_required
@@ -19292,7 +19722,7 @@ def _opensky_coords(track, max_points=1500):
 
 # The device a flight-form KML upload lands under, so imported flight tracks
 # are one tidy device rather than mixed into a phone's history.
-_FLIGHT_KML_DEVICE = 'flight-kml'
+_FLIGHT_KML_DEVICE = FLIGHT_KML_DEVICE
 
 
 @csrf_exempt

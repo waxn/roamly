@@ -1,5 +1,6 @@
 from django.urls import path
 from . import views
+from . import achievement_map
 from . import trip_blog_views as tbv
 from . import ask_views
 from . import layout_views
@@ -39,6 +40,7 @@ urlpatterns = [
     path('api/data/recap-emails/<int:pk>/', views.raw_recap_email_api, name='raw_recap_email'),
     path('stats/', views.stats_view, name='stats'),
     path('achievements/', views.achievements_view, name='achievements'),
+    path('achievements/map/<slug:kind>/', achievement_map.achievements_map_view, name='achievements_map'),
     path('cells/', views.cells_view, name='cells'),
     path('flights/', views.flights_view, name='flights'),
     path('visits/', views.visits_view, name='visits'),
@@ -103,6 +105,9 @@ urlpatterns = [
     path('api/achievements/rescan/', views.achievements_rescan_api, name='achievements_rescan'),
     path('api/achievements/rescan/status/', views.achievements_status_api, name='achievements_status'),
     path('api/achievements/rescan/stop/', views.achievements_stop_api, name='achievements_stop'),
+    path('api/achievements/highlight/towns/<int:boundary_id>/track/', achievement_map.town_track_api, name='achievements_town_track'),
+    path('api/achievements/highlight/<slug:kind>/', achievement_map.highlight_api, name='achievements_highlight'),
+    path('api/achievements/longest-activity/', achievement_map.longest_activity_api, name='achievements_longest_activity'),
     path('api/boundaries/status/', views.boundary_status_api, name='boundary_status'),
     path('api/boundaries/download/', views.boundary_download_api, name='boundary_download'),
     path('api/boundaries/delete/', views.boundary_delete_api, name='boundary_delete'),
