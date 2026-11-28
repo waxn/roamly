@@ -24,9 +24,23 @@
     revealed an empty canvas. Here a map with only failed tiles shows the
     route drawn flat on a neutral surface, with a Retry.
 
-  Customisation: the tile order and which tiles are shown are kept per user in
-  localStorage `roamly_ch_home_v1` ({order:[ids], hidden:[ids]}); ids the saved
-  value does not know are placed by default, unknown saved ids are dropped.
+  Customisation (localStorage `roamly_ch_home_v1`, one value per browser):
+    v1 (old)  {order:[ids], hidden:[ids]}
+    v2 (now)  {v:2, order, hidden, lg:{id:{x,y,w,h}}, sm:{id:{x,y,w,h}}}
+  A v1 value is read as is (it simply has no lg/sm), so nothing is lost.
+  * No lg/sm rect saved for the current width = the AUTO layout: the plain CSS
+    grid (12 / 2 / 1 columns, rows as tall as their content, tiles in `order`),
+    exactly what the page looked like before editing existed.
+  * Pressing Edit measures that auto layout once and snaps it onto a fixed
+    grid: 12 columns (4 on phones, <=900px) by rows of 24px. Tiles are then
+    placed with explicit grid-column / grid-row; x,y,w,h are in cells. Move
+    (drag the header), resize (8 handles, or Shift+arrows on a focused tile),
+    hide/show. Other tiles reflow by vertical gravity ("solve" below).
+    Done without a change restores the auto layout; Reset layout deletes lg/sm.
+  * Fixed-layout tiles are size containers (@container lx-hm-tile), so their
+    content adapts to the box; bodies scroll when the content does not fit.
+  * `order` is kept in sync (tiles sorted by y, x) so the auto layout, the
+    other breakpoint and v1 readers still get a sensible order.
 {% endcomment %}
 {% block content %}
 <style>
@@ -183,13 +197,22 @@ html[data-layout="chronicle"] .lx-ch-hm-grid.is-editing .lx-ch-hm-link svg { dis
 html[data-layout="chronicle"] .lx-ch-hm-grid.is-editing .lx-ch-hm-tile { border-style: dashed; border-color: var(--border-strong, var(--border)); }
 html[data-layout="chronicle"] .lx-ch-hm-grid.is-editing .lx-ch-hm-body,
 html[data-layout="chronicle"] .lx-ch-hm-grid.is-editing .lx-ch-hm-foot { opacity: 0.55; }
-html[data-layout="chronicle"] .lx-ch-hm-tile.is-off .lx-ch-hm-body,
-html[data-layout="chronicle"] .lx-ch-hm-tile.is-off .lx-ch-hm-foot { display: none; }
-html[data-layout="chronicle"] .lx-ch-hm-tile.is-off { opacity: 0.7; }
-html[data-layout="chronicle"] .lx-ch-hm-tile.is-off .lx-ch-hm-title { color: var(--text-muted); }
-html[data-layout="chronicle"] .lx-ch-hm-tile.is-dragging { opacity: 0.4; }
-html[data-layout="chronicle"] .lx-ch-hm-tile.is-drop-before { box-shadow: -8px 0 0 -6px var(--primary), 0 -8px 0 -6px var(--primary); border-color: var(--primary); }
-html[data-layout="chronicle"] .lx-ch-hm-tile.is-drop-after { box-shadow: 8px 0 0 -6px var(--primary), 0 8px 0 -6px var(--primary); border-color: var(--primary); }
+html[data-layout="chronicle"] .lx-ch-hm-grid.is-editing .lx-ch-hm-tile:focus-visible { outline: 2px solid var(--lx-ch-ring, var(--primary)); outline-offset: 3px; }
+/* The whole header is the drag surface (touch-action none: a finger on it drags, a finger on the body still scrolls). */
+html[data-layout="chronicle"] .lx-ch-hm-grid.is-editing .lx-ch-hm-head { cursor: grab; touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+html[data-layout="chronicle"] .lx-ch-hm-grid.is-active, html[data-layout="chronicle"] .lx-ch-hm-grid.is-active * { -webkit-user-select: none; user-select: none; cursor: grabbing; }
+html[data-layout="chronicle"] .lx-ch-hm-tile.is-moving,
+html[data-layout="chronicle"] .lx-ch-hm-tile.is-resizing {
+    z-index: 6; border-style: solid; border-color: var(--primary); background: var(--bg-elevated, var(--bg-card));
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.28); transition: none;
+}
+html[data-layout="chronicle"] .lx-ch-hm-tile.is-resizing { justify-self: start; align-self: start; }
+/* Where the tile will land once let go (snapped to the grid). */
+html[data-layout="chronicle"] .lx-ch-hm-ph {
+    pointer-events: none; z-index: 0; min-width: 0; min-height: 0;
+    border: 2px dashed var(--primary); border-radius: var(--r-3, 0px);
+    background: color-mix(in srgb, var(--primary) 10%, transparent);
+}
 html[data-layout="chronicle"] .lx-ch-hm-tool {
     width: 32px; height: 32px; display: inline-flex; align-items: center; justify-content: center; padding: 0;
     background: transparent; border: 1px solid transparent; border-radius: var(--r-2, 0px); color: var(--text-muted); cursor: pointer;
@@ -198,9 +221,98 @@ html[data-layout="chronicle"] .lx-ch-hm-tool {
 html[data-layout="chronicle"] .lx-ch-hm-tool:hover:not(:disabled) { background: color-mix(in srgb, var(--text) 8%, transparent); color: var(--text); }
 html[data-layout="chronicle"] .lx-ch-hm-tool:disabled { opacity: 0.35; cursor: default; }
 html[data-layout="chronicle"] .lx-ch-hm-tool svg { width: 18px; height: 18px; }
-html[data-layout="chronicle"] .lx-ch-hm-grip { width: 24px; height: 32px; display: inline-flex; align-items: center; justify-content: center; color: var(--text-dim); cursor: grab; touch-action: none; }
-html[data-layout="chronicle"] .lx-ch-hm-grip:active { cursor: grabbing; }
+html[data-layout="chronicle"] .lx-ch-hm-grip { width: 24px; height: 32px; display: inline-flex; align-items: center; justify-content: center; color: var(--text-dim); }
 html[data-layout="chronicle"] .lx-ch-hm-grip svg { width: 16px; height: 16px; }
+
+/* Resize handles: 4 corners + 4 sides, in edit mode only. The hit areas straddle the tile edge
+   (they reach 6px outside, inside the 12-16px gap) and are far larger than what is drawn. */
+html[data-layout="chronicle"] .lx-ch-hm-grid { --lx-ch-hm-hs: 26px; --lx-ch-hm-ho: -6px; --lx-ch-hm-ht: 12px; --lx-ch-hm-rh: 24px; }
+html[data-layout="chronicle"] .lx-ch-hm-h { display: none; position: absolute; z-index: 4; touch-action: none; -webkit-user-select: none; user-select: none; }
+html[data-layout="chronicle"] .lx-ch-hm-grid.is-editing .lx-ch-hm-h { display: block; }
+html[data-layout="chronicle"] .lx-ch-hm-h::before { content: ''; position: absolute; pointer-events: none; transition: background-color 120ms ease-out, border-color 120ms ease-out; }
+html[data-layout="chronicle"] .lx-ch-hm-h.is-nw, html[data-layout="chronicle"] .lx-ch-hm-h.is-ne,
+html[data-layout="chronicle"] .lx-ch-hm-h.is-se, html[data-layout="chronicle"] .lx-ch-hm-h.is-sw { width: var(--lx-ch-hm-hs); height: var(--lx-ch-hm-hs); }
+html[data-layout="chronicle"] .lx-ch-hm-h.is-nw { top: var(--lx-ch-hm-ho); left: var(--lx-ch-hm-ho); cursor: nwse-resize; }
+html[data-layout="chronicle"] .lx-ch-hm-h.is-ne { top: var(--lx-ch-hm-ho); right: var(--lx-ch-hm-ho); cursor: nesw-resize; }
+html[data-layout="chronicle"] .lx-ch-hm-h.is-se { bottom: var(--lx-ch-hm-ho); right: var(--lx-ch-hm-ho); cursor: nwse-resize; }
+html[data-layout="chronicle"] .lx-ch-hm-h.is-sw { bottom: var(--lx-ch-hm-ho); left: var(--lx-ch-hm-ho); cursor: nesw-resize; }
+html[data-layout="chronicle"] .lx-ch-hm-h.is-n, html[data-layout="chronicle"] .lx-ch-hm-h.is-s {
+    left: calc(var(--lx-ch-hm-hs) + var(--lx-ch-hm-ho)); right: calc(var(--lx-ch-hm-hs) + var(--lx-ch-hm-ho)); height: var(--lx-ch-hm-ht); cursor: ns-resize;
+}
+html[data-layout="chronicle"] .lx-ch-hm-h.is-e, html[data-layout="chronicle"] .lx-ch-hm-h.is-w {
+    top: calc(var(--lx-ch-hm-hs) + var(--lx-ch-hm-ho)); bottom: calc(var(--lx-ch-hm-hs) + var(--lx-ch-hm-ho)); width: var(--lx-ch-hm-ht); cursor: ew-resize;
+}
+html[data-layout="chronicle"] .lx-ch-hm-h.is-n { top: calc(var(--lx-ch-hm-ht) / -2); }
+html[data-layout="chronicle"] .lx-ch-hm-h.is-s { bottom: calc(var(--lx-ch-hm-ht) / -2); }
+html[data-layout="chronicle"] .lx-ch-hm-h.is-e { right: calc(var(--lx-ch-hm-ht) / -2); }
+html[data-layout="chronicle"] .lx-ch-hm-h.is-w { left: calc(var(--lx-ch-hm-ht) / -2); }
+/* Drawn marks: a short pill on each side, an L bracket on each corner. */
+html[data-layout="chronicle"] .lx-ch-hm-h.is-n::before, html[data-layout="chronicle"] .lx-ch-hm-h.is-s::before { left: 50%; top: 50%; width: 28px; height: 4px; transform: translate(-50%, -50%); background: var(--text-dim); border-radius: var(--r-pill, 999px); }
+html[data-layout="chronicle"] .lx-ch-hm-h.is-e::before, html[data-layout="chronicle"] .lx-ch-hm-h.is-w::before { left: 50%; top: 50%; width: 4px; height: 28px; transform: translate(-50%, -50%); background: var(--text-dim); border-radius: var(--r-pill, 999px); }
+html[data-layout="chronicle"] .lx-ch-hm-h.is-nw::before, html[data-layout="chronicle"] .lx-ch-hm-h.is-ne::before,
+html[data-layout="chronicle"] .lx-ch-hm-h.is-se::before, html[data-layout="chronicle"] .lx-ch-hm-h.is-sw::before { width: 10px; height: 10px; border: 0 solid var(--text-dim); }
+html[data-layout="chronicle"] .lx-ch-hm-h.is-nw::before { top: calc(var(--lx-ch-hm-ho) * -1 + 3px); left: calc(var(--lx-ch-hm-ho) * -1 + 3px); border-top-width: 2px; border-left-width: 2px; }
+html[data-layout="chronicle"] .lx-ch-hm-h.is-ne::before { top: calc(var(--lx-ch-hm-ho) * -1 + 3px); right: calc(var(--lx-ch-hm-ho) * -1 + 3px); border-top-width: 2px; border-right-width: 2px; }
+html[data-layout="chronicle"] .lx-ch-hm-h.is-se::before { bottom: calc(var(--lx-ch-hm-ho) * -1 + 3px); right: calc(var(--lx-ch-hm-ho) * -1 + 3px); border-bottom-width: 2px; border-right-width: 2px; }
+html[data-layout="chronicle"] .lx-ch-hm-h.is-sw::before { bottom: calc(var(--lx-ch-hm-ho) * -1 + 3px); left: calc(var(--lx-ch-hm-ho) * -1 + 3px); border-bottom-width: 2px; border-left-width: 2px; }
+html[data-layout="chronicle"] .lx-ch-hm-h:hover::before { background-color: var(--primary); border-color: var(--primary); }
+html[data-layout="chronicle"] .lx-ch-hm-h.is-nw:hover::before, html[data-layout="chronicle"] .lx-ch-hm-h.is-ne:hover::before,
+html[data-layout="chronicle"] .lx-ch-hm-h.is-se:hover::before, html[data-layout="chronicle"] .lx-ch-hm-h.is-sw:hover::before { background-color: transparent; }
+html[data-layout="chronicle"] .lx-ch-hm-tray {
+    flex: 1 1 100%; display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px;
+    padding-top: 12px; border-top: 1px solid var(--border);
+}
+html[data-layout="chronicle"] .lx-ch-hm-tray[hidden] { display: none; }
+html[data-layout="chronicle"] .lx-ch-hm-tray-label { font-family: var(--font-mono); font-size: 12px; color: var(--text-muted); }
+html[data-layout="chronicle"] .lx-ch-hm-tray .lx-ch-hm-btn { min-height: 32px; padding: 0 12px; font-size: 13px; }
+/* Fingers need bigger targets: corners 40px, sides 24px thick, and the header leaves room for the corner. */
+@media (pointer: coarse) {
+    html[data-layout="chronicle"] .lx-ch-hm-grid { --lx-ch-hm-hs: 40px; --lx-ch-hm-ho: -10px; --lx-ch-hm-ht: 24px; }
+    html[data-layout="chronicle"] .lx-ch-hm-grid.is-editing .lx-ch-hm-head { min-height: 44px; padding-right: 14px; }
+}
+
+/* Fixed layout (explicit x,y,w,h cells): a size container per tile, so content adapts to its box and a body that
+   does not fit scrolls instead of growing the row. Absent in the auto layout, which is the plain content-sized grid. */
+html[data-layout="chronicle"] .lx-ch-hm-grid.is-fixed {
+    grid-template-columns: repeat(var(--lx-ch-hm-cols, 12), minmax(0, 1fr)); grid-auto-rows: var(--lx-ch-hm-rh); grid-auto-flow: row;
+}
+html[data-layout="chronicle"] .lx-ch-hm-grid.is-fixed .lx-ch-hm-tile { container: lx-hm-tile / size; min-height: 0; }
+html[data-layout="chronicle"] .lx-ch-hm-grid.is-fixed .lx-ch-hm-head,
+html[data-layout="chronicle"] .lx-ch-hm-grid.is-fixed .lx-ch-hm-foot { flex: none; }
+html[data-layout="chronicle"] .lx-ch-hm-grid.is-fixed .lx-ch-hm-body { overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+html[data-layout="chronicle"] .lx-ch-hm-grid.is-fixed .lx-ch-hm-body > * { flex-shrink: 0; }
+html[data-layout="chronicle"] .lx-ch-hm-grid.is-fixed .lx-ch-hm-body > .lx-ch-hm-map { flex: 1 1 120px; min-height: 96px; }
+html[data-layout="chronicle"] .lx-ch-hm-grid.is-fixed .lx-ch-hm-body > .lx-ch-hm-today { flex: 1 1 auto; min-height: 120px; grid-template-rows: minmax(0, 1fr); }
+html[data-layout="chronicle"] .lx-ch-hm-grid.is-fixed .lx-ch-hm-today .lx-ch-hm-map { min-height: 0; height: 100%; }
+html[data-layout="chronicle"] .lx-ch-hm-grid.is-fixed .lx-ch-hm-body > .lx-ch-hm-barswrap { flex: 1 1 auto; min-height: 64px; display: flex; flex-direction: column; }
+html[data-layout="chronicle"] .lx-ch-hm-grid.is-fixed .lx-ch-hm-barswrap .lx-ch-hm-bars { flex: 1 1 auto; height: auto; min-height: 44px; }
+@container lx-hm-tile (max-width: 420px) {
+    html[data-layout="chronicle"] .lx-ch-hm-grid.is-fixed .lx-ch-hm-body > .lx-ch-hm-today { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(96px, 1fr); gap: 16px; }
+    html[data-layout="chronicle"] .lx-ch-hm-grid .lx-ch-hm-fig.is-lg .lx-ch-hm-figv { font-size: 28px; }
+    html[data-layout="chronicle"] .lx-ch-hm-grid .lx-ch-hm-rowaside { display: none; }
+    html[data-layout="chronicle"] .lx-ch-hm-grid .lx-ch-hm-rdate { width: auto; }
+}
+@container lx-hm-tile (max-width: 260px) {
+    html[data-layout="chronicle"] .lx-ch-hm-grid .lx-ch-hm-ico, html[data-layout="chronicle"] .lx-ch-hm-grid .lx-ch-hm-avatar { display: none; }
+    html[data-layout="chronicle"] .lx-ch-hm-grid .lx-ch-hm-figs { gap: 8px 16px; }
+    html[data-layout="chronicle"] .lx-ch-hm-grid .lx-ch-hm-otdhead { flex-wrap: wrap; }
+    html[data-layout="chronicle"] .lx-ch-hm-grid .lx-ch-hm-headline { font-size: 17px; }
+}
+@container lx-hm-tile (min-width: 640px) {
+    html[data-layout="chronicle"] .lx-ch-hm-grid .lx-ch-hm-fig.is-lg .lx-ch-hm-figv { font-size: 44px; }
+}
+@container lx-hm-tile (min-height: 330px) {
+    html[data-layout="chronicle"] .lx-ch-hm-grid .lx-ch-hm-text { -webkit-line-clamp: 8; }
+}
+@container lx-hm-tile (max-height: 260px) {
+    html[data-layout="chronicle"] .lx-ch-hm-grid .lx-ch-hm-fig.is-lg .lx-ch-hm-figv { font-size: 26px; }
+    html[data-layout="chronicle"] .lx-ch-hm-grid .lx-ch-hm-text { -webkit-line-clamp: 2; }
+    html[data-layout="chronicle"] .lx-ch-hm-grid .lx-ch-hm-bars-axis { display: none; }
+}
+@container lx-hm-tile (max-height: 190px) {
+    html[data-layout="chronicle"] .lx-ch-hm-grid .lx-ch-hm-foot, html[data-layout="chronicle"] .lx-ch-hm-grid .lx-ch-hm-chips { display: none; }
+    html[data-layout="chronicle"] .lx-ch-hm-grid .lx-ch-hm-text { display: none; }
+}
 
 /* Content primitives */
 html[data-layout="chronicle"] .lx-ch-hm-fig { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
@@ -316,19 +428,19 @@ html[data-layout="chronicle"] .lx-ch-hm-sr { position: absolute; width: 1px; hei
 
 /* Two columns */
 @media (max-width: 1240px) {
-    html[data-layout="chronicle"] .lx-ch-hm-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    html[data-layout="chronicle"] .lx-ch-hm-tile { grid-column: span var(--span-md, 1); }
+    html[data-layout="chronicle"] .lx-ch-hm-grid:not(.is-fixed) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    html[data-layout="chronicle"] .lx-ch-hm-grid:not(.is-fixed) .lx-ch-hm-tile { grid-column: span var(--span-md, 1); }
 }
 /* One column; the sidebar is gone under 769px */
 @media (max-width: 900px) {
     html[data-layout="chronicle"] .lx-ch-hm { padding: 24px 16px 32px; --lx-ch-hm-gap: 12px; }
-    html[data-layout="chronicle"] .lx-ch-hm-grid { grid-template-columns: minmax(0, 1fr); }
-    html[data-layout="chronicle"] .lx-ch-hm-tile { grid-column: auto; padding: 16px; }
-    html[data-layout="chronicle"] .lx-ch-hm-today { grid-template-columns: minmax(0, 1fr); gap: 16px; }
-    html[data-layout="chronicle"] .lx-ch-hm-today .lx-ch-hm-map { min-height: 200px; }
+    html[data-layout="chronicle"] .lx-ch-hm-grid:not(.is-fixed) { grid-template-columns: minmax(0, 1fr); }
+    html[data-layout="chronicle"] .lx-ch-hm-grid:not(.is-fixed) .lx-ch-hm-tile { grid-column: auto; }
+    html[data-layout="chronicle"] .lx-ch-hm-tile { padding: 16px; }
+    html[data-layout="chronicle"] .lx-ch-hm-grid:not(.is-fixed) .lx-ch-hm-today { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+    html[data-layout="chronicle"] .lx-ch-hm-grid:not(.is-fixed) .lx-ch-hm-today .lx-ch-hm-map { min-height: 200px; }
     html[data-layout="chronicle"] .lx-ch-hm-btn { min-height: 44px; }
     html[data-layout="chronicle"] .lx-ch-hm-tool { width: 44px; height: 44px; }
-    html[data-layout="chronicle"] .lx-ch-hm-grip { display: none; }
     html[data-layout="chronicle"] .lx-ch-hm-searchbox { height: 52px; }
     html[data-layout="chronicle"] .lx-ch-hm-searchkey { display: none; }
     html[data-layout="chronicle"] .lx-ch-hm-searchinput { font-size: 16px; }
@@ -393,10 +505,14 @@ html[data-motion="calm"][data-layout="chronicle"] .lx-ch-hm *, html[data-motion=
     </div>
 
     <div class="lx-ch-hm-editbar" id="lx-ch-hm-editbar" hidden>
-        <p>Drag a tile by its handle, or use the arrows to move it. Hide the ones you do not need; you can show them again here at any time.</p>
+        <p id="lx-ch-hm-help">Drag a tile by its header to move it, and drag its edges or corners to resize it; the others make room. With a tile focused, the arrow keys move it and Shift with the arrow keys resizes it. Hide the tiles you do not need; they wait below.</p>
         <div class="lx-ch-hm-editbar-actions">
             <button type="button" class="lx-ch-hm-btn" id="lx-ch-hm-reset">Reset layout</button>
             <button type="button" class="lx-ch-hm-btn is-primary" id="lx-ch-hm-done">Done</button>
+        </div>
+        <div class="lx-ch-hm-tray" id="lx-ch-hm-tray" role="group" aria-label="Hidden tiles" hidden>
+            <span class="lx-ch-hm-tray-label">Hidden</span>
+            <span id="lx-ch-hm-tray-list" class="lx-ch-hm-chips"></span>
         </div>
     </div>
     <div class="lx-ch-hm-sr" id="lx-ch-hm-live" role="status" aria-live="polite"></div>
@@ -432,19 +548,21 @@ html[data-motion="calm"][data-layout="chronicle"] .lx-ch-hm *, html[data-motion=
     var USER = '';
     try { USER = JSON.parse(document.getElementById('lx-ch-hm-username').textContent) || ''; } catch (e) {}
 
-    /* Declared, not hard-wired: default order, desktop span (12 columns) and
-       tablet span (2 columns). `keys` are the API sections a tile reads;
-       `own` tiles fetch for themselves. */
+    /* Declared, not hard-wired: default order, the auto layout's desktop span
+       (12 columns) and tablet span (2 columns), and for the fixed layout the
+       default column `x`, size `w` x `h` (cells: columns by 24px rows) and the
+       smallest size `minW` x `minH` a tile may be resized to. `keys` are the
+       API sections a tile reads; `own` tiles fetch for themselves. */
     var TILES = [
-        { id: 'today', title: 'Today', span: 7, md: 2, keys: ['today'], href: URLS.map },
-        { id: 'recent', title: 'Last outing', span: 5, md: 1, keys: ['recent'], href: URLS.activities },
-        { id: 'on_this_day', title: 'On this day', span: 4, md: 1, keys: ['on_this_day'], href: URLS.map },
-        { id: 'stats', title: 'This year', span: 8, md: 2, keys: ['stats'], href: URLS.stats },
-        { id: 'health', title: 'Health', span: 4, md: 1, keys: ['health'], href: URLS.health },
-        { id: 'achievements', title: 'Achievements', span: 4, md: 1, keys: ['stats'], href: URLS.achievements },
-        { id: 'devices', title: 'Devices', span: 4, md: 1, keys: ['devices'], href: URLS.devices },
-        { id: 'family', title: 'Family', span: 6, md: 1, keys: ['family'], href: URLS.settings },
-        { id: 'note', title: 'Today’s note', span: 6, md: 1, own: true, href: URLS.journals }
+        { id: 'today', title: 'Today', span: 7, md: 2, x: 0, w: 7, h: 10, minW: 4, minH: 6, keys: ['today'], href: URLS.map },
+        { id: 'recent', title: 'Last outing', span: 5, md: 1, x: 7, w: 5, h: 10, minW: 3, minH: 6, keys: ['recent'], href: URLS.activities },
+        { id: 'on_this_day', title: 'On this day', span: 4, md: 1, x: 0, w: 4, h: 10, minW: 3, minH: 5, keys: ['on_this_day'], href: URLS.map },
+        { id: 'stats', title: 'This year', span: 8, md: 2, x: 4, w: 8, h: 10, minW: 4, minH: 5, keys: ['stats'], href: URLS.stats },
+        { id: 'health', title: 'Health', span: 4, md: 1, x: 0, w: 4, h: 11, minW: 3, minH: 6, keys: ['health'], href: URLS.health },
+        { id: 'achievements', title: 'Achievements', span: 4, md: 1, x: 4, w: 4, h: 11, minW: 3, minH: 4, keys: ['stats'], href: URLS.achievements },
+        { id: 'devices', title: 'Devices', span: 4, md: 1, x: 8, w: 4, h: 11, minW: 3, minH: 4, keys: ['devices'], href: URLS.devices },
+        { id: 'family', title: 'Family', span: 6, md: 1, x: 0, w: 6, h: 8, minW: 3, minH: 4, keys: ['family'], href: URLS.settings },
+        { id: 'note', title: 'Today’s note', span: 6, md: 1, x: 6, w: 6, h: 8, minW: 3, minH: 5, own: true, href: URLS.journals }
     ];
     var BY_ID = {};
     TILES.forEach(function (t) { BY_ID[t.id] = t; });
@@ -532,6 +650,7 @@ html[data-motion="calm"][data-layout="chronicle"] .lx-ch-hm *, html[data-motion=
         down: '<path d="M6 9l6 6 6-6"/>',
         eye: '<path d="M2 12s3.5-6.5 10-6.5S22 12 22 12s-3.5 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="2.5"/>',
         eyeOff: '<path d="M2 12s3.5-6.5 10-6.5S22 12 22 12s-3.5 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="2.5"/><path d="M4 4l16 16"/>',
+        plus: '<path d="M12 5v14M5 12h14"/>',
         chevron: '<path d="M9 6l6 6-6 6"/>',
         grip: '<circle cx="9" cy="6" r="1.2"/><circle cx="15" cy="6" r="1.2"/><circle cx="9" cy="12" r="1.2"/><circle cx="15" cy="12" r="1.2"/><circle cx="9" cy="18" r="1.2"/><circle cx="15" cy="18" r="1.2"/>'
     };
@@ -560,7 +679,7 @@ html[data-motion="calm"][data-layout="chronicle"] .lx-ch-hm *, html[data-motion=
     }
     function btnLink(href, text) { return link(href, 'lx-ch-hm-btn', text); }
     function bars(items, opts) {
-        var wrap = el('div');
+        var wrap = el('div', 'lx-ch-hm-barswrap');
         var max = 0;
         items.forEach(function (it) { if (isNum(it.value) && it.value > max) max = it.value; });
         var row = el('div', 'lx-ch-hm-bars' + (opts && opts.short ? ' is-short' : ''));
@@ -795,6 +914,8 @@ html[data-motion="calm"][data-layout="chronicle"] .lx-ch-hm *, html[data-motion=
                 if (typeof ResizeObserver === 'function') {
                     var lastW = 0, lastH = 0;
                     ro = new ResizeObserver(function () {
+                        // A tile being dragged to a new size is refitted once, when it is let go.
+                        if (box.closest && box.closest('.lx-ch-hm-tile.is-resizing')) return;
                         var r = box.getBoundingClientRect();
                         if (Math.abs(r.width - lastW) < 1 && Math.abs(r.height - lastH) < 1) return;
                         lastW = r.width; lastH = r.height;
@@ -807,7 +928,7 @@ html[data-motion="calm"][data-layout="chronicle"] .lx-ch-hm *, html[data-motion=
             });
         }
         retryBtn.addEventListener('click', start);
-        mapTiles.push({ box: box, destroy: destroy });
+        mapTiles.push({ box: box, destroy: destroy, refit: fit });
         lazyMap(box, start);
         return box;
     }
@@ -816,12 +937,42 @@ html[data-motion="calm"][data-layout="chronicle"] .lx-ch-hm *, html[data-motion=
         mapTiles = [];
     }
 
-    /* ── Layout state: order + hidden, per user ─────────────────────────── */
+    /* ── Layout state, per user (see the comment at the top of the file) ── */
     var LAYOUT_KEY = 'roamly_ch_home_v1';
-    var state = { order: TILES.map(function (t) { return t.id; }), hidden: [] };
+    var ROW_MAX_Y = 400, MAX_H = 30;
+    var state = { order: TILES.map(function (t) { return t.id; }), hidden: [], lg: null, sm: null };
+    var mqSmall = window.matchMedia ? window.matchMedia('(max-width: 900px)') : null;
+    function curKey() { return mqSmall && mqSmall.matches ? 'sm' : 'lg'; }
+    function colsFor(key) { return key === 'sm' ? 4 : 12; }
+    function limitsFor(id, key) {
+        var t = BY_ID[id], cols = colsFor(key);
+        return { minW: key === 'sm' ? 2 : Math.min(t.minW, cols), maxW: cols, minH: t.minH, maxH: MAX_H };
+    }
+    /* A rect coerced into what this tile may be: whole cells, inside the grid, within its min/max. */
+    function clampRect(id, key, r) {
+        var L = limitsFor(id, key), cols = colsFor(key);
+        var w = Math.max(L.minW, Math.min(L.maxW, Math.round(r.w) || L.minW));
+        var h = Math.max(L.minH, Math.min(L.maxH, Math.round(r.h) || L.minH));
+        var x = Math.max(0, Math.min(cols - w, Math.round(r.x) || 0));
+        var y = Math.max(0, Math.min(ROW_MAX_Y, Math.round(r.y) || 0));
+        return { x: x, y: y, w: w, h: h };
+    }
+    function cleanPos(raw, key) {
+        if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+        var out = {}, n = 0;
+        Object.keys(raw).forEach(function (id) {
+            var r = raw[id];
+            if (!BY_ID[id] || !r || typeof r !== 'object' || !isNum(r.x) || !isNum(r.y) || !isNum(r.w) || !isNum(r.h)) return;
+            out[id] = clampRect(id, key, r);
+            n++;
+        });
+        return n ? out : null;
+    }
+    function cloneState(st) { return JSON.parse(JSON.stringify(st)); }
     function loadState() {
         var raw = lsGet(LAYOUT_KEY), saved = null;
         try { saved = raw ? JSON.parse(raw) : null; } catch (e) { saved = null; }
+        if (!saved || typeof saved !== 'object') saved = null;
         var order = [], seen = {};
         if (saved && Array.isArray(saved.order)) {
             saved.order.forEach(function (id) { if (BY_ID[id] && !seen[id]) { seen[id] = 1; order.push(id); } });
@@ -835,10 +986,81 @@ html[data-motion="calm"][data-layout="chronicle"] .lx-ch-hm *, html[data-motion=
             seen[t.id] = 1;
         });
         var hidden = saved && Array.isArray(saved.hidden) ? saved.hidden.filter(function (id) { return BY_ID[id]; }) : [];
-        state = { order: order, hidden: hidden };
+        state = { order: order, hidden: hidden, lg: saved ? cleanPos(saved.lg, 'lg') : null, sm: saved ? cleanPos(saved.sm, 'sm') : null };
     }
-    function saveState() { lsSet(LAYOUT_KEY, JSON.stringify(state)); }
+    function saveState() {
+        var o = { v: 2, order: state.order, hidden: state.hidden };
+        if (state.lg) o.lg = state.lg;
+        if (state.sm) o.sm = state.sm;
+        lsSet(LAYOUT_KEY, JSON.stringify(o));
+    }
     function isHidden(id) { return state.hidden.indexOf(id) !== -1; }
+    function visibleIds() { return state.order.filter(function (id) { return !isHidden(id); }); }
+
+    /* ── Grid math (pure: no DOM) ───────────────────────────────────────── */
+    function hit(it, y, placed) {
+        for (var i = 0; i < placed.length; i++) {
+            var p = placed[i];
+            if (it.x < p.x + p.w && p.x < it.x + it.w && y < p.y + p.h && p.y < y + it.h) return p;
+        }
+        return null;
+    }
+    /* Place every visible tile. `base` is {id:{x,y,w,h}}. The anchor (the tile being moved or resized) takes
+       `rect` instead of its base rect and, on a tie, is placed first, so it wins the spot and others make room.
+       `pin` keeps the anchor exactly where it was put (resize); otherwise it falls like the rest.
+       `gravity` drops every tile as far up as it fits (what a dashboard does); without it a tile keeps its row
+       unless something is in the way and it is then pushed below. A rect with `g` always falls (a tile just
+       shown, or new). Returns a new {id:{x,y,w,h}}; the input is untouched. */
+    function solve(base, ids, anchorId, rect, pin, gravity) {
+        var items = ids.map(function (id) {
+            var r = id === anchorId ? rect : base[id];
+            return { id: id, x: r.x, y: r.y, w: r.w, h: r.h, a: id === anchorId, g: !!r.g };
+        });
+        var placed = [], pinned = null;
+        if (anchorId && pin) {
+            pinned = items.filter(function (it) { return it.a; })[0] || null;
+            if (pinned) placed.push(pinned);
+        }
+        items.sort(function (p, q) { return (p.y - q.y) || ((q.a ? 1 : 0) - (p.a ? 1 : 0)) || (p.x - q.x); });
+        items.forEach(function (it) {
+            if (it === pinned) return;
+            var y = gravity || it.g ? 0 : it.y, c;
+            while ((c = hit(it, y, placed))) y = c.y + c.h;
+            it.y = y;
+            placed.push(it);
+        });
+        var out = {};
+        items.forEach(function (it) { out[it.id] = { x: it.x, y: it.y, w: it.w, h: it.h }; });
+        return out;
+    }
+    function sameRect(a, b) { return !!a && !!b && a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h; }
+    function sameLayout(a, b, ids) {
+        for (var i = 0; i < ids.length; i++) if (!sameRect(a[ids[i]], b[ids[i]])) return false;
+        return true;
+    }
+    function copyLayout(l) { var o = {}; Object.keys(l).forEach(function (k) { o[k] = { x: l[k].x, y: l[k].y, w: l[k].w, h: l[k].h }; }); return o; }
+    /* The saved rects for the tiles that are shown; a tile with none yet (new, or just shown) falls into the first gap. */
+    function resolveLayout(key, gravity) {
+        var src = state[key];
+        if (!src) return null;
+        var vis = visibleIds(), out = {};
+        vis.forEach(function (id) {
+            if (src[id]) { out[id] = clampRect(id, key, src[id]); return; }
+            var t = BY_ID[id];
+            out[id] = clampRect(id, key, { x: key === 'sm' ? 0 : t.x, y: ROW_MAX_Y, w: key === 'sm' ? 4 : t.w, h: t.h });
+            out[id].g = true;
+        });
+        return solve(out, vis, null, null, false, gravity);
+    }
+    /* Keep `order` (auto layout, the other breakpoint, v1 readers) = shown tiles by y then x, hidden ones after. */
+    function syncOrder(key) {
+        var lay = state[key];
+        if (!lay) return;
+        var vis = visibleIds().filter(function (id) { return lay[id]; });
+        vis.sort(function (p, q) { return (lay[p].y - lay[q].y) || (lay[p].x - lay[q].x); });
+        var rest = state.order.filter(function (id) { return vis.indexOf(id) === -1; });
+        state.order = vis.concat(rest);
+    }
 
     /* ── Tile shells ────────────────────────────────────────────────────── */
     var shells = {};
@@ -846,6 +1068,7 @@ html[data-motion="calm"][data-layout="chronicle"] .lx-ch-hm *, html[data-motion=
     var live = document.getElementById('lx-ch-hm-live');
     function announce(text) { if (live) { live.textContent = ''; setTimeout(function () { live.textContent = text; }, 30); } }
 
+    var HANDLES = ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'];
     TILES.forEach(function (t) {
         var sec = el('section', 'lx-ch-hm-tile');
         sec.id = 'lx-ch-hm-tile-' + t.id;
@@ -864,40 +1087,27 @@ html[data-motion="calm"][data-layout="chronicle"] .lx-ch-hm *, html[data-motion=
         var tools = el('div', 'lx-ch-hm-tools');
         var grip = el('span', 'lx-ch-hm-grip');
         grip.setAttribute('aria-hidden', 'true');
-        grip.draggable = true;
-        grip.title = 'Drag to move';
         grip.appendChild(glyph('grip', true));
-        function tool(name, label) {
-            var b = el('button', 'lx-ch-hm-tool');
-            b.type = 'button';
-            b.setAttribute('aria-label', label);
-            b.title = label;
-            b.appendChild(glyph(name));
-            return b;
-        }
-        var up = tool('up', 'Move ' + t.title + ' earlier');
-        var down = tool('down', 'Move ' + t.title + ' later');
-        var vis = tool('eyeOff', 'Hide ' + t.title);
-        add(tools, grip, up, down, vis);
+        var vis = el('button', 'lx-ch-hm-tool');
+        vis.type = 'button';
+        vis.setAttribute('aria-label', 'Hide ' + t.title);
+        vis.title = 'Hide ' + t.title;
+        vis.appendChild(glyph('eyeOff'));
+        add(tools, grip, vis);
         add(head, h, meta, tools);
         var body = el('div', 'lx-ch-hm-body');
         body.appendChild(skel(t.id));
         add(sec, head, body);
-        grid.appendChild(sec);
-        var s = { tile: t, sec: sec, body: body, link: a, meta: meta, foot: null, tools: { up: up, down: down, vis: vis, grip: grip }, sig: null };
-        shells[t.id] = s;
-
-        up.addEventListener('click', function () { move(t.id, -1, up); });
-        down.addEventListener('click', function () { move(t.id, 1, down); });
-        vis.addEventListener('click', function () { toggleHidden(t.id); });
-
-        grip.addEventListener('dragstart', function (e) {
-            if (!editing) { e.preventDefault(); return; }
-            try { e.dataTransfer.setData('text/plain', t.id); e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setDragImage(sec, 24, 24); } catch (err) {}
-            dragId = t.id;
-            sec.classList.add('is-dragging');
+        HANDLES.forEach(function (d) {
+            var hd = el('span', 'lx-ch-hm-h is-' + d);
+            hd.setAttribute('data-dir', d);
+            hd.setAttribute('aria-hidden', 'true');
+            sec.appendChild(hd);
         });
-        grip.addEventListener('dragend', endDrag);
+        grid.appendChild(sec);
+        var s = { tile: t, sec: sec, body: body, link: a, meta: meta, foot: null, tools: { vis: vis, grip: grip }, sig: null };
+        shells[t.id] = s;
+        vis.addEventListener('click', function () { toggleHidden(t.id); });
     });
 
     function setFoot(s, node) {
@@ -1389,8 +1599,18 @@ html[data-motion="calm"][data-layout="chronicle"] .lx-ch-hm *, html[data-motion=
         return { body: [form], href: URLS.journals };
     }
 
-    /* ── Customise: order, hide/show, drag ──────────────────────────────── */
-    var dragId = null, dropRef = null;
+    /* ── Customise: edit mode, free move and resize ─────────────────────── */
+    var dirty = false;      // something was changed since Edit was pressed
+    var pre = null;         // the state when Edit was pressed (restored by Done when nothing changed)
+    var applied = null;     // {id:{x,y,w,h}} of the fixed layout on screen, null in the auto layout
+    var appliedKey = null;  // 'lg' | 'sm' that `applied` is for
+    var op = null;          // the pointer drag in progress
+
+    function calm() {
+        try { if (window.RoamlyStyle && typeof window.RoamlyStyle.reducedMotion === 'function') return !!window.RoamlyStyle.reducedMotion(); } catch (e) {}
+        return (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) ||
+            document.documentElement.getAttribute('data-motion') === 'calm';
+    }
     function applyOrder() {
         state.order.forEach(function (id, i) {
             var s = shells[id];
@@ -1398,23 +1618,72 @@ html[data-motion="calm"][data-layout="chronicle"] .lx-ch-hm *, html[data-motion=
             if (grid.children[i] !== s.sec) grid.insertBefore(s.sec, grid.children[i] || null);
         });
     }
-    function applyVisibility() {
-        state.order.forEach(function (id, i) {
-            var s = shells[id];
-            if (!s) return;
-            var off = isHidden(id);
-            s.sec.classList.toggle('is-off', off && editing);
-            s.sec.hidden = off && !editing;
-            var t = s.tools;
-            t.vis.innerHTML = '';
-            t.vis.appendChild(glyph(off ? 'eye' : 'eyeOff'));
-            var lab = (off ? 'Show ' : 'Hide ') + s.tile.title;
-            t.vis.setAttribute('aria-label', lab);
-            t.vis.title = lab;
-            t.up.disabled = i === 0;
-            t.down.disabled = i === state.order.length - 1;
+    function placeStyle(node, r) {
+        node.style.gridColumn = (r.x + 1) + ' / span ' + r.w;
+        node.style.gridRow = (r.y + 1) + ' / span ' + r.h;
+    }
+    function place(layout) {
+        visibleIds().forEach(function (id) { if (layout[id]) placeStyle(shells[id].sec, layout[id]); });
+    }
+    function setFixed(on, key) {
+        grid.classList.toggle('is-fixed', !!on);
+        if (on) { grid.style.setProperty('--lx-ch-hm-cols', String(colsFor(key))); return; }
+        grid.style.removeProperty('--lx-ch-hm-cols');
+        TILES.forEach(function (t) { var st = shells[t.id].sec.style; st.gridColumn = ''; st.gridRow = ''; });
+    }
+    /* Grid geometry in px, read once per interaction (never per frame). */
+    function metrics(key) {
+        var cols = colsFor(key), gr = grid.getBoundingClientRect(), cs = getComputedStyle(grid);
+        var gap = parseFloat(cs.columnGap) || 16, rgap = parseFloat(cs.rowGap) || gap;
+        var rh = parseFloat(cs.getPropertyValue('--lx-ch-hm-rh')) || 24;
+        var colW = Math.max(1, (gr.width - gap * (cols - 1)) / cols);
+        return { cols: cols, gap: gap, rgap: rgap, colW: colW, px: colW + gap, py: rh + rgap, left: gr.left, top: gr.top };
+    }
+    /* The auto layout as cells: every tile's box is read in one pass, then snapped (heights round up so
+       nothing that fit before is clipped) and let fall into place. */
+    function materialize(key) {
+        var vis = visibleIds(), M = metrics(key), boxes = {}, out = {};
+        vis.forEach(function (id) { boxes[id] = shells[id].sec.getBoundingClientRect(); });
+        vis.forEach(function (id) {
+            var b = boxes[id];
+            out[id] = clampRect(id, key, {
+                x: (b.left - M.left) / M.px, y: (b.top - M.top) / M.py,
+                w: (b.width + M.gap) / M.px, h: Math.ceil((b.height + M.rgap) / M.py - 0.05)
+            });
         });
-        // Maps in tiles that just appeared start through the IntersectionObserver.
+        return solve(out, vis, null, null, false, true);
+    }
+    /* Put the page in the right mode for the width and for editing: the auto layout, or a fixed one. */
+    function refresh() {
+        var key = curKey(), layout = state[key] ? resolveLayout(key, false) : null;
+        if (!layout && editing) {
+            setFixed(false);                 // measure the auto layout, not the previous fixed one
+            layout = materialize(key);
+            state[key] = layout;             // in memory until the first change is saved
+        }
+        if (layout) { setFixed(true, key); place(layout); applied = layout; appliedKey = key; }
+        else { setFixed(false); applied = null; appliedKey = null; }
+    }
+    function renderTray() {
+        var tray = document.getElementById('lx-ch-hm-tray'), list = document.getElementById('lx-ch-hm-tray-list');
+        if (!tray || !list) return;
+        while (list.firstChild) list.removeChild(list.firstChild);
+        state.hidden.forEach(function (id) {
+            var t = BY_ID[id];
+            if (!t) return;
+            var b = el('button', 'lx-ch-hm-btn');
+            b.type = 'button';
+            b.setAttribute('data-show', id);
+            b.setAttribute('aria-label', 'Show ' + t.title);
+            add(b, glyph('plus'), el('span', '', t.title));
+            b.addEventListener('click', function () { toggleHidden(id); });
+            list.appendChild(b);
+        });
+        tray.hidden = !editing || !state.hidden.length;
+    }
+    function applyVisibility() {
+        TILES.forEach(function (t) { shells[t.id].sec.hidden = isHidden(t.id); });
+        renderTray();
     }
     function applyEditing() {
         grid.classList.toggle('is-editing', editing);
@@ -1426,95 +1695,286 @@ html[data-motion="calm"][data-layout="chronicle"] .lx-ch-hm *, html[data-motion=
         TILES.forEach(function (t) {
             var s = shells[t.id];
             if (!s) return;
-            // Tile contents and the title link are out of the tab order while arranging.
-            if (editing) { s.body.setAttribute('inert', ''); if (s.foot) s.foot.setAttribute('inert', ''); s.link.tabIndex = -1; }
-            else { s.body.removeAttribute('inert'); if (s.foot) s.foot.removeAttribute('inert'); s.link.removeAttribute('tabindex'); }
+            // Tile contents and the title link are out of the tab order while arranging; the tile itself is the stop.
+            if (editing) {
+                s.body.setAttribute('inert', ''); if (s.foot) s.foot.setAttribute('inert', ''); s.link.tabIndex = -1;
+                s.sec.tabIndex = 0; s.sec.setAttribute('aria-describedby', 'lx-ch-hm-help');
+            } else {
+                s.body.removeAttribute('inert'); if (s.foot) s.foot.removeAttribute('inert'); s.link.removeAttribute('tabindex');
+                s.sec.removeAttribute('tabindex'); s.sec.removeAttribute('aria-describedby');
+            }
         });
-        applyVisibility();
+        renderTray();
     }
-    function move(id, delta, btn) {
-        var i = state.order.indexOf(id), j = i + delta;
-        if (i < 0 || j < 0 || j >= state.order.length) return;
-        state.order.splice(i, 1);
-        state.order.splice(j, 0, id);
+
+    /* A tile that changed cell glides there (transform only, no layout). */
+    function flip(node, dx, dy) {
+        if (!node.animate || calm()) return;
+        try {
+            node.getAnimations().forEach(function (a) { a.cancel(); });
+            node.animate([{ transform: 'translate(' + dx + 'px,' + dy + 'px)' }, { transform: 'translate(0,0)' }],
+                { duration: 160, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' });
+        } catch (e) {}
+    }
+    function applyAnimated(from, to, key) {
+        var M = metrics(key);
+        visibleIds().forEach(function (id) {
+            var n = to[id], c = from ? from[id] : null;
+            if (!n) return;
+            var sec = shells[id].sec;
+            placeStyle(sec, n);
+            if (c && (c.x !== n.x || c.y !== n.y)) flip(sec, (c.x - n.x) * M.px, (c.y - n.y) * M.py);
+        });
+    }
+    function commitLayout(res, key) {
+        state[key] = Object.assign({}, state[key] || {}, copyLayout(res));
+        syncOrder(key);
+        applied = copyLayout(res);
+        appliedKey = key;
+        dirty = true;
         saveState();
-        applyOrder();
-        applyVisibility();
-        var s = shells[id];
-        announce(s.tile.title + ' moved to position ' + (j + 1) + ' of ' + state.order.length + '.');
-        // Moving a node drops focus: put it back on the control that was used.
-        var target = btn && !btn.disabled ? btn : (delta < 0 ? s.tools.down : s.tools.up);
-        if (target && !target.disabled) target.focus();
-        if (s.sec.scrollIntoView) s.sec.scrollIntoView({ block: 'nearest', behavior: 'auto' });
     }
+    function refitMapsIn(sec) {
+        requestAnimationFrame(function () {
+            mapTiles.forEach(function (m) { if (m.refit && sec.contains(m.box)) m.refit(); });
+        });
+    }
+    function describe(id, r, resized) {
+        return BY_ID[id].title + (resized ? ' resized to ' + r.w + ' columns by ' + r.h + ' rows.' : ' moved to column ' + (r.x + 1) + ', row ' + (r.y + 1) + '.');
+    }
+
     function toggleHidden(id) {
-        var i = state.hidden.indexOf(id);
-        if (i === -1) state.hidden.push(id); else state.hidden.splice(i, 1);
-        saveState();
+        var i = state.hidden.indexOf(id), hiding = i === -1;
+        if (hiding) state.hidden.push(id); else state.hidden.splice(i, 1);
         applyVisibility();
-        var s = shells[id];
-        announce(s.tile.title + (i === -1 ? ' hidden.' : ' shown.'));
-        s.tools.vis.focus();
+        var key = curKey();
+        if (applied && appliedKey === key && state[key]) {
+            var res = resolveLayout(key, true);
+            applyAnimated(applied, res, key);
+            commitLayout(res, key);
+        } else { dirty = true; saveState(); }
+        announce(BY_ID[id].title + (hiding ? ' hidden. It is listed under Hidden in the edit bar.' : ' shown.'));
+        var target = hiding ? document.querySelector('#lx-ch-hm-tray-list [data-show="' + id + '"]') : shells[id].sec;
+        if (target && target.focus) target.focus();
     }
     function setEditing(on) {
-        editing = !!on;
+        on = !!on;
+        if (on === editing) return;
+        if (!on && op) finishOp(false);
+        if (on) { pre = cloneState(state); dirty = false; editing = true; refresh(); }
+        else {
+            editing = false;
+            if (!dirty && pre) state = pre;     // nothing was changed: back to the auto layout, nothing saved
+            pre = null;
+            applyVisibility();
+            applyOrder();
+            refresh();
+        }
         applyEditing();
-        announce(editing ? 'Editing the overview. Use the arrow buttons on each tile to move it.' : 'Overview saved.');
+        announce(editing ? 'Editing the overview. Drag a tile by its header, or focus a tile and use the arrow keys.' : 'Overview saved.');
         var btn = document.getElementById(editing ? 'lx-ch-hm-done' : 'lx-ch-hm-edit');
         if (btn) btn.focus();
     }
     function resetLayout() {
-        state = { order: TILES.map(function (t) { return t.id; }), hidden: [] };
-        saveState();
-        applyOrder();
+        if (op) finishOp(false);
+        state = { order: TILES.map(function (t) { return t.id; }), hidden: [], lg: null, sm: null };
+        saveState();                            // v2 with no lg/sm: the auto layout
+        pre = cloneState(state);
+        dirty = false;
         applyVisibility();
+        applyOrder();
+        refresh();                              // still editing: measure the auto layout again
         announce('Layout reset to the default.');
     }
-    function endDrag() {
-        if (dragId && shells[dragId]) shells[dragId].sec.classList.remove('is-dragging');
-        TILES.forEach(function (t) { shells[t.id].sec.classList.remove('is-drop-before', 'is-drop-after'); });
-        dragId = null; dropRef = null;
+
+    /* ── Pointer: move by the header, resize by the 8 handles ───────────── */
+    function snapAxis(start, len, movLo, movHi, p1, p2, pitch, gap, min, max) {
+        var end = start + len, s = start, e = end;
+        if (movLo) s = Math.round(p1 / pitch);
+        if (movHi) e = Math.round((p2 + gap) / pitch);
+        var n = Math.max(min, Math.min(max, e - s));
+        if (movLo) s = end - n;
+        return [s, n];
     }
-    grid.addEventListener('dragover', function (e) {
-        if (!editing || !dragId) return;
-        var tileEl = e.target && e.target.closest ? e.target.closest('.lx-ch-hm-tile') : null;
+    function schedule(o) { if (!o.raf) o.raf = requestAnimationFrame(frame); }
+    function onDown(e) {
+        if (!editing || op || e.isPrimary === false) return;
+        if (e.pointerType === 'mouse' && e.button !== 0) return;
+        var t = e.target;
+        if (!t || !t.closest) return;
+        var tile = t.closest('.lx-ch-hm-tile');
+        if (!tile || !grid.contains(tile)) return;
+        var handle = t.closest('.lx-ch-hm-h'), kind = null;
+        if (handle) kind = 'resize';
+        else if (t.closest('.lx-ch-hm-head') && !t.closest('button, a, input, textarea')) kind = 'move';
+        var key = curKey();
+        if (!kind || !applied || appliedKey !== key) return;
+        var id = tile.getAttribute('data-tile');
+        if (!applied[id]) return;
         e.preventDefault();
-        if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
-        if (!tileEl) return;
-        var id = tileEl.getAttribute('data-tile');
-        if (!id || id === dragId) { dropRef = null; return; }
-        var r = tileEl.getBoundingClientRect();
-        // The diagonal splits a tile into "before" and "after", for neighbours side by side or stacked.
-        var before = ((e.clientX - r.left) / Math.max(1, r.width) + (e.clientY - r.top) / Math.max(1, r.height)) < 1;
-        dropRef = { id: id, before: before };
-        TILES.forEach(function (t) {
-            var sec = shells[t.id].sec;
-            sec.classList.toggle('is-drop-before', t.id === id && before);
-            sec.classList.toggle('is-drop-after', t.id === id && !before);
+        try { tile.focus({ preventScroll: true }); } catch (err) {}
+        var o = {
+            kind: kind, dir: handle ? handle.getAttribute('data-dir') || '' : '', id: id, key: key, s: shells[id], cap: tile, pid: e.pointerId,
+            sx: e.clientX, sy: e.clientY, lx: e.clientX, ly: e.clientY, sscroll: window.scrollY || 0, dx: 0, dy: 0,
+            M: metrics(key), base: copyLayout(applied), cur: copyLayout(applied), ids: visibleIds(), o: applied[id],
+            moved: false, raf: 0, ph: null, res: null, tx: -1, ty: -1, rect: null, h: {}
+        };
+        o.h.pointermove = function (ev) { if (ev.pointerId !== o.pid) return; o.lx = ev.clientX; o.ly = ev.clientY; schedule(o); };
+        o.h.pointerup = function (ev) { if (ev.pointerId === o.pid) finishOp(true); };
+        o.h.pointercancel = function (ev) { if (ev.pointerId === o.pid) finishOp(false); };
+        o.h.lostpointercapture = function () { if (op === o) finishOp(false); };
+        ['pointermove', 'pointerup', 'pointercancel', 'lostpointercapture'].forEach(function (n) { tile.addEventListener(n, o.h[n]); });
+        try { tile.setPointerCapture(e.pointerId); } catch (err) {}
+        op = o;
+    }
+    function startVisual(o) {
+        o.moved = true;
+        grid.classList.add('is-active');
+        o.s.sec.classList.add(o.kind === 'move' ? 'is-moving' : 'is-resizing');
+        var ph = el('div', 'lx-ch-hm-ph');
+        ph.setAttribute('aria-hidden', 'true');
+        placeStyle(ph, o.o);
+        grid.insertBefore(ph, grid.firstChild);   // under the tiles
+        o.ph = ph;
+    }
+    /* Everything that is not the tile in hand goes to its new cell; the placeholder shows where the held one lands. */
+    function reflow(o, res) {
+        o.ids.forEach(function (id) {
+            if (id === o.id) return;
+            var n = res[id], c = o.cur[id];
+            if (sameRect(n, c)) return;
+            var sec = shells[id].sec;
+            placeStyle(sec, n);
+            flip(sec, (c.x - n.x) * o.M.px, (c.y - n.y) * o.M.py);
         });
-    });
-    grid.addEventListener('drop', function (e) {
-        if (!editing || !dragId) return;
+        o.cur = res;
+        o.res = res;
+        if (o.ph) placeStyle(o.ph, res[o.id]);
+    }
+    function frameMove(o, dx, dy) {
+        o.s.sec.style.transform = 'translate(' + dx + 'px,' + dy + 'px)';
+        var r = o.o, M = o.M;
+        var nx = Math.max(0, Math.min(M.cols - r.w, r.x + Math.round(dx / M.px)));
+        var ny = Math.max(0, Math.min(ROW_MAX_Y, r.y + Math.round(dy / M.py)));
+        if (nx === o.tx && ny === o.ty) return;
+        o.tx = nx; o.ty = ny;
+        reflow(o, solve(o.base, o.ids, o.id, { x: nx, y: ny, w: r.w, h: r.h }, false, true));
+    }
+    function frameResize(o, dx, dy) {
+        var M = o.M, r = o.o, d = o.dir, L = limitsFor(o.id, o.key);
+        var mw = d.indexOf('w') >= 0, me = d.indexOf('e') >= 0, mn = d.indexOf('n') >= 0, ms = d.indexOf('s') >= 0;
+        var gridW = M.cols * M.px - M.gap;
+        var l0 = r.x * M.px, t0 = r.y * M.py, r0 = l0 + r.w * M.px - M.gap, b0 = t0 + r.h * M.py - M.rgap;
+        var minW = L.minW * M.px - M.gap, maxW = L.maxW * M.px - M.gap, minH = L.minH * M.py - M.rgap, maxH = L.maxH * M.py - M.rgap;
+        var l = l0, t = t0, rr = r0, b = b0;
+        if (mw) { l = Math.max(0, l0 + dx); l = Math.max(l, rr - maxW); l = Math.min(l, rr - minW); }
+        if (me) { rr = Math.min(gridW, r0 + dx); rr = Math.min(rr, l + maxW); rr = Math.max(rr, l + minW); }
+        if (mn) { t = Math.max(0, t0 + dy); t = Math.max(t, b - maxH); t = Math.min(t, b - minH); }
+        if (ms) { b = Math.min(Math.max(b0 + dy, t + minH), t + maxH); }
+        // The tile follows the pointer freely (clamped to its limits); the placeholder shows the snapped result.
+        var st = o.s.sec.style;
+        st.width = (rr - l) + 'px';
+        st.height = (b - t) + 'px';
+        st.transform = 'translate(' + (l - l0) + 'px,' + (t - t0) + 'px)';
+        var ax = snapAxis(r.x, r.w, mw, me, l, rr, M.px, M.gap, L.minW, L.maxW);
+        var ay = snapAxis(r.y, r.h, mn, ms, t, b, M.py, M.rgap, L.minH, L.maxH);
+        var rect = clampRect(o.id, o.key, { x: ax[0], y: ay[0], w: ax[1], h: ay[1] });
+        if (sameRect(rect, o.rect)) return;
+        o.rect = rect;
+        reflow(o, solve(o.base, o.ids, o.id, rect, true, true));
+    }
+    function frame() {
+        var o = op;
+        if (!o) return;
+        o.raf = 0;
+        var dx = o.lx - o.sx, dy = (o.ly - o.sy) + ((window.scrollY || 0) - o.sscroll);
+        if (!o.moved) {
+            if (Math.abs(dx) < 4 && Math.abs(dy) < 4) return;
+            startVisual(o);
+        }
+        // Near the top or bottom of the window the page scrolls on its own, so a tall dashboard can be rearranged.
+        var vh = window.innerHeight || 800, edge = 56, sy = 0;
+        if (o.ly < edge) sy = -Math.min(24, Math.ceil((edge - o.ly) / 3));
+        else if (o.ly > vh - edge) sy = Math.min(24, Math.ceil((o.ly - (vh - edge)) / 3));
+        if (sy) {
+            window.scrollBy(0, sy);
+            dy = (o.ly - o.sy) + ((window.scrollY || 0) - o.sscroll);
+            schedule(o);
+        }
+        o.dx = dx; o.dy = dy;
+        if (o.kind === 'move') frameMove(o, dx, dy); else frameResize(o, dx, dy);
+    }
+    function finishOp(ok) {
+        var o = op;
+        if (!o) return;
+        op = null;
+        if (o.raf) cancelAnimationFrame(o.raf);
+        ['pointermove', 'pointerup', 'pointercancel', 'lostpointercapture'].forEach(function (n) { o.cap.removeEventListener(n, o.h[n]); });
+        try { if (o.cap.hasPointerCapture && o.cap.hasPointerCapture(o.pid)) o.cap.releasePointerCapture(o.pid); } catch (e) {}
+        if (!o.moved) return;   // a click, not a drag
+        grid.classList.remove('is-active');
+        if (o.ph && o.ph.parentNode) o.ph.parentNode.removeChild(o.ph);
+        var sec = o.s.sec;
+        sec.classList.remove('is-moving', 'is-resizing');
+        sec.style.transform = ''; sec.style.width = ''; sec.style.height = '';
+        var res = o.res;
+        if (ok && res && !sameLayout(res, o.base, o.ids)) {
+            place(res);
+            var r = res[o.id];
+            if (o.kind === 'move') flip(sec, o.dx - (r.x - o.o.x) * o.M.px, o.dy - (r.y - o.o.y) * o.M.py);
+            commitLayout(res, o.key);
+            announce(describe(o.id, r, o.kind === 'resize'));
+        } else {
+            place(o.base);
+        }
+        if (o.kind === 'resize') refitMapsIn(sec);
+    }
+
+    /* ── Keyboard: arrows move the focused tile, Shift+arrows resize it ─── */
+    function keyMove(id, dx, dy, resize) {
+        var key = curKey();
+        if (!applied || appliedKey !== key || !applied[id]) return;
+        var base = applied, ids = visibleIds(), o = base[id], res = null, rect = null;
+        for (var k = 1; k <= 40; k++) {
+            rect = resize ? clampRect(id, key, { x: o.x, y: o.y, w: o.w + dx * k, h: o.h + dy * k })
+                          : clampRect(id, key, { x: o.x + dx * k, y: o.y + dy * k, w: o.w, h: o.h });
+            if (sameRect(rect, o)) break;       // at an edge or a size limit
+            var r = solve(base, ids, id, rect, resize, true);
+            // A step the others absorb (the tile falls back) changes nothing: take bigger steps until something does.
+            if (!sameLayout(r, base, ids)) { res = r; break; }
+        }
+        if (!res) { announce(BY_ID[id].title + (resize ? ' is at its size limit.' : ' cannot move further.')); return; }
+        applyAnimated(base, res, key);
+        commitLayout(res, key);
+        announce(describe(id, res[id], resize));
+        var sec = shells[id].sec;
+        if (sec.scrollIntoView) sec.scrollIntoView({ block: 'nearest', behavior: 'auto' });
+        if (resize) refitMapsIn(sec);
+    }
+    grid.addEventListener('pointerdown', onDown);
+    grid.addEventListener('keydown', function (e) {
+        if (!editing || op || !e.target || !e.target.classList || !e.target.classList.contains('lx-ch-hm-tile')) return;
+        if (e.altKey || e.ctrlKey || e.metaKey) return;
+        var dx = 0, dy = 0;
+        if (e.key === 'ArrowLeft') dx = -1; else if (e.key === 'ArrowRight') dx = 1;
+        else if (e.key === 'ArrowUp') dy = -1; else if (e.key === 'ArrowDown') dy = 1;
+        else return;
         e.preventDefault();
-        var ref = dropRef, id = dragId;
-        endDrag();
-        if (!ref) return;
-        var order = state.order.filter(function (x) { return x !== id; });
-        var at = order.indexOf(ref.id);
-        if (at < 0) return;
-        order.splice(ref.before ? at : at + 1, 0, id);
-        state.order = order;
-        saveState();
-        applyOrder();
-        applyVisibility();
-        announce(shells[id].tile.title + ' moved to position ' + (order.indexOf(id) + 1) + ' of ' + order.length + '.');
+        keyMove(e.target.getAttribute('data-tile'), dx, dy, e.shiftKey);
     });
+    if (mqSmall) {
+        var onBreakpoint = function () { if (op) finishOp(false); refresh(); };
+        if (mqSmall.addEventListener) mqSmall.addEventListener('change', onBreakpoint);
+        else if (mqSmall.addListener) mqSmall.addListener(onBreakpoint);
+    }
 
     document.getElementById('lx-ch-hm-edit').addEventListener('click', function () { setEditing(!editing); });
     document.getElementById('lx-ch-hm-done').addEventListener('click', function () { setEditing(false); });
     document.getElementById('lx-ch-hm-reset').addEventListener('click', resetLayout);
     document.addEventListener('keydown', function (e) {
-        if (e.key === 'Escape' && editing && !e.defaultPrevented) {
+        if (e.key !== 'Escape') return;
+        if (op) { e.preventDefault(); finishOp(false); return; }
+        if (editing && !e.defaultPrevented) {
             var t = e.target;
             if (t && t.closest && t.closest('#lx-ch-hm-search')) return;
             setEditing(false);
@@ -1646,6 +2106,8 @@ html[data-motion="calm"][data-layout="chronicle"] .lx-ch-hm *, html[data-motion=
     /* ── Boot ───────────────────────────────────────────────────────────── */
     loadState();
     applyOrder();
+    applyVisibility();
+    refresh();
     applyEditing();
     loadAll();
     loadNote();

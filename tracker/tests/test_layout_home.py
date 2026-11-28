@@ -209,3 +209,17 @@ def test_chronicle_home_hands_the_basemap_list_to_the_tiles(client, alice):
 def test_timeline_stays_chronicle_only(client, alice):
     client.force_login(alice)
     assert client.get('/timeline/', {'rly_layout': 'hearth'}).status_code == 302
+
+
+def test_chronicle_home_ships_the_free_layout_editor(client, alice):
+    """Edit mode: 8 resize handles, a drop placeholder, the hidden-tile tray and the v2
+    layout format (same localStorage key as v1, which stays readable)."""
+    client.force_login(alice)
+    html = client.get('/home/', {'rly_layout': 'chronicle'}).content.decode()
+    for marker in ('lx-ch-hm-ph', 'lx-ch-hm-h ', "HANDLES = ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w']",
+                   'id="lx-ch-hm-tray"', 'roamly_ch_home_v1', 'is-fixed', '@container lx-hm-tile',
+                   'function solve(', 'refit: fit'):
+        assert marker in html, marker
+    # The old HTML5 drag-and-drop and the earlier/later buttons are gone.
+    assert 'draggable' not in html and 'Move \' + t.title' not in html
+
