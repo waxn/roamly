@@ -47,6 +47,9 @@ html[data-layout="chronicle"] .ad-stats {
 html[data-layout="chronicle"] .ad-stat { padding: 0; background: none !important; border: 0 !important; box-shadow: none !important; border-radius: 0; }
 html[data-layout="chronicle"] .ad-stat .v { font-family: var(--font-mono); font-size: 22px; line-height: 1.15; font-weight: 400; font-variant-numeric: tabular-nums; color: var(--text); }
 html[data-layout="chronicle"] .ad-stat .l { margin-top: 4px; font-family: var(--font-body); font-size: 13px; color: var(--text-muted); }
+/* Steps and calories lead the row: what the activity cost, before how it went. */
+html[data-layout="chronicle"] .ad-stat--health .v small { margin-left: 4px; font-family: var(--font-body); font-size: 12px; color: var(--text-muted); }
+html[data-layout="chronicle"] .ad-stat--health.is-empty .v { color: var(--text-dim); }
 html[data-layout="chronicle"] .ad-pending { grid-column: 1 / -1; font-size: 13px; line-height: 1.5; }
 
 /* The route and the charts: section heads on a hairline, no card behind them. */
@@ -78,4 +81,53 @@ html[data-layout="chronicle"] .ad-tip { background: var(--bg-elevated); border-c
     html[data-layout="chronicle"] .ad-back, html[data-layout="chronicle"] .toolbar-actions .btn { transition: none; }
 }
 {{ block.super }}
+{% endblock %}
+{% block extra_js %}
+{{ block.super }}
+<script>
+/* Steps and calories at the TOP of the figures. The classic page's renderActivity
+   replaces #ad-stats wholesale, so it is wrapped: the original runs, then two tiles
+   (from a.health, which /api/activities/<id>/ now carries) are put in front.
+   Calories are what the phone recorded for the window; when none were, a labelled
+   estimate (MET, time, average speed); otherwise a dash. */
+(function () {
+    'use strict';
+    if (typeof window.renderActivity !== 'function') return;
+    const original = window.renderActivity;
+    const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    function tile(value, small, label, title, empty) {
+        return '<div class="ad-stat ad-stat--health' + (empty ? ' is-empty' : '') + '"' + (title ? ' title="' + esc(title) + '"' : '') + '>'
+            + '<div class="v">' + esc(value) + (small ? '<small>' + esc(small) + '</small>' : '') + '</div><div class="l">' + esc(label) + '</div></div>';
+    }
+    function healthTiles(h) {
+        h = h || {};
+        const steps = h.steps
+            ? tile(Number(h.steps).toLocaleString(), '', 'steps', '', false)
+            : tile('\u2014', '', 'steps', 'No step count was recorded for the time of this activity', true);
+        let cal;
+        if (h.calories_kcal) {
+            cal = tile(Number(h.calories_kcal).toLocaleString(), 'kcal', h.calories_kind === 'active' ? 'active calories' : 'calories', '', false);
+        } else if (h.calories_estimated_kcal) {
+            cal = tile('~' + Number(h.calories_estimated_kcal).toLocaleString(), 'kcal', 'calories (estimated)',
+                'No calories were recorded for this activity. Estimated from the activity type, its time and its average speed.', false);
+        } else {
+            cal = tile('\u2014', '', 'calories', 'No calories were recorded for the time of this activity', true);
+        }
+        // What the body burned over the activity's own time: resting burn for that
+        // long plus the active part (or the phone's recorded total).
+        const burn = h.burn_kcal
+            ? tile((h.burn_estimated ? '~' : '') + Number(h.burn_kcal).toLocaleString(), 'kcal', h.burn_estimated ? 'total burn (estimated)' : 'total burn',
+                h.burn_estimated ? 'Estimated: resting burn for the length of the activity (from a default body profile) plus the active calories.' : 'Recorded by your phone for this activity.', false)
+            : '';
+        return steps + cal + burn;
+    }
+    window.renderActivity = function (a) {
+        original(a);
+        try {
+            const stats = document.getElementById('ad-stats');
+            if (stats && a) stats.insertAdjacentHTML('afterbegin', healthTiles(a.health));
+        } catch (e) { /* the classic figures are already drawn */ }
+    };
+})();
+</script>
 {% endblock %}

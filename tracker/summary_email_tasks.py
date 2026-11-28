@@ -27,7 +27,7 @@ from django.db import connection, close_old_connections
 from django.db.models import Q
 from django.utils import timezone
 
-from . import email_utils
+from . import email_utils, health_calc
 from .tz_utils import aware_local, user_timezone
 
 logger = logging.getLogger(__name__)
@@ -302,7 +302,7 @@ SUMMARY_SYSTEM_PROMPT_DAILY = (
     "\"You spent the morning in Waldo, then headed to Hannaford in Bangor "
     "before ending up back home that evening.\" Mention distance travelled "
     "only if it adds something. If the day was quiet or empty, say so "
-    "gently in a sentence." + _STYLE_RULES
+    "gently in a sentence." + _STYLE_RULES + health_calc.AI_PROMPT_RULE
 )
 SUMMARY_SYSTEM_PROMPT_PERIOD = (
     "You are the voice of Roamly, a personal location-history app, writing "
@@ -313,7 +313,7 @@ SUMMARY_SYSTEM_PROMPT_PERIOD = (
     "back, any standout trip, and one fitting highlight from the stats. "
     "Ground every claim in the data and never write something that could "
     "apply to anyone. If activity was low, keep it light and gentle."
-    + _STYLE_RULES
+    + _STYLE_RULES + health_calc.AI_PROMPT_RULE
 )
 
 
@@ -478,6 +478,12 @@ def _send_period(profile, period, allow_empty=False, is_test=False):
         "top_cities": [{"name": name, "time": detail} for name, detail in top_cities],
         "top_places": [{"name": name, "time": detail} for name, detail in top_places],
     }
+    # Steps, calories and the estimated total burn, when the period is short
+    # enough to summarise (a yearly recap is not, and is left without).
+    from .views import _health_summary_window
+    health = _health_summary_window(user, win_start, win_end, include_days=period == 'daily')
+    if health:
+        summary["health"] = health
 
     stat_rows = [
         ("Distance", f"{dist_value:,.0f} {dist_unit}"),

@@ -176,6 +176,11 @@ html[data-layout="chronicle"] a.lx-ch-h-wo-t:hover .lx-ch-h-wo-name { text-decor
 html[data-layout="chronicle"] a.lx-ch-h-wo-t:focus-visible { outline: 2px solid var(--lx-ch-ring); outline-offset: 2px; }
 html[data-layout="chronicle"] .lx-ch-h-wo-sub { display: flex; flex-wrap: wrap; gap: 0 16px; margin-top: 3px; font-family: var(--font-mono); font-size: 12.5px; line-height: 1.5; color: var(--text-muted); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 html[data-layout="chronicle"] .lx-ch-h-wo-sub b { font-weight: 400; color: var(--text); }
+html[data-layout="chronicle"] .lx-ch-h-wo-sub .lx-ch-h-wo-fig { color: var(--text); }
+html[data-layout="chronicle"] .lx-ch-h-wo-sub .lx-ch-h-wo-fig b { font-size: 14px; }
+html[data-layout="chronicle"] .lx-ch-h-wo-sub .lx-ch-h-est { font-family: var(--font-body); font-size: 11.5px; color: var(--text-dim); }
+html[data-layout="chronicle"] .lx-ch-h-burn { margin: 12px 0 0; max-width: 64ch; font-size: 13px; line-height: 1.55; color: var(--text-muted); }
+html[data-layout="chronicle"] .lx-ch-h-burn b { font-weight: 400; font-family: var(--font-mono); color: var(--text); font-variant-numeric: tabular-nums; }
 html[data-layout="chronicle"] .lx-ch-h-more { margin: 20px 0 0; }
 html[data-layout="chronicle"] .lx-ch-h-tlskel { display: grid; grid-template-columns: 76px minmax(0, 1fr); gap: 20px; padding: 16px 0; border-bottom: 1px solid var(--border); }
 
@@ -330,6 +335,7 @@ html[data-layout="chronicle"][data-motion="calm"] .lx-ch-h * { transition: none 
             <div class="lx-ch-h-empty" id="lxh-dayloading" role="status">Loading&hellip;</div>
             <div id="lxh-daycontent" hidden>
                 <div class="lx-ch-stats" id="lxh-daystats"></div>
+                <p class="lx-ch-h-burn" id="lxh-dayburn" hidden></p>
                 <h3 class="lx-ch-h-subhead">Steps by hour</h3>
                 <div class="lx-ch-h-chart is-day" id="lxh-day-chart-wrap">
                     <canvas id="lxh-day-chart" role="img" aria-label="Steps for each hour of the day"></canvas>
@@ -1110,13 +1116,16 @@ html[data-layout="chronicle"][data-motion="calm"] .lx-ch-h * { transition: none 
         // Used by the timeline and by a day's detail. Activities recorded in Roamly
         // link to their page and cannot be removed here; imported sessions can.
         function workoutRowHtml(w, deletable) {
+            // Steps and calories lead the line (they used to trail it): they are
+            // what an activity cost, and the time and distance are in the title row.
             const bits = [];
+            if (w.steps) bits.push('<span class="lx-ch-h-wo-fig"><b>' + esc(fmtInt(w.steps)) + '</b> steps</span>');
+            if (w.calories_kcal) bits.push('<span class="lx-ch-h-wo-fig"><b>' + esc(fmtInt(w.calories_kcal)) + '</b> kcal</span>');
+            else if (w.calories_estimated_kcal) bits.push('<span class="lx-ch-h-wo-fig" title="Estimated from the activity, its time and its speed: no calories were recorded"><b>~' + esc(fmtInt(w.calories_estimated_kcal)) + '</b> kcal <span class="lx-ch-h-est">estimated</span></span>');
             const t0 = fmtClock(w.start);
             if (t0) bits.push(t0);
             if (w.duration_s) bits.push('<b>' + esc(fmtDuration(w.duration_s)) + '</b>');
             if (w.distance_m) bits.push('<b>' + esc(formatDistanceM(w.distance_m)) + '</b>');
-            if (w.steps) bits.push(esc(fmtInt(w.steps)) + ' steps');
-            if (w.calories_kcal) bits.push(esc(fmtInt(w.calories_kcal)) + ' kcal');
             if (w.avg_heart_rate) bits.push(esc(fmtInt(w.avg_heart_rate)) + ' bpm');
             const tag = w.recorded ? '<span class="lx-ch-badge">Recorded in Roamly</span>' : '';
             const name = '<span class="lx-ch-h-wo-name">' + esc(workoutTitle(w)) + '</span>' + tag;
@@ -1124,7 +1133,7 @@ html[data-layout="chronicle"][data-motion="calm"] .lx-ch-h * { transition: none 
                 ? '<a class="lx-ch-h-wo-t" href="' + esc(w.url) + '">' + name + '</a>'
                 : '<div class="lx-ch-h-wo-t">' + name + '</div>';
             return '<div class="lx-ch-h-wo"><div class="lx-ch-h-wo-ic" aria-hidden="true">' + workoutGlyph(w) + '</div>'
-                + '<div class="lx-ch-h-wo-main">' + head + '<div class="lx-ch-h-wo-sub">' + bits.map(b => '<span>' + b + '</span>').join('') + '</div></div>'
+                + '<div class="lx-ch-h-wo-main">' + head + '<div class="lx-ch-h-wo-sub">' + bits.map(b => b.indexOf('<span class="lx-ch-h-wo-fig"') === 0 ? b : '<span>' + b + '</span>').join('') + '</div></div>'
                 + (deletable && !w.recorded ? '<button type="button" class="lx-ch-h-iconbtn" data-del="' + esc(w.id) + '" aria-label="Remove ' + esc(workoutTitle(w)) + ' from Roamly" title="Remove from Roamly">' + TRASH + '</button>' : '')
                 + '</div>';
         }
@@ -1306,6 +1315,18 @@ html[data-layout="chronicle"][data-motion="calm"] .lx-ch-h * { transition: none 
             dayData = null;
             dayToken++;
         }
+        const ACTIVE_BASIS = { recorded: 'the active calories your phone recorded', workouts: 'your workouts and activities', steps: 'your steps' };
+        function renderBurnNote(burn) {
+            const el = $('lxh-dayburn');
+            if (!burn || !burn.estimated || !burn.total_kcal) { el.hidden = true; el.textContent = ''; return; }
+            const body = burn.bmr_basis === 'profile' ? 'from your profile' : 'from a default body profile';
+            const inProgress = burn.day_fraction > 0 && burn.day_fraction < 1;
+            el.innerHTML = 'Estimated total burn' + (inProgress ? ' so far today:' : ':')
+                + ' about <b>' + esc(fmtInt(burn.bmr_kcal)) + ' kcal</b> at rest (estimated ' + esc(body) + ')'
+                + (burn.active_kcal ? ' plus <b>' + esc(fmtInt(burn.active_kcal)) + ' kcal</b> active, from ' + esc(ACTIVE_BASIS[burn.active_source] || 'your activity') : ', and no activity recorded')
+                + '. It is an estimate, not a measurement.';
+            el.hidden = false;
+        }
         function renderDay(day, data, quiet) {
             data.date = day;
             dayData = data;
@@ -1318,7 +1339,12 @@ html[data-layout="chronicle"][data-motion="calm"] .lx-ch-h * { transition: none 
             // Only when the phone recorded it: an absent metric is not a zero one.
             if (t.calories_total) tiles.push([fmtInt(t.calories_total) + ' kcal', 'Total calories']);
             if (workouts.length) tiles.push([String(workouts.length), workouts.length === 1 ? 'Workout' : 'Workouts']);
+            // The estimated total burn: a resting estimate plus the active calories (see docs/claude/health.md).
+            const burn = data.burn;
+            // A total the phone recorded is the 'Total calories' tile above; only an estimate gets its own.
+            if (burn && burn.estimated && burn.total_kcal) tiles.push(['~' + fmtInt(burn.total_kcal) + ' kcal', 'Estimated total burn']);
             $('lxh-daystats').innerHTML = tiles.map(x => '<div class="lx-ch-stat"><span class="lx-ch-stat-value">' + esc(x[0]) + '</span><span class="lx-ch-stat-label">' + esc(x[1]) + '</span></div>').join('');
+            renderBurnNote(burn);
             drawDayChart(data);
             const cities = data.cities || [];
             $('lxh-daytowns').innerHTML = cities.length

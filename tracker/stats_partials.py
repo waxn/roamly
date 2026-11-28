@@ -241,8 +241,9 @@ def _scan_dwell(user, start, days):
     """
     from .models import Location
     from .views import _visits_dwell_gap
+    from .flight_points import exclude_flight_import
 
-    rows = (Location.objects.filter(device__user=user, timestamp__gte=start)
+    rows = (exclude_flight_import(Location.objects.filter(device__user=user, timestamp__gte=start))
             .exclude(city='')
             .order_by('timestamp')
             .values_list('timestamp', 'city', 'state', 'country', 'country_code',
@@ -411,7 +412,8 @@ def roll_up(user, partials):
     overview['distance'] = distance
     visits = _compute_visits_from_qs(
         all_qs.exclude(city=''), dwell=(time_city, time_state, time_country))
-    yearly = _compute_yearly_payload(user, place_stats=place_yearly)
+    yearly = _compute_yearly_payload(user, place_stats=place_yearly,
+                                    visits=visits)
     places = _compute_places_payload(user, place_stats=place_totals)
     transport = _transport_payload(per_mode, unclassified)
 

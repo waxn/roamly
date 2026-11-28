@@ -1,4 +1,5 @@
 {% extends "tracker/base.html" %}
+{% load static %}
 {% block title %}Stats - Roamly{% endblock %}
 {% comment %} Chronicle's Stats: an editorial "year in review". Same data and
    endpoints as the classic page (/api/stats/, /api/distance/, /api/transport/breakdown/,
@@ -25,6 +26,21 @@ html[data-layout="chronicle"][data-theme="light"] .lx-ch-st-input { color-scheme
 html[data-layout="chronicle"] .lx-ch-st-input:hover { border-color: var(--border-strong); }
 html[data-layout="chronicle"] .lx-ch-st-input:focus-visible { outline: 2px solid var(--lx-ch-ring); outline-offset: 1px; }
 html[data-layout="chronicle"] .lx-ch-st-input.is-set { border-color: var(--primary); }
+html[data-layout="chronicle"] .lx-ch-st-input[hidden], html[data-layout="chronicle"] .lx-ch-st-datebtn[hidden] { display: none; }
+/* The themed picker's trigger: the same field as the native input it stands in for. */
+html[data-layout="chronicle"] .lx-ch-st-datebtn {
+    display: inline-flex; align-items: center; min-height: 34px; padding: 0 12px; min-width: 7.5rem;
+    background: var(--bg-input); color: var(--text-muted);
+    border: 1px solid var(--border); border-radius: var(--r-2, 0px);
+    font-family: var(--font-mono); font-size: 13px; font-variant-numeric: tabular-nums; cursor: pointer;
+    transition: border-color 120ms ease-out, color 120ms ease-out;
+}
+html[data-layout="chronicle"] .lx-ch-st-datebtn:hover { border-color: var(--border-strong); color: var(--text); }
+html[data-layout="chronicle"] .lx-ch-st-datebtn:focus-visible { outline: 2px solid var(--lx-ch-ring); outline-offset: 1px; }
+html[data-layout="chronicle"] .lx-ch-st-datebtn.is-set { border-color: var(--primary); color: var(--text); }
+@media (max-width: 768px) {
+    html[data-layout="chronicle"] .lx-ch-st-datebtn, html[data-layout="chronicle"] .lx-ch-st-input { min-height: 44px; }
+}
 html[data-layout="chronicle"] .lx-ch-st-snap { display: inline-flex; align-items: center; gap: 10px; margin-left: auto; }
 html[data-layout="chronicle"] .lx-ch-st-snap .lx-ch-kicker { white-space: nowrap; }
 
@@ -209,8 +225,10 @@ html[data-layout="chronicle"][data-motion="calm"] .lx-ch-st-bar { transition: no
             <button type="button" data-range="all" aria-pressed="false">All time</button>
         </div>
         <div class="lx-ch-st-dates">
+            <button type="button" class="lx-ch-st-datebtn" id="stats-start-btn" aria-haspopup="dialog" aria-expanded="false" aria-label="Start date" hidden>Start date</button>
             <input type="date" class="lx-ch-st-input" id="stats-start" aria-label="Start date" title="Start date">
             <span aria-hidden="true">to</span>
+            <button type="button" class="lx-ch-st-datebtn" id="stats-end-btn" aria-haspopup="dialog" aria-expanded="false" aria-label="End date" hidden>End date</button>
             <input type="date" class="lx-ch-st-input" id="stats-end" aria-label="End date" title="End date">
         </div>
         <div class="lx-ch-st-snap" id="snapshot-bar">
@@ -327,6 +345,7 @@ html[data-layout="chronicle"][data-motion="calm"] .lx-ch-st-bar { transition: no
 {% endblock %}
 
 {% block extra_js %}
+<script src="{% static 'tracker/duration.js' %}"></script>
 <script>
 (function () {
     'use strict';
@@ -434,6 +453,55 @@ html[data-layout="chronicle"][data-motion="calm"] .lx-ch-st-bar { transition: no
     let custom = null;      // {start, end} when both dates are set
     let reqSeq = 0;         // drops responses from a superseded range
 
+    // Every duration on this page: years, months, days, hours, minutes, the two
+    // largest non-zero units ("2y 3mo", "5d 4h", "3h 20m"). static/tracker/duration.js.
+    function fmtDur(seconds) {
+        if (window.RoamlyDuration) return window.RoamlyDuration.format(seconds);
+        const m = Math.floor((Number(seconds) || 0) / 60);
+        return m >= 60 ? Math.floor(m / 60) + 'h ' + (m % 60) + 'm' : m + 'm';
+    }
+
+    // Date fields: the themed calendar (RoamlyChronicle.pickDate) when the shell
+    // provides it, with the native input behind it holding the value. The native
+    // input shows only when the picker is missing or throws.
+    const PICKERS = [['stats-start', 'stats-start-btn', 'Start date'], ['stats-end', 'stats-end-btn', 'End date']];
+    let pickerBroken = false;
+    function hasPicker() { return !pickerBroken && !!(window.RoamlyChronicle && typeof window.RoamlyChronicle.pickDate === 'function'); }
+    function syncDateControls() {
+        const fancy = hasPicker();
+        PICKERS.forEach(p => {
+            const input = $(p[0]), btn = $(p[1]);
+            input.hidden = fancy;
+            btn.hidden = !fancy;
+            btn.textContent = input.value ? fmtDay(input.value, { day: 'numeric', month: 'short', year: 'numeric' }) : p[2];
+            btn.classList.toggle('is-set', !!custom);
+        });
+    }
+    PICKERS.forEach(p => {
+        const input = $(p[0]), btn = $(p[1]);
+        btn.addEventListener('click', () => {
+            if (!hasPicker()) { syncDateControls(); return; }
+            const done = () => btn.setAttribute('aria-expanded', 'false');
+            try {
+                btn.setAttribute('aria-expanded', 'true');
+                const r = window.RoamlyChronicle.pickDate(btn, {
+                    value: input.value || undefined, max: localDateStr(new Date()),
+                    onPick: v => {
+                        done();
+                        if (typeof v !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(v)) return;
+                        input.value = v;
+                        input.dispatchEvent(new Event('change'));
+                        syncDateControls();
+                    },
+                    onClose: done,
+                });
+                if (r === null) done();   // it toggled an open calendar shut
+            } catch (e) { done(); pickerBroken = true; syncDateControls(); }
+        });
+    });
+    document.addEventListener('DOMContentLoaded', syncDateControls);
+    window.addEventListener('load', syncDateControls);
+
     function getFilterParams() {
         const params = new URLSearchParams();
         if (custom) {
@@ -452,6 +520,7 @@ html[data-layout="chronicle"][data-motion="calm"] .lx-ch-st-bar { transition: no
         });
         $('stats-start').classList.toggle('is-set', !!custom);
         $('stats-end').classList.toggle('is-set', !!custom);
+        syncDateControls();
         $('lx-st-title').textContent = custom
             ? fmtDay(custom.start, { day: 'numeric', month: 'short', year: 'numeric' }) + ' to ' + fmtDay(custom.end, { day: 'numeric', month: 'short', year: 'numeric' })
             : (RANGE_TITLE[range] || 'Statistics');
@@ -535,7 +604,7 @@ html[data-layout="chronicle"][data-motion="calm"] .lx-ch-st-bar { transition: no
                     return '<div class="lx-ch-st-tm">'
                         + '<span class="lx-ch-st-tm-name">' + esc(TM_LABELS[m.mode] || m.mode) + '</span>'
                         + '<span class="lx-ch-st-track"><span class="lx-ch-st-fill" style="width:' + pct.toFixed(1) + '%;background:' + (TM_COLORS[m.mode] || 'var(--primary)') + ';"></span></span>'
-                        + '<span class="lx-ch-st-tm-val">' + esc(formatDistance(m.km)) + ' · ' + pct.toFixed(0) + '%</span></div>';
+                        + '<span class="lx-ch-st-tm-val">' + esc(formatDistance(m.km)) + (m.hours > 0 ? ' · ' + esc(fmtDur(m.hours * 3600)) : '') + ' · ' + pct.toFixed(0) + '%</span></div>';
                 }).join('');
                 summary.textContent = data.unclassified
                     ? Number(data.unclassified).toLocaleString() + ' points unclassified'
@@ -572,7 +641,7 @@ html[data-layout="chronicle"][data-motion="calm"] .lx-ch-st-bar { transition: no
                     const states = Number(data.states) || 0;
                     info.textContent = 'Records here run from ' + first.toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' })
                         + ' to ' + last.toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' })
-                        + ', a span of ' + plural(days, 'day', 'days')
+                        + ', a span of ' + fmtDur(days * 86400)
                         + (states ? ', across ' + plural(states, 'state or region', 'states and regions') : '') + '.';
                 } else {
                     info.textContent = 'No location data in this range.';
@@ -1012,21 +1081,21 @@ html[data-layout="chronicle"][data-motion="calm"] .lx-ch-st-bar { transition: no
         bindTips(host.firstChild);
     }
 
-    function fmtDuration(secs) {
-        secs = Number(secs) || 0;
-        if (secs < 3600) return Math.round(secs / 60) + 'm';
-        const h = Math.floor(secs / 3600), m = Math.round((secs % 3600) / 60);
-        return m > 0 ? h + 'h ' + m + 'm' : h + 'h';
-    }
     function renderMostVisited(data) {
         const list = $('most-visited-list');
-        let items;
+        // Ranked by time spent. A snapshot written before durations were added has
+        // only the by-points lists, so those are shown without a figure (a point
+        // count is not what this section is about) until the next recalculation.
+        let items, pending = false;
         if (mvMode === 'cities') {
-            items = (data.top_cities || []).map(c => ({ label: c.city + ', ' + c.country, count: c.count, sub: null }));
+            if (data.top_cities_time) items = data.top_cities_time.map(c => ({ label: c.city + ', ' + c.country, secs: c.seconds }));
+            else { pending = true; items = (data.top_cities || []).map(c => ({ label: c.city + ', ' + c.country, secs: null, rank: c.count })); }
         } else if (mvMode === 'countries') {
-            items = (data.top_countries || []).map(c => ({ label: c.country, count: c.count, sub: null }));
+            if (data.top_countries_time) items = data.top_countries_time.map(c => ({ label: c.country, secs: c.seconds }));
+            else { pending = true; items = (data.top_countries || []).map(c => ({ label: c.country, secs: null, rank: c.count })); }
         } else {
-            items = (data.top_places || []).map(p => ({ label: p.name, count: p.count, sub: fmtDuration(p.total_time), custom: !!p.is_custom }));
+            const places = data.top_places_time || data.top_places || [];
+            items = places.map(p => ({ label: p.name, secs: Number(p.total_time) || 0, visits: Number(p.count) || 0, custom: !!p.is_custom }));
         }
         if (!items.length) {
             list.innerHTML = mvMode === 'places'
@@ -1034,15 +1103,18 @@ html[data-layout="chronicle"][data-motion="calm"] .lx-ch-st-bar { transition: no
                 : '<p class="lx-ch-st-note">Nothing here yet.</p>';
             return;
         }
-        const max = Number(items[0].count) || 1;
+        const val = it => it.secs != null ? it.secs : (Number(it.rank) || 0);
+        const max = Math.max.apply(null, items.map(val).concat([1]));
         list.innerHTML = items.slice(0, 8).map(item => {
-            const count = Number(item.count) || 0;
-            const w = Math.round((count / max) * 100);
+            const w = Math.round((val(item) / max) * 100);
+            const meta = item.secs != null
+                ? esc(fmtDur(item.secs)) + (item.visits ? ' · ' + esc(plural(item.visits, 'visit', 'visits')) : '')
+                : '';
             return '<div class="lx-ch-st-mv"><div class="lx-ch-st-mv-top">'
                 + '<span class="lx-ch-st-mv-name">' + (item.custom ? '<span class="lx-ch-st-mv-dot" aria-hidden="true"></span>' : '') + esc(item.label) + '</span>'
-                + '<span class="lx-ch-st-mv-meta">' + (item.sub ? esc(item.sub) + ' · ' : '') + esc(plural(count, 'visit', 'visits')) + '</span></div>'
+                + '<span class="lx-ch-st-mv-meta">' + meta + '</span></div>'
                 + '<div class="lx-ch-st-mv-bar" aria-hidden="true"><span style="width:' + w + '%;"></span></div></div>';
-        }).join('');
+        }).join('') + (pending ? '<p class="lx-ch-st-note">Time spent here appears after the next recalculation (use recalculate above).</p>' : '');
     }
     document.querySelectorAll('[data-mv]').forEach(btn => {
         btn.addEventListener('click', () => {

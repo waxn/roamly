@@ -16,6 +16,7 @@ from datetime import timedelta
 from django.core.cache import cache
 from django.utils import timezone
 
+from . import health_calc
 from .journal_recap import _journal_rows
 from .summary_email_tasks import (
     _JOURNEY_RULES, _format_distance, _journey, _local_midnight, _period_visits, _stay_timeline, _top_cities, _top_places,
@@ -40,6 +41,7 @@ SYSTEM_PROMPT = (
     "through, and do not recite statistics. Use only the places, times and "
     "details you were given; never invent any. Plain text only: no markdown, "
     "quotes, emoji or lists. If the day was quiet, say so briefly and kindly." + _JOURNEY_RULES
+    + health_calc.AI_PROMPT_RULE
 )
 
 
@@ -183,6 +185,10 @@ def build_year_ago(profile, offset=0, today=None, viewed=False):
         payload['journey'] = journey
     if journals:
         payload['journal_entry'] = journals[0]
+    from .views import _health_summary_window
+    health = _health_summary_window(profile.user, start, end)
+    if health:
+        payload['health'] = health
     data = ai_tasks._provider_chat(profile, [
         {'role': 'system', 'content': SYSTEM_PROMPT},
         {'role': 'user', 'content': (

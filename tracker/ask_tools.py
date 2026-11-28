@@ -78,6 +78,17 @@ DATA_TOOL_SCHEMAS = [
         "progress (including the Health & Fitness ones: steps, 10k days, "
         "calories, workouts), recent unlocks, the badges they are closest to, "
         "and headline exploration and health records."),
+    _fn("get_health",
+        "The user's health record between two dates (at most two months): per day "
+        "the steps, distance, recorded active and total calories, an ESTIMATED total "
+        "calorie burn (estimated resting burn from a default body profile plus active "
+        "calories; always call it an estimate), and the day's workouts and Roamly-"
+        "recorded activities with their steps and calories (calories_estimated_kcal "
+        "is a guess from time and speed when none was recorded). Use it for steps, "
+        "calories burned, how active a day or week was, or what a run/ride/walk cost.",
+        {"start_date": {"type": "string", "description": "YYYY-MM-DD"},
+         "end_date": {"type": "string", "description": "YYYY-MM-DD, default start_date"}},
+        ["start_date"]),
     _fn("list_unvisited",
         "Countries, or US states, the user has never recorded a point in. "
         "Useful for trip ideas ('somewhere new').",
@@ -427,6 +438,23 @@ def get_stays(user, start_date=None, end_date=None, **_):
             "note": f"First 150 of {len(visits)} stays." if len(visits) > 150 else None}
 
 
+def get_health(user, start_date=None, end_date=None, tz_offset=0, **_):
+    from . import views
+    s = _day(start_date)
+    e = _day(end_date) if end_date else s
+    if not s or not e:
+        return {"error": "start_date (and end_date) must be YYYY-MM-DD"}
+    if s > e:
+        s, e = e, s
+    if (e - s).days > 62:
+        return {"error": "Keep it to two months or less."}
+    out = views._health_summary(user, s, e, tz_offset or 0)
+    if out is None:
+        return {"days": [], "note": "No steps, calories or workouts were recorded in that range "
+                                     "(Health Connect / Zepp may not be connected)."}
+    return out
+
+
 def get_achievements(user, **_):
     from .models import AchievementSnapshot
     snap = AchievementSnapshot.objects.filter(user=user).only('id', 'payload_json').first()
@@ -518,6 +546,7 @@ DATA_DISPATCH = {
     "get_travel_modes": get_travel_modes,
     "get_stays": get_stays,
     "get_achievements": get_achievements,
+    "get_health": get_health,
     "list_unvisited": list_unvisited,
     "search_near": search_near,
 }

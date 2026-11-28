@@ -158,7 +158,7 @@ def compute_snapshot(user_id):
                 overview = _compute_overview_from_qs(all_qs, user)
                 overview['distance'] = _compute_distance_from_qs(all_qs, 'daily')
                 visits = _compute_visits_from_qs(all_qs.exclude(city=''))
-                yearly = _compute_yearly_payload(user)
+                yearly = _compute_yearly_payload(user, visits=visits)
                 places = _compute_places_payload(user)
                 transport = _compute_transport_breakdown_from_qs(all_qs)
 

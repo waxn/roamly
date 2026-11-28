@@ -224,7 +224,7 @@ def test_flights_card(client, user):
 def test_map_tools_are_not_offered_to_the_app(user):
     names = {t['function']['name'] for t in ai_tasks.build_tool_schemas(UserProfile.objects.get(user=user))}
     assert not names & ai_tasks._MAP_TOOL_NAMES
-    assert {'list_flights', 'get_stays', 'search_near'} <= names
+    assert {'list_flights', 'get_stays', 'search_near', 'get_health'} <= names
 
 
 # ── Tools ───────────────────────────────────────────────────────────────
@@ -276,7 +276,8 @@ def test_every_tool_is_read_only(client, user, device, llm):
         call('get_history_overview'), call('list_flights'), call('get_flight_stats'),
         call('list_adventures'), call('get_adventure', name='Maine'), call('get_period_summary'),
         call('get_travel_modes'), call('get_stays', start_date='2026-06-18', end_date='2026-06-20'),
-        call('get_achievements'), call('list_unvisited', level='us_state'),
+        call('get_achievements'), call('get_health', start_date='2026-06-18', end_date='2026-06-20'),
+        call('list_unvisited', level='us_state'),
         call('search_near', latitude=44.4, longitude=-69.0),
         call('show_map', date='2026-06-19'), call('show_flights_map'),
         call('show_data_map', metric='days', level='state'),

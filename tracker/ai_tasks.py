@@ -304,7 +304,21 @@ def _tool_get_day_detail(user, date=None, tz_offset=0, **_):
     if not date or not str(date).strip():
         return {"error": "date is required (YYYY-MM-DD)"}
     from . import views
-    return views._compute_day_detail(user, str(date).strip(), tz_offset)
+    out = views._compute_day_detail(user, str(date).strip(), tz_offset)
+    # Steps, calories and the estimated total burn for the same day, so "what did
+    # I do on Tuesday" can include how active it was. Absent when none recorded.
+    try:
+        d = datetime.date.fromisoformat(str(date).strip())
+        health = views._health_summary(user, d, d, tz_offset or 0)
+    except (ValueError, TypeError):
+        health = None
+    except Exception:
+        # Health is an extra here; never let it cost the location half of the answer.
+        logger.exception("get_day_detail health lookup failed")
+        health = None
+    if health and isinstance(out, dict) and 'error' not in out:
+        out['health'] = health
+    return out
 
 
 def _snapshot_json(user, field):
@@ -364,12 +378,12 @@ def _tool_get_custom_place_detail(user, name=None, **_):
     if len(matches) > 1:
         return {"disambiguation": [m.name for m in matches[:10]],
                 "note": "Multiple places match; ask the user which one or call again with an exact name."}
-    detail = views._compute_place_detail(user, matches[0])
+    detail = views._place_detail_peek(user, matches[0]) or views._compute_place_detail(user, matches[0])
     hours = round((detail.get("time_spent") or 0) / 3600.0, 1)
     return {
         "name": detail.get("name"),
         "total_points": detail.get("point_count", 0),
-        "total_days": len(detail.get("days", [])),
+        "total_days": detail.get("day_count", len(detail.get("days", []))),
         "time_spent_hours": hours,
         "first_seen": detail.get("first_seen"),
         "last_seen": detail.get("last_seen"),

@@ -25,6 +25,7 @@ from .summary_email_tasks import (
     _journey,
     _format_distance, _local_midnight, _period_visits, _stay_timeline, _top_cities, _top_places,
 )
+from . import health_calc
 from .tz_utils import aware_local
 
 logger = logging.getLogger(__name__)
@@ -53,7 +54,7 @@ JOURNAL_RECAP_SYSTEM_PROMPT = (
     "bullet points or markdown. Use only the places, times, figures and "
     "journal details you were given; never invent any. Today is still in "
     "progress, so do not treat it as finished. If the days were quiet, say "
-    "so briefly and kindly." + _JOURNEY_RULES
+    "so briefly and kindly." + _JOURNEY_RULES + health_calc.AI_PROMPT_RULE
 )
 _COMPARE_PROMPT = (
     " Then, after a blank line, write a second short paragraph, 1-3 sentences, "
@@ -244,6 +245,10 @@ def build_recap(profile):
     }
     if journals:
         payload['journal_entries'] = journals
+    from .views import _health_summary_window
+    health = _health_summary_window(profile.user, start, end)
+    if health:
+        payload['health'] = health
     if earlier:
         payload['earlier'] = earlier
 
