@@ -89,3 +89,8 @@ class TrackerConfig(AppConfig):
                 start_year_ago_scheduler()
             except Exception:
                 pass
+            try:
+                from .journal_title_tasks import start_journal_title_scheduler
+                start_journal_title_scheduler()
+            except Exception:
+                pass
