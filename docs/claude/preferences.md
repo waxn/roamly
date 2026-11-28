@@ -49,6 +49,8 @@ All stored in `localStorage` with `roamly_` prefix:
 | `roamly_atlas_panel_w` | 360–720 (px) | 440 (Atlas layout: width of the map side panel; saved when you drag or key-resize its edge) |
 | `roamly_hearth_collapsed` | 1 / 0 | 0 (Hearth layout: sidebar collapsed to the 64px icon rail) |
 | `roamly_ch_map_hidden` | 1 / 0 | 0 (Chronicle layout, phone: the map strip above the feed is collapsed) |
+| `roamly_ch_tm_dots` | on / off | off (Chronicle `/timeline/` map: draw every recorded fix of the selected day as a dot, coloured by transport mode; sized by the classic `roamly_dot_size`) |
+| `roamly_ch_tm_feedw` | px | unset (Chronicle `/timeline/`: width of the day feed, set by dragging the divider; double-click resets) |
 | `roamly_ch_side` | 1 / 0 | 0 (Chronicle layout: sidebar collapsed to the 64px rail) |
 | `roamly_ch_more` | 1 / 0 | 0 (Chronicle sidebar: the More group is open) |
 | `roamly_ch_home_v1` | JSON `{order, hidden}` | default (Chronicle Overview tile order and hidden tiles) |

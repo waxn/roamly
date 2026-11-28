@@ -9,7 +9,11 @@
      ?only=strip      the 24-month year strip, requested in parallel
      ?meta=1          the user's basemap list + whether AI is set up
    POST {action:'recap', date} on the same URL writes the one-day AI recap.
-   A day's geometry comes from /api/track/?start_date=D&end_date=D.
+   A day's geometry comes from /api/track/?start_date=D&end_date=D; the map's
+   optional "Location dots" layer asks ?points=D for every fix of the day.
+   The date control is RoamlyChronicle.pickDate (the themed calendar) with the
+   native date input as the fallback; the feed/map divider is dragged with
+   RoamlyChronicle.makeResizable (width kept in roamly_ch_tm_feedw).
    Everything here is namespaced lx-ch-tm-*; the only shared primitives used are
    .lx-ch-btn, .lx-ch-badge, .lx-ch-empty(-title) and the skeleton helpers.
    MapLibre loads through base.html's default map_css/map_js blocks. The page
@@ -22,11 +26,13 @@ html[data-layout="chronicle"] .lx-ch-tm {
     --tm-pad: 24px;
     --tm-spine: 28px;
     --tm-gutter: 60px;
+    --tm-feed-w: clamp(420px, 40%, 600px);
+    --tm-feed-eff: min(var(--tm-feed-w), calc(100% - 300px));   /* the map always keeps 300px */
     --tm-ring: var(--lx-ch-ring, color-mix(in srgb, var(--primary) 70%, transparent));
     --tm-tint: var(--lx-ch-tint, color-mix(in srgb, var(--text) 5%, transparent));
     position: relative; z-index: 1;
     display: grid;
-    grid-template-columns: clamp(420px, 40%, 600px) minmax(0, 1fr);
+    grid-template-columns: var(--tm-feed-eff) minmax(0, 1fr);
     height: calc(100vh - var(--nav-h, 0px));
     height: calc(100dvh - var(--nav-h, 0px));
     min-height: 420px;
@@ -50,12 +56,17 @@ html[data-layout="chronicle"] .lx-ch-tm-title {
 }
 html[data-layout="chronicle"] .lx-ch-tm-tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 html[data-layout="chronicle"] .lx-ch-tm-tools [hidden] { display: none; }
+html[data-layout="chronicle"] .lx-ch-tm-jump { display: inline-flex; align-items: center; }
+html[data-layout="chronicle"] .lx-ch-tm-jump [hidden] { display: none; }
 html[data-layout="chronicle"] .lx-ch-tm-jump input {
     height: 36px; padding: 0 10px; font: inherit; font-size: 13px; color: var(--text);
     background: transparent; border: 1px solid var(--border); border-radius: var(--r-2, 0px);
     color-scheme: light dark; min-width: 0;
 }
 html[data-layout="chronicle"] .lx-ch-tm-jump input:hover { border-color: var(--border-strong); }
+html[data-layout="chronicle"] .lx-ch-tm-datebtn { display: inline-flex; align-items: center; gap: 8px; }
+html[data-layout="chronicle"] .lx-ch-tm-datebtn svg { flex: none; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+html[data-layout="chronicle"] .lx-ch-tm-datebtn[aria-expanded="true"] { border-color: var(--primary); }
 html[data-layout="chronicle"] .lx-ch-tm-jump input:focus-visible,
 html[data-layout="chronicle"] .lx-ch-tm button:focus-visible,
 html[data-layout="chronicle"] .lx-ch-tm a:focus-visible { outline: 2px solid var(--tm-ring); outline-offset: 2px; }
@@ -232,10 +243,27 @@ html[data-layout="chronicle"] .lx-ch-tm-feed .lx-ch-empty { margin: 48px var(--t
 html[data-layout="chronicle"] .lx-ch-tm-mapcol { position: relative; min-width: 0; min-height: 0; overflow: hidden; background: var(--bg-card, var(--bg)); }
 html[data-layout="chronicle"] .lx-ch-tm.is-map-collapsed .lx-ch-tm-mapcol { display: none; }
 html[data-layout="chronicle"] .lx-ch-tm-map { position: absolute; inset: 0; }
-html[data-layout="chronicle"] .lx-ch-tm-map .maplibregl-ctrl-attrib { background: color-mix(in srgb, var(--bg) 80%, transparent); color: var(--text-muted); }
+/* Corner controls: the "i" (map info) and the zoom group both live bottom-right, in
+   one column, and share one 12px inset from the bottom and the right edge. The "i"
+   is the lowest of the two (it is added first). */
+html[data-layout="chronicle"] .lx-ch-tm-map .maplibregl-ctrl-bottom-right .maplibregl-ctrl { margin: 0 12px 12px 0; }
+html[data-layout="chronicle"] .lx-ch-tm-map .maplibregl-ctrl-bottom-right .maplibregl-ctrl.maplibregl-ctrl-attrib.maplibregl-compact { margin: 0 12px 12px 0; }
+html[data-layout="chronicle"] .lx-ch-tm-map .maplibregl-ctrl.maplibregl-ctrl-attrib { background: color-mix(in srgb, var(--bg) 88%, transparent); color: var(--text-muted); font-size: 11px; }
+html[data-layout="chronicle"] .lx-ch-tm-map .maplibregl-ctrl-attrib.maplibregl-compact {
+    min-height: 29px; box-sizing: border-box; padding: 0 27px 0 0; border: 1px solid var(--border); border-radius: var(--r-2, 0px); background: var(--bg);
+}
+html[data-layout="chronicle"] .lx-ch-tm-map .maplibregl-ctrl-attrib.maplibregl-compact-show { padding: 3px 31px 3px 10px; line-height: 1.5; }
+html[data-layout="chronicle"] .lx-ch-tm-map .maplibregl-ctrl-attrib-button { width: 27px; height: 27px; background-color: transparent; border-radius: var(--r-2, 0px); }
+html[data-layout="chronicle"] .lx-ch-tm-map .maplibregl-ctrl-attrib.maplibregl-compact-show .maplibregl-ctrl-attrib-button { background-color: transparent; }
 html[data-layout="chronicle"] .lx-ch-tm-map .maplibregl-ctrl-attrib a { color: var(--text-muted); }
-html[data-layout="chronicle"] .lx-ch-tm-map .maplibregl-ctrl-group { background: var(--bg); border: 1px solid var(--border); box-shadow: none; border-radius: var(--r-2, 0px); }
+html[data-layout="chronicle"] .lx-ch-tm-map .maplibregl-ctrl-attrib a:hover { color: var(--text); }
+html[data-layout="chronicle"] .lx-ch-tm-map .maplibregl-ctrl-group { background: var(--bg); border: 1px solid var(--border); box-shadow: none; border-radius: var(--r-2, 0px); overflow: hidden; }
+html[data-layout="chronicle"] .lx-ch-tm-map .maplibregl-ctrl-group:not(:empty) { box-shadow: none; }
 html[data-layout="chronicle"] .lx-ch-tm-map .maplibregl-ctrl-group button + button { border-top-color: var(--border); }
+html[data-layout="chronicle"] .lx-ch-tm-map .maplibregl-ctrl-group button:hover { background-color: var(--lx-ch-tint, var(--tm-tint)); }
+/* MapLibre's stock icons are dark SVGs; invert them on dark palettes. */
+html[data-layout="chronicle"]:not([data-theme="light"]) .lx-ch-tm-map .maplibregl-ctrl-group button .maplibregl-ctrl-icon,
+html[data-layout="chronicle"]:not([data-theme="light"]) .lx-ch-tm-map .maplibregl-ctrl-attrib-button { filter: invert(0.88); }
 html[data-layout="chronicle"] .lx-ch-tm-map-fallback { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 24px; text-align: center; font-size: 14px; color: var(--text-muted); }
 html[data-layout="chronicle"] .lx-ch-tm-mapbar {
     position: absolute; z-index: 3; top: 12px; left: 12px; right: 12px; display: flex; align-items: center; gap: 8px; pointer-events: none;
@@ -259,7 +287,7 @@ html[data-layout="chronicle"] .lx-ch-tm-iconbtn svg { width: 18px; height: 18px;
 html[data-layout="chronicle"] .lx-ch-tm-iconbtn[aria-expanded="true"] { border-color: var(--primary); }
 html[data-layout="chronicle"] .lx-ch-tm-mapclose { display: none; }
 html[data-layout="chronicle"] .lx-ch-tm-mapnote {
-    position: absolute; z-index: 3; left: 12px; right: 12px; bottom: 36px; margin: 0 auto; width: fit-content; max-width: calc(100% - 24px);
+    position: absolute; z-index: 3; left: 12px; right: 12px; bottom: 16px; margin: 0 auto; width: fit-content; max-width: calc(100% - 96px);
     padding: 8px 12px; font-size: 13px; color: var(--text); background: var(--bg); border: 1px solid var(--border); border-radius: var(--r-2, 0px);
     text-align: center;
 }
@@ -270,10 +298,13 @@ html[data-layout="chronicle"] .lx-ch-tm-mapfab { display: none; }
 /* View settings popover */
 html[data-layout="chronicle"] .lx-ch-tm-vs {
     position: absolute; z-index: 4; top: 56px; right: 12px; width: min(320px, calc(100% - 24px)); max-height: calc(100% - 72px); overflow-y: auto;
-    padding: 4px 16px 16px; background: var(--bg); border: 1px solid var(--border-strong); border-radius: var(--r-3, 0px);
+    padding: 8px 16px 12px; background: var(--bg-elevated, var(--bg)); border: 1px solid var(--border-strong); border-radius: var(--r-3, 0px);
 }
 html[data-layout="chronicle"] .lx-ch-tm-vs[hidden] { display: none; }
-html[data-layout="chronicle"] .lx-ch-tm-vs-h { margin: 16px 0 8px; font-size: 12px; font-weight: 500; color: var(--text-muted); }
+html[data-layout="chronicle"] .lx-ch-tm-vs-h { margin: 8px 0 6px; padding: 0; font-size: 12px; font-weight: 400; color: var(--text-muted); }
+html[data-layout="chronicle"] .lx-ch-tm-vs-sep { height: 1px; margin: 12px 0 8px; background: var(--border); }
+html[data-layout="chronicle"] .lx-ch-tm-vs-hint { margin: -2px 0 6px; font-size: 12px; line-height: 1.4; color: var(--text-dim); font-variant-numeric: tabular-nums; }
+html[data-layout="chronicle"] .lx-ch-tm-vs-hint:empty { display: none; }
 html[data-layout="chronicle"] .lx-ch-tm-vs-sub { margin: 10px 0 6px; font-size: 11.5px; color: var(--text-dim); }
 html[data-layout="chronicle"] .lx-ch-tm-bms { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
 html[data-layout="chronicle"] .lx-ch-tm-bm {
@@ -287,6 +318,8 @@ html[data-layout="chronicle"] .lx-ch-tm-sw {
     font: inherit; font-size: 14px; color: var(--text); background: none; border: 0; border-top: 1px solid var(--border); cursor: pointer; text-align: left;
 }
 html[data-layout="chronicle"] .lx-ch-tm-sw:first-of-type { border-top: 0; }
+html[data-layout="chronicle"] .lx-ch-tm-sw:hover { color: var(--text); }
+html[data-layout="chronicle"] .lx-ch-tm-vs .lx-ch-tm-sw:focus-visible, html[data-layout="chronicle"] .lx-ch-tm-vs .lx-ch-tm-bm:focus-visible { outline: 2px solid var(--tm-ring); outline-offset: -2px; }
 html[data-layout="chronicle"] .lx-ch-tm-sw i {
     position: relative; flex: none; width: 32px; height: 18px; border: 1px solid var(--border-strong); border-radius: var(--r-pill, 999px); background: transparent;
 }
@@ -298,9 +331,19 @@ html[data-layout="chronicle"] .lx-ch-tm-sw[aria-checked="true"] i { border-color
 html[data-layout="chronicle"] .lx-ch-tm-sw[aria-checked="true"] i::after { transform: translateX(14px); background: var(--primary); }
 @media (prefers-reduced-motion: reduce) { html[data-layout="chronicle"] .lx-ch-tm-sw i::after { transition: none; } }
 
+/* The divider between the feed and the map is RoamlyChronicle.makeResizable's handle
+   (.lx-ch-resizer: hairline + grab dot, drag / arrows / double-click). Here it is only
+   placed: on the feed's right edge, from the same width the grid uses so the two can
+   never drift apart. */
+html[data-layout="chronicle"] .lx-ch-tm > .lx-ch-tm-grip {
+    position: absolute; top: 0; bottom: 0; left: calc(var(--tm-feed-eff) - 5px); width: 9px; margin: 0; z-index: 5;
+}
+html[data-layout="chronicle"] .lx-ch-tm.is-map-collapsed > .lx-ch-tm-grip { display: none; }
+html[data-layout="chronicle"] .lx-ch-tm-grip[hidden] { display: none; }
+
 /* ── Tablet ─────────────────────────────────────────────────────── */
 @media (max-width: 1100px) {
-    html[data-layout="chronicle"] .lx-ch-tm { grid-template-columns: 380px minmax(0, 1fr); --tm-pad: 20px; }
+    html[data-layout="chronicle"] .lx-ch-tm { --tm-feed-w: 380px; --tm-pad: 20px; }
 }
 
 /* ── Phone: the feed is the page; the map is a sheet behind a button ── */
@@ -312,6 +355,7 @@ html[data-layout="chronicle"] .lx-ch-tm-sw[aria-checked="true"] i::after { trans
         min-height: 360px;
     }
     html[data-layout="chronicle"] .lx-ch-tm-feedcol { height: 100%; border-right: 0; }
+    html[data-layout="chronicle"] .lx-ch-tm > .lx-ch-tm-grip { display: none; }
     html[data-layout="chronicle"] .lx-ch-tm.is-map-collapsed .lx-ch-tm-feedcol { max-width: none; }
     html[data-layout="chronicle"] .lx-ch-tm-title { font-size: 24px; }
     html[data-layout="chronicle"] .lx-ch-tm-maptoggle { display: none; }
@@ -351,7 +395,10 @@ html[data-layout="chronicle"] .lx-ch-tm-sw[aria-checked="true"] i::after { trans
         <header class="lx-ch-tm-head">
             <h1 class="lx-ch-tm-title">Timeline</h1>
             <div class="lx-ch-tm-tools">
-                <label class="lx-ch-tm-jump"><span class="lx-ch-tm-sr">Go to a day</span><input type="date" id="lx-ch-tm-date" aria-label="Go to a day"></label>
+                <div class="lx-ch-tm-jump">
+                    <button type="button" class="lx-ch-btn lx-ch-tm-datebtn" id="lx-ch-tm-datebtn" aria-haspopup="dialog" aria-expanded="false" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="1"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg><span>Go to day</span></button>
+                    <label class="lx-ch-tm-jump-native" id="lx-ch-tm-native"><span class="lx-ch-tm-sr">Go to a day</span><input type="date" id="lx-ch-tm-date" aria-label="Go to a day"></label>
+                </div>
                 <button type="button" class="lx-ch-btn" id="lx-ch-tm-latest" hidden>Back to latest</button>
                 <button type="button" class="lx-ch-btn lx-ch-tm-maptoggle" id="lx-ch-tm-maptoggle" aria-controls="lx-ch-tm-mapcol" aria-expanded="true">Hide map</button>
             </div>
@@ -385,15 +432,19 @@ html[data-layout="chronicle"] .lx-ch-tm-sw[aria-checked="true"] i::after { trans
         <div class="lx-ch-tm-vs" id="lx-ch-tm-vs" role="dialog" aria-label="Map settings" hidden>
             <div class="lx-ch-tm-vs-h">Basemap</div>
             <div id="lx-ch-tm-vs-bm"></div>
-            <div class="lx-ch-tm-vs-h">View</div>
+            <div class="lx-ch-tm-vs-sep" aria-hidden="true"></div>
             <button type="button" class="lx-ch-tm-sw" role="switch" aria-checked="false" data-opt="globe"><span>3D globe</span><i></i></button>
             <button type="button" class="lx-ch-tm-sw" role="switch" aria-checked="true" data-opt="gradient"><span>Colour track by speed</span><i></i></button>
             <button type="button" class="lx-ch-tm-sw" role="switch" aria-checked="true" data-opt="suspect"><span>Hide outlier points</span><i></i></button>
             <button type="button" class="lx-ch-tm-sw" role="switch" aria-checked="true" data-opt="ctx"><span>Show neighbouring days</span><i></i></button>
             <button type="button" class="lx-ch-tm-sw" role="switch" aria-checked="true" data-opt="pins"><span>Show stops</span><i></i></button>
+            <button type="button" class="lx-ch-tm-sw" role="switch" aria-checked="false" data-opt="dots" aria-describedby="lx-ch-tm-vs-dothint"><span>Location dots</span><i></i></button>
+            <p class="lx-ch-tm-vs-hint" id="lx-ch-tm-vs-dothint" aria-live="polite"></p>
         </div>
         <div class="lx-ch-tm-mapnote" id="lx-ch-tm-mapnote" role="status" hidden></div>
     </section>
+
+    <div class="lx-ch-tm-grip" id="lx-ch-tm-grip" role="separator" aria-orientation="vertical" aria-label="Resize the day list and the map" tabindex="0" hidden></div>
 
     <button type="button" class="lx-ch-tm-mapfab" id="lx-ch-tm-mapfab" aria-controls="lx-ch-tm-mapcol" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4L3 6.5v13L9 17l6 3 6-2.5v-13L15 7zM9 4v13M15 7v13"/></svg>Map</button>
 </div>
@@ -408,6 +459,13 @@ html[data-layout="chronicle"] .lx-ch-tm-sw[aria-checked="true"] i::after { trans
     const MAX_EMPTY_HOPS = 4;          // empty pages followed automatically before asking
     const TRACK_GAP_S = 20 * 60;       // split a drawn track across a tracking hole
     const TRACK_CACHE = 40;
+    const DOTS_CACHE = 8;              // days of location dots kept in memory
+    // Dot radius by zoom (px), by the classic map's own dot-size setting (roamly_dot_size).
+    const DOT_RADIUS = {
+        small:  [8, 0.8, 12, 1.6, 16, 3.5],
+        medium: [8, 1.2, 12, 2.6, 16, 5],
+        large:  [8, 1.8, 12, 3.8, 16, 7.5],
+    };
     const CACHE_TTL = 3 * 3600 * 1000; // a saved first page is shown for this long while it refreshes
     const RECAP_TTL_TODAY = 30 * 60 * 1000;
     const CSRF = '{{ csrf_token }}';
@@ -1147,6 +1205,33 @@ html[data-layout="chronicle"] .lx-ch-tm-sw[aria-checked="true"] i::after { trans
         });
 
         latestBtn.addEventListener('click', () => reset(null, null));
+        // The themed calendar (RoamlyChronicle.pickDate) when the shell provides it;
+        // the native date input only when it does not (or throws).
+        const dateBtn = $('lx-ch-tm-datebtn'), nativeDate = $('lx-ch-tm-native');
+        let pickerBroken = false;
+        function hasPicker() { return !pickerBroken && !!(window.RoamlyChronicle && typeof window.RoamlyChronicle.pickDate === 'function'); }
+        function syncDateControl() {
+            const fancy = hasPicker();
+            if (dateBtn) dateBtn.hidden = !fancy;
+            if (nativeDate) nativeDate.hidden = fancy;
+        }
+        syncDateControl();
+        window.addEventListener('load', syncDateControl);
+        if (dateBtn) {
+            dateBtn.addEventListener('click', () => {
+                if (!hasPicker()) { syncDateControl(); return; }
+                const done = () => dateBtn.setAttribute('aria-expanded', 'false');
+                try {
+                    dateBtn.setAttribute('aria-expanded', 'true');
+                    const r = window.RoamlyChronicle.pickDate(dateBtn, {
+                        value: selected || todayIso, max: todayIso,
+                        onPick: v => { done(); if (typeof v === 'string' && parse(v)) jumpTo(v); },
+                        onClose: done,
+                    });
+                    if (r === null) done();   // it toggled an open calendar shut
+                } catch (e) { done(); pickerBroken = true; syncDateControl(); }
+            });
+        }
         if (dateInput) {
             dateInput.max = todayIso;
             dateInput.addEventListener('change', () => {
@@ -1298,7 +1383,7 @@ html[data-layout="chronicle"] .lx-ch-tm-sw[aria-checked="true"] i::after { trans
         }
         mapFab.addEventListener('click', openSheet);
         $('lx-ch-tm-mapclose').addEventListener('click', closeSheet);
-        const onBreak = () => { if (!phoneMQ.matches) root.classList.remove('is-map-open'); mapView.ensure(); mapView.refresh(); };
+        const onBreak = () => { if (!phoneMQ.matches) { root.classList.remove('is-map-open'); setupGrip(); } mapView.ensure(); mapView.refresh(); };
         if (phoneMQ.addEventListener) phoneMQ.addEventListener('change', onBreak);
         else if (phoneMQ.addListener) phoneMQ.addListener(onBreak);
 
@@ -1318,9 +1403,42 @@ html[data-layout="chronicle"] .lx-ch-tm-sw[aria-checked="true"] i::after { trans
                 showDay(iso, ctx, pins) { pending = [iso, ctx, pins]; if (impl) impl.showDay(iso, ctx, pins); else ensure(); },
                 ensure: ensure,
                 refresh() { if (impl) impl.refresh(); },
+                resize() { if (impl) impl.resize(); },
                 setBasemaps(list) { basemapList = list; if (impl) impl.basemapsChanged(); },
             };
         })();
+
+        // ── Resizable divider (desktop and tablet only) ───────────────
+        // RoamlyChronicle.makeResizable owns drag, arrow keys (Shift = big steps),
+        // Home/End, double-click to reset and the saved width. It sets --tm-feed-w
+        // on the page root; the grid clamps it so the map keeps 300px. The map
+        // follows through its ResizeObserver; this also resizes it once on release.
+        const grip = $('lx-ch-tm-grip');
+        const K_FEEDW = 'roamly_ch_tm_feedw';
+        let gripReady = false;
+        function setupGrip() {
+            if (gripReady || !grip || phoneMQ.matches) return;
+            if (!window.RoamlyChronicle || typeof window.RoamlyChronicle.makeResizable !== 'function') return;
+            const feedcol = root.querySelector('.lx-ch-tm-feedcol');
+            let hadSaved = false;
+            try { hadSaved = parseFloat(localStorage.getItem(K_FEEDW)) > 0; } catch (e) {}
+            try {
+                window.RoamlyChronicle.makeResizable(grip, {
+                    target: root, axis: 'x', cssVar: '--tm-feed-w', storageKey: K_FEEDW,
+                    min: 340,
+                    max: () => Math.max(340, Math.min(760, root.clientWidth - 300)),
+                    def: () => (feedcol && feedcol.getBoundingClientRect().width) || 480,
+                });
+            } catch (e) { return; }
+            // Until the user drags, the CSS default (a share of the width) keeps tracking the window.
+            if (!hadSaved) root.style.removeProperty('--tm-feed-w');
+            grip.hidden = false;
+            gripReady = true;
+            const settle = () => { try { mapView.resize(); } catch (e) {} };
+            grip.addEventListener('pointerup', settle);
+            grip.addEventListener('keyup', settle);
+            grip.addEventListener('dblclick', settle);
+        }
 
         // Basemap list: rendered into the page as #roamly-basemaps when the
         // view provides it; else the copy saved from the last visit; always
@@ -1358,7 +1476,7 @@ html[data-layout="chronicle"] .lx-ch-tm-sw[aria-checked="true"] i::after { trans
         function createMap() {
             const holder = $('lx-ch-tm-map');
             const note = $('lx-ch-tm-mapnote');
-            const noop = { showDay() {}, refresh() {}, basemapsChanged() {} };
+            const noop = { showDay() {}, refresh() {}, resize() {}, basemapsChanged() {} };
             function setNote(msg, actions) {
                 note.innerHTML = '';
                 note.hidden = !msg;
@@ -1400,6 +1518,12 @@ html[data-layout="chronicle"] .lx-ch-tm-sw[aria-checked="true"] i::after { trans
                 primary: token('--primary', '#e8763d'),
                 ink: token('--text', '#e9e5d8'),
                 bg: token('--bg', '#14160f'),
+                muted: token('--text-muted', '#9a9a8c'),
+                // Location dots by how you were moving (the same tokens as the day's mode bar).
+                walk: token('--clay-mint', '#6fbf9a'),
+                cycle: token('--clay-amber', '#e0a84a'),
+                vehicle: token('--clay-sky', '#6aa6d8'),
+                plane: token('--clay-lavender', '#a58fd6'),
             };
             const light = document.documentElement.getAttribute('data-theme') === 'light';
             const qs = root.getAttribute('data-tile-qs') || '';
@@ -1412,8 +1536,9 @@ html[data-layout="chronicle"] .lx-ch-tm-sw[aria-checked="true"] i::after { trans
                 suspect: lsGet('roamly_hide_suspect', 'on') === 'on',
                 ctx: lsGet('roamly_ch_tm_ctx', 'on') === 'on',
                 pins: lsGet('roamly_ch_tm_pins', 'on') === 'on',
+                dots: lsGet('roamly_ch_tm_dots', 'off') === 'on',
             };
-            const OPT_KEY = { globe: 'roamly_globe', gradient: 'roamly_speed_gradient', suspect: 'roamly_hide_suspect', ctx: 'roamly_ch_tm_ctx', pins: 'roamly_ch_tm_pins' };
+            const OPT_KEY = { globe: 'roamly_globe', gradient: 'roamly_speed_gradient', suspect: 'roamly_hide_suspect', ctx: 'roamly_ch_tm_ctx', pins: 'roamly_ch_tm_pins', dots: 'roamly_ch_tm_dots' };
 
             // Basemaps
             function themeStyle() {
@@ -1456,7 +1581,9 @@ html[data-layout="chronicle"] .lx-ch-tm-sw[aria-checked="true"] i::after { trans
                 return fallback('The map needs WebGL, which this browser has turned off.');
             }
             try {
-                map.addControl(new maplibregl.AttributionControl({ compact: true }), 'bottom-left');
+                // Both corner controls bottom-right, one column: the "i" is added first so it sits
+                // lowest, the zoom group above it. Nothing lives bottom-left.
+                map.addControl(new maplibregl.AttributionControl({ compact: true }), 'bottom-right');
                 map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'bottom-right');
                 if (map.touchZoomRotate && map.touchZoomRotate.disableRotation) map.touchZoomRotate.disableRotation();
             } catch (e) {}
@@ -1465,17 +1592,21 @@ html[data-layout="chronicle"] .lx-ch-tm-sw[aria-checked="true"] i::after { trans
             let ready = false;
             let seq = 0;
             let current = null;          // {iso, ctx, pins}
-            let dayFc = EMPTY, ctxFc = EMPTY;
+            let dayFc = EMPTY, ctxFc = EMPTY, dotsFc = EMPTY;
             let tileErrors = 0;
             let dirty = true;            // a day was asked for before the style was up
             const raw = new Map();       // iso -> /api/track/ payload
             const inflight = new Map();  // iso -> Promise
+            const dotsRaw = new Map();   // iso -> ?points= payload (the day's every fix)
+            const dotsInflight = new Map();
+            let dotsSeq = 0;
+            let dotsState = 'idle';      // idle | loading | error
 
             function applyProjection() {
                 try { map.setProjection({ type: opts.globe ? 'globe' : 'mercator' }); } catch (e) {}
             }
             function addLayers() {
-                ['ctx', 'day', 'pins'].forEach(id => { if (!map.getSource(id)) map.addSource(id, { type: 'geojson', data: EMPTY }); });
+                ['ctx', 'day', 'dots', 'pins'].forEach(id => { if (!map.getSource(id)) map.addSource(id, { type: 'geojson', data: EMPTY }); });
                 const lineLayout = { 'line-join': 'round', 'line-cap': 'round' };
                 if (!map.getLayer('ctx-line')) map.addLayer({ id: 'ctx-line', type: 'line', source: 'ctx', layout: lineLayout,
                     paint: { 'line-color': C.primary, 'line-width': 2, 'line-opacity': 0.35 } });
@@ -1483,6 +1614,17 @@ html[data-layout="chronicle"] .lx-ch-tm-sw[aria-checked="true"] i::after { trans
                     paint: { 'line-color': C.bg, 'line-width': 6.5, 'line-opacity': 0.85 } });
                 if (!map.getLayer('day-line')) map.addLayer({ id: 'day-line', type: 'line', source: 'day', layout: lineLayout,
                     paint: { 'line-color': ['coalesce', ['get', 'color'], C.primary], 'line-width': 3.5 } });
+                // Every recorded fix, under the stops: zoom-scaled, coloured by transport mode
+                // (unclassified fixes use the muted ink).
+                if (!map.getLayer('dots')) map.addLayer({ id: 'dots', type: 'circle', source: 'dots',
+                    paint: {
+                        'circle-radius': ['interpolate', ['linear'], ['zoom']].concat(DOT_RADIUS[lsGet('roamly_dot_size', 'medium')] || DOT_RADIUS.medium),
+                        'circle-color': ['match', ['get', 'm'], 1, C.walk, 2, C.cycle, 3, C.vehicle, 4, C.plane, C.muted],
+                        'circle-opacity': 0.9,
+                        'circle-stroke-color': C.bg,
+                        'circle-stroke-width': ['interpolate', ['linear'], ['zoom'], 11, 0, 14, 0.75],
+                        'circle-stroke-opacity': 0.8,
+                    } });
                 if (!map.getLayer('pins')) map.addLayer({ id: 'pins', type: 'circle', source: 'pins',
                     paint: { 'circle-radius': 5, 'circle-color': C.bg, 'circle-stroke-color': C.primary, 'circle-stroke-width': 2 } });
             }
@@ -1490,6 +1632,7 @@ html[data-layout="chronicle"] .lx-ch-tm-sw[aria-checked="true"] i::after { trans
             function pushData() {
                 setData('day', dayFc);
                 setData('ctx', opts.ctx ? ctxFc : EMPTY);
+                setData('dots', dotsFc);
                 setData('pins', pinsFc());
             }
             function pinsFc() {
@@ -1515,7 +1658,7 @@ html[data-layout="chronicle"] .lx-ch-tm-sw[aria-checked="true"] i::after { trans
                     if (appliedId !== null) useThemeStyle();
                     return;
                 }
-                if (ev && (ev.sourceId === 'day' || ev.sourceId === 'ctx' || ev.sourceId === 'pins')) return;
+                if (ev && (ev.sourceId === 'day' || ev.sourceId === 'ctx' || ev.sourceId === 'dots' || ev.sourceId === 'pins')) return;
                 // A 404 is a tile the basemap simply does not have (past its coverage).
                 if (err && err.status !== 404 && err.status !== 204) tileErrors += 1;
             });
@@ -1648,6 +1791,75 @@ html[data-layout="chronicle"] .lx-ch-tm-sw[aria-checked="true"] i::after { trans
                 const feats = [];
                 if (current) current.ctx.forEach(d => { if (raw.has(d)) feats.push.apply(feats, toFeatures(raw.get(d), false).features); });
                 ctxFc = { type: 'FeatureCollection', features: feats };
+                dotsFc = dotsFeatures(current && opts.dots ? dotsRaw.get(current.iso) : null);
+                paintDotsHint();
+            }
+
+            // Location dots: every fix of the selected day, from ?points=D. Fetched only
+            // while the option is on; the server thins a very busy day (and says so).
+            function dotsFeatures(payload) {
+                const pts = payload && Array.isArray(payload.points) ? payload.points : [];
+                const feats = [];
+                for (let i = 0; i < pts.length; i++) {
+                    const p = pts[i];
+                    if (!Array.isArray(p) || typeof p[0] !== 'number' || typeof p[1] !== 'number') continue;
+                    if (opts.suspect && p[3] === 1) continue;
+                    feats.push({ type: 'Feature', properties: { m: p[2] | 0 }, geometry: { type: 'Point', coordinates: [p[0], p[1]] } });
+                }
+                return feats.length ? { type: 'FeatureCollection', features: feats } : EMPTY;
+            }
+            function dotsFetch(iso) {
+                if (dotsRaw.has(iso)) return Promise.resolve(dotsRaw.get(iso));
+                if (dotsInflight.has(iso)) return dotsInflight.get(iso);
+                const p = fetch(API + '?points=' + encodeURIComponent(iso), { credentials: 'same-origin', headers: { Accept: 'application/json' } })
+                    .then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+                    .then(json => {
+                        if (!json || !Array.isArray(json.points)) throw new Error('Unexpected response');
+                        dotsRaw.set(iso, json);
+                        if (dotsRaw.size > DOTS_CACHE) dotsRaw.delete(dotsRaw.keys().next().value);
+                        return json;
+                    })
+                    .finally(() => dotsInflight.delete(iso));
+                dotsInflight.set(iso, p);
+                return p;
+            }
+            // Redraws only the dot layer from what is already in memory.
+            function applyDots() {
+                dotsFc = dotsFeatures(current && opts.dots ? dotsRaw.get(current.iso) : null);
+                setData('dots', dotsFc);
+                paintDotsHint();
+            }
+            function ensureDots() {
+                const mine = ++dotsSeq;
+                if (!opts.dots || !current) { dotsState = 'idle'; applyDots(); return; }
+                const iso = current.iso;
+                if (dotsRaw.has(iso)) { dotsState = 'idle'; applyDots(); return; }
+                dotsState = 'loading';
+                applyDots();
+                dotsFetch(iso).then(() => {
+                    if (mine !== dotsSeq || !current || current.iso !== iso) return;
+                    dotsState = 'idle'; applyDots();
+                }).catch(() => {
+                    if (mine !== dotsSeq) return;
+                    dotsState = 'error'; paintDotsHint();
+                });
+            }
+            function paintDotsHint() {
+                const el = $('lx-ch-tm-vs-dothint');
+                if (!el) return;
+                let msg = '';
+                if (opts.dots && current) {
+                    const d = dotsRaw.get(current.iso);
+                    if (dotsState === 'loading') msg = 'Loading points…';
+                    else if (dotsState === 'error') msg = 'The points didn’t load. Switch it off and on to try again.';
+                    else if (d) {
+                        const n = Number(d.shown) || 0, t = Number(d.total) || n;
+                        if (!t) msg = 'No points were recorded on this day.';
+                        else if (d.thinned) msg = 'Showing ' + n.toLocaleString() + ' of ' + t.toLocaleString() + ' points, evenly spaced.';
+                        else msg = t.toLocaleString() + (t === 1 ? ' point' : ' points') + ' recorded.';
+                    }
+                }
+                el.textContent = msg;
             }
             function showDay(iso, ctx, pins) {
                 current = { iso: iso, ctx: ctx || [], pins: pins || [] };
@@ -1655,8 +1867,9 @@ html[data-layout="chronicle"] .lx-ch-tm-sw[aria-checked="true"] i::after { trans
                 if (!ready) { dirty = true; return; }   // style.load picks it up once the style is up
                 dirty = false;
                 setNote('');
-                if (raw.has(iso)) derive(); else { dayFc = EMPTY; ctxFc = EMPTY; }
+                if (raw.has(iso)) derive(); else { dayFc = EMPTY; ctxFc = EMPTY; dotsFc = EMPTY; }
                 pushData();
+                ensureDots();
                 trackRaw(iso).then(() => {
                     if (mine !== seq) return;
                     derive();
@@ -1726,7 +1939,7 @@ html[data-layout="chronicle"] .lx-ch-tm-sw[aria-checked="true"] i::after { trans
                 if (focusBtn) vsBtn.focus();
             };
             function openSettings() {
-                renderSettings(); paintSwitches();
+                renderSettings(); paintSwitches(); paintDotsHint();
                 vs.hidden = false;
                 vsBtn.setAttribute('aria-expanded', 'true');
                 const first = vs.querySelector('[aria-pressed="true"]') || vs.querySelector('button');
@@ -1744,6 +1957,7 @@ html[data-layout="chronicle"] .lx-ch-tm-sw[aria-checked="true"] i::after { trans
                 paintSwitches();
                 if (k === 'globe') applyProjection();
                 else if (k === 'ctx' && opts.ctx && current) showDay(current.iso, current.ctx, current.pins);
+                else if (k === 'dots') ensureDots();
                 else { derive(); pushData(); }
             });
             vs.addEventListener('keydown', e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeSettings(true); } });
@@ -1753,7 +1967,8 @@ html[data-layout="chronicle"] .lx-ch-tm-sw[aria-checked="true"] i::after { trans
             });
             renderSettings(); paintSwitches();
 
-            return { showDay: showDay, refresh: refresh, basemapsChanged: basemapsChanged };
+            function resize() { requestAnimationFrame(() => { try { map.resize(); } catch (e) {} }); }
+            return { showDay: showDay, refresh: refresh, resize: resize, basemapsChanged: basemapsChanged };
         }
         document.addEventListener('keydown', e => {
             if (e.key === 'Escape' && root.classList.contains('is-map-open') && $('lx-ch-tm-vs').hidden) closeSheet();
@@ -1784,6 +1999,7 @@ html[data-layout="chronicle"] .lx-ch-tm-sw[aria-checked="true"] i::after { trans
         loadFirst();
         loadStrip();
         loadMeta();
+        setupGrip();
         // Build the map after the first paint, only if its column is on screen.
         if (typeof window.requestIdleCallback === 'function') window.requestIdleCallback(() => mapView.ensure(), { timeout: 800 });
         else setTimeout(() => mapView.ensure(), 60);

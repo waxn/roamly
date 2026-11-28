@@ -15,6 +15,15 @@ Query parameters
               basemap list (what the map pages render as #roamly-basemaps) and
               whether the AI provider is set up. Never cached server-side: an
               admin can change the basemaps without bumping any generation.
+  points      YYYY-MM-DD: every recorded fix of that local day for the map's
+              "Location dots" layer (see ``build_day_dots``). Evenly thinned to
+              at most MAX_DOT_POINTS so one busy day cannot swamp the browser.
+
+``?points=D`` answers
+  {"date": "2026-11-27", "total": 812, "shown": 812, "thinned": false,
+   "points": [[lon, lat, mode, suspect], ...]}      # time order
+where ``mode`` is 0 unclassified/still, 1 walk, 2 cycle, 3 vehicle, 4 plane and
+``suspect`` is 1 for a point the quality scan flagged (the map's "hide outliers").
 
 POST  {"action": "recap", "date": "YYYY-MM-DD"}  writes an AI recap of that one
 local day from its stays (and the day's journal text only behind
@@ -95,6 +104,11 @@ MAX_LIMIT = 60
 _SCAN_WINDOWS = (21, 42, 84, 168, 280)
 _SCAN_MAX_DAYS = sum(_SCAN_WINDOWS)          # 595
 MAX_PLACES_PER_DAY = 8
+# "Location dots": the most points one day sends the map. A hardware tracker can
+# log a fix a second (86k a day); a circle layer draws a few thousand without
+# effort, so a busier day is thinned evenly and says so.
+MAX_DOT_POINTS = 6000
+_DOT_MODE_CODE = {'walk': 1, 'cycle': 2, 'vehicle': 3, 'plane': 4}
 EXCERPT_CHARS = 200
 # Consecutive fixes further apart than this are a tracking hole, not motion
 # (matches transport_tasks._MAX_BRIDGE_S).
@@ -648,6 +662,39 @@ def _meta_payload(request, today):
     }
 
 
+# ── Location dots ──────────────────────────────────────────────────────────
+
+def build_day_dots(user, day):
+    """Every recorded fix of one local day, compact, for the map's dot layer.
+
+    Rows are ``[lon, lat, mode, suspect]`` in time order across the user's
+    devices. A day over MAX_DOT_POINTS is thinned by an even stride (the first
+    and last fix are always kept), and ``thinned`` says so. Only the
+    requesting user's own devices are read.
+    """
+    start, end = _day_start(day), _day_start(day + timedelta(days=1))
+    rows = (Location.objects
+            .filter(device__user=user, timestamp__gte=start, timestamp__lt=end,
+                    latitude__isnull=False, longitude__isnull=False)
+            .order_by('timestamp')
+            .values_list('longitude', 'latitude', 'transport_mode', 'flag')
+            .iterator(chunk_size=10000))
+    pts = [[round(float(lon), 6), round(float(lat), 6), _DOT_MODE_CODE.get(mode or '', 0), 1 if flag == 'suspect' else 0]
+           for lon, lat, mode, flag in rows]
+    total = len(pts)
+    if total > MAX_DOT_POINTS:
+        step = -(-total // MAX_DOT_POINTS)          # ceil: never more than the cap
+        last = pts[-1]
+        pts = pts[::step]
+        if pts[-1] is not last:
+            if len(pts) >= MAX_DOT_POINTS:
+                pts[-1] = last
+            else:
+                pts.append(last)
+    return {'date': day.isoformat(), 'total': total, 'shown': len(pts),
+            'thinned': len(pts) < total, 'points': pts}
+
+
 # ── Day recap (AI) ─────────────────────────────────────────────────────────
 
 def build_day_recap(profile, day):
@@ -756,6 +803,21 @@ def timeline_api(request):
         except Exception:
             logger.exception('timeline meta failed for user %s', user.id)
             return JsonResponse({'error': 'The map settings could not be loaded.'}, status=500)
+
+    if request.GET.get('points'):
+        day = _parse_day(request.GET.get('points'))
+        if day is None:
+            return JsonResponse({'error': 'points must be a date (YYYY-MM-DD).'}, status=400)
+        try:
+            key = f'lx_tl_dots:{user.id}:{_cache_token(user)}:{day.isoformat()}'
+            payload = cache.get(key)
+            if payload is None:
+                payload = build_day_dots(user, day)
+                cache.set(key, payload, 60 if day >= today else 600)
+        except Exception:
+            logger.exception('timeline dots failed for user %s', user.id)
+            return JsonResponse({'error': 'The location dots could not be loaded.'}, status=500)
+        return JsonResponse(payload)
 
     before = tomorrow
     if request.GET.get('before'):

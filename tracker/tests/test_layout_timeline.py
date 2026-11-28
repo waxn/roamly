@@ -296,3 +296,53 @@ def test_recap_is_rate_limited(client, user, device, provider, monkeypatch):
     monkeypatch.setattr('tracker.layout_timeline._RECAP_LIMIT', 1)
     assert _recap(client, '2026-06-01').status_code == 200
     assert _recap(client, '2026-06-01').status_code == 429
+
+
+# ── Location dots (?points=D) ───────────────────────────────────────────────
+
+def test_dots_are_every_fix_of_the_local_day(client, device):
+    # 02:00 UTC on Jun 18 is 22:00 on Jun 17 in New York: these belong to the 17th.
+    walk(device, datetime(2026, 6, 18, 2, 0, tzinfo=dt_timezone.utc), n=5, mode='walk')
+    walk(device, datetime(2026, 6, 18, 14, 0, tzinfo=dt_timezone.utc), n=3, mode='vehicle')
+    body = client.get(URL + '?points=2026-06-17').json()
+    assert body['date'] == '2026-06-17'
+    assert body['total'] == body['shown'] == 5 and body['thinned'] is False
+    assert [p[2] for p in body['points']] == [1] * 5
+    lon, lat, mode, suspect = body['points'][0]
+    assert (lon, lat, suspect) == (-74.0, 40.70, 0)
+    other = client.get(URL + '?points=2026-06-18').json()
+    assert other['total'] == 3 and [p[2] for p in other['points']] == [3] * 3
+
+
+def test_dots_code_unclassified_and_flagged_points(client, device):
+    walk(device, datetime(2026, 6, 18, 14, 0, tzinfo=dt_timezone.utc), n=2)
+    second = Location.objects.filter(device=device).order_by('timestamp')[1]
+    Location.objects.filter(pk=second.pk).update(flag='suspect')
+    pts = client.get(URL + '?points=2026-06-18').json()['points']
+    assert [p[2] for p in pts] == [0, 0]
+    assert [p[3] for p in pts] == [0, 1]
+
+
+def test_dots_are_thinned_to_the_cap_and_keep_the_last_fix(client, device, monkeypatch):
+    monkeypatch.setattr('tracker.layout_timeline.MAX_DOT_POINTS', 10)
+    walk(device, datetime(2026, 6, 18, 14, 0, tzinfo=dt_timezone.utc), n=40)
+    body = client.get(URL + '?points=2026-06-18').json()
+    assert body['total'] == 40 and body['thinned'] is True
+    assert body['shown'] == len(body['points']) <= 10
+    last_lat = 40.70 + 39 * 0.002
+    assert body['points'][-1][1] == pytest.approx(last_lat, abs=1e-6)
+    assert body['points'][0][1] == pytest.approx(40.70, abs=1e-6)
+
+
+def test_dots_never_include_another_users_points(client, device, django_user_model):
+    other = django_user_model.objects.create_user('someone', password='pw-654321')
+    theirs = Device.objects.create(user=other, device_id='theirs')
+    walk(theirs, datetime(2026, 6, 18, 14, 0, tzinfo=dt_timezone.utc), n=6)
+    body = client.get(URL + '?points=2026-06-18').json()
+    assert body['total'] == 0 and body['points'] == []
+
+
+def test_dots_need_a_real_date_and_a_login(client):
+    assert client.get(URL + '?points=soon').status_code == 400
+    from django.test import Client
+    assert Client().get(URL + '?points=2026-06-18').status_code in (302, 401, 403)
