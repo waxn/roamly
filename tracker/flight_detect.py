@@ -383,15 +383,19 @@ def apply_track(flight, force=False):
     return m is not None
 
 
-def track_points(flight, max_points=2000):
+def track_points(flight, max_points=2000, with_ids=False):
     """The linked track as [[lon, lat], ...], longitudes unwrapped so a route
-    over the date line stays one continuous line, simplified to <= max_points."""
+    over the date line stays one continuous line, simplified to <= max_points.
+
+    ``with_ids`` returns ``(coords, ids)`` instead, ``ids[i]`` being the
+    ``Location`` behind ``coords[i]``, so a client can offer to delete a point."""
     if not (flight.track_device_id and flight.track_start and flight.track_end):
-        return []
-    return window_points(flight.track_device_id, flight.track_start, flight.track_end, max_points)
+        return ([], []) if with_ids else []
+    return window_points(flight.track_device_id, flight.track_start, flight.track_end,
+                         max_points, with_ids=with_ids)
 
 
-def window_points(device_id, start, end, max_points=2000):
+def window_points(device_id, start, end, max_points=2000, with_ids=False):
     """One device's points in [start, end], as track_points returns them — so
     the form can draw a match it hasn't saved yet."""
     from .models import Location
@@ -402,9 +406,9 @@ def window_points(device_id, start, end, max_points=2000):
                                         timestamp__lte=end)
                 .exclude(accuracy__gt=MAX_ACCURACY_M)
                 .order_by('timestamp')
-                .values_list('timestamp', 'latitude', 'longitude')[:TRACK_MAX_POINTS_SCANNED])
-    seg, prev = [], None
-    for t, lat, lon in rows:
+                .values_list('timestamp', 'latitude', 'longitude', 'id')[:TRACK_MAX_POINTS_SCANNED])
+    seg, prev, row_ids = [], None, []
+    for t, lat, lon, loc_id in rows:
         if prev is not None:
             while lon - prev > 180:
                 lon -= 360
@@ -412,6 +416,7 @@ def window_points(device_id, start, end, max_points=2000):
                 lon += 360
         prev = lon
         seg.append((t, lat, lon))
+        row_ids.append(loc_id)
     if len(seg) <= max_points:
         keep = range(len(seg))
     else:
@@ -420,7 +425,8 @@ def window_points(device_id, start, end, max_points=2000):
         while len(keep) > max_points:
             tol *= 2
             keep = simplify(seg, tol)
-    return [[round(seg[k][2], 5), round(seg[k][1], 5)] for k in keep]
+    coords = [[round(seg[k][2], 5), round(seg[k][1], 5)] for k in keep]
+    return (coords, [row_ids[k] for k in keep]) if with_ids else coords
 
 
 NEARBY_DAYS = 2

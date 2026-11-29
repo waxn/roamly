@@ -19686,17 +19686,22 @@ def flight_opensky_api(request, flight_id):
 def flight_track_points_api(request, flight_id):
     """The track the flight's own map shows: {source, coords:[[lon, lat], ...]}.
     Recorded beats OpenSky; with neither, source is '' and the page draws the
-    great-circle route itself."""
+    great-circle route itself.
+
+    A recorded track also carries ``ids``, ``ids[i]`` being the ``Location``
+    behind ``coords[i]``, so the map can delete a point (or a batch). OpenSky
+    waypoints are not Locations, so that track has no ids."""
     from . import flight_detect
     f = get_object_or_404(Flight, id=flight_id, user=request.user)
-    coords, source = [], ''
+    coords, ids, source = [], [], ''
     if f.track_device_id and f.track_start:
-        coords, source = flight_detect.track_points(f, max_points=1500), 'recorded'
+        coords, ids = flight_detect.track_points(f, max_points=1500, with_ids=True)
+        source = 'recorded'
     if len(coords) < 2 and f.opensky_track:
-        coords, source = _opensky_coords(f.opensky_track), 'opensky'
+        coords, ids, source = _opensky_coords(f.opensky_track), [], 'opensky'
     if len(coords) < 2:
-        coords, source = [], ''
-    resp = JsonResponse({'source': source, 'coords': coords})
+        coords, ids, source = [], [], ''
+    resp = JsonResponse({'source': source, 'coords': coords, 'ids': ids})
     resp['Cache-Control'] = 'private, no-store'
     return resp
 

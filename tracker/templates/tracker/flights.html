@@ -284,6 +284,7 @@
             <div class="fl-section">Flight track</div>
             <div class="fl-trk-map" id="f-trk-map"></div>
             <div class="fl-trk-src" id="f-trk-src"></div>
+            <div class="fl-trk-src" id="f-trk-hint" hidden>Right-click a point to delete it. Hold Shift and drag to select several. Deleted points go to the Trash.</div>
             <div class="fl-trk-actions">
                 <button type="button" class="btn btn-outline btn-sm" id="f-osk-btn" onclick="previewTrack('opensky')"
                     {% if not OPENSKY_ENABLED %}disabled title="OpenSky isn't set up on this instance (Admin Panel → Flight data)"{% else %}title="Fetch this flight's track from the OpenSky Network (flights in the last 30 days)"{% endif %}>Find track</button>
@@ -844,6 +845,15 @@ function trkMapReady() {
             trkMap.addLayer({ id: 'trk', type: 'line', source: 'trk', layout: { 'line-cap': 'round', 'line-join': 'round' },
                 paint: { 'line-color': ['get', 'color'], 'line-width': 2.5,
                          'line-dasharray': ['case', ['==', ['get', 'arc'], 1], ['literal', [2, 2]], ['literal', [1, 0]]] } });
+            // The recorded track's own points (each one a Location), for delete.
+            trkMap.addSource('trk-pts', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
+            trkMap.addLayer({ id: 'trk-pts', type: 'circle', source: 'trk-pts', minzoom: 4,
+                paint: { 'circle-radius': ['case', ['==', ['get', 'sel'], 1], 5, 3],
+                         'circle-color': ['case', ['==', ['get', 'sel'], 1], '#e5484d', '#6fb4dd'],
+                         'circle-stroke-color': '#0e1116', 'circle-stroke-width': 1 } });
+            trkMap.boxZoom.disable();
+            trkMap.on('contextmenu', onTrkContext);
+            trkMap.on('mousedown', onTrkBoxStart);
             trkMap.addSource('trk-ap', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
             trkMap.addLayer({ id: 'trk-ap', type: 'circle', source: 'trk-ap',
                 paint: { 'circle-radius': 5, 'circle-color': '#cf9a44', 'circle-stroke-color': '#0e1116', 'circle-stroke-width': 1.5 } });
@@ -855,8 +865,80 @@ function trkMapReady() {
 // {token, source, coords, message, km} from a preview, or {remove: true}.
 let trackChange = null;
 let fileFlight = null;   // what an uploaded Flightradar24 file said the flight is
-function drawTrack(coords, source, isArc) {
+// The deletable points of the track on show: [{id, lngLat}], empty for anything
+// that is not the user's own recording (OpenSky, a preview, the great-circle arc).
+let trkPts = [];
+function setTrkPoints(pts) {
+    trkPts = pts;
+    if (!trkMap || !trkMap.getSource('trk-pts')) return;
+    trkMap.getSource('trk-pts').setData({ type: 'FeatureCollection', features: pts.map(p => ({
+        type: 'Feature', properties: { id: p.id, sel: 0 }, geometry: { type: 'Point', coordinates: p.c } })) });
+    F('f-trk-hint').hidden = !pts.length;
+}
+function trkNear(pt, px) {
+    let best = null, bd = px * px;
+    for (const p of trkPts) {
+        const s = trkMap.project(p.c), dx = s.x - pt.x, dy = s.y - pt.y, d = dx * dx + dy * dy;
+        if (d <= bd) { bd = d; best = p; }
+    }
+    return best;
+}
+async function deleteTrkPoints(ids) {
+    if (!ids.length) return;
+    const n = ids.length;
+    if (!await roamlyConfirm(`Delete ${n === 1 ? 'this point' : n + ' points'} from the track? ${n === 1 ? 'It moves' : 'They move'} to the Trash, where ${n === 1 ? 'it' : 'they'} can be restored for 30 days.`,
+                             { danger: true, confirmText: 'Delete' })) { setTrkPoints(trkPts); return; }
+    const r = await fetch('/api/editor/delete/', { method: 'POST',
+        headers: { 'X-CSRFToken': CSRF, 'Content-Type': 'application/json' }, body: JSON.stringify({ ids }) });
+    if (!r.ok) { roamlyToast('Could not delete the points.', { type: 'error' }); setTrkPoints(trkPts); return; }
+    roamlyToast(n === 1 ? 'Point moved to the Trash.' : `${n} points moved to the Trash.`, { type: 'success' });
+    await loadTracks();
+    renderTrack();
+}
+function onTrkContext(e) {
+    if (!trkPts.length) return;
+    const hit = trkNear(e.point, 12);
+    if (!hit) return;
+    e.preventDefault();
+    deleteTrkPoints([hit.id]);
+}
+// Shift-drag a box around points to select them, then confirm the batch.
+function onTrkBoxStart(e) {
+    if (!trkPts.length || !e.originalEvent.shiftKey || e.originalEvent.button !== 0) return;
+    e.preventDefault();
+    const cont = trkMap.getCanvasContainer(), start = e.point;
+    const box = document.createElement('div');
+    box.style.cssText = 'position:absolute;left:0;top:0;width:0;height:0;border:1px dashed #e5484d;background:rgba(229,72,77,.15);pointer-events:none;';
+    cont.appendChild(box);
+    trkMap.dragPan.disable();
+    const cr = cont.getBoundingClientRect();
+    const evPt = (ev) => ({ x: ev.clientX - cr.left, y: ev.clientY - cr.top });
+    const rectOf = (pt) => ({ x0: Math.min(start.x, pt.x), y0: Math.min(start.y, pt.y), x1: Math.max(start.x, pt.x), y1: Math.max(start.y, pt.y) });
+    const move = (ev) => {
+        const r = rectOf(evPt(ev));
+        box.style.transform = `translate(${r.x0}px,${r.y0}px)`;
+        box.style.width = (r.x1 - r.x0) + 'px'; box.style.height = (r.y1 - r.y0) + 'px';
+    };
+    const up = (ev) => {
+        document.removeEventListener('mousemove', move);
+        document.removeEventListener('mouseup', up);
+        box.remove();
+        trkMap.dragPan.enable();
+        const r = rectOf(evPt(ev));
+        const ids = trkPts.filter(p => { const s = trkMap.project(p.c); return s.x >= r.x0 && s.x <= r.x1 && s.y >= r.y0 && s.y <= r.y1; }).map(p => p.id);
+        if (!ids.length) return;
+        const set = new Set(ids);
+        trkMap.getSource('trk-pts').setData({ type: 'FeatureCollection', features: trkPts.map(p => ({
+            type: 'Feature', properties: { id: p.id, sel: set.has(p.id) ? 1 : 0 }, geometry: { type: 'Point', coordinates: p.c } })) });
+        deleteTrkPoints(ids);
+    };
+    document.addEventListener('mousemove', move);
+    document.addEventListener('mouseup', up);
+}
+function drawTrack(coords, source, isArc, ids) {
     return trkMapReady().then(map => {
+        setTrkPoints(source === 'recorded' && !isArc && ids && ids.length === coords.length
+            ? coords.map((c, i) => ({ id: ids[i], c })) : []);
         const f = editing || {};
         map.getSource('trk').setData({ type: 'FeatureCollection', features: coords.length >= 2 ? [{
             type: 'Feature', properties: { color: TRK_COLOR[source || ''], arc: isArc ? 1 : 0 },
@@ -917,7 +999,7 @@ async function renderTrack() {
         .catch(() => ({ source: '', coords: [] }));
     if (req !== trkReq || editing !== f || trackChange) return;
     const coords = data.coords && data.coords.length >= 2 ? data.coords : routeArc(f);
-    drawTrack(coords, data.source, !(data.coords && data.coords.length >= 2));
+    drawTrack(coords, data.source, !(data.coords && data.coords.length >= 2), data.ids);
 }
 /** Find track (OpenSky) or Use existing locations, as a preview of the form. */
 async function previewTrack(action) {
