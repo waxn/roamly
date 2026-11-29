@@ -64,6 +64,8 @@ _Read when: Locating which file owns a feature._
 | `mobile/.../ui/achievements/` | Android Achievements screen, view-model and badge-icon mapping (opened from a full-width tile on You) |
 | `tracker/achievement_tasks.py` | Achievements scan: history pass, boundary/road coverage, places, badges + nightly scheduler |
 | `tracker/achievement_defs.py` | Badge registry, tiers, XP and level table (pure Python) |
+| `tracker/achievement_map.py` | Spotlight maps behind Achievements counts: towns (sets), counties/states/countries/regions, POI kinds, group/track points |
+| `tracker/achievement_stats.py` | Registry of what each Achievements stat and badge means + the `/achievements/stat/<slug>/` page |
 | `tracker/boundary_download_tasks.py` | geoBoundaries ADM1-3 download for countries with 7+ days |
 | `tracker/trip_blog.py` | Trip blog logic: share-link gate, header/status (home city, fuzzed spots), feed payloads, photo EXIF |
 | `tracker/trip_blog_views.py` | Trip blog member + viewer views (posts, chunked video, links, comments, subscribe) |
