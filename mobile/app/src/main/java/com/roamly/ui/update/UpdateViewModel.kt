@@ -28,6 +28,8 @@ data class UpdateUiState(
     val bannerDismissed: Boolean = false,
     /** Set when install was blocked pending the "install unknown apps" grant. */
     val needsInstallPermission: Boolean = false,
+    /** The "What's new" dialog is open. */
+    val showChangelog: Boolean = false,
 )
 
 private const val CHECK_THROTTLE_MS = 24L * 60 * 60 * 1000  // ~once/day
@@ -74,6 +76,8 @@ class UpdateViewModel @Inject constructor(
     /** Download the available APK and launch the system installer. */
     fun downloadAndInstall() {
         val info = _state.value.available ?: return
+        // Re-show the banner so download progress is visible even if it was dismissed.
+        _state.update { it.copy(showChangelog = false, bannerDismissed = false) }
         if (!repo.canInstall()) {
             _state.update { it.copy(needsInstallPermission = true) }
             repo.openUnknownSourcesSettings()
@@ -93,6 +97,10 @@ class UpdateViewModel @Inject constructor(
             }
         }
     }
+
+    fun openChangelog() = _state.update { if (it.available != null) it.copy(showChangelog = true) else it }
+
+    fun closeChangelog() = _state.update { it.copy(showChangelog = false) }
 
     fun dismissBanner() = _state.update { it.copy(bannerDismissed = true) }
 }

@@ -325,6 +325,10 @@ fun SettingsScreen(
                         )
                     },
                 )
+                if (update.available != null) {
+                    RowDivider()
+                    ListRow("View changelog", subtitle = "What's new in ${update.available!!.versionName}", icon = Icons.Rounded.SystemUpdate, iconTint = c.textMuted, onClick = updateViewModel::openChangelog)
+                }
                 RowDivider()
                 ListRow("Diagnostics", subtitle = "Coverage, gaps, the capture log", icon = Icons.Rounded.TouchApp, iconTint = c.textMuted, onClick = onOpenDiagnostics)
             }

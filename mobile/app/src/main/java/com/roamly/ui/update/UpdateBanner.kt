@@ -30,6 +30,7 @@ import com.roamly.ui.kit.IconTile
 import com.roamly.ui.kit.Panel
 import com.roamly.ui.kit.PanelTone
 import com.roamly.ui.kit.ButtonKind
+import com.roamly.ui.kit.tappable
 import com.roamly.ui.theme.Atlas
 import com.roamly.ui.theme.SquircleShape
 
@@ -43,6 +44,7 @@ fun UpdateBanner(
     state: UpdateUiState,
     onUpdate: () -> Unit,
     onDismiss: () -> Unit,
+    onChangelog: () -> Unit,
     modifier: Modifier = Modifier,
     bottomOffset: Dp = 0.dp,
 ) {
@@ -61,11 +63,12 @@ fun UpdateBanner(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 IconTile(Icons.Rounded.SystemUpdate, tint = Atlas.colors.cyan, size = 38.dp, iconSize = 19.dp)
                 Spacer(Modifier.width(12.dp))
-                Column(Modifier.weight(1f)) {
+                Column(Modifier.weight(1f).then(if (state.downloading) Modifier else Modifier.tappable(onClick = onChangelog))) {
                     Text("Update available", style = MaterialTheme.typography.titleSmall, color = Atlas.colors.text)
                     Text(
-                        if (state.downloading) "Downloading… ${state.progress}%" else "Roamly ${info?.versionName.orEmpty()}",
-                        style = MaterialTheme.typography.bodySmall, color = Atlas.colors.textMuted,
+                        if (state.downloading) "Downloading… ${state.progress}%" else "Roamly ${info?.versionName.orEmpty()} · View changelog",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (state.downloading) Atlas.colors.textMuted else Atlas.colors.accent,
                     )
                 }
                 if (!state.downloading) {

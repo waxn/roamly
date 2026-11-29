@@ -88,6 +88,7 @@ import com.roamly.ui.tripblog.TripComposeScreen
 import com.roamly.ui.trips.TripDetailScreen
 import com.roamly.ui.trips.TripsTabScreen
 import com.roamly.ui.trips.TripsViewModel
+import com.roamly.ui.update.ChangelogDialog
 import com.roamly.ui.update.UpdateBanner
 import com.roamly.ui.update.UpdateViewModel
 import com.roamly.ui.you.YouScreen
@@ -313,7 +314,7 @@ fun RoamlyNavHost() {
                         trackerPaired = trackerPaired,
                         featuredBlogName = featuredTripName.takeIf { featuredTrip != null },
                         updateState = updateState,
-                        onUpdate = updateViewModel::downloadAndInstall,
+                        onUpdate = updateViewModel::openChangelog,
                         onOpen = open,
                         onLoggedOut = {
                             // Recreate rather than navigate, so the Activity-scoped tab
@@ -414,9 +415,20 @@ fun RoamlyNavHost() {
                 state = updateState,
                 onUpdate = updateViewModel::downloadAndInstall,
                 onDismiss = updateViewModel::dismissBanner,
+                onChangelog = updateViewModel::openChangelog,
                 modifier = Modifier.align(Alignment.BottomCenter),
                 bottomOffset = dockSpace,
             )
+        }
+        updateState.available?.let { info ->
+            if (updateState.showChangelog) {
+                ChangelogDialog(
+                    info = info,
+                    currentVersion = updateState.currentVersion,
+                    onInstall = updateViewModel::downloadAndInstall,
+                    onClose = updateViewModel::closeChangelog,
+                )
+            }
         }
         FloatingNav(
             visible = showDock,
