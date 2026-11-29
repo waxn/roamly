@@ -12,13 +12,20 @@ import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.roamly.data.api.VersionInfo
 import com.roamly.ui.kit.AtlasDialog
+import com.roamly.ui.kit.Foldout
 import com.roamly.ui.theme.Atlas
+
+/** Separates the written summary from the commit list in a release body (see mobile-release.yml). */
+private const val COMMITS_MARKER = "<!-- commits -->"
 
 /** One displayable line of the release notes. */
 private sealed class NoteLine {
@@ -57,7 +64,12 @@ fun ChangelogDialog(
     onClose: () -> Unit,
 ) {
     val c = Atlas.colors
-    val lines = remember(info.releaseNotes) { parseNotes(info.releaseNotes) }
+    // Body = written summary, then COMMITS_MARKER, then one commit subject per line.
+    val (lines, commits) = remember(info.releaseNotes) {
+        val parts = info.releaseNotes.split(COMMITS_MARKER, limit = 2)
+        parseNotes(parts[0]) to parseNotes(parts.getOrElse(1) { "" })
+    }
+    var showCommits by remember { mutableStateOf(false) }
     AtlasDialog(
         title = "What's new in ${info.versionName}",
         onDismiss = onClose,
@@ -73,7 +85,7 @@ fun ChangelogDialog(
                 if (currentVersion.isNotBlank()) {
                     Text("You have $currentVersion", style = MaterialTheme.typography.bodySmall, color = c.textFaint)
                 }
-                if (lines.isEmpty()) {
+                if (lines.isEmpty() && commits.isEmpty()) {
                     Text(
                         "No release notes were published for this version.",
                         style = MaterialTheme.typography.bodyMedium, color = c.textMuted,
@@ -90,6 +102,24 @@ fun ChangelogDialog(
                             Text(l.text, style = MaterialTheme.typography.bodyMedium, color = c.text)
                         }
                         is NoteLine.Plain -> Text(l.text, style = MaterialTheme.typography.bodyMedium, color = c.textMuted)
+                    }
+                }
+                if (commits.isNotEmpty()) {
+                    Foldout(
+                        title = "All changes", open = showCommits, onToggle = { showCommits = !showCommits },
+                        badge = commits.size.toString(),
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 6.dp)) {
+                            commits.forEach { l ->
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Text("•", style = MaterialTheme.typography.bodySmall, color = c.textFaint)
+                                    Text(
+                                        (l as? NoteLine.Bullet)?.text ?: (l as? NoteLine.Plain)?.text.orEmpty(),
+                                        style = MaterialTheme.typography.bodySmall, color = c.textMuted,
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }

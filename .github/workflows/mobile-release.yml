@@ -80,21 +80,27 @@ jobs:
           version="${GITHUB_REF_NAME#mobile-v}"
           mv app/build/outputs/apk/release/app-release.apk "app/build/outputs/apk/release/Roamly${version}.apk"
 
-      # The in-app "What's new" dialog shows this body. GitHub's auto-generated
-      # notes list merged PRs, so direct pushes came out empty -- use the commit
-      # subjects that touched mobile/ since the previous mobile tag instead.
+      # The in-app "What's new" dialog shows this body: the hand-written summary
+      # from mobile/changelog/<version>.md (if present), then a marker, then the
+      # commit subjects that touched mobile/ since the previous mobile-v* tag
+      # (the app folds those into an expandable list).
       - name: Build release notes
         working-directory: .
         run: |
+          version="${GITHUB_REF_NAME#mobile-v}"
           prev=$(git tag --list 'mobile-v*' --sort=-v:refname | grep -vx "$GITHUB_REF_NAME" | head -n1 || true)
           range=${prev:+$prev..}HEAD
           {
+            if [ -f "mobile/changelog/${version}.md" ]; then
+              cat "mobile/changelog/${version}.md"
+              echo
+            fi
+            echo '<!-- commits -->'
             git log "$range" --no-merges --format='%s' -- mobile \
               | grep -viE '^(chore\(mobile\): *bump|chore: *bump)' \
               | sed -E 's/^[a-z]+(\([^)]*\))?!?: *//' \
               | awk 'NF && !seen[$0]++ { print "- " $0 }'
           } > "$RUNNER_TEMP/notes.md"
-          [ -s "$RUNNER_TEMP/notes.md" ] || echo "- Maintenance and fixes" > "$RUNNER_TEMP/notes.md"
           cat "$RUNNER_TEMP/notes.md"
 
       - name: Create GitHub Release
