@@ -1,6 +1,7 @@
 from django.urls import path
 from . import views
 from . import achievement_map
+from . import achievement_stats
 from . import trip_blog_views as tbv
 from . import ask_views
 from . import layout_views
@@ -40,6 +41,7 @@ urlpatterns = [
     path('api/data/recap-emails/<int:pk>/', views.raw_recap_email_api, name='raw_recap_email'),
     path('stats/', views.stats_view, name='stats'),
     path('achievements/', views.achievements_view, name='achievements'),
+    path('achievements/stat/<slug:slug>/', achievement_stats.achievement_stat_view, name='achievement_stat'),
     path('achievements/map/<slug:kind>/', achievement_map.achievements_map_view, name='achievements_map'),
     path('cells/', views.cells_view, name='cells'),
     path('flights/', views.flights_view, name='flights'),

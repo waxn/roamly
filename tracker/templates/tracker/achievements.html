@@ -150,6 +150,11 @@
 .lines { display:flex; flex-wrap:wrap; gap:0.4rem; margin-top:0.6rem; }
 
 .record { display:flex; gap:0.75rem; align-items:flex-start; }
+.stat-click { cursor:pointer; }
+.stat-click:hover { border-color:var(--border-strong); }
+.stat-click:focus-visible { outline:2px solid var(--primary); outline-offset:2px; }
+.card.stat-click:not(.record):not(.pct-tile) > h3 { cursor:pointer; }
+.card.stat-click > h3::after { content:' \24D8'; font-size:0.8em; color:var(--text-dim); }
 a.record, a.L, a.map-link { color:inherit; text-decoration:none; cursor:pointer; }
 a.record:hover, a.record:focus-visible, a.L:hover, a.L:focus-visible { border-color:var(--border-strong); }
 a.record:focus-visible, a.L:focus-visible, a.map-link:focus-visible { outline:2px solid var(--primary); outline-offset:2px; }
@@ -187,6 +192,7 @@ a.record:hover .go, a.map-link:hover { color:var(--primary); }
 {% endblock %}
 
 {% block content %}
+{{ stat_labels|json_script:"ach-stat-labels" }}
 <div class="container ach">
     <div class="page-toolbar">
         <div>
@@ -756,12 +762,12 @@ function renderExplorer(d) {
     const stateSet = new Set(us.states || d.us_states_visited || []);
     // A snapshot from before unit ids can only zoom there; the next rescan fixes it.
     const unitUrl = (p, ll) => !p.v ? null
-        : p.id ? placeUrl({ boundary: p.id, label: p.state ? `${p.name}, ${p.state}` : p.name })
+        : p.id ? townsMap('boundary:' + p.id)
         : `/map/?lat=${ll.lat.toFixed(5)}&lng=${ll.lng.toFixed(5)}&zoom=9&range=all`;
     choropleth('map-world', 'tip-world', WORLD_URL, 'cc', new Set((ex.countries || []).map(c => c.cc)),
-        { fitVisited: false, link: p => byCc[p.cc] ? placeUrl({ country: byCc[p.cc] }) : null });
+        { fitVisited: false, link: p => byCc[p.cc] ? townsMap('country:' + p.cc) : null });
     choropleth('map-states', 'tip-states', STATES_URL, 'name', stateSet,
-        { center: [-97, 39], zoom: 1.9, fitVisited: false, link: p => stateSet.has(p.name) ? placeUrl({ state: p.name }) : null });
+        { center: [-97, 39], zoom: 1.9, fitVisited: false, link: p => stateSet.has(p.name) ? townsMap('state:' + p.name) : null });
     if (ex.county_geo && ex.county_geo.features.length) {
         // The lower 48: the Aleutians cross the date line, so fitting every county
         // would frame the whole world.
@@ -774,7 +780,7 @@ function renderExplorer(d) {
     const rows = (us.rows || []);
     if (rows.length) {
         sortableTable($('state-table'), [
-            { key: 'state', label: 'State', fmt: r => `${r.visited ? icon('tick', 12) + ' ' : ''}${r.visited ? placeLink(r.state, { state: r.state }) : esc(r.state)}` },
+            { key: 'state', label: 'State', fmt: r => `${r.visited ? icon('tick', 12) + ' ' : ''}${r.visited ? placeLink(r.state, { state: r.state }) + ` <a class="map-link" href="${esc(townsMap('state:' + r.state))}" title="Spotlight ${esc(r.state)} on a map">spotlight</a>` : esc(r.state)}` },
             { key: 'place_v', label: 'Towns', num: true, fmt: r => r.place_t ? `${r.place_v}/${r.place_t}` : r.place_v },
             { key: 'cousub_v', label: 'Townships', num: true, fmt: r => r.cousub_t ? `${r.cousub_v}/${r.cousub_t}` : '—' },
             { key: 'county_v', label: 'Counties', num: true, fmt: r => r.county_t ? `${r.county_v}/${r.county_t}` : '—' },
@@ -785,7 +791,7 @@ function renderExplorer(d) {
     }
     const cs = ex.countries || [];
     sortableTable($('country-table'), [
-        { key: 'name', label: 'Country', fmt: r => placeLink(r.name, { country: r.name }) },
+        { key: 'name', label: 'Country', fmt: r => placeLink(r.name, { country: r.name }) + (r.cc ? ` <a class="map-link" href="${esc(townsMap('country:' + r.cc))}" title="Spotlight ${esc(r.name)} on a map">spotlight</a>` : '') },
         { key: 'days', label: 'Days', num: true, fmt: r => num(r.days) },
         { key: 'first', label: 'First visit', fmt: r => fmtDate(r.first) },
     ], cs);
@@ -796,7 +802,7 @@ function renderExplorer(d) {
     const waiting = ab.filter(a => !a.detailed);
     let html = '';
     det.forEach(a => {
-        html += `<div class="card" style="margin-top:1rem;"><h3>${esc(a.name)} <span class="note">— ${num(a.days)} days there</span></h3>
+        html += `<div class="card" style="margin-top:1rem;"><h3>${esc(a.name)} <span class="note">— ${num(a.days)} days there</span> <a class="map-link" href="${esc(townsMap('regions:' + a.cc))}">spotlight its regions</a></h3>
             <div class="grid grid-3" style="margin-bottom:0.75rem;">
                 ${pctTileInner('Regions', a.adm1_v, a.adm1_t, a.adm1_pct)}
                 ${a.adm2_t ? pctTileInner('Districts', a.adm2_v, a.adm2_t, a.adm2_pct) : ''}
@@ -1178,7 +1184,7 @@ function renderWall(g) {
         const bs = g.badges.filter(b => b.group === gr.id);
         if (!bs.length) return '';
         return `<div class="bdg-group" data-group="${esc(gr.id)}"><div class="bdg-group-h">${esc(gr.name)}</div><div class="badge-grid">${bs.map(b => `
-            <div class="bdg" data-tier="${b.tier}" title="${esc(b.tiers.map((t, i) => `${TIERS[i + 1]}: ${num(t)}`).join(' · '))}">
+            <div class="bdg" data-badge="${esc(b.id)}" data-tier="${b.tier}" title="${esc(b.tiers.map((t, i) => `${TIERS[i + 1]}: ${num(t)}`).join(' · '))}">
                 <span class="tiername">${b.tier ? TIERS[b.tier] : 'locked'}</span>
                 <div class="medal">${icon(b.icon, 24)}</div>
                 <div class="nm">${esc(b.name)}</div>
@@ -1215,9 +1221,52 @@ function render(d) {
     safe(renderYears, d);
     safe(renderTimeline, g);
     safe(renderWall, g);
+    safe(decorateStats);
     safe(buildFilters);
     safe(applyFilter);
 }
+
+// ── What does this mean? ───────────────────────────────────────────────────
+// Every tile, record and card whose title is in the stat registry (tracker/achievement_stats.py, passed in
+// as #ach-stat-labels), and every badge, opens /achievements/stat/<slug>/. Elements that already link
+// somewhere (a map, Flights, Health) keep that link and reach their explanation from the map page.
+const STAT_LABELS = (() => { try { return JSON.parse($('ach-stat-labels').textContent); } catch (e) { return {}; } })();
+function statLabel(h) {
+    const c = h.cloneNode(true);
+    c.querySelectorAll('.note, [data-ic], svg, .go, small').forEach(n => n.remove());
+    return c.textContent.replace(/\s+/g, ' ').trim().toLowerCase();
+}
+function decorateStats() {
+    document.querySelectorAll('#ach-root .card h3, #ach-root .tile .t, #ach-root .record .t, #ach-root .pct-tile h3').forEach(h => {
+        const host = h.closest('.card, .tile');
+        if (!host || host.tagName === 'A' || host.closest('a') || host.dataset.stat) return;
+        const slug = STAT_LABELS[statLabel(h)];
+        if (!slug) return;
+        host.dataset.stat = slug;
+        host.classList.add('stat-click');
+        host.tabIndex = 0; host.setAttribute('role', 'link');
+        if (!host.title) host.title = 'What does this mean?';
+    });
+    document.querySelectorAll('#ach-root .bdg[data-badge]').forEach(b => {
+        if (b.dataset.stat) return;
+        b.dataset.stat = 'badge-' + b.dataset.badge;
+        b.classList.add('stat-click'); b.tabIndex = 0; b.setAttribute('role', 'link');
+    });
+}
+function openStat(el) { location.href = '/achievements/stat/' + encodeURIComponent(el.dataset.stat) + '/'; }
+document.addEventListener('click', e => {
+    if (e.target.closest('a, button, input, select, canvas, table, .mapbox, label')) return;
+    const el = e.target.closest('[data-stat]');
+    if (!el) return;
+    // A plain card opens its explanation from its title; tiles, records and badges from anywhere on them.
+    if (el.classList.contains('card') && !el.classList.contains('record') && !el.classList.contains('pct-tile') && !e.target.closest('h3')) return;
+    openStat(el);
+});
+document.addEventListener('keydown', e => {
+    if (e.key !== 'Enter' || e.target.closest('a, button, input, select')) return;
+    const el = e.target.closest ? e.target.closest('[data-stat]') : null;
+    if (el && el === e.target) openStat(el);
+});
 
 // ── Load + job status ──────────────────────────────────────────────────────
 let pollTimer = null, wasRunning = false, haveData = false, lastData = null;

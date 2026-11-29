@@ -30,6 +30,9 @@ import json
 import logging
 import math
 from collections import defaultdict
+from urllib.parse import urlencode
+from functools import lru_cache
+from pathlib import Path
 
 from django.contrib.auth.decorators import login_required
 from django.core.cache import cache
@@ -56,14 +59,23 @@ def _kinds():
     return POI_KINDS
 
 
+# Whole-area maps: the places you have been, outlined and spotlit like the towns map. They ride the
+# towns pipeline (`set=<kind>`), so the page and the endpoints are the same ones.
+AREA_KINDS = ('counties', 'states', 'countries', 'regions')
+_AREA_LABELS = {'counties': 'US counties visited', 'states': 'US states visited',
+                'countries': 'Countries visited', 'regions': 'Regions abroad visited'}
+
+
 def kind_label(kind):
     if kind == 'towns':
         return 'Towns visited'
+    if kind in AREA_KINDS:
+        return _AREA_LABELS[kind]
     return _kinds()[kind][0]
 
 
 def valid_kind(kind):
-    return kind == 'towns' or kind in _kinds()
+    return kind == 'towns' or kind in AREA_KINDS or kind in _kinds()
 
 
 def _gen(user_id):
@@ -177,13 +189,20 @@ def parse_set(raw):
         return (name, arg.strip())
     if name == 'boundary' and arg.isascii() and arg.isdigit() and len(arg) <= 18:
         return (name, arg)
+    if name in AREA_KINDS and (not arg or (name == 'regions' and len(arg) == 2 and arg.isalpha())):
+        return (name, arg.upper())
+    if name == 'state' and arg.strip():
+        return (name, arg.strip())
+    if name == 'country' and len(arg) == 2 and arg.isascii() and arg.isalpha():
+        return (name, arg.upper())
     return None
 
 
 def set_label(name, arg):
     return {'': 'Towns visited', 'once': 'Towns visited once', 'top': 'Most-visited towns',
             'comeback': 'Longest comeback', 'letter': f'Towns starting with {arg}',
-            'namesake': f'Towns named {arg}', 'boundary': 'Town'}[name]
+            'namesake': f'Towns named {arg}', 'boundary': 'Town',
+            'state': arg, 'country': arg}.get(name) or _AREA_LABELS[name]
 
 
 def select_towns(user, name, arg):
@@ -209,18 +228,49 @@ def select_towns(user, name, arg):
     return rows
 
 
-def _spotlight_mask(ids, tol):
+_STATIC_DIR = Path(__file__).resolve().parent / 'static' / 'tracker' / 'data'
+
+
+@lru_cache(maxsize=2)
+def _static_geo(name):
+    """``world-countries.json`` / ``us-states.json`` as ``{key: (name, geometry)}``
+    (countries by ISO2 code, states by name); the same files the page's maps draw."""
+    with open(_STATIC_DIR / name, encoding='utf-8') as f:
+        fc = json.load(f)
+    out = {}
+    for ft in fc.get('features', []):
+        p = ft.get('properties') or {}
+        out[p.get('cc') or p.get('name')] = (p.get('name') or p.get('cc'), ft['geometry'])
+    return out
+
+
+def _geom_source(ids, gjs):
+    """SQL yielding one ``g`` geometry column for the selection: Boundary rows by id
+    plus any GeoJSON geometries (the static state/country outlines)."""
+    parts, params = [], {}
+    if ids:
+        parts.append('SELECT geom AS g FROM tracker_boundary WHERE id = ANY(%(ids)s)')
+        params['ids'] = list(ids)
+    if gjs:
+        parts.append("SELECT ST_SetSRID(ST_GeomFromGeoJSON(x), 4326) AS g FROM unnest(%(gjs)s::text[]) AS x")
+        params['gjs'] = list(gjs)
+    return ' UNION ALL '.join(parts), params
+
+
+def _spotlight_mask(ids, tol, gjs=()):
     """Everything outside the selected outlines, as one polygon: a world rectangle
     minus their union. Built in PostGIS because touching or overlapping outlines
     and island MultiPolygons make hundreds of client-side holes an invalid shape."""
-    if not ids:
+    src, params = _geom_source(ids, gjs)
+    if not src:
         return None
+    params['tol'] = tol
     with connection.cursor() as cur:
         cur.execute(
             'SELECT ST_AsGeoJSON(ST_CollectionExtract(ST_MakeValid(ST_Difference('
             'ST_MakeEnvelope(-180, -85.05, 180, 85.05, 4326), '
-            'ST_MakeValid(ST_Union(ST_SimplifyPreserveTopology(geom, %s))))), 3), 3) '
-            'FROM tracker_boundary WHERE id = ANY(%s)', [tol, ids])
+            'ST_MakeValid(ST_Union(ST_SimplifyPreserveTopology(g, %(tol)s))))), 3), 3) '
+            f'FROM ({src}) q', params)
         row = cur.fetchone()
     return json.loads(row[0]) if row and row[0] else None
 
@@ -239,6 +289,118 @@ def _kick_scan(user):
         logger.exception('achievement map: scan kick failed')
 
 
+def _snap_key(user, *path):
+    """One key of the stored Achievements payload (never the whole megabyte document)."""
+    from .models import AchievementSnapshot
+    return (AchievementSnapshot.objects.filter(user=user)
+            .values_list('payload_json__' + '__'.join(path), flat=True).first())
+
+
+def _area_items(user, name, arg):
+    """The areas a whole-area set names, as dicts ``{id, name, state, days, focus, map, bid, static}``
+    (``bid`` a Boundary id, ``static`` a ``(file, key)`` into the shipped GeoJSON), or
+    None when the Achievements snapshot has nothing for it yet."""
+    from .models import Boundary
+    items = []
+
+    def unit(f):
+        p = f.get('properties') or {}
+        return {'id': p['id'], 'name': p.get('name', ''), 'state': p.get('state', ''), 'days': None,
+                'focus': f"boundary:{p['id']}", 'bid': p['id'], 'static': None,
+                'map': '/map/?' + urlencode({'boundary': p['id'], 'label': p.get('name', '')})}
+
+    if name == 'counties':
+        geo = _snap_key(user, 'explorer', 'us', 'county_geo')
+        if geo is None:
+            return None
+        items = [unit(f) for f in geo.get('features', []) if (f.get('properties') or {}).get('v')]
+    elif name == 'regions':
+        geo = _snap_key(user, 'explorer', 'abroad_geo')
+        if geo is None:
+            return None
+        for cc, fc in geo.items():
+            if arg and cc.upper() != arg:
+                continue
+            items += [unit(f) for f in fc.get('features', []) if (f.get('properties') or {}).get('v')]
+    elif name == 'states':
+        names = _snap_key(user, 'explorer', 'us', 'states')
+        if names is None:
+            return None
+        known = _static_geo('us-states.json')
+        items = [{'id': 1_000_000 + i, 'name': n, 'state': '', 'days': None, 'focus': f'state:{n}', 'bid': None,
+                  'static': ('us-states.json', n), 'map': '/map/?' + urlencode({'state': n})}
+                 for i, n in enumerate(sorted(names)) if n in known]
+    elif name == 'countries':
+        rows = _snap_key(user, 'explorer', 'countries')
+        if rows is None:
+            return None
+        known = _static_geo('world-countries.json')
+        items = [{'id': 1_000_000 + i, 'name': r.get('name', ''), 'state': '', 'days': r.get('days'),
+                  'focus': f"country:{r['cc']}", 'bid': None, 'static': ('world-countries.json', r['cc']),
+                  'map': '/map/?' + urlencode({'country': r.get('name', '')})}
+                 for i, r in enumerate(sorted(rows, key=lambda r: -(r.get('days') or 0))) if r.get('cc') in known]
+    elif name == 'state':
+        known = _static_geo('us-states.json')
+        if arg in known:
+            items = [{'id': 1_000_000, 'name': arg, 'state': '', 'days': None, 'focus': f'state:{arg}', 'bid': None,
+                      'static': ('us-states.json', arg), 'map': '/map/?' + urlencode({'state': arg})}]
+    elif name == 'country':
+        known = _static_geo('world-countries.json')
+        if arg in known:
+            items = [{'id': 1_000_000, 'name': known[arg][0], 'state': '', 'days': None, 'focus': f'country:{arg}',
+                      'bid': None, 'static': ('world-countries.json', arg),
+                      'map': '/map/?' + urlencode({'country': known[arg][0]})}]
+    elif name == 'boundary':
+        b = Boundary.objects.filter(pk=int(arg)).values('id', 'name', 'state').first()
+        if b:
+            items = [{'id': b['id'], 'name': b['name'], 'state': b['state'], 'days': None,
+                      'focus': f"boundary:{b['id']}", 'bid': b['id'], 'static': None,
+                      'map': '/map/?' + urlencode({'boundary': b['id'], 'label': b['name']})}]
+    return items
+
+
+def static_geojson(refs):
+    """GeoJSON strings for ``(file, key)`` references into the shipped outlines."""
+    return [json.dumps(_static_geo(f)[k][1]) for f, k in refs]
+
+
+def _area_payload(user, name, arg, sel):
+    label = set_label(name, arg)
+    if name == 'country':
+        label = _static_geo('world-countries.json').get(arg, (arg,))[0]
+    items = _area_items(user, name, arg)
+    if items is None:
+        _kick_scan(user)
+        return {'kind': 'towns', 'label': label, 'type': 'towns', 'status': 'stale'}
+    total = len(items)
+    shown = items[:TOWN_CAP]
+    bids = [i['bid'] for i in shown if i['bid']]
+    refs = [i['static'] for i in shown if i['static']]
+    tol = _simplify_tolerance(len(shown))
+    geo = {}
+    if bids:
+        with connection.cursor() as cur:
+            cur.execute('SELECT id, ST_AsGeoJSON(ST_SimplifyPreserveTopology(geom, %s), 4) '
+                        'FROM tracker_boundary WHERE id = ANY(%s)', [tol, bids])
+            geo = {bid: json.loads(gj) for bid, gj in cur.fetchall() if gj}
+    feats, ok_bids, ok_refs = [], [], []
+    for i in shown:
+        g = geo.get(i['bid']) if i['bid'] else _static_geo(i['static'][0]).get(i['static'][1], (None, None))[1]
+        if not g:
+            continue
+        (ok_bids if i['bid'] else ok_refs).append(i['bid'] or i['static'])
+        props = {'id': i['id'], 'name': i['name'], 'state': i['state'], 'points': 0, 'seconds': 0,
+                 'first': None, 'last': None, 'focus': i['focus'], 'map': i['map']}
+        if i['days'] is not None:
+            props['days'] = i['days']
+        feats.append({'type': 'Feature', 'geometry': g, 'properties': props})
+    mask = _spotlight_mask(ok_bids, tol, static_geojson(ok_refs)) if feats else None
+    return {'kind': 'towns', 'label': label, 'type': 'towns', 'status': 'ready', 'set': sel,
+            'count': total, 'outlined': len(feats), 'unmatched': total - len(feats), 'abroad': 0,
+            'truncated': total > len(shown), 'towns': {'type': 'FeatureCollection', 'features': feats},
+            'mask': mask, '_geo': {'ids': ok_bids, 'static': ok_refs}}
+
+
 def _town_payload(user, sel=''):
     from .models import Boundary
     from .views import _get_snapshot_or_kick
@@ -246,6 +408,10 @@ def _town_payload(user, sel=''):
     parsed = parse_set(sel)
     name, arg = parsed if parsed else ('', '')
     label = set_label(name, arg)
+    if name in AREA_KINDS or name in ('state', 'country'):
+        return _area_payload(user, name, arg, sel)
+    if name == 'boundary' and not Boundary.objects.filter(pk=int(arg), kind__in=('place', 'cousub')).exists():
+        return _area_payload(user, name, arg, sel)
 
     labelled = _labelled_towns(user)
     if labelled is None:
@@ -325,7 +491,8 @@ def _town_payload(user, sel=''):
     return {'kind': 'towns', 'label': label, 'type': 'towns', 'status': 'ready', 'set': sel,
             'count': total, 'outlined': len(found), 'unmatched': total - len(found), 'abroad': abroad,
             'truncated': len(found) > len(shown),
-            'towns': {'type': 'FeatureCollection', 'features': feats}, 'mask': mask}
+            'towns': {'type': 'FeatureCollection', 'features': feats}, 'mask': mask,
+            '_geo': {'ids': [f['properties']['id'] for f in feats], 'static': []}}
 
 
 def _cached_towns(user, sel):
@@ -340,7 +507,7 @@ def _cached_towns(user, sel):
     return data
 
 
-def group_points(user, ids):
+def group_points(user, ids, gjs=()):
     """The caller's fixes for a group of town outlines, thinned onto a grid:
     ``{'inside': [[lon, lat], ...], 'context': [...], 'step': degrees}``.
 
@@ -352,11 +519,12 @@ def group_points(user, ids):
     from .flight_points import FLIGHT_KML_DEVICE
     ids = sorted({int(i) for i in ids})[:TOWN_CAP]
     empty = {'inside': [], 'context': [], 'step': 0}
-    if not ids:
+    src, src_params = _geom_source(ids, gjs)
+    if not src:
         return empty
     with connection.cursor() as cur:
         cur.execute("SELECT ST_XMin(e), ST_YMin(e), ST_XMax(e), ST_YMax(e) FROM "
-                    "(SELECT ST_Extent(geom) AS e FROM tracker_boundary WHERE id = ANY(%s)) x", [ids])
+                    f"(SELECT ST_Extent(g) AS e FROM ({src}) q) x", src_params)
         ext = cur.fetchone()
     if not ext or ext[0] is None:
         return empty
@@ -366,7 +534,7 @@ def group_points(user, ids):
     bbox = (max(x0 - pad, -180), max(y0 - pad, -90), min(x1 + pad, 180), min(y1 + pad, 90))
 
     sql = (
-        'WITH sel AS (SELECT ST_Union(geom) AS g FROM tracker_boundary WHERE id = ANY(%(ids)s)), '
+        f'WITH sel AS (SELECT ST_Union(g) AS g FROM ({src}) q), '
         'cells AS (SELECT DISTINCT ON (ST_SnapToGrid(l.location::geometry, %(step)s)) '
         '  l.longitude AS lon, l.latitude AS lat '
         '  FROM tracker_location l JOIN tracker_device d ON d.id = l.device_id '
@@ -378,7 +546,7 @@ def group_points(user, ids):
     step = span / 150
     for _attempt in range(7):
         with connection.cursor() as cur:
-            cur.execute(sql, {'ids': ids, 'step': step, 'uid': user.id, 'flight': FLIGHT_KML_DEVICE,
+            cur.execute(sql, {**src_params, 'step': step, 'uid': user.id, 'flight': FLIGHT_KML_DEVICE,
                               'x0': bbox[0], 'y0': bbox[1], 'x1': bbox[2], 'y1': bbox[3]})
             rows = cur.fetchall()
         inside = [[round(lon, 5), round(lat, 5)] for lon, lat, hit in rows if hit]
@@ -453,11 +621,14 @@ def town_track(user, boundary_id):
 def highlight_api(request, kind):
     if not valid_kind(kind):
         raise Http404
-    if kind == 'towns':
-        sel = (request.GET.get('set') or '').strip()
+    if kind == 'towns' or kind in AREA_KINDS:
+        sel = kind if kind in AREA_KINDS else (request.GET.get('set') or '').strip()
+        if kind == 'regions' and request.GET.get('set'):
+            sel = request.GET['set'].strip()
         if parse_set(sel) is None:
             raise Http404
         data = _cached_towns(request.user, sel)
+        data = {k: v for k, v in data.items() if not k.startswith('_')}
     else:
         key = f'ach_hl:{request.user.id}:{_gen(request.user.id)}:{kind}'
         data = cache.get(key)
@@ -483,8 +654,8 @@ def town_points_api(request):
         towns = _cached_towns(request.user, sel)
         if towns.get('status') != 'ready':
             return JsonResponse({'status': towns.get('status', 'pending')})
-        ids = [f['properties']['id'] for f in towns['towns']['features']]
-        data = dict(group_points(request.user, ids), status='ready')
+        geo = towns.get('_geo') or {'ids': [], 'static': []}
+        data = dict(group_points(request.user, geo['ids'], static_geojson(geo['static'])), status='ready')
         cache.set(key, data, TOWN_TTL)
     resp = JsonResponse(data)
     resp['Cache-Control'] = 'private, no-cache'
@@ -530,13 +701,18 @@ def achievements_map_view(request, kind):
     if not valid_kind(kind):
         raise Http404
     sel, label = '', kind_label(kind)
-    if kind == 'towns':
-        sel = (request.GET.get('set') or '').strip()
+    if kind == 'towns' or kind in AREA_KINDS:
+        sel = kind if kind in AREA_KINDS else (request.GET.get('set') or '').strip()
+        if kind == 'regions' and request.GET.get('set'):
+            sel = request.GET['set'].strip()
         parsed = parse_set(sel)
         if parsed is None:
             raise Http404
         label = set_label(*parsed)
+    from .achievement_stats import slug_for_map
     return render(request, 'tracker/achievements_map.html', {
-        'kind': kind, 'kind_label': label, 'is_towns': kind == 'towns', 'town_set': sel,
+        'kind': 'towns' if kind in AREA_KINDS else kind, 'kind_label': label,
+        'is_towns': kind == 'towns' or kind in AREA_KINDS, 'town_set': sel,
+        'stat_slug': slug_for_map(kind, sel),
         'basemaps': _user_basemaps(request), 'tile_qs': basemaps.carto_qs(),
     })

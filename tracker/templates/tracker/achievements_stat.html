@@ -1,0 +1,118 @@
+{% extends "tracker/base.html" %}
+{% comment %}
+What an Achievements stat or badge means (/achievements/stat/<slug>/), served by tracker/achievement_stats.py.
+A geographic stat leads with its spotlight map (the map page, embedded); then the meaning, how it is
+computed and what it leaves out, your number, and the badges it feeds (live, from the game payload).
+Layout-agnostic: classes are lx-as-, colours are tokens.
+{% endcomment %}
+{% block title %}{{ stat.title }} - Roamly{% endblock %}
+
+{% block extra_css %}
+.lx-as { max-width: 960px; margin: 0 auto; padding: 24px 16px 64px; }
+.lx-as-back { display: inline-flex; align-items: center; min-height: 32px; font-family: var(--font-mono); font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-muted); text-decoration: none; }
+.lx-as-back:hover { color: var(--text); }
+.lx-as h1 { margin: 4px 0 4px; font-family: var(--font-display); font-size: 32px; line-height: 1.15; font-weight: 500; letter-spacing: -0.012em; color: var(--text); }
+.lx-as-kicker { margin: 0 0 20px; font-size: 13px; color: var(--text-muted); }
+.lx-as-map { position: relative; margin: 0 0 24px; border: 1px solid var(--border); border-radius: var(--r-3, 0px); overflow: hidden; background: var(--bg-elevated); }
+.lx-as-map iframe { display: block; width: 100%; height: min(62vh, 560px); min-height: 320px; border: 0; }
+.lx-as-map a { position: absolute; z-index: 2; right: 12px; bottom: 12px; padding: 8px 12px; background: var(--bg-elevated); color: var(--text); border: 1px solid var(--border); border-radius: var(--r-2, 0px); font-size: 13px; text-decoration: none; }
+.lx-as-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; }
+@media (min-width: 800px) { .lx-as-grid { grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); } }
+.lx-as h2 { margin: 0 0 6px; font-family: var(--font-mono); font-size: 11px; font-weight: 400; letter-spacing: 0.08em; text-transform: uppercase; color: var(--text-muted); }
+.lx-as p { margin: 0 0 18px; font-size: 15px; line-height: 1.6; color: var(--text); }
+.lx-as-card { padding: 16px; margin: 0 0 16px; background: var(--bg-elevated); border: 1px solid var(--border); border-radius: var(--r-3, 0px); }
+.lx-as-val { font-family: var(--font-display); font-size: 36px; line-height: 1.1; color: var(--text); font-variant-numeric: tabular-nums; }
+.lx-as-val small { font-size: 14px; color: var(--text-muted); font-family: var(--font-body); }
+.lx-as-note { margin: 4px 0 0; font-size: 13px; color: var(--text-muted); }
+.lx-as-list { margin: 0; padding: 0; list-style: none; }
+.lx-as-list li { padding: 8px 0; border-top: 1px solid var(--border); font-size: 14px; }
+.lx-as-list li:first-child { border-top: 0; }
+.lx-as-list a, .lx-as a.lx-as-link { color: var(--link); }
+.lx-as-bdg { padding: 12px 0; border-top: 1px solid var(--border); }
+.lx-as-bdg:first-child { border-top: 0; }
+.lx-as-bdg b { display: block; font-size: 15px; font-weight: 500; }
+.lx-as-bdg span { font-size: 13px; color: var(--text-muted); }
+.lx-as-bar { height: 4px; margin-top: 8px; background: color-mix(in srgb, var(--text) 10%, transparent); }
+.lx-as-bar i { display: block; height: 100%; background: var(--primary); }
+.lx-as a:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+{% endblock %}
+
+{% block content %}
+<main class="lx-as">
+    <a class="lx-as-back" href="{% url 'tracker:achievements' %}">&lsaquo; Achievements</a>
+    <h1>{{ stat.title }}</h1>
+    <p class="lx-as-kicker">{% if stat.group_name %}{{ stat.group_name }}{% elif group_name %}{{ group_name }}{% endif %}</p>
+
+    {% if map_src %}
+    <div class="lx-as-map">
+        <iframe src="{{ map_src }}" title="{{ stat.title }} on a map" loading="lazy"></iframe>
+        <a href="{{ map_href }}">Open full screen</a>
+    </div>
+    {% endif %}
+
+    <div class="lx-as-grid">
+        <div>
+            <h2>What it means</h2>
+            <p>{{ stat.meaning }}</p>
+            <h2>How it is worked out</h2>
+            <p>{{ stat.how }}</p>
+            {% if stat.caveats %}<h2>What it leaves out</h2><p>{{ stat.caveats }}</p>{% endif %}
+        </div>
+        <div>
+            {% if value %}
+            <div class="lx-as-card"><h2>Your number</h2><div class="lx-as-val" id="as-val" data-raw="{{ value.raw }}" data-kind="{{ value.kind }}" data-unit="{{ value.unit }}">{{ value.raw }}</div>
+                <p class="lx-as-note">From your latest Achievements scan.</p></div>
+            {% endif %}
+            {% if badge_ids %}
+            <div class="lx-as-card" id="as-badges" data-ids="{{ badge_ids|join:',' }}"><h2>{% if stat.badge %}Your progress{% else %}Badges this feeds{% endif %}</h2><div id="as-badge-list" class="lx-as-note">Loading&hellip;</div></div>
+            {% endif %}
+            {% if stat.link %}<div class="lx-as-card"><h2>The raw data</h2><a class="lx-as-link" href="{{ stat.link.0 }}">{{ stat.link.1 }}</a></div>{% endif %}
+            {% if related %}
+            <div class="lx-as-card"><h2>Measured by</h2><ul class="lx-as-list">{% for r in related %}<li><a href="{% url 'tracker:achievement_stat' r.slug %}">{{ r.title }}</a></li>{% endfor %}</ul></div>
+            {% endif %}
+        </div>
+    </div>
+</main>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+(function () {
+    'use strict';
+    function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+    function num(v, d) { return Number(v || 0).toLocaleString(undefined, { maximumFractionDigits: d || 0 }); }
+    var imperial = false;
+    try { imperial = (localStorage.getItem('roamly_speed_unit') || 'kmh') === 'mph'; } catch (e) { /* default metric */ }
+    function fmt(v, kind, unit) {
+        if (v == null) return '—';
+        if (kind === 'km') return imperial ? num(v * 0.621371) + ' mi' : num(v) + ' km';
+        if (kind === 'kmh') return imperial ? num(v * 0.621371) + ' mph' : num(v) + ' km/h';
+        if (kind === 'm') return imperial ? num(v * 3.28084) + ' ft' : num(v) + ' m';
+        return num(v) + (unit ? ' ' + unit : '');
+    }
+    var val = document.getElementById('as-val');
+    if (val) val.textContent = fmt(parseFloat(val.dataset.raw), val.dataset.kind, val.dataset.unit);
+
+    var box = document.getElementById('as-badges');
+    if (!box) return;
+    var ids = box.dataset.ids.split(',');
+    var TIERS = ['locked', 'bronze', 'silver', 'gold', 'platinum'];
+    fetch('/api/achievements/?only=game', { credentials: 'same-origin' })
+        .then(function (r) { return r.json(); })
+        .then(function (d) {
+            var list = document.getElementById('as-badge-list');
+            var badges = ((d.game || {}).badges || []).filter(function (b) { return ids.indexOf(b.id) >= 0; });
+            if (!badges.length) { list.textContent = d.status === 'pending' ? 'Your first scan is still running.' : 'No data for this yet.'; return; }
+            list.className = '';
+            list.innerHTML = badges.map(function (b) {
+                var k = b.unit === 'km' ? 'km' : b.unit === 'km/h' ? 'kmh' : b.unit === 'm' ? 'm' : '';
+                var v = b.value == null ? 'no data yet' : (k ? fmt(b.value, k) : num(b.value, b.unit === '%' ? 1 : 0) + ' ' + esc(b.unit));
+                var nx = b.next == null ? 'maxed out' : 'next: ' + (k ? fmt(b.next, k) : num(b.next) + (b.unit === '%' ? '%' : ''));
+                return '<div class="lx-as-bdg"><b>' + esc(b.name) + '</b><span>' + esc(TIERS[b.tier || 0]) + ' · ' + v + ' · ' + nx + '<br>' + esc(b.blurb) + '</span>'
+                    + (b.next != null ? '<div class="lx-as-bar"><i style="width:' + Math.round((b.progress || 0) * 100) + '%"></i></div>' : '') + '</div>';
+            }).join('');
+        })
+        .catch(function () { document.getElementById('as-badge-list').textContent = 'Could not load your badges.'; });
+})();
+</script>
+{% endblock %}

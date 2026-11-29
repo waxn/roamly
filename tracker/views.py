@@ -11838,7 +11838,8 @@ def stats_recompute_status_api(request):
 
 @login_required
 def achievements_view(request):
-    return render(request, layout_templates(request, 'achievements'))
+    from .achievement_stats import stat_label_map
+    return render(request, layout_templates(request, 'achievements'), {'stat_labels': stat_label_map()})
 
 
 @login_required

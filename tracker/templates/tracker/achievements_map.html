@@ -9,6 +9,7 @@ and Adventures pages (#roamly-basemaps). Layout-agnostic: classes are lx-am-, co
 {% block title %}{{ kind_label }} - Roamly{% endblock %}
 
 {% block extra_css %}
+{% if standalone %}.lx-am { height: 100dvh !important; }{% endif %}
 .lx-am { position: relative; height: calc(100dvh - var(--nav-h, 60px)); min-height: 360px; overflow: hidden; background: var(--bg); }
 .lx-am [hidden] { display: none !important; }
 .lx-am-map { position: absolute; inset: 0; }
@@ -81,7 +82,7 @@ and Adventures pages (#roamly-basemaps). Layout-agnostic: classes are lx-am-, co
     <div class="lx-am-map" id="am-map" role="application" aria-label="{{ kind_label }} map"></div>
 
     <header class="lx-am-head">
-        <a class="lx-am-back" href="{% url 'tracker:achievements' %}">&lsaquo; Achievements</a>
+        <a class="lx-am-back" href="{% url 'tracker:achievements' %}">&lsaquo; Achievements</a>{% if stat_slug %} <a class="lx-am-back" href="{% url 'tracker:achievement_stat' stat_slug %}">What does this mean?</a>{% endif %}
         <h1>{{ kind_label }}</h1>
         <p class="lx-am-sub" id="am-sub" aria-live="polite">Loading&hellip;</p>
         <ul class="lx-am-legend" id="am-legend" hidden></ul>
@@ -258,10 +259,10 @@ and Adventures pages (#roamly-basemaps). Layout-agnostic: classes are lx-am-, co
     function setHover(id, on) { if (map && styleReady && map.getSource('am-data')) { try { map.setFeatureState({ source: 'am-data', id: id }, { hover: on }); } catch (e) { /* not in the source */ } } }
     function townHtml(p) {
         var t = tracks[p.id];
-        return '<div class="lx-am-pop"><b>' + esc(p.name) + (p.state ? ', ' + esc(p.state) : '') + '</b><span>' + num(p.points) + ' points · ' + fmtSecs(p.seconds) + '</span>'
+        return '<div class="lx-am-pop"><b>' + esc(p.name) + (p.state ? ', ' + esc(p.state) : '') + '</b><span>' + (p.points ? num(p.points) + ' points · ' + fmtSecs(p.seconds) : (p.days != null ? num(p.days) + (p.days === 1 ? ' day' : ' days') : 'visited')) + '</span>'
             + (p.first ? '<br><span>since ' + esc(fmtDay(p.first)) + '</span>' : '')
             + (t ? '' : '<br><span>loading your track…</span>')
-            + '<br><a href="' + esc('/map/?' + new URLSearchParams({ city: p.name, state: p.state || '' }).toString()) + '">Open on the map</a></div>';
+            + '<br><a href="' + esc(p.map || '/map/?' + new URLSearchParams({ city: p.name, state: p.state || '' }).toString()) + '">Open on the map</a></div>';
     }
     function bindTownEvents() {
         if (eventsBound) return; eventsBound = true;
@@ -289,8 +290,8 @@ and Adventures pages (#roamly-basemaps). Layout-agnostic: classes are lx-am-, co
         focusId = id;
         $('am-all').hidden = false;
         if (fit) { var b = bounds(t.geometry); if (b) map.fitBounds(b, { padding: { top: 120, bottom: 60, left: 60, right: 360 }, duration: 600, maxZoom: 15 }); }
-        loadTrack(id, true);
-        var q = '?set=' + encodeURIComponent('boundary:' + id);
+        if (!t.properties.map) loadTrack(id, true);
+        var q = '?set=' + encodeURIComponent(t.properties.focus || 'boundary:' + id);
         Promise.all([getJSON('/api/achievements/highlight/towns/' + q), getJSON('/api/achievements/highlight/towns/points/' + q)]).then(function (r) {
             if (focusId !== id) return;
             view = { fc: r[0].towns || emptyFC(), mask: r[0].mask, inside: r[1].inside || [], context: r[1].context || [] };
@@ -434,9 +435,10 @@ and Adventures pages (#roamly-basemaps). Layout-agnostic: classes are lx-am-, co
         focusId = null; $('am-all').hidden = true;
         view = { fc: fc, mask: d.mask || null, inside: [], context: [] };
         groupView = view;
-        rows = towns.map(function (f) { var p = f.properties; return { id: p.id, name: p.name, sub: p.state || '', n: p.days != null ? p.days + (p.days === 1 ? ' day' : ' days') : num(p.points), feature: f }; });
+        rows = towns.map(function (f) { var p = f.properties; return { id: p.id, name: p.name, sub: p.state || '', n: p.days != null ? p.days + (p.days === 1 ? ' day' : ' days') : (p.points ? num(p.points) : ''), feature: f }; });
         document.querySelector('.lx-am-head h1').textContent = d.label || 'Towns visited';
-        var s = '<b>' + num(d.count) + '</b> ' + (d.count === 1 ? 'town' : 'towns');
+        var unitWord = /^(counties|states|countries|regions)/.test(SET) ? '' : (d.count === 1 ? 'town' : 'towns');
+        var s = '<b>' + num(d.count) + '</b> ' + (unitWord || (d.label || '').toLowerCase());
         if (d.outlined != null) s += ', <b>' + num(towns.length) + '</b> outlined here';
         if (d.unmatched > 0) s += '. ' + num(d.unmatched) + ' ' + (d.unmatched === 1 ? 'has' : 'have') + ' no outline loaded'
             + (d.abroad ? ' (' + num(d.abroad) + ' outside the US, the rest not downloaded)' : ' (not downloaded)') + '.';
