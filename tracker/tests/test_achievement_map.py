@@ -200,6 +200,85 @@ def test_a_dense_track_is_thinned_to_the_cap(django_user_model, monkeypatch):
     assert d['points'] == 300 and 2 <= d['kept'] <= 20
 
 
+# ── Town sets (one and done, most visited, …) ───────────────────────────────
+
+def _achievement_snapshot(user, town_days, comeback=None):
+    from tracker.models import AchievementSnapshot
+    return AchievementSnapshot.objects.create(
+        user=user, status='done', computed_at=timezone.now(),
+        payload_json={'collector': {'town_days': town_days, 'comeback': comeback}})
+
+
+def _fix(dev, lat, lon, ts):
+    from tracker.models import Location
+    Location(device=dev, latitude=lat, longitude=lon, timestamp=ts, accuracy=10.0).save()
+
+
+def test_a_set_picks_the_towns_by_days_and_counts_what_has_no_outline(client, django_user_model):
+    from tracker.models import Boundary
+    user = _user(django_user_model, 'ts1')
+    for name, box in (('Waldo', (44.40, -69.20, 44.50, -69.00)), ('Camden', (44.20, -69.10, 44.30, -69.00)),
+                      ('Elsewhere', (40.0, -83.0, 40.1, -82.9))):
+        Boundary.objects.create(name=name, state='Maine' if name != 'Elsewhere' else 'Ohio',
+                                country_code='US', kind='place', geom=_square(*box))
+    _snapshot(user, [_city('Waldo', 'Maine', 120), _city('Camden', 'Maine', 40), _city('Elsewhere', 'Ohio', 9)])
+    _achievement_snapshot(user, [['Waldo', 'Maine', 'US', 12], ['Camden', 'Maine', 'US', 1],
+                                 ['Elsewhere', 'Ohio', 'US', 1], ['Nowhere', 'Maine', 'US', 1],
+                                 ['Sarnia', 'Ontario', 'CA', 1]])
+    client.force_login(user)
+
+    d = client.get('/api/achievements/highlight/towns/?set=once').json()
+    names = sorted(f['properties']['name'] for f in d['towns']['features'])
+    assert names == ['Camden', 'Elsewhere']
+    # The tile says 4 one-and-done towns: 2 outlined, Nowhere has no outline, Sarnia is abroad.
+    assert d['count'] == 4 and d['outlined'] == 2 and d['unmatched'] == 2 and d['abroad'] == 1
+    assert all(f['properties']['days'] == 1 for f in d['towns']['features'])
+    assert d['mask']['type'] in ('Polygon', 'MultiPolygon')
+
+    top = client.get('/api/achievements/highlight/towns/?set=top').json()
+    assert {f['properties']['name'] for f in top['towns']['features']} == {'Waldo', 'Camden', 'Elsewhere'}
+    letter = client.get('/api/achievements/highlight/towns/?set=letter:W').json()
+    assert [f['properties']['name'] for f in letter['towns']['features']] == ['Waldo']
+    one = client.get(f"/api/achievements/highlight/towns/?set=boundary:{Boundary.objects.get(name='Camden').id}").json()
+    assert [f['properties']['name'] for f in one['towns']['features']] == ['Camden'] and one['label'] == 'Camden'
+
+
+def test_an_unknown_set_is_a_404_and_an_old_snapshot_says_stale(client, django_user_model):
+    user = _user(django_user_model, 'ts2')
+    _snapshot(user, [_city('Waldo', 'Maine', 120)])
+    client.force_login(user)
+    assert client.get('/api/achievements/highlight/towns/?set=bogus').status_code == 404
+    assert client.get('/api/achievements/highlight/towns/?set=letter:12').status_code == 404
+    # Visits snapshot is ready but the Achievements snapshot has no town_days yet.
+    assert client.get('/api/achievements/highlight/towns/?set=once').json()['status'] == 'stale'
+
+
+def test_group_points_split_inside_from_context_and_are_the_callers_own(client, django_user_model):
+    from tracker.models import Boundary, Device
+    user = _user(django_user_model, 'ts3')
+    other = _user(django_user_model, 'ts4')
+    Boundary.objects.create(name='Waldo', state='Maine', country_code='US', kind='place',
+                            geom=_square(44.40, -69.20, 44.50, -69.00))
+    _snapshot(user, [_city('Waldo', 'Maine', 120)])
+    _achievement_snapshot(user, [['Waldo', 'Maine', 'US', 1]])
+    phone = Device.objects.create(user=user, device_id='phone')
+    flown = Device.objects.create(user=user, device_id=FLIGHT_KML_DEVICE)
+    theirs = Device.objects.create(user=other, device_id='theirs')
+    t = datetime(2025, 7, 1, 12, 0, tzinfo=dt_timezone.utc)
+    _fix(phone, 44.45, -69.10, t)                      # inside
+    _fix(phone, 44.52, -69.10, t + timedelta(days=1))  # just outside, within the context ring
+    _fix(flown, 44.46, -69.05, t)                      # imported flight track: never
+    _fix(theirs, 44.47, -69.04, t)                     # somebody else: never
+    _fix(phone, 10.0, 10.0, t)                         # far away: outside the ring
+
+    client.force_login(user)
+    d = client.get('/api/achievements/highlight/towns/points/?set=once').json()
+    assert d['status'] == 'ready'
+    assert d['inside'] == [[-69.1, 44.45]]
+    assert d['context'] == [[-69.1, 44.52]]
+    assert client.get('/api/achievements/highlight/towns/points/?set=nope').status_code == 404
+
+
 # ── Longest activity ─────────────────────────────────────────────────────────
 
 def test_longest_activity_opens_the_callers_own(client, django_user_model):

@@ -484,3 +484,14 @@ def test_county_features_carry_the_id_the_click_needs():
                                 geom=_square(44.3, -69.5, 44.8, -68.9))
     gj = at._unit_geojson({b.id: {'kind': 'county', 'cc': 'US'}}, 'county', 'US')
     assert gj['features'][0]['properties']['id'] == b.id
+
+
+def test_the_town_collector_keeps_days_per_town_for_the_maps():
+    from datetime import date
+    towns = {('Waldo', 'Maine', 'US'): {date(2025, 7, 1)},
+             ('Camden', 'Maine', 'US'): {date(2025, 7, 1), date(2025, 7, 9), date(2025, 8, 2)},
+             ('Sarnia', 'Ontario', 'CA'): {date(2025, 7, 3)}}
+    c = at._town_collector(towns, {})
+    assert c['town_days'][0] == ['Camden', 'Maine', 'US', 3]                 # most days first
+    assert sorted(r[0] for r in c['town_days'] if r[3] == 1) == ['Sarnia', 'Waldo']
+    assert sum(1 for r in c['town_days'] if r[3] == 1) == c['one_and_done']  # the tile and the map agree

@@ -25,6 +25,7 @@ are cached on the coarse whole-history generation.
   map's place filter uses, the points are thinned by distance, and the result is
   capped. Points of an imported flight track never count (``flight_points``).
 """
+import hashlib
 import json
 import logging
 import math
@@ -46,6 +47,8 @@ TOWN_CAP = 1500         # outlines returned
 TRACK_POINT_CAP = 3000  # points returned for one town's track
 CACHE_TTL = 600
 TOWN_TTL = 3600
+GROUP_POINT_CAP = 3000  # inside points returned for a group of towns (the context ring gets the same)
+TOP_TOWNS = 10          # the "most-visited towns" list on the page
 
 
 def _kinds():
@@ -148,24 +151,133 @@ def _simplify_tolerance(n):
     return 0.0004 if n <= 300 else 0.001 if n <= 800 else 0.002
 
 
-def _town_payload(user):
+def _collector(user):
+    """The Achievements scan's Town Collector block (``town_days`` rides in it), or
+    {} before the first scan / on a snapshot older than the schema that added it.
+    Only that one JSON key is read, never the megabytes of county polygons."""
+    from .models import AchievementSnapshot
+    c = (AchievementSnapshot.objects.filter(user=user)
+         .values_list('payload_json__collector', flat=True).first())
+    return c if isinstance(c, dict) else {}
+
+
+def parse_set(raw):
+    """``'once'`` / ``'top'`` / ``'comeback'`` / ``'letter:A'`` / ``'namesake:Name'`` /
+    ``'boundary:<id>'`` as ``(name, arg)``; ``('', '')`` (every visited town) for
+    nothing, and None for anything unrecognised."""
+    raw = (raw or '').strip()[:80]
+    if not raw:
+        return ('', '')
+    name, _, arg = raw.partition(':')
+    if name in ('once', 'top', 'comeback') and not arg:
+        return (name, '')
+    if name == 'letter' and len(arg) == 1 and arg.isascii() and arg.isalpha():
+        return (name, arg.upper())
+    if name == 'namesake' and arg.strip():
+        return (name, arg.strip())
+    if name == 'boundary' and arg.isascii() and arg.isdigit() and len(arg) <= 18:
+        return (name, arg)
+    return None
+
+
+def set_label(name, arg):
+    return {'': 'Towns visited', 'once': 'Towns visited once', 'top': 'Most-visited towns',
+            'comeback': 'Longest comeback', 'letter': f'Towns starting with {arg}',
+            'namesake': f'Towns named {arg}', 'boundary': 'Town'}[name]
+
+
+def select_towns(user, name, arg):
+    """The towns a set names, as ``[(city, state, country_code, days), ...]`` most
+    days first, or None when the stored Achievements snapshot predates `town_days`
+    (a rescan is already on its way: see ``achievements_api``)."""
+    c = _collector(user)
+    rows = c.get('town_days')
+    if rows is None:
+        return None
+    rows = [tuple(r) for r in rows]
+    if name == 'once':
+        return [r for r in rows if r[3] == 1]
+    if name == 'top':
+        return rows[:TOP_TOWNS]
+    if name == 'letter':
+        return [r for r in rows if r[0].strip()[:1].upper() == arg]
+    if name == 'namesake':
+        return [r for r in rows if r[0].strip().lower() == arg.lower()]
+    if name == 'comeback':
+        cb = c.get('comeback') or {}
+        return [r for r in rows if (r[0], r[1]) == (cb.get('city'), cb.get('state'))]
+    return rows
+
+
+def _spotlight_mask(ids, tol):
+    """Everything outside the selected outlines, as one polygon: a world rectangle
+    minus their union. Built in PostGIS because touching or overlapping outlines
+    and island MultiPolygons make hundreds of client-side holes an invalid shape."""
+    if not ids:
+        return None
+    with connection.cursor() as cur:
+        cur.execute(
+            'SELECT ST_AsGeoJSON(ST_CollectionExtract(ST_MakeValid(ST_Difference('
+            'ST_MakeEnvelope(-180, -85.05, 180, 85.05, 4326), '
+            'ST_MakeValid(ST_Union(ST_SimplifyPreserveTopology(geom, %s))))), 3), 3) '
+            'FROM tracker_boundary WHERE id = ANY(%s)', [tol, ids])
+        row = cur.fetchone()
+    return json.loads(row[0]) if row and row[0] else None
+
+
+def _town_payload(user, sel=''):
     from .models import Boundary
     from .views import _get_snapshot_or_kick
 
-    towns = _labelled_towns(user)
-    if towns is None:
+    parsed = parse_set(sel)
+    name, arg = parsed if parsed else ('', '')
+    label = set_label(name, arg)
+
+    labelled = _labelled_towns(user)
+    if labelled is None:
         try:
             _get_snapshot_or_kick(user)
         except Exception:
             logger.exception('achievement map: snapshot kick failed')
-        return {'kind': 'towns', 'label': kind_label('towns'), 'type': 'towns', 'status': 'pending'}
+        return {'kind': 'towns', 'label': label, 'type': 'towns', 'status': 'pending'}
+
+    days = {}
+    for city, state, _cc, d in _collector(user).get('town_days') or []:
+        days.setdefault((city, state), d)
+    blank = {'points': 0, 'first': None, 'last': None, 'seconds': 0}
+
+    abroad = 0
+    if name == 'boundary':
+        b = Boundary.objects.filter(pk=int(arg), kind__in=('place', 'cousub')).values('name', 'state').first()
+        if b is None:
+            return {'kind': 'towns', 'label': label, 'type': 'towns', 'status': 'ready', 'set': sel,
+                    'count': 0, 'outlined': 0, 'unmatched': 0, 'abroad': 0, 'truncated': False,
+                    'towns': {'type': 'FeatureCollection', 'features': []}, 'mask': None}
+        key = (b['name'], b['state'])
+        towns = {key: labelled.get(key, blank)}
+        total = 1
+        label = b['name']
+    elif name:
+        picked = select_towns(user, name, arg)
+        if picked is None:
+            return {'kind': 'towns', 'label': label, 'type': 'towns', 'status': 'stale'}
+        towns = {}
+        for city, state, cc, _d in picked:
+            if (cc or '').upper() != 'US' or not state:
+                abroad += 1
+                continue
+            towns[(city, state)] = labelled.get((city, state), blank)
+        total = len(picked)
+    else:
+        towns = labelled
+        total = len(towns)
 
     names = {c for c, _s in towns}
     found = {}   # (name, state) -> (id, kind); a place outranks a county subdivision
-    for bid, name, state, kind in (Boundary.objects
-                                   .filter(kind__in=('place', 'cousub'), country_code='US', name__in=names)
-                                   .values_list('id', 'name', 'state', 'kind')):
-        key = (name, state)
+    for bid, bname, state, kind in (Boundary.objects
+                                    .filter(kind__in=('place', 'cousub'), country_code='US', name__in=names)
+                                    .values_list('id', 'name', 'state', 'kind')):
+        key = (bname, state)
         if key not in towns:
             continue
         if key not in found or (kind == 'place' and found[key][1] != 'place'):
@@ -174,27 +286,92 @@ def _town_payload(user):
     ranked = sorted(found.items(), key=lambda kv: -towns[kv[0]]['points'])
     shown = ranked[:TOWN_CAP]
     geo = {}
+    mask = None
     if shown:
         tol = _simplify_tolerance(len(shown))
+        ids = [bid for _k, (bid, _kind) in shown]
         with connection.cursor() as cur:
             cur.execute(
                 'SELECT id, ST_AsGeoJSON(ST_SimplifyPreserveTopology(geom, %s), 4) '
-                'FROM tracker_boundary WHERE id = ANY(%s)',
-                [tol, [bid for _k, (bid, _kind) in shown]])
+                'FROM tracker_boundary WHERE id = ANY(%s)', [tol, ids])
             geo = {bid: gj for bid, gj in cur.fetchall() if gj}
+        mask = _spotlight_mask(list(geo), tol)
     feats = []
-    for (name, state), (bid, kind) in shown:
+    for (tname, state), (bid, kind) in shown:
         gj = geo.get(bid)
         if not gj:
             continue
-        t = towns[(name, state)]
-        feats.append({'type': 'Feature', 'geometry': json.loads(gj),
-                      'properties': {'id': bid, 'name': name, 'state': state, 'points': t['points'],
-                                     'seconds': t['seconds'], 'first': t['first'], 'last': t['last']}})
-    return {'kind': 'towns', 'label': kind_label('towns'), 'type': 'towns', 'status': 'ready',
-            'count': len(towns), 'outlined': len(found), 'unmatched': len(towns) - len(found),
+        t = towns[(tname, state)]
+        props = {'id': bid, 'name': tname, 'state': state, 'points': t['points'],
+                 'seconds': t['seconds'], 'first': t['first'], 'last': t['last']}
+        if (tname, state) in days:
+            props['days'] = days[(tname, state)]
+        feats.append({'type': 'Feature', 'geometry': json.loads(gj), 'properties': props})
+    return {'kind': 'towns', 'label': label, 'type': 'towns', 'status': 'ready', 'set': sel,
+            'count': total, 'outlined': len(found), 'unmatched': total - len(found), 'abroad': abroad,
             'truncated': len(found) > len(shown),
-            'towns': {'type': 'FeatureCollection', 'features': feats}}
+            'towns': {'type': 'FeatureCollection', 'features': feats}, 'mask': mask}
+
+
+def _cached_towns(user, sel):
+    """`_town_payload` through the same cache the highlight endpoint uses."""
+    tag = hashlib.sha1((sel or '').encode()).hexdigest()[:12]
+    key = f'ach_hl:{user.id}:{_gen(user.id)}:towns:{tag}'
+    data = cache.get(key)
+    if data is None:
+        data = _town_payload(user, sel)
+        if data.get('status') not in ('pending', 'stale'):
+            cache.set(key, data, CACHE_TTL)
+    return data
+
+
+def group_points(user, ids):
+    """The caller's fixes for a group of town outlines, thinned onto a grid:
+    ``{'inside': [[lon, lat], ...], 'context': [...], 'step': degrees}``.
+
+    `inside` intersects the union of the outlines, `context` is a ring of the
+    caller's other fixes around them so the map can show them dimmed. Grid cells
+    keep one fix each, and the cell is doubled until the answer fits
+    ``GROUP_POINT_CAP`` per side. Suspect and inaccurate fixes and the imported
+    flight tracks never appear, and only the caller's own device rows are read."""
+    from .flight_points import FLIGHT_KML_DEVICE
+    ids = sorted({int(i) for i in ids})[:TOWN_CAP]
+    empty = {'inside': [], 'context': [], 'step': 0}
+    if not ids:
+        return empty
+    with connection.cursor() as cur:
+        cur.execute("SELECT ST_XMin(e), ST_YMin(e), ST_XMax(e), ST_YMax(e) FROM "
+                    "(SELECT ST_Extent(geom) AS e FROM tracker_boundary WHERE id = ANY(%s)) x", [ids])
+        ext = cur.fetchone()
+    if not ext or ext[0] is None:
+        return empty
+    x0, y0, x1, y1 = ext
+    span = max(x1 - x0, y1 - y0, 0.01)
+    pad = max(span * 0.25, 0.02)
+    bbox = (max(x0 - pad, -180), max(y0 - pad, -90), min(x1 + pad, 180), min(y1 + pad, 90))
+
+    sql = (
+        'WITH sel AS (SELECT ST_Union(geom) AS g FROM tracker_boundary WHERE id = ANY(%(ids)s)), '
+        'cells AS (SELECT DISTINCT ON (ST_SnapToGrid(l.location::geometry, %(step)s)) '
+        '  l.longitude AS lon, l.latitude AS lat '
+        '  FROM tracker_location l JOIN tracker_device d ON d.id = l.device_id '
+        '  WHERE d.user_id = %(uid)s AND d.device_id <> %(flight)s AND l.location IS NOT NULL '
+        "    AND COALESCE(l.flag, '') <> 'suspect' AND (l.accuracy IS NULL OR l.accuracy <= 100) "
+        '    AND l.location && ST_MakeEnvelope(%(x0)s, %(y0)s, %(x1)s, %(y1)s, 4326)::geography) '
+        'SELECT c.lon, c.lat, ST_Intersects(ST_SetSRID(ST_MakePoint(c.lon, c.lat), 4326), s.g) '
+        'FROM cells c CROSS JOIN sel s')
+    step = span / 150
+    for _attempt in range(7):
+        with connection.cursor() as cur:
+            cur.execute(sql, {'ids': ids, 'step': step, 'uid': user.id, 'flight': FLIGHT_KML_DEVICE,
+                              'x0': bbox[0], 'y0': bbox[1], 'x1': bbox[2], 'y1': bbox[3]})
+            rows = cur.fetchall()
+        inside = [[round(lon, 5), round(lat, 5)] for lon, lat, hit in rows if hit]
+        context = [[round(lon, 5), round(lat, 5)] for lon, lat, hit in rows if not hit]
+        if max(len(inside), len(context)) <= GROUP_POINT_CAP:
+            break
+        step *= 2
+    return {'inside': inside[:GROUP_POINT_CAP], 'context': context[:GROUP_POINT_CAP], 'step': step}
 
 
 def town_track(user, boundary_id):
@@ -261,12 +438,39 @@ def town_track(user, boundary_id):
 def highlight_api(request, kind):
     if not valid_kind(kind):
         raise Http404
-    key = f'ach_hl:{request.user.id}:{_gen(request.user.id)}:{kind}'
+    if kind == 'towns':
+        sel = (request.GET.get('set') or '').strip()
+        if parse_set(sel) is None:
+            raise Http404
+        data = _cached_towns(request.user, sel)
+    else:
+        key = f'ach_hl:{request.user.id}:{_gen(request.user.id)}:{kind}'
+        data = cache.get(key)
+        if data is None:
+            data = _poi_payload(request.user, kind)
+            cache.set(key, data, CACHE_TTL)
+    resp = JsonResponse(data)
+    resp['Cache-Control'] = 'private, no-cache'
+    return resp
+
+
+@login_required
+@require_GET
+def town_points_api(request):
+    """The caller's fixes for a set of towns: ``inside`` the outlines plus a
+    ``context`` ring around them (the spotlight map draws the second one dimmed)."""
+    sel = (request.GET.get('set') or '').strip()
+    if parse_set(sel) is None:
+        raise Http404
+    key = f"ach_town_pts:{request.user.id}:{_gen(request.user.id)}:{hashlib.sha1(sel.encode()).hexdigest()[:12]}"
     data = cache.get(key)
     if data is None:
-        data = _town_payload(request.user) if kind == 'towns' else _poi_payload(request.user, kind)
-        if data.get('status') != 'pending':
-            cache.set(key, data, CACHE_TTL)
+        towns = _cached_towns(request.user, sel)
+        if towns.get('status') != 'ready':
+            return JsonResponse({'status': towns.get('status', 'pending')})
+        ids = [f['properties']['id'] for f in towns['towns']['features']]
+        data = dict(group_points(request.user, ids), status='ready')
+        cache.set(key, data, TOWN_TTL)
     resp = JsonResponse(data)
     resp['Cache-Control'] = 'private, no-cache'
     return resp

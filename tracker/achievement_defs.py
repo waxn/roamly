@@ -16,7 +16,7 @@ import math
 
 # Bumped when the badge set or payload shape changes: an older snapshot is still
 # served (patched by compat_game below) while the API kicks one background rescan.
-SCHEMA = 2
+SCHEMA = 3
 
 TIER_NAMES = ('bronze', 'silver', 'gold', 'platinum')
 TIER_XP = (10, 25, 60, 150)

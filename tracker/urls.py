@@ -105,6 +105,7 @@ urlpatterns = [
     path('api/achievements/rescan/', views.achievements_rescan_api, name='achievements_rescan'),
     path('api/achievements/rescan/status/', views.achievements_status_api, name='achievements_status'),
     path('api/achievements/rescan/stop/', views.achievements_stop_api, name='achievements_stop'),
+    path('api/achievements/highlight/towns/points/', achievement_map.town_points_api, name='achievements_town_points'),
     path('api/achievements/highlight/towns/<int:boundary_id>/track/', achievement_map.town_track_api, name='achievements_town_track'),
     path('api/achievements/highlight/<slug:kind>/', achievement_map.highlight_api, name='achievements_highlight'),
     path('api/achievements/longest-activity/', achievement_map.longest_activity_api, name='achievements_longest_activity'),

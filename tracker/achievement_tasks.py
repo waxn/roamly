@@ -1063,6 +1063,11 @@ def _town_collector(towns, m):
                      if comeback else None),
         'longest_name': longest_name, 'shortest_name': shortest_name,
         'total': len(towns),
+        # Every town with the number of distinct days spent in it, so the "one and
+        # done" tile (and the other town lists) can open a map of exactly those
+        # towns. Compact rows: [city, state, country_code, days].
+        'town_days': [[k[0], k[1], k[2], len(ds)]
+                      for k, ds in sorted(towns.items(), key=lambda kv: (-len(kv[1]), kv[0]))],
     }
 
 
