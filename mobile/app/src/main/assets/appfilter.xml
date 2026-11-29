@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Icon-pack map read by launchers (Niagara, Nova, ADW…): component -> drawable. -->
+<resources>
+    <iconback img1="roamly_favicon" />
+    <scale factor="1.0" />
+    <item component="ComponentInfo{com.roamly/com.roamly.MainActivity}" drawable="roamly_favicon" />
+</resources>

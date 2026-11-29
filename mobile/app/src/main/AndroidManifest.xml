@@ -127,6 +127,26 @@
             </intent-filter>
         </activity>
 
+        <!-- Lets icon-pack-aware launchers (Niagara, Nova, ADW) list Roamly as an
+             icon pack; the map is assets/appfilter.xml. No launcher entry. -->
+        <activity
+            android:name=".IconPackActivity"
+            android:exported="true"
+            android:theme="@android:style/Theme.NoDisplay">
+            <intent-filter>
+                <action android:name="org.adw.launcher.THEMES" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="com.novalauncher.THEME" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="com.gau.go.launcherex.theme" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+
         <!-- Location tracking foreground service -->
         <service
             android:name=".tracking.LocationTrackingService"
