@@ -150,6 +150,12 @@
 .lines { display:flex; flex-wrap:wrap; gap:0.4rem; margin-top:0.6rem; }
 
 .record { display:flex; gap:0.75rem; align-items:flex-start; }
+a.record, a.L, a.map-link { color:inherit; text-decoration:none; cursor:pointer; }
+a.record:hover, a.record:focus-visible, a.L:hover, a.L:focus-visible { border-color:var(--border-strong); }
+a.record:focus-visible, a.L:focus-visible, a.map-link:focus-visible { outline:2px solid var(--primary); outline-offset:2px; }
+a.record .go, .map-link { font-size:0.72rem; color:var(--text-muted); }
+a.record:hover .go, a.map-link:hover { color:var(--primary); }
+.rank li a.map-link { font-size:inherit; color:inherit; }
 .record .ic { line-height:1; color:var(--primary); flex:none; }
 .record .t { font-size:0.75rem; color:var(--text-muted); }
 .record .v { font-family:var(--font-display); font-size:1.4rem; color:var(--text); }
@@ -860,9 +866,13 @@ function renderRoads(d) {
     sortableTable($('road-counties'), cols, r.counties);
 }
 
-function recordCard(ic, title, value, detail) {
-    return `<div class="card record"><span class="ic">${ic}</span><div><div class="t">${title}</div><div class="v">${value}</div><div class="d">${detail || ''}</div></div></div>`;
+// Records and tiles that open a map: `href` makes the whole card a link.
+function recordCard(ic, title, value, detail, href) {
+    const inner = `<span class="ic">${ic}</span><div><div class="t">${title}</div><div class="v">${value}</div><div class="d">${detail || ''}</div>${href ? '<div class="go">View on a map</div>' : ''}</div>`;
+    return href ? `<a class="card record" href="${esc(href)}">${inner}</a>` : `<div class="card record">${inner}</div>`;
 }
+// The spotlight map for a set of towns: ?set=once | top | comeback | letter:A | namesake:Name.
+function townsMap(set) { return '/achievements/map/towns/' + (set ? '?set=' + encodeURIComponent(set) : ''); }
 
 function renderSpeed(d) {
     const s = d.speed || {}, dist = d.distance || {};
@@ -1042,14 +1052,16 @@ function renderCollector(d) {
     const c = d.collector || {};
     $('col-sub').textContent = `${num(c.total)} towns collected`;
     const A = c.alphabet || {};
-    const letters = Object.keys(A).map(L => `<div class="L ${A[L].count ? '' : 'off'}" title="${esc(A[L].top || '')}"><b>${L}</b><span>${A[L].count ? esc(A[L].top) : '—'}</span></div>`).join('');
+    const letters = Object.keys(A).map(L => A[L].count
+        ? `<a class="L" href="${esc(townsMap('letter:' + L))}" title="${esc(A[L].count + (A[L].count === 1 ? ' town' : ' towns') + ' starting with ' + L + ' on a map')}"><b>${L}</b><span>${esc(A[L].top)}</span></a>`
+        : `<div class="L off"><b>${L}</b><span>—</span></div>`).join('');
     $('collector').innerHTML = `${card(`The alphabet <span class="note">— ${num(Object.values(A).filter(a => a.count).length)}/26 letters</span>`, `<div class="alpha">${letters}</div>`)}
     <div class="grid grid-3" style="margin-top:1rem;">
-        ${card(icon('home', 15) + ' Your most-visited towns', c.top_towns && c.top_towns.length ? `<ul class="rank">${c.top_towns.map(t => `<li><span>${placeLink(t.name, { city: t.city, state: t.state })}</span><span class="n">${num(t.days)} days</span></li>`).join('')}</ul>` : '<div class="empty">—</div>')}
-        ${card(icon('users', 15) + ' Namesakes', c.namesakes && c.namesakes.length ? `<ul class="rank">${c.namesakes.map(n => `<li><span>${esc(n.name)}<span class="sub">${(n.links || n.places.map(p => ({ label: p }))).map(p => placeLink(p.label, { city: p.city, state: p.state })).join(' · ')}</span></span><span class="n">${n.count}×</span></li>`).join('')}</ul>` : '<div class="empty">No two towns share a name yet.</div>')}
+        ${card(icon('home', 15) + ' Your most-visited towns', c.top_towns && c.top_towns.length ? `<ul class="rank">${c.top_towns.map(t => `<li><span>${placeLink(t.name, { city: t.city, state: t.state })}</span><span class="n">${num(t.days)} days</span></li>`).join('')}</ul><a class="map-link" href="${esc(townsMap('top'))}">View them on a map</a>` : '<div class="empty">—</div>')}
+        ${card(icon('users', 15) + ' Namesakes', c.namesakes && c.namesakes.length ? `<ul class="rank">${c.namesakes.map(n => `<li><span><a class="map-link" href="${esc(townsMap('namesake:' + n.name))}" title="Every ${esc(n.name)} on a map">${esc(n.name)}</a><span class="sub">${(n.links || n.places.map(p => ({ label: p }))).map(p => placeLink(p.label, { city: p.city, state: p.state })).join(' · ')}</span></span><span class="n">${n.count}×</span></li>`).join('')}</ul>` : '<div class="empty">No two towns share a name yet.</div>')}
         <div class="grid" style="gap:1rem;">
-            ${recordCard(icon('undo', 26), 'Longest comeback', c.comeback ? `${num(c.comeback.days)} days` : '—', c.comeback ? `${placeLink(c.comeback.name, { city: c.comeback.city, state: c.comeback.state })}: left ${fmtDate(c.comeback.left)}, back ${fmtDate(c.comeback.returned)}` : '')}
-            ${recordCard(icon('flag', 26), 'One and done', `${num(c.one_and_done)} towns`, c.one_and_done_sample && c.one_and_done_sample.length ? esc(c.one_and_done_sample.slice(0, 5).join(', ')) + '…' : 'visited on exactly one day')}
+            ${recordCard(icon('undo', 26), 'Longest comeback', c.comeback ? `${num(c.comeback.days)} days` : '—', c.comeback ? `${placeLink(c.comeback.name, { city: c.comeback.city, state: c.comeback.state })}: left ${fmtDate(c.comeback.left)}, back ${fmtDate(c.comeback.returned)} · <a class="map-link" href="${esc(townsMap('comeback'))}">View on a map</a>` : '')}
+            ${recordCard(icon('flag', 26), 'One and done', `${num(c.one_and_done)} towns`, c.one_and_done_sample && c.one_and_done_sample.length ? esc(c.one_and_done_sample.slice(0, 5).join(', ')) + '…' : 'visited on exactly one day', c.one_and_done ? townsMap('once') : '')}
             ${recordCard(icon('ruler', 26), 'Longest and shortest names', c.longest_name ? esc(c.longest_name) : '—', c.shortest_name ? `shortest: ${esc(c.shortest_name)}` : '')}
         </div>
     </div>`;

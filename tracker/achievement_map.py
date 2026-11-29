@@ -225,6 +225,20 @@ def _spotlight_mask(ids, tol):
     return json.loads(row[0]) if row and row[0] else None
 
 
+def _kick_scan(user):
+    """One Achievements scan for an account whose snapshot predates `town_days`
+    (the page's own API normally starts it; this covers a direct link to the map).
+    Guarded like ``achievements_api``'s schema kick, so a failing scan can't loop."""
+    from . import achievement_defs
+    from .achievement_tasks import get_status, start_achievement_scan
+    try:
+        if (get_status(user.id)['status'] != 'running'
+                and cache.add(f'ach_schema_kick:{user.id}:{achievement_defs.SCHEMA}', 1, 86400)):
+            start_achievement_scan(user.id)
+    except Exception:
+        logger.exception('achievement map: scan kick failed')
+
+
 def _town_payload(user, sel=''):
     from .models import Boundary
     from .views import _get_snapshot_or_kick
@@ -260,6 +274,7 @@ def _town_payload(user, sel=''):
     elif name:
         picked = select_towns(user, name, arg)
         if picked is None:
+            _kick_scan(user)
             return {'kind': 'towns', 'label': label, 'type': 'towns', 'status': 'stale'}
         towns = {}
         for city, state, cc, _d in picked:
@@ -514,7 +529,14 @@ def achievements_map_view(request, kind):
     from .views import _user_basemaps
     if not valid_kind(kind):
         raise Http404
+    sel, label = '', kind_label(kind)
+    if kind == 'towns':
+        sel = (request.GET.get('set') or '').strip()
+        parsed = parse_set(sel)
+        if parsed is None:
+            raise Http404
+        label = set_label(*parsed)
     return render(request, 'tracker/achievements_map.html', {
-        'kind': kind, 'kind_label': kind_label(kind), 'is_towns': kind == 'towns',
+        'kind': kind, 'kind_label': label, 'is_towns': kind == 'towns', 'town_set': sel,
         'basemaps': _user_basemaps(request), 'tile_qs': basemaps.carto_qs(),
     })

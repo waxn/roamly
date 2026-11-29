@@ -54,6 +54,10 @@ and Adventures pages (#roamly-basemaps). Layout-agnostic: classes are lx-am-, co
 .lx-am-legend i { display: inline-block; width: 12px; height: 12px; margin-right: 6px; vertical-align: -1px; border: 1.5px solid var(--primary); background: color-mix(in srgb, var(--primary) 25%, transparent); }
 .lx-am-legend i.ln { height: 0; border-width: 0 0 2px; background: none; border-color: var(--clay-sky, var(--text-muted)); vertical-align: 3px; }
 .lx-am-legend i.dot { border-radius: 50%; background: var(--primary); }
+.lx-am-legend i.pt { border-radius: 50%; width: 8px; height: 8px; margin: 0 8px 0 2px; border-color: var(--clay-sky, var(--primary)); background: var(--clay-sky, var(--primary)); }
+.lx-am-legend i.pt.dim { opacity: 0.35; }
+.lx-am-legend i.shade { border-color: var(--border-strong); background: color-mix(in srgb, #000 60%, transparent); }
+.lx-am-all { display: block; margin-top: 8px; }
 .lx-am .maplibregl-popup-content { background: var(--bg-elevated); color: var(--text); border: 1px solid var(--border-strong); border-radius: var(--r-2, 0px); padding: 10px 12px; font-size: 13px; line-height: 1.5; box-shadow: none; }
 .lx-am .maplibregl-popup-tip { display: none; }
 .lx-am-pop b { display: block; font-size: 14px; font-weight: 500; }
@@ -73,7 +77,7 @@ and Adventures pages (#roamly-basemaps). Layout-agnostic: classes are lx-am-, co
 {% endblock %}
 
 {% block content %}
-<div class="lx-am" id="am" data-kind="{{ kind }}" data-towns="{% if is_towns %}1{% else %}0{% endif %}" data-tile-qs="{{ tile_qs }}">
+<div class="lx-am" id="am" data-kind="{{ kind }}" data-towns="{% if is_towns %}1{% else %}0{% endif %}" data-set="{{ town_set }}" data-tile-qs="{{ tile_qs }}">
     <div class="lx-am-map" id="am-map" role="application" aria-label="{{ kind_label }} map"></div>
 
     <header class="lx-am-head">
@@ -81,6 +85,7 @@ and Adventures pages (#roamly-basemaps). Layout-agnostic: classes are lx-am-, co
         <h1>{{ kind_label }}</h1>
         <p class="lx-am-sub" id="am-sub" aria-live="polite">Loading&hellip;</p>
         <ul class="lx-am-legend" id="am-legend" hidden></ul>
+        <button type="button" class="lx-am-btn lx-am-all" id="am-all" hidden>&lsaquo; Back to all of them</button>
     </header>
 
     <div class="lx-am-tools">
@@ -104,7 +109,7 @@ and Adventures pages (#roamly-basemaps). Layout-agnostic: classes are lx-am-, co
     'use strict';
     var root = document.getElementById('am');
     if (!root) return;
-    var KIND = root.dataset.kind, IS_TOWNS = root.dataset.towns === '1', TILE_QS = root.dataset.tileQs || '';
+    var KIND = root.dataset.kind, IS_TOWNS = root.dataset.towns === '1', TILE_QS = root.dataset.tileQs || '', SET = root.dataset.set || '';
     function $(id) { return document.getElementById(id); }
     function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
     function sget(k, d) { try { var v = localStorage.getItem(k); return v == null ? d : v; } catch (e) { return d; } }
@@ -197,14 +202,21 @@ and Adventures pages (#roamly-basemaps). Layout-agnostic: classes are lx-am-, co
 
     function emptyFC() { return { type: 'FeatureCollection', features: [] }; }
     function addLayers() {
-        if (!map || !dataFC) return;
-        ['am-track', 'am-track-case', 'am-fill', 'am-line', 'am-dots', 'am-dots-halo', 'am-sel'].forEach(function (id) { if (map.getLayer(id)) map.removeLayer(id); });
-        ['am-data', 'am-tracks', 'am-selsrc'].forEach(function (id) { if (map.getSource(id)) map.removeSource(id); });
+        if (!map || (!dataFC && !IS_TOWNS)) return;
+        ['am-track', 'am-track-case', 'am-ctx', 'am-in', 'am-mask', 'am-fill', 'am-line', 'am-dots', 'am-dots-halo', 'am-sel'].forEach(function (id) { if (map.getLayer(id)) map.removeLayer(id); });
+        ['am-data', 'am-tracks', 'am-mask', 'am-in', 'am-ctx', 'am-selsrc'].forEach(function (id) { if (map.getSource(id)) map.removeSource(id); });
         if (IS_TOWNS) {
-            map.addSource('am-data', { type: 'geojson', data: dataFC, promoteId: 'id' });
+            map.addSource('am-data', { type: 'geojson', data: view.fc, promoteId: 'id' });
             map.addSource('am-tracks', { type: 'geojson', data: trackFC() });
-            map.addLayer({ id: 'am-fill', type: 'fill', source: 'am-data', paint: { 'fill-color': C.primary, 'fill-opacity': ['case', ['boolean', ['feature-state', 'on'], false], 0.5, ['boolean', ['feature-state', 'hover'], false], 0.38, 0.22] } });
-            map.addLayer({ id: 'am-line', type: 'line', source: 'am-data', paint: { 'line-color': C.primary, 'line-width': ['interpolate', ['linear'], ['zoom'], 4, 0.8, 12, 2], 'line-opacity': 0.95 } });
+            map.addSource('am-mask', { type: 'geojson', data: maskFC() });
+            map.addSource('am-in', { type: 'geojson', data: ptsFC(view.inside) });
+            map.addSource('am-ctx', { type: 'geojson', data: ptsFC(view.context) });
+            // Spotlight: everything outside the selected outlines is dimmed, the outlines stay at full brightness.
+            map.addLayer({ id: 'am-mask', type: 'fill', source: 'am-mask', paint: { 'fill-color': '#000', 'fill-opacity': 0.62 } });
+            map.addLayer({ id: 'am-fill', type: 'fill', source: 'am-data', paint: { 'fill-color': C.primary, 'fill-opacity': ['case', ['boolean', ['feature-state', 'on'], false], 0.32, ['boolean', ['feature-state', 'hover'], false], 0.24, 0.1] } });
+            map.addLayer({ id: 'am-line', type: 'line', source: 'am-data', paint: { 'line-color': C.primary, 'line-width': ['interpolate', ['linear'], ['zoom'], 4, 1, 12, 2.5], 'line-opacity': 1 } });
+            map.addLayer({ id: 'am-ctx', type: 'circle', source: 'am-ctx', paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 5, 1.3, 14, 3], 'circle-color': '#b8c4cc', 'circle-opacity': 0.35 } });
+            map.addLayer({ id: 'am-in', type: 'circle', source: 'am-in', paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 5, 1.8, 14, 4], 'circle-color': C.track, 'circle-opacity': 0.95, 'circle-stroke-width': 0.6, 'circle-stroke-color': C.halo } });
             map.addLayer({ id: 'am-track-case', type: 'line', source: 'am-tracks', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': C.halo, 'line-width': ['interpolate', ['linear'], ['zoom'], 8, 2.5, 16, 6] } });
             map.addLayer({ id: 'am-track', type: 'line', source: 'am-tracks', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': C.track, 'line-width': ['interpolate', ['linear'], ['zoom'], 8, 1.2, 16, 3], 'line-opacity': 0.95 } });
             bindTownEvents();
@@ -230,6 +242,18 @@ and Adventures pages (#roamly-basemaps). Layout-agnostic: classes are lx-am-, co
         Object.keys(tracks).forEach(function (id) { (tracks[id].lines || []).forEach(function (l) { feats.push({ type: 'Feature', geometry: { type: 'LineString', coordinates: l }, properties: { id: +id } }); }); });
         return { type: 'FeatureCollection', features: feats };
     }
+    // What the map is showing right now: the group, or one town you drilled into.
+    var view = { fc: emptyFC(), mask: null, inside: [], context: [] }, groupView = null, focusId = null;
+    function maskFC() { return { type: 'FeatureCollection', features: view.mask ? [{ type: 'Feature', geometry: view.mask, properties: {} }] : [] }; }
+    function ptsFC(a) { return { type: 'FeatureCollection', features: (a || []).map(function (c) { return { type: 'Feature', geometry: { type: 'Point', coordinates: c }, properties: {} }; }) }; }
+    function pushView() {
+        if (!(map && styleReady && map.getSource('am-data'))) return;
+        map.getSource('am-data').setData(view.fc); map.getSource('am-mask').setData(maskFC());
+        map.getSource('am-in').setData(ptsFC(view.inside)); map.getSource('am-ctx').setData(ptsFC(view.context));
+        map.getSource('am-tracks').setData(trackFC());
+    }
+    function getJSON(url) { return fetch(url, { credentials: 'same-origin' }).then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); }); }
+    function setQ() { return SET ? '?set=' + encodeURIComponent(SET) : ''; }
     function setOn(id, on) { if (map && styleReady && map.getSource('am-data')) { try { map.setFeatureState({ source: 'am-data', id: id }, { on: on }); } catch (e) { /* not in the source */ } } }
     function setHover(id, on) { if (map && styleReady && map.getSource('am-data')) { try { map.setFeatureState({ source: 'am-data', id: id }, { hover: on }); } catch (e) { /* not in the source */ } } }
     function townHtml(p) {
@@ -255,11 +279,35 @@ and Adventures pages (#roamly-basemaps). Layout-agnostic: classes are lx-am-, co
         activeId = id; setOn(id, true);
         var t = towns.filter(function (x) { return x.properties.id === id; })[0];
         if (!t) return;
-        if (fit) { var b = bounds(t.geometry); if (b) map.fitBounds(b, { padding: 80, duration: 600, maxZoom: 15 }); }
         showPopup(lngLat || center(t.geometry), townHtml(t.properties));
-        loadTrack(id, true);
         markRow(id);
+        focusTown(id, t, fit);
     }
+    // One town at full brightness, the rest of the map dimmed; "Back to all" returns to the group.
+    function focusTown(id, t, fit) {
+        if (focusId === id) return;
+        focusId = id;
+        $('am-all').hidden = false;
+        if (fit) { var b = bounds(t.geometry); if (b) map.fitBounds(b, { padding: { top: 120, bottom: 60, left: 60, right: 360 }, duration: 600, maxZoom: 15 }); }
+        loadTrack(id, true);
+        var q = '?set=' + encodeURIComponent('boundary:' + id);
+        Promise.all([getJSON('/api/achievements/highlight/towns/' + q), getJSON('/api/achievements/highlight/towns/points/' + q)]).then(function (r) {
+            if (focusId !== id) return;
+            view = { fc: r[0].towns || emptyFC(), mask: r[0].mask, inside: r[1].inside || [], context: r[1].context || [] };
+            pushView();
+        }).catch(function () { /* the outline stays lit; the dimming is the extra */ });
+    }
+    function unfocus() {
+        if (focusId == null) return;
+        focusId = null; $('am-all').hidden = true;
+        if (activeId != null) setOn(activeId, false);
+        activeId = null; markRow(-1);
+        if (popup) popup.remove();
+        if (groupView) view = groupView;
+        pushView(); fitAll(towns);
+    }
+    $('am-all').addEventListener('click', unfocus);
+
     function loadTrack(id, urgent) {
         if (tracks[id] || trackBusy[id]) return;
         trackBusy[id] = true;
@@ -281,17 +329,7 @@ and Adventures pages (#roamly-basemaps). Layout-agnostic: classes are lx-am-, co
         var t = towns.filter(function (x) { return x.properties.id === id; })[0];
         if (t) popup.setHTML(townHtml(t.properties));
     }
-    function onMoveEnd() {
-        if (!IS_TOWNS || !map || !styleReady || map.getZoom() < 9) return;
-        var vb = map.getBounds(), n = 0;
-        towns.forEach(function (t) {
-            if (n >= 30) return;
-            var b = t._b || (t._b = bounds(t.geometry));
-            if (!b || tracks[t.properties.id] || trackBusy[t.properties.id]) return;
-            if (b[1][0] < vb.getWest() || b[0][0] > vb.getEast() || b[1][1] < vb.getSouth() || b[0][1] > vb.getNorth()) return;
-            n++; loadTrack(t.properties.id, false);
-        });
-    }
+    function onMoveEnd() { /* the group's points come in one request; per-town tracks load when you open a town */ }
 
     // ── Geometry helpers ──
     function walk(geom, fn) {
@@ -372,9 +410,14 @@ and Adventures pages (#roamly-basemaps). Layout-agnostic: classes are lx-am-, co
     function load() {
         $('am-list').innerHTML = '<li><div class="lx-am-sk" style="width:70%"></div><div class="lx-am-sk" style="width:55%"></div><div class="lx-am-sk" style="width:62%"></div></li>';
         setSub('Loading…');
-        fetch('/api/achievements/highlight/' + encodeURIComponent(KIND) + '/', { credentials: 'same-origin' })
+        fetch('/api/achievements/highlight/' + encodeURIComponent(KIND) + '/' + (IS_TOWNS ? setQ() : ''), { credentials: 'same-origin' })
             .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
             .then(function (d) {
+                if (d.status === 'stale') {
+                    setSub('This list needs a fresh Achievements scan, which has just been started. This page will fill in when it finishes.');
+                    if (polls++ < 60) setTimeout(load, 5000); else fail('The scan is taking a while. Try again in a few minutes.');
+                    return;
+                }
                 if (d.status === 'pending') {
                     setSub('Your towns are still being worked out. This page will fill in when they are.');
                     if (polls++ < 24) setTimeout(load, 5000); else fail('Still calculating. Try again in a minute.');
@@ -388,19 +431,28 @@ and Adventures pages (#roamly-basemaps). Layout-agnostic: classes are lx-am-, co
         var fc = d.towns || emptyFC();
         towns = fc.features || [];
         dataFC = fc;
-        rows = towns.map(function (f) { var p = f.properties; return { id: p.id, name: p.name, sub: p.state || '', n: num(p.points), feature: f }; });
-        var s = '<b>' + num(d.count) + '</b> towns visited';
+        focusId = null; $('am-all').hidden = true;
+        view = { fc: fc, mask: d.mask || null, inside: [], context: [] };
+        groupView = view;
+        rows = towns.map(function (f) { var p = f.properties; return { id: p.id, name: p.name, sub: p.state || '', n: p.days != null ? p.days + (p.days === 1 ? ' day' : ' days') : num(p.points), feature: f }; });
+        document.querySelector('.lx-am-head h1').textContent = d.label || 'Towns visited';
+        var s = '<b>' + num(d.count) + '</b> ' + (d.count === 1 ? 'town' : 'towns');
         if (d.outlined != null) s += ', <b>' + num(towns.length) + '</b> outlined here';
-        if (d.unmatched > 0) s += '. ' + num(d.unmatched) + ' have no outline loaded' + (d.unmatched === 1 ? '' : ' (outside the US, or not downloaded)') + '.';
+        if (d.unmatched > 0) s += '. ' + num(d.unmatched) + ' ' + (d.unmatched === 1 ? 'has' : 'have') + ' no outline loaded'
+            + (d.abroad ? ' (' + num(d.abroad) + ' outside the US, the rest not downloaded)' : ' (not downloaded)') + '.';
         if (d.truncated) s += ' Showing the most visited.';
         setSub(s);
-        legend(towns.length ? [{ cls: '', text: 'Town outline' }, { cls: 'ln', text: 'Your track inside it' }] : []);
+        legend(towns.length ? [{ cls: '', text: 'Inside: full brightness' }, { cls: 'shade', text: 'Outside: dimmed' }, { cls: 'pt', text: 'Your points' }, { cls: 'pt dim', text: 'Your points outside' }] : []);
         renderList($('am-find').value);
-        if (!towns.length) { setSub(esc('No town outlines are loaded for the places you have been. An admin can load them from Admin Panel, Downloads, Region Boundaries.')); }
+        if (!towns.length) { setSub(esc(d.count ? 'None of these towns has an outline loaded yet. An admin can load them from Admin Panel, Downloads, Region Boundaries.' : 'No towns match this yet.')); }
         if (map && styleReady) { addLayers(); }
         fitAll(towns);
-        // The ones you have been in most first; the rest as they come into view.
-        rows.slice(0, 24).forEach(function (r) { loadTrack(r.id, false); });
+        // Every fix of the group in one request: inside the outlines bright, a ring around them dimmed.
+        getJSON('/api/achievements/highlight/towns/points/' + setQ()).then(function (p) {
+            if (p.status && p.status !== 'ready') return;
+            groupView.inside = p.inside || []; groupView.context = p.context || [];
+            if (view === groupView) pushView();
+        }).catch(function () { /* outlines without points still make a map */ });
     }
     function applyPois(d) {
         var fc = d.places || emptyFC();
