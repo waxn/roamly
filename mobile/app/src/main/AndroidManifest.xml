@@ -162,6 +162,11 @@
 
         <!-- Self-resurrection: a standalone receiver that restarts the tracking
              service when it is destroyed/killed while the user wants it on. -->
+        <!-- Outcome of the in-app updater's PackageInstaller session. -->
+        <receiver
+            android:name=".receiver.InstallResultReceiver"
+            android:exported="false" />
+
         <receiver
             android:name=".receiver.RestarterReceiver"
             android:exported="false">

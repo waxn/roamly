@@ -1,8 +1,10 @@
 package com.roamly.data.repository
 
+import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageInfo
+import android.content.pm.PackageInstaller
 import android.content.pm.PackageManager
 import android.content.pm.Signature
 import android.net.Uri
@@ -12,6 +14,7 @@ import androidx.core.content.FileProvider
 import androidx.core.content.pm.PackageInfoCompat
 import com.roamly.data.api.RoamlyApi
 import com.roamly.data.api.VersionInfo
+import com.roamly.receiver.InstallResultReceiver
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -179,8 +182,47 @@ class UpdateRepository @Inject constructor(
         }.toSet()
     }
 
-    /** Launch the system package installer for a downloaded APK. */
+    /**
+     * Hand a downloaded APK to the system installer through a [PackageInstaller]
+     * session. On Android 12+ the session asks for [USER_ACTION_NOT_REQUIRED], so
+     * once Roamly is the installer of record the OS can apply later updates
+     * without the confirmation screen (it still shows one when it can't, which the
+     * result receiver launches). Falls back to the plain VIEW intent if the
+     * session can't be created.
+     */
     fun install(file: File) {
+        try {
+            val installer = context.packageManager.packageInstaller
+            val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
+                setAppPackageName(context.packageName)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
+                }
+            }
+            val id = installer.createSession(params)
+            installer.openSession(id).use { session ->
+                file.inputStream().use { input ->
+                    session.openWrite("roamly.apk", 0, file.length()).use { out ->
+                        input.copyTo(out)
+                        session.fsync(out)
+                    }
+                }
+                val callback = Intent(context, InstallResultReceiver::class.java)
+                // Must be mutable: the system fills in the status and confirm intent.
+                val pending = PendingIntent.getBroadcast(
+                    context, id, callback,
+                    PendingIntent.FLAG_UPDATE_CURRENT or
+                        (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) PendingIntent.FLAG_MUTABLE else 0),
+                )
+                session.commit(pending.intentSender)
+            }
+        } catch (e: Exception) {
+            installViaIntent(file)
+        }
+    }
+
+    /** Plain system installer screen — the fallback path. */
+    private fun installViaIntent(file: File) {
         val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
         val intent = Intent(Intent.ACTION_VIEW).apply {
             setDataAndType(uri, "application/vnd.android.package-archive")
