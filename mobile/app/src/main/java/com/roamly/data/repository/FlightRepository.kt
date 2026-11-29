@@ -32,6 +32,9 @@ class FlightRepository @Inject constructor(
     suspend fun matchAllTracks() = safeApiCall { api.matchAllFlightTracks() }
     suspend fun trackPoints(id: Int) = safeApiCall { api.getFlightTrackPoints(id) }
 
+    /** Delete one recorded GPS point of a flight's track (ownership-scoped server-side). */
+    suspend fun deleteTrackPoint(id: Int) = safeApiCall { api.deleteLocation(id) }
+
     suspend fun previewTrack(action: String, id: Int?, flight: Map<String, Any?>): Result<com.roamly.data.api.FlightTrackPreview> = try {
         val body = mutableMapOf<String, Any>("action" to action,
             "flight" to flight.filterValues { it != null }.mapValues { it.value!! })

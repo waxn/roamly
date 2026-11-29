@@ -169,6 +169,9 @@ fun FlightEditScreen(viewModel: FlightsViewModel, onDone: () -> Unit) {
                 onOpenSky = { viewModel.previewTrack("opensky") },
                 onRematch = { viewModel.previewTrack("match") },
                 onUnlink = viewModel::removeTrack,
+                onTogglePoint = viewModel::toggleTrackPoint,
+                onClearSelection = viewModel::clearTrackSelection,
+                onDeletePoints = viewModel::deleteSelectedTrackPoints,
             )
 
             Panel(Modifier.fillMaxWidth(), padding = PaddingValues(horizontal = 14.dp, vertical = 4.dp)) {
@@ -277,12 +280,15 @@ private fun TrackCard(
     onOpenSky: () -> Unit,
     onRematch: () -> Unit,
     onUnlink: () -> Unit,
+    onTogglePoint: (Int) -> Unit,
+    onClearSelection: () -> Unit,
+    onDeletePoints: () -> Unit,
 ) {
     val c = Atlas.colors
     val d = state.draft
     Panel(Modifier.fillMaxWidth(), padding = PaddingValues(0.dp)) {
         Box(Modifier.fillMaxWidth().height(200.dp).clip(SquircleShape(topStart = SquircleRadius.panel, topEnd = SquircleRadius.panel))) {
-            TrackMiniMap(state)
+            TrackMiniMap(state, onTogglePoint)
         }
         Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             SectionTitle("Flight track")
@@ -304,6 +310,17 @@ private fun TrackCard(
                 }
             }
             Text(text, style = MaterialTheme.typography.bodySmall, color = c.textMuted)
+            val pickable = state.pendingTrack == null && !state.pendingRemove && state.editTrackIds.isNotEmpty()
+            if (pickable && state.selectedTrackPoints.isEmpty()) {
+                Text("Tap points on the map to select them for deletion.", style = MaterialTheme.typography.bodySmall, color = c.textMuted)
+            }
+            if (pickable && state.selectedTrackPoints.isNotEmpty()) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    AtlasButton("Delete ${state.selectedTrackPoints.size} point(s)", onDeletePoints, Modifier.weight(1f),
+                        kind = ButtonKind.Danger, compact = true, icon = Icons.Rounded.DeleteOutline, loading = state.trackBusy)
+                    AtlasButton("Clear", onClearSelection, Modifier.weight(1f), kind = ButtonKind.Ghost, compact = true, enabled = !state.trackBusy)
+                }
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 AtlasButton("Find track", onOpenSky, Modifier.weight(1f), kind = ButtonKind.Secondary, compact = true, icon = Icons.Rounded.Radar, loading = state.trackBusy)
                 AtlasButton("Upload file", onKml, Modifier.weight(1f), kind = ButtonKind.Secondary, compact = true, icon = Icons.Rounded.FileUpload, enabled = !state.trackBusy)
@@ -319,7 +336,7 @@ private fun TrackCard(
 }
 
 @Composable
-private fun TrackMiniMap(state: FlightsUiState) {
+private fun TrackMiniMap(state: FlightsUiState, onTogglePoint: (Int) -> Unit) {
     val c = Atlas.colors
     val d = state.draft
     val mapView = rememberAtlasMapView(interactive = true)
@@ -343,5 +360,54 @@ private fun TrackMiniMap(state: FlightsUiState) {
         runs.forEach { mapView.addGlowLine(it, color, width = 6f, geodesic = great) }
         mapView.fitTo(runs.flatten(), 48)
     }
+    // The recording's own points, tappable to tick for deletion (only for a saved recorded track).
+    val pickable = state.pendingTrack == null && !state.pendingRemove && state.editTrackIds.size == state.editTrack.size
+    LaunchedEffect(coords, state.editTrackIds, state.selectedTrackPoints, pickable) {
+        mapView.overlays.removeAll { it is TrackPointsOverlay }
+        if (pickable && state.editTrackSource == "recorded" && state.editTrackIds.isNotEmpty()) {
+            mapView.overlays.add(TrackPointsOverlay(
+                coords.mapIndexed { i, p ->
+                    val lon = ((p[0] + 180.0) % 360.0 + 360.0) % 360.0 - 180.0
+                    Triple(state.editTrackIds[i], GeoPoint(p[1], lon), state.editTrackIds[i] in state.selectedTrackPoints)
+                }, onTogglePoint))
+        }
+        mapView.invalidate()
+    }
     MapViewHost(mapView, Modifier.fillMaxSize())
+}
+
+/** A track's own points as dots; a tap near one ticks it (red) for deletion. */
+private class TrackPointsOverlay(
+    private val pts: List<Triple<Int, GeoPoint, Boolean>>,
+    private val onTap: (Int) -> Unit,
+) : org.osmdroid.views.overlay.Overlay() {
+    private val plain = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFFFFFFF.toInt() }
+    private val picked = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFE5484D.toInt() }
+    private val rim = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = 0xAA0E1116.toInt() }
+    private val out = android.graphics.Point()
+
+    override fun draw(canvas: android.graphics.Canvas, mapView: org.osmdroid.views.MapView, shadow: Boolean) {
+        if (shadow) return
+        val d = mapView.resources.displayMetrics.density
+        pts.forEach { (_, g, sel) ->
+            mapView.projection.toPixels(g, out)
+            val r = (if (sel) 5f else 3f) * d
+            canvas.drawCircle(out.x.toFloat(), out.y.toFloat(), r + d, rim)
+            canvas.drawCircle(out.x.toFloat(), out.y.toFloat(), r, if (sel) picked else plain)
+        }
+    }
+
+    override fun onSingleTapConfirmed(e: android.view.MotionEvent, mapView: org.osmdroid.views.MapView): Boolean {
+        val reach = 22f * mapView.resources.displayMetrics.density
+        var best: Int? = null
+        var bd = reach * reach
+        pts.forEach { (id, g, _) ->
+            mapView.projection.toPixels(g, out)
+            val dx = out.x - e.x; val dy = out.y - e.y
+            val dist = dx * dx + dy * dy
+            if (dist <= bd) { bd = dist; best = id }
+        }
+        best?.let(onTap)
+        return best != null
+    }
 }

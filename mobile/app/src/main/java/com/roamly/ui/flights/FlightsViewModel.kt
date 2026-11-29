@@ -77,6 +77,9 @@ data class FlightsUiState(
     /** The track the open flight's mini map shows, [[lon, lat], ...], and its source. */
     val editTrack: List<List<Double>> = emptyList(),
     val editTrackSource: String = "",
+    /** The Location behind each of [editTrack] (recorded tracks only), and the ones ticked for deletion. */
+    val editTrackIds: List<Int> = emptyList(),
+    val selectedTrackPoints: Set<Int> = emptySet(),
     val trackBusy: Boolean = false,
     /**
      * A track change staged by the card's buttons, committed only on Save:
@@ -165,7 +168,8 @@ class FlightsViewModel @Inject constructor(
     private fun reset(draft: FlightDraft, image: ByteArray? = null) = _state.update {
         it.copy(draft = draft, passImage = image, status = null, statusIsError = false,
                 legChoices = emptyList(), duplicateOf = null, lookingUp = false, saving = false,
-                editTrack = emptyList(), editTrackSource = "", trackBusy = false,
+                editTrack = emptyList(), editTrackSource = "", editTrackIds = emptyList(),
+                selectedTrackPoints = emptySet(), trackBusy = false,
                 pendingTrack = null, pendingRemove = false)
     }
 
@@ -175,8 +179,38 @@ class FlightsViewModel @Inject constructor(
         viewModelScope.launch {
             when (val r = repo.trackPoints(id)) {
                 is Result.Success -> if (_state.value.draft.id == id) _state.update {
-                    it.copy(editTrack = r.data.coords, editTrackSource = r.data.source)
+                    it.copy(editTrack = r.data.coords, editTrackSource = r.data.source,
+                            editTrackIds = r.data.ids, selectedTrackPoints = emptySet())
                 }
+                is Result.Error -> {}
+            }
+        }
+    }
+
+    /** Tick or untick one point of the recorded track for deletion. */
+    fun toggleTrackPoint(id: Int) = _state.update {
+        it.copy(selectedTrackPoints = if (id in it.selectedTrackPoints) it.selectedTrackPoints - id else it.selectedTrackPoints + id)
+    }
+
+    fun clearTrackSelection() = _state.update { it.copy(selectedTrackPoints = emptySet()) }
+
+    /** Delete the ticked points one by one, then redraw the track and the maps. */
+    fun deleteSelectedTrackPoints() {
+        val ids = _state.value.selectedTrackPoints.toList()
+        if (ids.isEmpty()) return
+        viewModelScope.launch {
+            _state.update { it.copy(trackBusy = true) }
+            var failed = 0
+            ids.forEach { if (repo.deleteTrackPoint(it) is Result.Error) failed++ }
+            _state.update { it.copy(trackBusy = false) }
+            setStatus(if (failed == 0) "Deleted ${ids.size} point(s) from the track."
+                      else "Could not delete $failed of ${ids.size} point(s).", error = failed > 0)
+            loadEditTrack()
+            when (val t = repo.tracks()) {
+                is Result.Success -> { disk.put("flights_tracks", t.data); _state.update { s ->
+                    s.copy(tracks = t.data.tracks.mapNotNull { (k, v) -> k.toIntOrNull()?.let { it to v } }.toMap(),
+                           trackSources = t.data.sources.mapNotNull { (k, v) -> k.toIntOrNull()?.let { it to v } }.toMap())
+                } }
                 is Result.Error -> {}
             }
         }

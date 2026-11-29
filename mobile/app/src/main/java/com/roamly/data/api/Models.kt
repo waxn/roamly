@@ -1149,7 +1149,12 @@ data class FlightTracksResponse(
 )
 
 /** GET /api/flights/<id>/track/points/ — the one track that flight's map shows. */
-data class FlightTrackPointsResponse(val source: String = "", val coords: List<List<Double>> = emptyList())
+data class FlightTrackPointsResponse(
+    val source: String = "",
+    val coords: List<List<Double>> = emptyList(),
+    /** The Location behind each of [coords], for a recorded track only (empty for OpenSky). */
+    val ids: List<Int> = emptyList(),
+)
 
 data class FlightKmlResponse(
     val flight: FlightDto? = null,
