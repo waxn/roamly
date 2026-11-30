@@ -1,0 +1,287 @@
+{% extends 'tracker/legal/base.html' %}
+{% block doc_title %}Terms of Service{% endblock %}
+{% block doc_heading %}terms of service{% endblock %}
+{% block doc_toc %}
+<nav class="toc" aria-label="sections">
+    <a href="#agreement">agreement</a><a href="#service">the service</a><a href="#accounts">accounts</a>
+    <a href="#content">your content</a><a href="#people">tracking people</a><a href="#use">acceptable use</a>
+    <a href="#takedown">complaints</a><a href="#safety">safety</a><a href="#thirdparty">third parties</a>
+    <a href="#security">data loss</a><a href="#software">software license</a><a href="#termination">ending</a>
+    <a href="#warranty">warranty</a><a href="#liability">liability</a><a href="#law">law</a>
+    <a href="#general">general</a>
+</nav>
+{% endblock %}
+
+{% block doc_body %}
+{% with op=LEGAL_OPERATOR_NAME|default:"the operator of this service" law=LEGAL_GOVERNING_LAW|default:"the jurisdiction where the operator resides" %}
+
+<div class="doc-card" id="agreement">
+    <h2><span class="section-num">1</span> agreement and eligibility</h2>
+    <p>these terms are a contract between you and <strong>{{ op }}</strong>, an individual
+    (“<strong>we</strong>”, “<strong>us</strong>”), for your use of this hosted roamly service: the website,
+    api and android app, as served from this address. by creating an account, or by using the service, you
+    agree to these terms and to our <a href="{% url 'tracker:privacy' %}">privacy policy</a>. if you don't
+    agree, don't use the service.</p>
+    <p><strong>you must be at least 18 years old</strong>, and able to form a binding contract, to use the
+    service. you confirm this when you sign up. if you use the service for an organisation, you confirm you
+    can bind it. you may not use the service if you're barred from doing so by law, or if we've
+    previously ended your access.</p>
+    <div class="callout">
+        <p><strong>this is a different thing from running roamly yourself.</strong> roamly is open-source
+        software that anyone can run on their own server. these terms cover only <em>this</em> hosted
+        service. someone who runs their own copy is the operator of that copy, and these terms don't apply
+        to it.</p>
+    </div>
+</div>
+
+<div class="doc-card" id="service">
+    <h2><span class="section-num">2</span> the service, and what to expect</h2>
+    <p>roamly records, stores, maps and shares location history and related travel data (journals, trips,
+    flights, health summaries, family-circle sharing and so on), on infrastructure run by us.</p>
+    <p>this is a <strong>small, personally-run service, provided free of charge</strong>. in particular:</p>
+    <ul>
+        <li>there is no service-level agreement. it may be slow, unavailable, or lose data.</li>
+        <li>we may change, add or remove features, set limits (storage, upload size, rate limits), and
+        change or shut down the service. see <a href="#termination">section 12</a>.</li>
+        <li>some features depend on other companies' services (maps, weather, flights, push messages, ai
+        providers). they can change or fail without notice, and we don't control them.</li>
+        <li>the service is not designed for, and you may not use it for, anything where a failure could
+        hurt someone: see <a href="#safety">section 8</a>.</li>
+    </ul>
+</div>
+
+<div class="doc-card" id="accounts">
+    <h2><span class="section-num">3</span> your account</h2>
+    <ul>
+        <li>give accurate information, keep your password and api keys secret, and tell us promptly if
+        you think your account was accessed without your permission. we recommend turning on two-factor
+        authentication.</li>
+        <li>you're responsible for everything done through your account, including by anyone you give
+        your credentials, devices or api keys to.</li>
+        <li>one person per account. don't create accounts to get around a limit or a ban.</li>
+        <li>we may remove or reclaim usernames that impersonate someone or are abusive.</li>
+    </ul>
+</div>
+
+<div class="doc-card" id="content">
+    <h2><span class="section-num">4</span> your content and your data</h2>
+    <p><strong>it stays yours.</strong> you own the location data, journals, photos, videos and other
+    material you put into the service (“<strong>your content</strong>”). we don't claim ownership.</p>
+    <p><strong>what you allow us to do.</strong> you give us a limited, worldwide, royalty-free permission
+    to host, store, copy, process, transform (for example resize photos or transcode video), back up,
+    transmit and display your content, only as needed to run the service for you, to show it to the people
+    you choose to share it with, and to keep the service secure. the permission ends when your content is
+    deleted, except for copies in backups and logs described in the privacy policy.</p>
+    <p><strong>you're responsible for it.</strong> you promise you have the right to upload your content
+    and to share it as you do, that it doesn't break the law or anyone's rights, and that anyone you share
+    other people's information with (including by uploading a boarding pass or photo) has a good reason to
+    hold it.</p>
+    <p><strong>sharing is your choice, and has consequences.</strong> anyone with a link you create can see
+    what the link shows, even if they weren't the person you meant. keep links and pins private, use the
+    revoke button, and expect that anything a recipient can see they can copy.</p>
+    <p><strong>keep your own copy.</strong> use the export and backup tools regularly. the service is not a
+    backup: see <a href="#security">section 10</a>.</p>
+    <p>you give us permission to use any feedback or ideas you send us, without owing you anything.</p>
+</div>
+
+<div class="doc-card" id="people">
+    <h2><span class="section-num">5</span> tracking other people</h2>
+    <div class="callout warn">
+        <p><strong>do not use roamly to track, monitor or locate anyone without their knowledge and
+        freely-given consent.</strong> covert tracking of another adult, including a partner, ex-partner,
+        employee or relative, is illegal in many places and can cause serious harm. roamly's sharing
+        features are built on consent, and you must keep it that way.</p>
+    </div>
+    <ul>
+        <li>only share another person's location, or invite them to a family circle, adventure or trip, if
+        they know about it and agree. each person can see and control whether they share.</li>
+        <li>don't install, configure or run the app or a tracker on someone else's phone or belongings to
+        monitor them secretly, and don't pressure or coerce anyone into sharing.</li>
+        <li>this service is for adults. don't create accounts for children, and don't use it to track a
+        child.</li>
+        <li>if you receive an invitation you didn't expect, ignore it, and tell us if it looks abusive. if you
+        believe you're being tracked without consent through this service, contact us and we'll act. if you
+        are in danger, contact local emergency services first.</li>
+    </ul>
+</div>
+
+<div class="doc-card" id="use">
+    <h2><span class="section-num">6</span> acceptable use</h2>
+    <p>you agree not to:</p>
+    <ul>
+        <li>break any law, or use the service to plan, hide or commit a crime;</li>
+        <li>stalk, harass, threaten, defame or invade the privacy of anyone;</li>
+        <li>upload or share anything illegal, including child sexual abuse material (we will remove it and
+        report it to the authorities), non-consensual intimate imagery, or content that infringes someone's
+        intellectual-property rights;</li>
+        <li>try to access other people's accounts or data, probe or test the security of the service
+        without our written permission, or get around rate limits, captchas or access controls;</li>
+        <li>upload malware, or interfere with or overload the service, the server or the network;</li>
+        <li>scrape the service, use it to build a competing service, or resell access to it;</li>
+        <li>use the api in ways that are abusive, automated beyond reasonable personal use, or harmful to
+        others;</li>
+        <li>impersonate anyone or misrepresent who you are;</li>
+        <li>store things the privacy policy tells you not to (such as government ids or financial account
+        numbers);</li>
+        <li>use the service in breach of the terms of any outside service you connect to it.</li>
+    </ul>
+    <p>we may investigate violations, remove content, restrict features, suspend or end accounts, and
+    cooperate with the police and courts.</p>
+</div>
+
+<div class="doc-card" id="takedown">
+    <h2><span class="section-num">7</span> reports, copyright and content removal</h2>
+    <p>some features let other people view or comment on what you share (for example a public trip blog). we
+    do not pre-screen content and are not responsible for what users post, but we will act on reports.</p>
+    <p><strong>to report content or an account</strong>, contact us (section 16) with a link to it and what the
+    problem is.</p>
+    <p><strong>copyright.</strong> if you believe something on the service infringes your copyright, send us:
+    your contact details; a description of the work; the exact location of the material on the service; a
+    statement that you believe in good faith the use isn't authorised by the owner, its agent or the law; a
+    statement, under penalty of perjury, that your notice is accurate and that you're the owner or authorised
+    to act for them; and your physical or electronic signature. we may remove the material, tell the
+    person who posted it, and accept their counter-notice. we may end the accounts of repeat infringers.</p>
+</div>
+
+<div class="doc-card" id="safety">
+    <h2><span class="section-num">8</span> don't rely on it for safety</h2>
+    <div class="callout warn">
+        <p class="caps"><strong>roamly is not an emergency, safety, navigation or medical service.</strong></p>
+    </div>
+    <ul>
+        <li><strong>locations can be wrong, late or missing.</strong> gps is imprecise, phones stop
+        reporting (battery, settings, signal, operating-system limits), and uploads can be delayed or lost.
+        a map can show a person somewhere they are not.</li>
+        <li><strong>alerts are best-effort.</strong> geofence, arrival, departure and “no data” alerts may
+        come late, twice, or never. never rely on them to know that someone is safe, to decide whether to
+        call for help, or to find a missing person. call emergency services in an emergency.</li>
+        <li>don't use it as navigation or for anything that needs accurate positioning.</li>
+        <li><strong>health and activity numbers are estimates</strong>, not medical advice. talk to a doctor
+        for medical questions.</li>
+        <li><strong>ai answers can be wrong.</strong> if you use the optional ai assistant or summaries,
+        check anything that matters. the answers come from the provider you configure.</li>
+        <li>flight, airport, weather and map information comes from third parties and may be inaccurate or
+        out of date. confirm with the airline or the official source.</li>
+        <li>distance, speed, stays, transport-mode and country/city results are computed automatically and
+        are approximate.</li>
+    </ul>
+</div>
+
+<div class="doc-card" id="thirdparty">
+    <h2><span class="section-num">9</span> third-party services</h2>
+    <p>the service connects to other companies' services (see the privacy policy for the list). their
+    own terms apply when you use those features, and we are not responsible for them.</p>
+    <ul>
+        <li><strong>services you connect with your own credentials</strong>, such as an ai provider, a mapbox
+        or other map key, an s3 bucket, or a zepp / amazfit account, are between you and them. you're
+        responsible for their costs, limits and terms, and for keeping the credentials safe.</li>
+        <li><strong>zepp / amazfit sync uses an unofficial method</strong> (a token you copy from the zepp
+        app). it may break at any time, and using it may breach zepp's terms. turn it on only if you accept
+        that risk, including action against your zepp account.</li>
+        <li>flight and map data are subject to their providers' licenses, including attribution
+        requirements and, for opensky, non-commercial use. see <a href="{% url 'tracker:notices' %}">notices</a>.
+        don't use the service in a way that would put us in breach of them.</li>
+    </ul>
+</div>
+
+<div class="doc-card" id="security">
+    <h2><span class="section-num">10</span> security, and losing data</h2>
+    <p>we use reasonable care, but <strong>stored data is not encrypted at rest, runs on a shared server, and
+    can be read by the operator</strong>: see the <a href="{% url 'tracker:privacy' %}#security">privacy
+    policy</a>. <strong>we don't promise the service will be secure, uninterrupted or error-free, or that
+    your content won't be lost, corrupted or disclosed.</strong> you accept that risk when you choose to
+    store data here. keep your own copies of anything you can't afford to lose, and don't store anything
+    here that you can't afford to have exposed.</p>
+</div>
+
+<div class="doc-card" id="software">
+    <h2><span class="section-num">11</span> the software, and our name</h2>
+    <p>the roamly software is free software released under the
+    <a href="https://www.gnu.org/licenses/agpl-3.0.html">gnu affero general public license v3.0</a>. the
+    source is at <a href="https://github.com/waxn/roamly">github.com/waxn/roamly</a>. this offer of the
+    source covers the version running here. your rights to the code come from that license; these terms
+    don't take them away, and they don't give you rights to our service, servers or other people's data.
+    third-party components are listed on the <a href="{% url 'tracker:notices' %}">notices</a> page.</p>
+</div>
+
+<div class="doc-card" id="termination">
+    <h2><span class="section-num">12</span> ending your use</h2>
+    <ul>
+        <li><strong>you</strong> can stop at any time and delete your account in settings. read the privacy
+        policy for what is kept after that (some logs and backups).</li>
+        <li><strong>we</strong> may suspend or end your access, remove content, or change or shut down the
+        service, at any time, for any reason, including if you break these terms, if we suspect abuse or
+        harm, if the law requires it, or if we can no longer run the service. where practical and safe we
+        will give you notice and a chance to export your data first. in a shutdown we will try to give at
+        least 30 days' notice, but we don't promise it.</li>
+        <li>sections that by their nature should survive (your responsibility for your content, the
+        disclaimers, limits of liability, indemnity, governing law) survive.</li>
+    </ul>
+</div>
+
+<div class="doc-card" id="warranty">
+    <h2><span class="section-num">13</span> disclaimer of warranties</h2>
+    <p class="caps">the service and all content and information on it are provided “as is” and “as
+    available”, without warranties of any kind, whether express, implied or statutory, including any
+    implied warranties of merchantability, fitness for a particular purpose, accuracy, availability,
+    non-infringement, and security. we do not warrant that the service will meet your needs, that it will be
+    uninterrupted, secure or error-free, or that any data or location will be accurate or reliable.</p>
+    <p>some places don't allow certain warranty disclaimers, so some of this may not apply to you. nothing
+    here limits any right that the law doesn't allow to be limited.</p>
+</div>
+
+<div class="doc-card" id="liability">
+    <h2><span class="section-num">14</span> limitation of liability, and indemnity</h2>
+    <p class="caps">to the fullest extent the law allows, we will not be liable to you for any indirect,
+    incidental, special, consequential, exemplary or punitive damages, or for lost profits, lost data, loss
+    of goodwill, or business interruption, however caused and under any theory, even if we were told it was
+    possible. this includes harm that results from a wrong, late or missing location, an alert that didn't
+    arrive, a security incident, or the actions of other users or third parties.</p>
+    <p class="caps">our total liability to you for all claims relating to the service is limited to
+    <strong>fifty us dollars (us$50)</strong>. the service is free, and this limit reflects that.</p>
+    <p>nothing here excludes or limits liability that can't legally be excluded or limited, such as
+    liability for fraud, for gross negligence or willful misconduct, or for death or personal injury caused
+    by negligence where the law doesn't allow that to be limited. some places don't allow these limits, so
+    they may not fully apply to you.</p>
+    <p><strong>indemnity.</strong> to the extent the law allows, you agree to defend and reimburse us for
+    claims, losses and reasonable costs that come from your content, your breach of these terms or the
+    law, or your use of the service to track, harass or harm another person.</p>
+</div>
+
+<div class="doc-card" id="law">
+    <h2><span class="section-num">15</span> governing law and disputes</h2>
+    <p>these terms and any dispute about them or the service are governed by the laws of
+    <strong>{{ law }}</strong>, without regard to conflict-of-law rules. please contact us first and try to
+    resolve a problem informally for at least 30 days. if that doesn't work, either of us may bring the claim
+    in the state or federal courts located in that jurisdiction, and you and we consent to their
+    jurisdiction and venue, except that either of us may bring an individual claim in small-claims court.
+    to the extent the law allows, claims must be brought individually and not as a class or representative
+    action.</p>
+    <p>if you are a consumer who lives outside the united states, you keep any mandatory consumer protection
+    rights of the country where you live, and you may bring a claim in your local courts if the law gives
+    you that right.</p>
+</div>
+
+<div class="doc-card" id="general">
+    <h2><span class="section-num">16</span> general, changes and contact</h2>
+    <ul>
+        <li><strong>changes.</strong> we may update these terms. if a change is material we'll tell
+        you in the app or by email and give reasonable notice before it applies. if you keep using the
+        service after the date it applies, you accept the new terms; if you don't agree, stop using the
+        service and delete your account. the current version is <strong>{{ LEGAL_VERSION }}</strong>.</li>
+        <li><strong>whole agreement.</strong> these terms and the privacy policy are the whole agreement
+        between us about the service.</li>
+        <li><strong>if a part is unenforceable</strong>, the rest still applies. not enforcing a term
+        isn't a waiver of it.</li>
+        <li><strong>assignment.</strong> you can't transfer your account or these terms. we can transfer
+        them to a successor who takes over the service.</li>
+        <li><strong>events beyond our control</strong> (outages of internet, power, hosting or cloud
+        providers, attacks, disasters) don't make us liable.</li>
+        <li><strong>notices.</strong> we may notify you in the app, on this site or by email, and you agree
+        that these count as written notice.</li>
+        <li><strong>contact.</strong> {% if CONTACT_EMAIL %}<a href="mailto:{{ CONTACT_EMAIL }}">{{ CONTACT_EMAIL }}</a>{% else %}use the contact link on this site's <a href="{% url 'tracker:landing' %}">home page</a>{% endif %}. operator: <strong>{{ op }}</strong>.</li>
+    </ul>
+</div>
+
+{% endwith %}
+{% endblock %}

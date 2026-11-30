@@ -1,0 +1,131 @@
+{% extends 'tracker/legal/base.html' %}
+{% block doc_title %}Terms of Service{% endblock %}
+{% block doc_heading %}terms of service{% endblock %}
+{% block doc_toc %}
+<nav class="toc" aria-label="sections">
+    <a href="#agreement">agreement</a><a href="#accounts">accounts</a><a href="#data">your data</a>
+    <a href="#people">tracking people</a><a href="#use">acceptable use</a><a href="#safety">safety</a>
+    <a href="#software">software</a><a href="#warranty">warranty</a><a href="#liability">liability</a>
+    <a href="#general">general</a>
+</nav>
+{% endblock %}
+
+{% block doc_body %}
+{% with op=LEGAL_OPERATOR_NAME|default:"the person or organisation that runs this instance" law=LEGAL_GOVERNING_LAW|default:"the jurisdiction where the operator resides" %}
+
+<div class="doc-card" id="agreement">
+    <h2><span class="section-num">1</span> who these terms are between</h2>
+    <p>this roamly instance is run by <strong>{{ op }}</strong> (the “<strong>operator</strong>”). these
+    terms are between you and the operator, for your use of this instance. by creating an account or
+    using it you agree to them and to the <a href="{% url 'tracker:privacy' %}">privacy policy</a>. if you
+    don't agree, don't use it. the operator may set additional rules, such as who may sign up or a minimum
+    age; follow them.</p>
+    <div class="callout">
+        <p><strong>the roamly project and its authors are not a party to these terms</strong> and do not
+        operate this instance. roamly is open-source software that anyone can run. the authors have no access to
+        this instance, its data or its users. they run a separate hosted service with its own terms.</p>
+    </div>
+</div>
+
+<div class="doc-card" id="accounts">
+    <h2><span class="section-num">2</span> your account</h2>
+    <ul>
+        <li>keep your password and api keys secret, and tell the operator if you think someone else has
+        used your account. two-factor authentication is available and recommended.</li>
+        <li>you are responsible for what is done through your account.</li>
+        <li>the operator may limit, suspend or end accounts, remove content, or shut the instance down, at
+        any time and for any reason, including a breach of these terms.</li>
+    </ul>
+</div>
+
+<div class="doc-card" id="data">
+    <h2><span class="section-num">3</span> your data</h2>
+    <ul>
+        <li>you keep ownership of the location data and other content you put here. you give the operator
+        permission to store, process, back up and show it as needed to run the instance and for the people
+        you share it with.</li>
+        <li>your data is stored on the operator's server. <strong>the operator can access it</strong>, and
+        the software does not encrypt it at rest. see the privacy policy.</li>
+        <li>you can export your data and delete your account in the settings.</li>
+        <li>anyone who has a link you create can see what it shows. keep links and pins private, and revoke
+        them when you're done.</li>
+        <li>this is not a backup service. keep your own copies of anything you can't afford to lose.</li>
+    </ul>
+</div>
+
+<div class="doc-card" id="people">
+    <h2><span class="section-num">4</span> tracking other people</h2>
+    <div class="callout warn">
+        <p><strong>do not use roamly to track, monitor or locate anyone without their knowledge and
+        consent.</strong> covertly tracking another adult is illegal in many places and can seriously harm
+        them. only share a person's location, or invite them to share, if they know and agree. don't run the
+        app or a tracker on someone else's phone or belongings to monitor them in secret. if the operator
+        allows minors on this instance, a parent or guardian is responsible for them.</p>
+    </div>
+</div>
+
+<div class="doc-card" id="use">
+    <h2><span class="section-num">5</span> acceptable use</h2>
+    <p>you agree not to: break the law or use the instance to commit or hide a crime; harass, stalk or threaten
+    anyone; upload or share illegal content or content that infringes someone's rights; try to access other
+    people's accounts or data; probe the instance's security without the operator's permission; get around
+    rate limits or access controls; upload malware or overload the instance; or use it in breach of the
+    terms of an outside service you connect to it.</p>
+</div>
+
+<div class="doc-card" id="safety">
+    <h2><span class="section-num">6</span> don't rely on it for safety</h2>
+    <p class="caps"><strong>roamly is not an emergency, safety, navigation or medical service.</strong></p>
+    <p>locations can be wrong, late or missing: gps is imprecise and phones stop reporting. geofence and
+    “no data” alerts are best-effort and can come late or never. don't rely on them to know that someone is
+    safe or to find a missing person, and call emergency services in an emergency. health numbers are
+    estimates, not medical advice. ai answers can be wrong. flight, airport, weather and map data come from
+    third parties and can be inaccurate or out of date.</p>
+</div>
+
+<div class="doc-card" id="software">
+    <h2><span class="section-num">7</span> the software</h2>
+    <p>roamly is free software under the
+    <a href="https://www.gnu.org/licenses/agpl-3.0.html">gnu affero general public license v3.0</a>. the
+    source is at <a href="https://github.com/waxn/roamly">github.com/waxn/roamly</a>; if the operator has
+    modified it they must offer you the source of their version. your rights to the code come from that
+    license. third-party components and data are listed on the
+    <a href="{% url 'tracker:notices' %}">notices</a> page. services you connect to (ai providers, map keys,
+    s3, zepp and others) have their own terms.</p>
+</div>
+
+<div class="doc-card" id="warranty">
+    <h2><span class="section-num">8</span> no warranty</h2>
+    <p class="caps">this instance and the software are provided “as is” and “as available”, without
+    warranties of any kind, express or implied, including merchantability, fitness for a particular purpose,
+    accuracy, availability, non-infringement and security. nobody promises that it will be uninterrupted,
+    secure or error-free, or that your data won't be lost, corrupted or disclosed.</p>
+</div>
+
+<div class="doc-card" id="liability">
+    <h2><span class="section-num">9</span> limit of liability</h2>
+    <p class="caps">to the fullest extent the law allows, neither the operator nor the roamly authors
+    and contributors are liable for indirect, incidental, special, consequential or punitive damages, lost
+    profits or lost data, including harm from an inaccurate, late or missing location, a missed alert, a
+    security incident, or the acts of other users or third parties. total liability of the operator for all
+    claims is limited to the amount you paid to use the instance, or us$50 if you paid nothing. the roamly
+    authors and contributors, who are not a party to these terms, owe you nothing under them.</p>
+    <p>nothing here limits liability that the law doesn't allow to be limited.</p>
+</div>
+
+<div class="doc-card" id="general">
+    <h2><span class="section-num">10</span> general</h2>
+    <ul>
+        <li><strong>governing law:</strong> the laws of <strong>{{ law }}</strong>, and the courts there,
+        unless the law of your home country gives you mandatory rights to something else.</li>
+        <li><strong>changes:</strong> the operator may update these terms and will give reasonable notice of
+        material changes. continuing to use the instance after that is acceptance. this version is
+        <strong>{{ LEGAL_VERSION }}</strong>.</li>
+        <li>if a part of these terms can't be enforced the rest still applies. these terms and the privacy
+        policy are the whole agreement between you and the operator about the instance.</li>
+        <li><strong>contact:</strong> {% if CONTACT_EMAIL %}<a href="mailto:{{ CONTACT_EMAIL }}">{{ CONTACT_EMAIL }}</a>{% else %}use the contact link on this site's <a href="{% url 'tracker:landing' %}">home page</a>, or ask the person who gave you access{% endif %}.</li>
+    </ul>
+</div>
+
+{% endwith %}
+{% endblock %}

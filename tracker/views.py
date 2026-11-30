@@ -859,12 +859,29 @@ def docs_view(request):
     return render(request, 'tracker/docs.html')
 
 
+def _legal_edition():
+    """'hosted' on an instance run as a public service, else 'selfhosted'."""
+    return 'hosted' if getattr(settings, 'ROAMLY_HOSTED', False) else 'selfhosted'
+
+
 def terms_view(request):
-    return render(request, 'tracker/terms.html')
+    return render(request, f'tracker/legal/terms_{_legal_edition()}.html')
 
 
 def privacy_view(request):
-    return render(request, 'tracker/privacy.html')
+    # The retention figures are read from SiteConfig so the policy always states
+    # what this instance actually does rather than a number that can drift.
+    from .models import SiteConfig
+    cfg = SiteConfig.load()
+    return render(request, f'tracker/legal/privacy_{_legal_edition()}.html', {
+        'access_log_days': cfg.access_log_retention_days,
+        'event_log_days': cfg.event_log_retention_days,
+    })
+
+
+def notices_view(request):
+    """Third-party licenses, data sources and required attributions."""
+    return render(request, 'tracker/legal/notices.html')
 
 
 def robots_txt(request):

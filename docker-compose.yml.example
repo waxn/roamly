@@ -131,6 +131,11 @@ services:
       # set). The FIRST account on an instance is always an admin regardless, so
       # this is only needed to promote later signups.
       - ADMIN_SIGNUP_KEY=${ADMIN_SIGNUP_KEY:-}
+      # Legal pages edition — see .env.example. Off unless this instance is
+      # run as a public service; the operator details are only used when it is.
+      - ROAMLY_HOSTED=${ROAMLY_HOSTED:-false}
+      - LEGAL_OPERATOR_NAME=${LEGAL_OPERATOR_NAME:-}
+      - LEGAL_GOVERNING_LAW=${LEGAL_GOVERNING_LAW:-}
       # Optional email/SMTP — leave EMAIL_HOST blank to disable all email features.
       - SITE_URL=${SITE_URL:-http://localhost:8001}
       - EMAIL_HOST=${EMAIL_HOST:-}

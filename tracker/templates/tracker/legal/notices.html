@@ -1,0 +1,112 @@
+{% extends 'tracker/legal/base.html' %}
+{% block doc_title %}Notices and attributions{% endblock %}
+{% block doc_heading %}notices &amp; attributions{% endblock %}
+{% block doc_updated %}<p class="updated">roamly {{ APP_VERSION }} · open-source licenses and data credits</p>{% endblock %}
+
+{% block doc_body %}
+
+<div class="doc-card">
+    <h2><span class="section-num">1</span> roamly itself</h2>
+    <p>roamly is free software, released under the
+    <a href="https://www.gnu.org/licenses/agpl-3.0.html">gnu affero general public license, version 3</a>
+    (agpl-3.0). you may use, study, change and share it under that license. if you run a modified version
+    for other people over a network, the license requires you to offer them the source of your version. the
+    complete source of the version running here, including the android app, is at
+    <a href="https://github.com/waxn/roamly">github.com/waxn/roamly</a>, and the license text is the
+    <code>LICENSE</code> file in that repository. there is no warranty.</p>
+    <p>the third-party items below keep their own licenses. none of them is endorsed by, or affiliated
+    with, roamly.</p>
+</div>
+
+<div class="doc-card">
+    <h2><span class="section-num">2</span> map data and imagery</h2>
+    <ul>
+        <li><strong>map data © openstreetmap contributors</strong>, available under the
+        <a href="https://opendatacommons.org/licenses/odbl/">open database license (odbl)</a>:
+        <a href="https://www.openstreetmap.org/copyright">openstreetmap.org/copyright</a>. road, subway and
+        place data downloaded through the overpass api, and the openstreetmap-based basemaps, are derived
+        from it.</li>
+        <li><strong>carto</strong> basemaps (streets and dark): © carto, with map data © openstreetmap
+        contributors. <a href="https://carto.com/attributions">carto.com/attributions</a>.</li>
+        <li><strong>esri</strong> satellite and topographic basemaps: source: esri, maxar, earthstar
+        geographics, and the gis user community. <a href="https://www.esri.com">esri.com</a>.</li>
+        <li><strong>optional basemaps</strong> from mapbox, maptiler, thunderforest, stadia maps,
+        opentopomap, cyclosm, openfreemap and others appear only if a key is set, and carry their own
+        attribution and terms, which are shown on the map and apply to whoever supplies the key.</li>
+        <li><strong>terrain:</strong> shaded relief uses the aws terrain tiles (“terrarium”) elevation
+        dataset, which is assembled from sources including srtm, ned, gebco and others. see
+        <a href="https://registry.opendata.aws/terrain-tiles/">the dataset page</a> for credits.</li>
+        <li>us place boundaries used for offline naming come from the
+        <a href="https://www.census.gov/geographies/mapping-files/time-series/geo/cartographic-boundary.html">us census bureau cartographic boundary files</a> (tiger), which are public domain.</li>
+        <li>simplified country and us-state outlines bundled for the “scratch” map, and airport data from
+        <a href="https://ourairports.com">ourairports</a>.</li>
+    </ul>
+</div>
+
+<div class="doc-card">
+    <h2><span class="section-num">3</span> other data and services</h2>
+    <ul>
+        <li><strong>geonames:</strong> the offline place database used to name cities contains data from
+        <a href="https://www.geonames.org">geonames.org</a>, licensed under
+        <a href="https://creativecommons.org/licenses/by/4.0/">creative commons attribution 4.0 (cc by 4.0)</a>.</li>
+        <li><strong>maxmind geolite2:</strong> this product includes geolite2 data created by maxmind,
+        available from <a href="https://www.maxmind.com">www.maxmind.com</a>, used (through the
+        <code>geoip2fast</code> library) to show administrators the country of a visitor's ip address
+        offline.</li>
+        <li><strong>weather data by <a href="https://open-meteo.com">open-meteo.com</a></strong>
+        (<a href="https://creativecommons.org/licenses/by/4.0/">cc by 4.0</a>), used for journal weather. the
+        free open-meteo service is for non-commercial use.</li>
+        <li><strong>opensky network</strong> flight tracks, fetched for flights that were not recorded
+        directly: <a href="https://opensky-network.org">opensky-network.org</a>. the free opensky service is for
+        non-commercial and research use.</li>
+        <li><strong>aerodatabox</strong> flight lookups, through rapidapi or api.market, if the operator sets
+        a key.</li>
+        <li><strong>cloudflare turnstile</strong> (optional captcha), <strong>google firebase cloud
+        messaging</strong> (push notifications) and the <strong>google play services</strong> and
+        <strong>ml kit</strong> components used by the android app (fused location and on-device barcode
+        scanning), each under its provider's own terms.</li>
+        <li><strong>zepp / amazfit</strong> are trademarks of their owners. roamly's optional zepp sync is
+        unofficial and not endorsed by them.</li>
+    </ul>
+    <p>all product names, logos and brands are the property of their owners, and are used only to say what
+    a feature connects to.</p>
+</div>
+
+<div class="doc-card">
+    <h2><span class="section-num">4</span> bundled open-source software: web</h2>
+    <div class="table-responsive">
+    <table class="doc-table">
+        <thead><tr><th>component</th><th>license</th></tr></thead>
+        <tbody>
+            <tr><td><a href="https://maplibre.org">maplibre gl js</a> (the web map)</td><td>bsd 3-clause</td></tr>
+            <tr><td>fraunces and ibm plex sans / mono (fonts, served locally)</td><td>sil open font license 1.1 (<a href="https://openfontlicense.org">text</a>)</td></tr>
+            <tr><td>django, django-redis, dj-database-url, qrcode, numpy, ijson</td><td>bsd-style</td></tr>
+            <tr><td>gunicorn, whitenoise, django-cors-headers, pyotp, rapidfuzz, reverse-geocode, timezonefinder, geoip2fast</td><td>mit</td></tr>
+            <tr><td>requests, boto3, google-auth</td><td>apache 2.0</td></tr>
+            <tr><td>psycopg2</td><td>lgpl 3.0 with exceptions</td></tr>
+            <tr><td>pillow</td><td>hpnd (mit-cmu)</td></tr>
+            <tr><td>postgresql / postgis, redis (run as separate services)</td><td>each under its own license (postgresql license, gpl 2.0+ for postgis, and redis's license)</td></tr>
+        </tbody>
+    </table>
+    </div>
+    <p>transitive dependencies carry their own licenses; their texts ship with the packages.</p>
+</div>
+
+<div class="doc-card">
+    <h2><span class="section-num">5</span> bundled open-source software: android app</h2>
+    <p>the android app is built with androidx and jetpack compose, hilt, retrofit, okhttp, gson, room,
+    workmanager, coil, camerax, health connect and <a href="https://github.com/osmdroid/osmdroid">osmdroid</a>
+    (the map), all under the
+    <a href="https://www.apache.org/licenses/LICENSE-2.0">apache license 2.0</a>; fraunces and figtree fonts
+    under the sil open font license 1.1; and the firebase cloud messaging sdk, google play services and ml kit,
+    which are used under their providers' own terms.</p>
+</div>
+
+<div class="doc-card">
+    <h2><span class="section-num">6</span> missing something?</h2>
+    <p>if you think a credit or license is missing or wrong, please
+    {% if CONTACT_EMAIL %}email <a href="mailto:{{ CONTACT_EMAIL }}">{{ CONTACT_EMAIL }}</a> or {% endif %}
+    open an issue on the <a href="https://github.com/waxn/roamly">project's github</a>. we will correct it
+    promptly.</p>
+</div>
+{% endblock %}

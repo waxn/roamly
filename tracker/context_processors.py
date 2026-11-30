@@ -192,6 +192,12 @@ def custom_js_snippet(request):
         # when SMTP is configured; otherwise the link falls back to a mailto:.
         'CONTACT_EMAIL': cfg['contact_email'],
         'EMAIL_ENABLED': bool(getattr(settings, 'EMAIL_ENABLED', False)),
+        # Which legal edition this instance serves (see settings.ROAMLY_HOSTED),
+        # and who to name as the operator in it.
+        'HOSTED_SERVICE': bool(getattr(settings, 'ROAMLY_HOSTED', False)),
+        'LEGAL_OPERATOR_NAME': getattr(settings, 'LEGAL_OPERATOR_NAME', ''),
+        'LEGAL_GOVERNING_LAW': getattr(settings, 'LEGAL_GOVERNING_LAW', ''),
+        'LEGAL_VERSION': getattr(settings, 'LEGAL_VERSION', ''),
         'TURNSTILE_ENABLED': cfg['turnstile_enabled'],
         'TURNSTILE_SITE_KEY': cfg['turnstile_site_key'],
         # Appended to every basemaps.cartocdn.com tile URL in the templates and

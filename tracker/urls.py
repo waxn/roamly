@@ -28,6 +28,7 @@ urlpatterns = [
     path('docs/', views.docs_view, name='docs'),
     path('terms/', views.terms_view, name='terms'),
     path('privacy/', views.privacy_view, name='privacy'),
+    path('notices/', views.notices_view, name='notices'),
     path('map/', views.map_view, name='map'),
     # UI layouts: pages that exist only inside one (tracker/layouts.py)
     path('home/', layout_views.home_view, name='layout_home'),

@@ -157,6 +157,21 @@ TRUSTED_PROXY_COUNT = int(os.environ.get('TRUSTED_PROXY_COUNT', '1'))
 
 SITE_URL = os.environ.get('SITE_URL', 'http://localhost:8000')
 
+# ── Legal pages: hosted service vs. self-hosted ─────────────────────────────
+# /terms/ and /privacy/ come in two editions. The default is the SELF-HOSTED
+# edition: it describes what the software does and leaves every promise about
+# the data to whoever runs the instance. Set ROAMLY_HOSTED=true only on an
+# instance run as a service for the public: it swaps in the hosted terms and
+# privacy policy, requires an age + terms checkbox at signup and records each
+# acceptance. The operator's identity and governing law are config, not code,
+# so nothing about any one operator ships in the public image.
+ROAMLY_HOSTED = os.environ.get('ROAMLY_HOSTED', 'False').lower() in ('true', '1')
+LEGAL_OPERATOR_NAME = os.environ.get('LEGAL_OPERATOR_NAME', '').strip()
+LEGAL_GOVERNING_LAW = os.environ.get('LEGAL_GOVERNING_LAW', '').strip()
+# Bump when the terms or privacy policy change in substance. Shown as the
+# "last updated" date and written into the signup log with each acceptance.
+LEGAL_VERSION = '2026-11-30'
+
 # GitHub repo (owner/name) whose latest `mobile-v*` release the in-app updater
 # checks. Self-hosters / forks can repoint this to their own release repo.
 MOBILE_UPDATE_REPO = os.environ.get('MOBILE_UPDATE_REPO', 'waxn/roamly')

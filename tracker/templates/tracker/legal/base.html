@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Privacy Policy — Roamly</title>
+    <title>{% block doc_title %}Legal{% endblock %} — Roamly</title>
     {% load static %}
     <link rel="icon" type="image/x-icon" href="{% static 'tracker/roamlymark.ico' %}">
     <link rel="manifest" href="{% static 'tracker/manifest.json' %}">
@@ -283,6 +283,19 @@
     .doc-table th { color: var(--text); font-weight: 700; white-space: nowrap; }
     .doc-table td { color: var(--text-muted); }
     .doc-table .dim { color: var(--text-dim); font-size: 0.8em; }
+    .callout { border: 1px solid var(--border-strong); border-left: 3px solid var(--clay-amber); background: var(--bg-elevated); padding: 1rem 1.25rem; margin-bottom: 1rem; }
+    .callout p { color: var(--text-muted); line-height: 1.7; font-size: 0.925rem; margin-bottom: 0.5rem; }
+    .callout p:last-child { margin-bottom: 0; }
+    .callout strong { color: var(--text); }
+    .callout.warn { border-left-color: var(--accent); }
+    .doc-card h3 { font-family: var(--font-display); font-size: 1rem; font-weight: 700; color: var(--text); margin: 1.1rem 0 0.5rem; }
+    .doc-card ol { color: var(--text-muted); padding-left: 1.35rem; font-size: 0.975rem; }
+    .doc-card code { font-family: var(--font-mono); font-size: 0.85em; background: var(--bg-input); padding: 0.1em 0.35em; }
+    .caps { text-transform: uppercase; font-size: 0.9rem !important; letter-spacing: 0.01em; }
+    .toc { display: flex; flex-wrap: wrap; gap: 0.35rem 1rem; margin-top: 1rem; position: relative; }
+    .toc a { color: var(--text-dim); font-size: 0.8rem; font-weight: 700; text-decoration: none; }
+    .toc a:hover { color: var(--primary); }
+    .doc-card { scroll-margin-top: 70px; }
     </style>
 </head>
 <body>
@@ -303,158 +316,25 @@
 
     <div class="page-wrap">
         <div class="page-hero">
-            <div class="page-hero-eyebrow">legal</div>
-            <h1>privacy policy</h1>
-            <p class="updated">last updated: february 2026</p>
+            <div class="page-hero-eyebrow">legal · {% if HOSTED_SERVICE %}hosted service{% else %}self-hosted instance{% endif %}</div>
+            <h1>{% block doc_heading %}legal{% endblock %}</h1>
+            {% block doc_updated %}<p class="updated">last updated: {{ LEGAL_VERSION }}</p>{% endblock %}
+            {% block doc_toc %}{% endblock %}
         </div>
 
-        <div class="doc-card">
-            <h2><span class="section-num">1</span> overview</h2>
-            <p>roamly is a self-hosted, open-source location tracking application. this privacy policy explains how your data is handled when using a roamly instance.</p>
-        </div>
-
-        <div class="doc-card">
-            <h2><span class="section-num">2</span> data collection</h2>
-            <p>roamly collects only the data you explicitly provide:</p>
-            <ul>
-                <li><strong>account information:</strong> username and password (hashed) for authentication.</li>
-                <li><strong>location data:</strong> gps coordinates, timestamps, altitude, speed, and battery level sent from your tracking device.</li>
-                <li><strong>adventure data:</strong> adventure names, dates, day notes, and associated places you create.</li>
-            </ul>
-        </div>
-
-        <div class="doc-card">
-            <h2><span class="section-num">3</span> data storage</h2>
-            <ul>
-                <li>all data is stored on the server where this roamly instance is hosted.</li>
-                <li>no data is sent to roamly developers or any third party by the application itself.</li>
-                <li>the instance operator is responsible for securing the server and database.</li>
-            </ul>
-        </div>
-
-        <div class="doc-card">
-            <h2><span class="section-num">4</span> what leaves your server</h2>
-            <p>
-                roamly is self-hosted, so almost everything stays on hardware you control.
-                these are the exceptions — every network request the app can make to somewhere
-                that isn't your own server, and what it carries.
-            </p>
-            <div class="table-responsive">
-            <table class="doc-table">
-                <thead>
-                    <tr><th>goes to</th><th>what is sent</th><th>when</th></tr>
-                </thead>
-                <tbody>
-                    <tr>
-                        <td>map tile providers<br><span class="dim">carto, esri, optionally mapbox</span></td>
-                        <td>the map tiles you are looking at — which implies your approximate
-                            location — plus your browser's ip address</td>
-                        <td><strong>on by default.</strong> every time you open a map</td>
-                    </tr>
-                    <tr>
-                        <td>overpass api mirrors<br><span class="dim">openstreetmap data</span></td>
-                        <td>bounding boxes covering areas users of this instance have travelled
-                            through, and the names of towns they have visited</td>
-                        <td>when road, subway or place data is downloaded (admin-controlled;
-                            enabled by default)</td>
-                    </tr>
-                    <tr>
-                        <td>your chosen ai provider<br><span class="dim">whichever you configure</span></td>
-                        <td><strong>your location history, visits, and — if you allow it —
-                            your journal entries.</strong> this is the largest disclosure the app
-                            can make, and it goes wherever you point it</td>
-                        <td>opt-in, off by default. only if you enable ai ask, summary emails or
-                            the journal's ai title and mood</td>
-                    </tr>
-                    <tr>
-                        <td>open-meteo<br><span class="dim">weather data</span></td>
-                        <td>a location rounded to about a kilometre and a date</td>
-                        <td><strong>on by default.</strong> when you open a journal day with no weather
-                            filled in. turn it off from the settings cog on the journals page</td>
-                    </tr>
-                    <tr>
-                        <td>cloudflare<br><span class="dim">turnstile captcha</span></td>
-                        <td>your ip address and browser characteristics</td>
-                        <td>only if the instance admin turns on the captcha</td>
-                    </tr>
-                    <tr>
-                        <td>github</td>
-                        <td>your server's ip address (not yours)</td>
-                        <td>when the server checks for an android app update</td>
-                    </tr>
-                    <tr>
-                        <td>zepp / amazfit</td>
-                        <td>your zepp credentials and the health data they return</td>
-                        <td>opt-in, off by default. only if you connect a zepp account</td>
-                    </tr>
-                    <tr>
-                        <td>your s3 provider<br><span class="dim">whichever you configure</span></td>
-                        <td>a complete backup of your data, and optionally your photos</td>
-                        <td>opt-in, off by default. only if you configure automatic backups</td>
-                    </tr>
-                    <tr>
-                        <td>your smtp provider</td>
-                        <td>email addresses and the contents of any mail the app sends you</td>
-                        <td>only if the instance admin has configured email</td>
-                    </tr>
-                </tbody>
-            </table>
-            </div>
-            <p>
-                <strong>reverse geocoding is fully offline.</strong> turning coordinates into
-                city, state and country names happens entirely on your own server, using bundled
-                us census boundary data and an offline place database. no coordinate is ever sent
-                anywhere to be named. earlier versions of this policy said otherwise; they were
-                describing an approach roamly no longer uses.
-            </p>
-            <p>
-                the web app loads no third-party javascript at all — fonts and the map library
-                are served from your own server, not a cdn.
-            </p>
-        </div>
-
-        <div class="doc-card">
-            <h2><span class="section-num">5</span> data control</h2>
-            <p>you have full control over your data:</p>
-            <ul>
-                <li>export all your data at any time in csv or gpx format.</li>
-                <li>delete individual location records or your entire account.</li>
-                <li>the application does not prevent you from accessing or removing your data.</li>
-            </ul>
-        </div>
-
-        <div class="doc-card">
-            <h2><span class="section-num">6</span> cookies</h2>
-            <p>roamly uses session cookies for authentication only. no tracking cookies or analytics are used by the application.</p>
-        </div>
-
-        <div class="doc-card">
-            <h2><span class="section-num">7</span> self-hosted instances</h2>
-            <p>since roamly is self-hosted, the privacy practices of each instance depend on its operator. this policy covers the application's default behavior. instance operators may have additional policies.</p>
-        </div>
-
-        <div class="doc-card">
-            <h2><span class="section-num">8</span> changes to this policy</h2>
-            <p>this policy may be updated as the application evolves. changes will be reflected in the "last updated" date above.</p>
-        </div>
-
-        <div class="doc-card">
-            <h2><span class="section-num">9</span> contact</h2>
-            <p>for privacy concerns, please open an issue on the <a href="https://github.com/waxn/roamly">github repository</a> or contact the operator of this instance.</p>
-        </div>
+        {% block doc_body %}{% endblock %}
     </div>
 
     <footer class="footer">
-        <div class="footer-left">roamly · self-hosted gps · &copy; 2026</div>
+        <div class="footer-left">roamly · gps you own · &copy; 2026</div>
         <div class="footer-links">
-            <a href="https://github.com/waxn/roamly">github</a>
+            <a href="https://github.com/waxn/roamly">source code</a>
             <a href="{% url 'tracker:docs' %}">docs</a>
             <a href="{% url 'tracker:terms' %}">terms</a>
             <a href="{% url 'tracker:privacy' %}">privacy</a>
+            <a href="{% url 'tracker:notices' %}">notices</a>
         </div>
     </footer>
-    <script>
-    </script>
     {% if CUSTOM_JS_SNIPPET %}{{ CUSTOM_JS_SNIPPET|safe }}{% endif %}
 </body>
 </html>
