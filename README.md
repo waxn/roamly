@@ -269,3 +269,32 @@ image: waxn/roamly:1.2.3
 Full setup guides, the API reference, tracker configuration, and troubleshooting
 live in the app itself at `/docs/`.
 </content>
+
+---
+
+## License
+
+Roamly is free software, released under the
+[GNU Affero General Public License v3.0](LICENSE) (AGPL-3.0). You may run,
+study, modify and share it. If you modify Roamly and let other people use your
+modified version over a network, the AGPL requires you to offer them the source
+of your version. Third-party components and data keep their own licenses; they
+are listed on the app's `/notices/` page.
+
+## Legal pages: self-hosted vs. hosted
+
+Every instance serves `/terms/`, `/privacy/` and `/notices/`. There are two
+editions, chosen by one setting:
+
+- **Self-hosted (default).** You run your own copy, so *you* are the operator of
+  your users' data. The pages describe what the software does and defer to you
+  for everything else. Read [`docs/legal-operator-guide.md`](docs/legal-operator-guide.md)
+  before letting anyone else sign up.
+- **Hosted service.** Set `ROAMLY_HOSTED=true` (plus `LEGAL_OPERATOR_NAME` and
+  `LEGAL_GOVERNING_LAW`) on the instance run as a public service. It swaps in
+  the hosted terms and privacy policy, adds a required age-and-terms checkbox to
+  signup, and records each acceptance.
+
+The legal pages are a good-faith description of the software's behaviour, not
+legal advice. If you operate an instance for other people, have a lawyer review
+them for your jurisdiction.
