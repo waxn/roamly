@@ -1584,6 +1584,14 @@ def signup_view(request):
             # declares only login/), so nothing legitimate needs one and a bot
             # cannot claim it by sending a header.
             form.add_error(None, 'Please complete the CAPTCHA challenge.')
+        # The hosted service binds its users with a clickwrap, not a footer
+        # link: an unticked box is a hard stop, and the version they agreed to
+        # is written to the signup log below as the record of it.
+        terms_ok = bool(request.POST.get('accept_terms'))
+        hosted = bool(getattr(settings, 'ROAMLY_HOSTED', False))
+        if hosted and not terms_ok:
+            form.add_error(None, 'Please confirm you are 18 or older and agree to the '
+                                 'Terms of Service and Privacy Policy.')
         if form.is_valid():
             # The very first account on an instance is always an admin. Without
             # this a fresh install has no admin at all and no way to make one:
@@ -1594,6 +1602,8 @@ def signup_view(request):
             # account being created is not itself in the count.
             from django.contrib.auth.models import User as AuthUser
             first_account = not AuthUser.objects.exists()
+            terms_note = (f'terms={settings.LEGAL_VERSION}; confirmed 18+'
+                          if hosted else '')
             user = form.save()
             # A valid admin key (validated in the form) makes this an admin account.
             # intro_seen=False so the welcome tour auto-triggers once for this
@@ -1611,9 +1621,14 @@ def signup_view(request):
                 # Verify-to-activate: don't sign in until the emailed code is entered.
                 UserProfile.objects.filter(user=user).update(email_verified=False)
                 _start_verification(request, user, 'signup', next_url)
+                if terms_note:
+                    # The signup row is only written once the code is entered,
+                    # in a later request, so carry the acceptance across.
+                    request.session['pending_verify']['terms'] = terms_note
+                    request.session.modified = True
                 return redirect('tracker:verify')
             login(request, user)
-            _log_action(request, 'signup', user=user)
+            _log_action(request, 'signup', description=terms_note, user=user)
             return redirect(_append_flash(next_url, 'welcome'))
     else:
         form = SignUpForm()
@@ -1621,6 +1636,7 @@ def signup_view(request):
         'form': form,
         'admin_signup_enabled': bool(getattr(settings, 'ADMIN_SIGNUP_KEY', '')),
         'email_required': email_required,
+        'accept_terms_checked': bool(request.POST.get('accept_terms')) if request.method == 'POST' else False,
     })
 
 
@@ -1659,7 +1675,8 @@ def verify_view(request):
             if purpose == 'signup':
                 UserProfile.objects.filter(user=user).update(email_verified=True)
             login(request, user)
-            _log_action(request, 'signup' if purpose == 'signup' else 'login', user=user)
+            _log_action(request, 'signup' if purpose == 'signup' else 'login',
+                        description=(pv.get('terms', '') if purpose == 'signup' else ''), user=user)
             request.session.pop('pending_verify', None)
             if is_app:
                 resp = JsonResponse({'status': 'ok'})

@@ -327,6 +327,20 @@
             </details>
             {% endif %}
 
+            {% if HOSTED_SERVICE %}
+            <div class="form-group" style="margin-bottom:1.1rem;">
+                <label for="accept_terms" style="display:flex;gap:.6rem;align-items:flex-start;font-weight:600;line-height:1.5;cursor:pointer;text-transform:none;letter-spacing:0;">
+                    <input type="checkbox" name="accept_terms" id="accept_terms" value="1" required
+                        {% if accept_terms_checked %}checked{% endif %}
+                        style="margin-top:.2rem;flex-shrink:0;width:auto;">
+                    <span>i am 18 or older, and i agree to the
+                        <a href="{% url 'tracker:terms' %}" target="_blank" rel="noopener">terms of service</a> and
+                        <a href="{% url 'tracker:privacy' %}" target="_blank" rel="noopener">privacy policy</a>.
+                        my data is not encrypted at rest and the operator can read it.</span>
+                </label>
+            </div>
+            {% endif %}
+
             {% if TURNSTILE_ENABLED %}
             <div class="cf-turnstile" data-sitekey="{{ TURNSTILE_SITE_KEY }}" data-theme="dark" data-size="flexible" style="margin-bottom:1rem;"></div>
             {% endif %}
