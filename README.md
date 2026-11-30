@@ -7,8 +7,9 @@ you control.
 
 [![Docker Hub](https://img.shields.io/docker/pulls/waxn/roamly)](https://hub.docker.com/r/waxn/roamly)
 
-Roamly is a single Django app. There's no SaaS backend, no telemetry, and no
-account that lives on someone else's server.
+Roamly is a single Django app. The software has no SaaS backend and no
+telemetry: whoever runs an instance holds its data, so run your own if you
+don't want anyone else to.
 
 Reverse geocoding — turning coordinates into city, state and country names — runs
 **entirely offline** on your own server, from bundled US Census boundary data and
@@ -290,8 +291,9 @@ editions, chosen by one setting:
   your users' data. The pages describe what the software does and defer to you
   for everything else. Read [`docs/legal-operator-guide.md`](docs/legal-operator-guide.md)
   before letting anyone else sign up.
-- **Hosted service.** Set `ROAMLY_HOSTED=true` (plus `LEGAL_OPERATOR_NAME` and
-  `LEGAL_GOVERNING_LAW`) on the instance run as a public service. It swaps in
+- **Hosted service.** Set `ROAMLY_HOSTED=true` on the instance run as a public
+  service, with `LEGAL_OPERATOR_NAME` and `LEGAL_GOVERNING_LAW` (the operator name
+  also appears on the self-hosted pages). It swaps in
   the hosted terms and privacy policy, adds a required age-and-terms checkbox to
   signup, and records each acceptance.
 
