@@ -25,7 +25,7 @@
             phone is encrypted (https), but the stored data is not.</li>
             <li><strong>the operator can read everything you store here</strong>, including your full
             location history. there is no end-to-end encryption.</li>
-            <li><strong>the server is shared</strong> with other software run by the operator.</li>
+            <li><strong>the server is shared:</strong> it also hosts other software and services.</li>
             <li><strong>cloudflare sits in front of the service</strong> and can see your traffic as it passes through.</li>
             <li>the service is for <strong>adults only (18+)</strong>.</li>
         </ul>
@@ -33,7 +33,7 @@
         <a href="https://github.com/waxn/roamly">run roamly yourself</a> instead.</p>
     </div>
     <p>what we do not do: we don't sell your data, we don't share it for advertising, we don't run
-    analytics or ad trackers of our own, and we don't build profiles of you. location data and health
+    ad trackers{% if not CUSTOM_JS_SNIPPET %} or analytics{% endif %} of our own, and we don't build profiles of you. location data and health
     data are sensitive, and we treat them that way.</p>
 </div>
 
@@ -277,8 +277,8 @@
         <li><strong>the operator can read everything.</strong> there is no end-to-end encryption and no
         technical barrier between the operator and your data. we promise only to access it to run, secure
         and repair the service, to respond to your requests, or because the law requires it.</li>
-        <li><strong>shared server.</strong> the service runs on a server that also hosts other software.
-        a flaw in any of it could affect this service.</li>
+        <li><strong>shared server.</strong> the service runs on a server that also hosts other software and
+        services. a flaw in any of them could affect this service.</li>
         <li>inside the server, the tunnel software hands traffic to the app over the local network without
         additional encryption.</li>
         <li><strong>cloudflare</strong> can read traffic that passes through it (see section 5).</li>
@@ -356,7 +356,7 @@
 
 <div class="doc-card" id="transfers">
     <h2><span class="section-num">10</span> where your data is stored</h2>
-    <p>the server is in the <strong>united states</strong> (maine). your data is stored and processed
+    <p>the server is in the <strong>united states</strong>. your data is stored and processed
     there, and the providers in section 5 may process it in the us and other countries. if you are in the
     eu, uk or switzerland, you are sending your data to the us. this is an individual-run service and we
     have not put in place a formal transfer mechanism such as standard contractual clauses. if that is not
@@ -366,7 +366,7 @@
 <div class="doc-card" id="cookies">
     <h2><span class="section-num">11</span> cookies and local storage</h2>
     <p>we use cookies and your browser's local storage only to make the service work. there are no
-    advertising cookies, and we run no analytics of our own.</p>
+    advertising cookies{% if not CUSTOM_JS_SNIPPET %}, and we run no analytics of our own{% endif %}.</p>
     <div class="table-responsive">
     <table class="doc-table">
         <thead><tr><th>name</th><th>purpose</th><th>lasts</th></tr></thead>
