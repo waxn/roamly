@@ -2,7 +2,7 @@
 
 _Read when: Terms, privacy policy, notices, signup consent, `ROAMLY_HOSTED`, LICENSE, or adding anything that collects data, sets a cookie, makes an outbound request or bundles third-party code or data._
 
-**Two editions, one switch.** `settings.ROAMLY_HOSTED` (env `ROAMLY_HOSTED`, default false) picks which legal pages `/terms/` and `/privacy/` render. `views._legal_edition()` returns `'hosted'` or `'selfhosted'` and the views render `tracker/legal/{terms,privacy}_<edition>.html`. Both extend `tracker/legal/base.html` (nav, footer, CSS, `CUSTOM_JS_SNIPPET` injection — a new legal template needs no injection line of its own). `/notices/` (`notices_view`, `legal/notices.html`) is edition-independent: licenses and data credits. The old `tracker/privacy.html` / `terms.html` are gone.
+**Two editions, one switch.** `settings.ROAMLY_HOSTED` (env `ROAMLY_HOSTED`, default false) picks which legal pages `/terms/` and `/privacy/` render. `views._legal_edition()` returns `'hosted'` or `'selfhosted'` and the views render `tracker/legal/{terms,privacy}_<edition>.html`. Both extend `tracker/legal/base.html` (nav, footer, CSS, `CUSTOM_JS_SNIPPET` injection — a new legal template needs no injection line of its own). **Both privacy pages are in numbered legal form** (2026-12): articles `1.`…, clauses numbered by hand (`<div class="cl"><span class="cn">3.2</span>…`, so cross-references like "Article 5" stay stable), lettered sub-clauses, defined terms, and "Schedule 1" (outbound recipients) and "Schedule 2" (cookies) tables, all inside `<div class="legal-doc">` (styles in `base.html`). Cross-references are written by hand: renumbering an article means updating the links. The terms pages are still in the older lowercase house style. `/notices/` (`notices_view`, `legal/notices.html`) is edition-independent: licenses and data credits. The old `tracker/privacy.html` / `terms.html` are gone.
 
 **Self-hosted (default)** describes what the *software* does and names the instance operator as the party responsible. It deliberately promises nothing about encryption, backups or retention beyond the software's behaviour, and says the Roamly authors hold no data and are not a party. **Hosted** is the service agreement for the maintainer's public instance: 18+, free as-is service, no warranty, US$50 cap, no-covert-tracking clause, copyright-notice process, explicit "not encrypted at rest / shared server / operator can read everything / Cloudflare sees traffic", Maine-based governing law via config.
 
@@ -17,7 +17,7 @@ _Read when: Terms, privacy policy, notices, signup consent, `ROAMLY_HOSTED`, LIC
 **`LICENSE` is AGPL-3.0** (added 2026-11; the repo had none, so all rights were reserved by default). The terms and `/notices/` point to it and to the source repo (AGPL §13: users of a networked instance must be offered its source).
 
 **When you change X, update Y** — the pages are only as true as this list is complete:
-- a new outbound request (any `requests.`, tile URL, SDK) → the "who gets your data" table in **both** privacy pages, and `notices.html` if it has attribution terms;
+- a new outbound request (any `requests.`, `urlopen`, tile URL, SDK, routing/snapping provider) → the "who gets your data" table in **both** privacy pages, and `notices.html` if it has attribution terms;
 - a new cookie, localStorage key or `set_cookie` → the cookie tables (both privacy pages);
 - a new model that stores personal data, a new log, or a retention change → "what we collect" and the retention table;
 - a new bundled library, font, dataset or map provider → `notices.html` (and check its license is AGPL-compatible and its attribution is shown);
@@ -25,5 +25,7 @@ _Read when: Terms, privacy policy, notices, signup consent, `ROAMLY_HOSTED`, LIC
 - anything that touches children, health data or payments → stop and get a lawyer.
 
 **Known gaps** (flagged, not fixed): provenance and licenses of `static/tracker/data/world-countries.json` and `us-states.json` are not recorded in the repo; the Android app shows no in-app link to the privacy policy (Health Connect's rationale screen should point at it); the official APK's Firebase project belongs to the maintainer; no DMCA agent is registered; accounts that predate the hosted checkbox never accepted the current terms.
+
+Last audit of the schedule against the code (2026-12-01) added road snapping/routing (Mapbox or a user's OSRM), geoBoundaries and the MapLibre font server; `LEGAL_VERSION` was bumped to match.
 
 Tests: `tracker/tests/test_legal.py` (edition selection, load-bearing sentences, retention text, signup gate incl. the email-verification path).
