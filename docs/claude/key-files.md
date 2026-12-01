@@ -27,6 +27,9 @@ _Read when: Locating which file owns a feature._
 | `tracker/overpass.py` | The only place that talks to Overpass — endpoint pool, failover, failure classification |
 | `tracker/road_download_tasks.py` | Overpass road download into `RoadSegment` |
 | `tracker/rail_download_tasks.py` | Overpass subway download into `RailSegment`/`RailStation` |
+| `tracker/water_download_tasks.py` | Overpass water download into `WaterFeature` (coast, lakes, ferries) |
+| `tracker/water.py` | Water lookups, coastline side test and the boat verdict (`boat_decision`) |
+| `tracker/flight_evidence.py` | Django-free test of whether a run of fixes was flown (neighbours, altitude, roads veto) |
 | `tracker/auto_download_tasks.py` | 6-hourly sweep: auto-starts road/subway/POI downloads |
 | `tracker/rails.py` | Transfer-aware subway routing (reuses `roads.py` A\*) |
 | `tracker/subway_gap_tasks.py` | Detect subway-explained GPS gaps |
