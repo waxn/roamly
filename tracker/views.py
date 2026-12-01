@@ -5137,7 +5137,9 @@ def _visited_cells(user, device_id=None, place=None, modes=None):
     if cached is not None:
         return cached
 
-    qs = exclude_flight_import(Location.objects.filter(device__user=user))
+    # A mode filter that names plane means "show me my flights": the mode filter
+    # below is then what narrows, not the flown-points exclusion.
+    qs = exclude_flight_import(Location.objects.filter(device__user=user), flown=modes is None)
     if device_id:
         qs = qs.filter(device__device_id=device_id)
     if place:

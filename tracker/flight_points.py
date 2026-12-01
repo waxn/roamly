@@ -16,7 +16,7 @@ share one definition without importing each other.
 FLIGHT_KML_DEVICE = 'flight-kml'
 
 
-def exclude_flight_import(qs, device_path='device'):
+def exclude_flight_import(qs, device_path='device', flown=True):
     """`qs` without flown points: those stored under the imported-flight-tracks
     device and those the transport classifier labelled `plane`.
 
@@ -26,10 +26,15 @@ def exclude_flight_import(qs, device_path='device'):
 
     `device_path` is the lookup from the queryset's model to its Device
     (`'device'` for Location, `'location__device'` etc. for related rows); the
-    label is read from the same model's `transport_mode`."""
-    mode_path = device_path[:-len('device')] + 'transport_mode'
-    return (qs.exclude(**{f'{device_path}__device_id': FLIGHT_KML_DEVICE})
-            .exclude(**{mode_path: 'plane'}))
+    label is read from the same model's `transport_mode`.
+
+    `flown=False` keeps the `plane` label out of it (the device still goes): for a
+    caller that has already narrowed to chosen modes, where a user who ticked
+    only Plane in the map's transport filter must see their flights."""
+    qs = qs.exclude(**{f'{device_path}__device_id': FLIGHT_KML_DEVICE})
+    if not flown:
+        return qs
+    return qs.exclude(**{device_path[:-len('device')] + 'transport_mode': 'plane'})
 
 
 def logged_flight_windows(user):

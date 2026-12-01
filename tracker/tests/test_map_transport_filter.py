@@ -150,3 +150,17 @@ def test_dwell_blobs_follow_the_still_button(client, device):
     assert len(dwells()) == 1
     assert dwells(modes='walk,none') == []
     assert len(dwells(modes='still,none')) == 1
+
+
+def test_all_time_overview_still_shows_flights_when_plane_is_ticked(client, device):
+    # Flown points stay out of the unfiltered overview and the fog (they are not
+    # places visited), but a user who ticks only Plane is asking to see them.
+    point(device, 0, 'walk', lon=-69.000)
+    point(device, 1, 'plane', lon=-69.010)
+    point(device, 2, 'plane', lon=-69.020)
+
+    def total(**params):
+        cells = client.get('/api/map/overview/', params).json()['cells']
+        return sum(cells[2::3])
+    assert total() == 1
+    assert total(modes='plane') == 2
