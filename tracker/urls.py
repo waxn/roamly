@@ -25,6 +25,7 @@ urlpatterns = [
 
     # Pages
     path('', views.landing_view, name='landing'),
+    path('get/', views.get_view, name='get'),
     path('docs/', views.docs_view, name='docs'),
     path('terms/', views.terms_view, name='terms'),
     path('privacy/', views.privacy_view, name='privacy'),

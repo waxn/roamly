@@ -859,6 +859,17 @@ def docs_view(request):
     return render(request, 'tracker/docs.html')
 
 
+def get_view(request):
+    """Quickstart and download page: a pasteable docker-compose.yml, the .env
+    recipe and the Android APK. Static marketing content, so anonymous
+    responses are cacheable exactly like the landing page."""
+    response = render(request, 'tracker/get.html', {'nav_current': 'get'})
+    if not request.user.is_authenticated:
+        response['Cache-Control'] = 'public, max-age=300, stale-while-revalidate=86400'
+        response['Vary'] = 'Cookie, Accept-Encoding'
+    return response
+
+
 def _legal_edition():
     """'hosted' on an instance run as a public service, else 'selfhosted'."""
     return 'hosted' if getattr(settings, 'ROAMLY_HOSTED', False) else 'selfhosted'
@@ -921,6 +932,7 @@ def sitemap_xml(request):
     # (path, changefreq, priority)
     static_pages = [
         ('/', 'weekly', '1.0'),
+        ('/get/', 'monthly', '0.8'),
         ('/docs/', 'monthly', '0.6'),
         ('/privacy/', 'yearly', '0.3'),
         ('/terms/', 'yearly', '0.3'),

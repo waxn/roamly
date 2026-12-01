@@ -1,0 +1,297 @@
+{% extends 'tracker/site_base.html' %}
+{% load static %}
+{% block title %}Quickstart and download — Roamly{% endblock %}
+{% block description %}Run Roamly on your own server with Docker Compose and install the Android app. A complete docker-compose.yml to copy, an .env in one command, and the APK to download.{% endblock %}
+{% block canonical %}/get/{% endblock %}
+{% block canonical_og %}/get/{% endblock %}
+{% block og_title %}Roamly quickstart and Android download{% endblock %}
+{% block og_description %}A pasteable docker-compose.yml, a one-command .env and the signed Android APK.{% endblock %}
+
+{% block content %}
+
+<section class="hero" aria-labelledby="get-h" style="padding-bottom:clamp(1.5rem,3vw,2.5rem)">
+  <div class="wrap">
+    <p class="kick enter d1">Quickstart and download</p>
+    <h1 id="get-h" class="enter d2" style="max-width:15ch">Run Roamly on your own server.</h1>
+    <p class="lede enter d3" style="margin-top:1.4rem">You need a machine that runs Docker. This page takes you from an empty folder to a working instance, then to an Android app that uploads to it.</p>
+    <ul class="toc enter d4" aria-label="On this page">
+      <li><a href="#server">1 · Server</a></li>
+      <li><a href="#android">2 · Android app</a></li>
+      <li><a href="#other">3 · Other trackers</a></li>
+      <li><a href="#https">4 · HTTPS</a></li>
+      <li><a href="#update">5 · Updating</a></li>
+    </ul>
+  </div>
+</section>
+
+<!-- ═════════════ 01 SERVER ═════════════ -->
+<div class="leg" id="server">
+  <div class="rail"><span class="mark" aria-hidden="true">01</span></div>
+  <section class="leg-body" aria-labelledby="server-h">
+    <div class="head">
+      <div>
+        <p class="kick">The server</p>
+        <h2 id="server-h">Three files' worth of setup, one command to start.</h2>
+      </div>
+      <p class="lede">You need Docker with the Compose plugin (<code>docker compose version</code> should answer). The image is built for x86-64 and 64-bit ARM, so a recent Raspberry Pi works too.</p>
+    </div>
+
+    <ol class="steps">
+      <li>
+        <div>
+          <h3>Make a folder and write a <code>.env</code></h3>
+          <p>One command creates both. It generates the Django secret key and the database password for you; nothing here is a placeholder you have to remember to change.</p>
+          <div class="code">
+            <div class="code-bar"><span class="fn">terminal</span><span class="code-actions"><button type="button" data-copy="env-cmd">Copy</button></span></div>
+<pre tabindex="0" aria-label="Commands that create the project folder and its .env file"><code id="env-cmd">mkdir roamly &amp;&amp; cd roamly
+cat &gt; .env &lt;&lt;EOF
+SECRET_KEY=$(openssl rand -hex 32)
+POSTGRES_PASSWORD=$(openssl rand -hex 16)
+ALLOWED_HOSTS=localhost,127.0.0.1
+CSRF_TRUSTED_ORIGINS=http://localhost:8001,http://127.0.0.1:8001
+SITE_URL=http://localhost:8001
+EOF</code></pre>
+          </div>
+          <p>Serving it on a real domain? Change the last three lines now. Step 4 shows what to put there.</p>
+        </div>
+      </li>
+
+      <li>
+        <div>
+          <h3>Save the compose file</h3>
+          <p>Copy this into <code>docker-compose.yml</code> in the same folder, or use the download button. It pulls the published <code>waxn/roamly</code> image, so nothing is built on your machine.</p>
+          <div class="code" id="compose-panel">
+            <div class="code-bar">
+              <span class="fn">docker-compose.yml</span>
+              <span class="code-actions">
+                <a class="code-dl" href="#" download="docker-compose.yml" data-download="compose" hidden>Download</a>
+                <button type="button" data-copy="compose">Copy</button>
+              </span>
+            </div>
+<pre tabindex="0" aria-label="docker-compose.yml for Roamly"><code id="compose"><span class="c"># Roamly: web app, PostGIS database and Redis cache.</span>
+<span class="c"># Reads SECRET_KEY, POSTGRES_PASSWORD and the host settings from ./.env</span>
+services:
+  db:
+    image: postgis/postgis:16-3.5
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: roamly
+      POSTGRES_USER: roamly
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - ./data/postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U roamly -d roamly"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:8.10-alpine
+    restart: unless-stopped
+    volumes:
+      - ./data/redis:/data
+
+  web:
+    image: waxn/roamly:latest
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_started
+    command: &gt;
+      sh -c "python manage.py migrate --noinput &amp;&amp;
+             python manage.py collectstatic --noinput &amp;&amp;
+             gunicorn roamly.wsgi:application --bind 0.0.0.0:8000 --worker-class gthread --workers 3 --threads 8 --timeout 120 --graceful-timeout 30"
+    ports:
+      - "8001:8000"
+    volumes:
+      - ./media:/app/media
+    environment:
+      DEBUG: "False"
+      SECRET_KEY: ${SECRET_KEY}
+      DATABASE_URL: postgis://roamly:${POSTGRES_PASSWORD}@db:5432/roamly
+      REDIS_URL: redis://redis:6379/1
+      ALLOWED_HOSTS: ${ALLOWED_HOSTS:-localhost,127.0.0.1}
+      CSRF_TRUSTED_ORIGINS: ${CSRF_TRUSTED_ORIGINS:-http://localhost:8001,http://127.0.0.1:8001}
+      SITE_URL: ${SITE_URL:-http://localhost:8001}
+      TRUSTED_PROXY_COUNT: ${TRUSTED_PROXY_COUNT:-1}</code></pre>
+          </div>
+          <p>Your data lives in <code>./data/postgres</code> (locations and accounts) and <code>./media</code> (uploaded photos). Back those two up.</p>
+        </div>
+      </li>
+
+      <li>
+        <div>
+          <h3>Start it and make the first account</h3>
+          <div class="code short">
+            <div class="code-bar"><span class="fn">terminal</span><span class="code-actions"><button type="button" data-copy="up-cmd">Copy</button></span></div>
+<pre tabindex="0" aria-label="Command that starts Roamly"><code id="up-cmd">docker compose up -d
+docker compose logs -f web   <span class="c"># optional: watch it migrate and start</span></code></pre>
+          </div>
+          <p>Open <a class="ul ul-on" href="http://localhost:8001">http://localhost:8001</a> and choose <strong>Create an account</strong>. The first account on a new instance becomes its admin. Then go to <strong>Settings → API</strong> to create the key your trackers use.</p>
+          <p class="callout"><strong>Signing in over plain http.</strong> With <code>DEBUG</code> off, session cookies are marked Secure. Browsers accept that on <code>localhost</code>, but on a LAN address such as <code>http://192.168.1.20:8001</code> you will not stay signed in. Put a TLS proxy in front first (step 4).</p>
+        </div>
+      </li>
+    </ol>
+
+    <h3 style="margin-top:2.5rem">The settings you will touch first</h3>
+    <div class="tbl-wrap" role="region" aria-label="Environment variables" tabindex="0">
+      <table class="tbl">
+        <thead><tr><th scope="col">Variable</th><th scope="col">What it does</th></tr></thead>
+        <tbody>
+          <tr><td><code>SECRET_KEY</code></td><td>Signs sessions and tokens. Required: the app refuses to start without it.</td></tr>
+          <tr><td><code>ALLOWED_HOSTS</code></td><td>Hostnames the server answers to, no protocol. Add your domain.</td></tr>
+          <tr><td><code>CSRF_TRUSTED_ORIGINS</code></td><td>Origins that may submit forms, with protocol and port. Must match the address in your browser.</td></tr>
+          <tr><td><code>SITE_URL</code></td><td>Used in links the server writes, such as emails.</td></tr>
+          <tr><td><code>TRUSTED_PROXY_COUNT</code></td><td>How many reverse proxies sit in front. Sign-in rate limits are keyed on the client address this decides.</td></tr>
+          <tr><td><code>ADMIN_SIGNUP_KEY</code></td><td>Optional. Lets a later signup become an admin by entering this key.</td></tr>
+          <tr><td><code>EMAIL_HOST</code> and friends</td><td>Optional SMTP. Leave blank and every email feature stays off.</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p style="margin-top:1rem">Everything else is optional and described in the <a class="ul ul-on" href="{% url 'tracker:docs' %}">documentation</a> and the repository's <code>.env.example</code>.</p>
+  </section>
+</div>
+
+<!-- ═════════════ 02 ANDROID ═════════════ -->
+<div class="leg" id="android">
+  <div class="rail"><span class="mark" aria-hidden="true">02</span></div>
+  <section class="leg-body" aria-labelledby="android-h">
+    <div class="head">
+      <div>
+        <p class="kick">The Android app</p>
+        <h2 id="android-h">Download the app, point it at your server.</h2>
+      </div>
+      <p class="lede">The app is not on the Play Store, so you install it from a file. It is signed, built from this repository by GitHub Actions, and it updates itself from your server afterwards.</p>
+    </div>
+
+    <div class="dl-card">
+      <div class="ico" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="2.5" width="10" height="19" rx="2"/><path d="M11 18.5h2"/></svg>
+      </div>
+      <div>
+        <h3>Roamly for Android</h3>
+        <p>Signed APK, straight from the project's latest release.</p>
+        <p class="dl-meta" data-apk-version>Android 8.0 or newer</p>
+      </div>
+      <a class="btn btn-primary btn-lg" href="{% url 'tracker:mobile_download_apk' %}" download>Download APK
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11m0 0l-4-4m4 4l4-4M5 20h14"/></svg>
+      </a>
+    </div>
+    <p style="margin-top:.9rem;color:var(--dim);font-size:.9rem">Prefer to fetch it from GitHub yourself? Releases tagged <code>mobile-v…</code> on the <a class="ul ul-on" href="https://github.com/waxn/roamly/releases">releases page</a> carry the same file.</p>
+
+    <ol class="steps" style="margin-top:2rem">
+      <li>
+        <div>
+          <h3>Allow the install</h3>
+          <p>Open the downloaded file. Android asks once to let your browser or file manager install apps; allow it for that app only, then go back and tap <strong>Install</strong>.</p>
+        </div>
+      </li>
+      <li>
+        <div>
+          <h3>Sign in</h3>
+          <p>Enter your server's address (for example <code>https://roamly.example.com</code>), your username and your password. The app stores an API key, so it stays signed in after the first time.</p>
+        </div>
+      </li>
+      <li>
+        <div>
+          <h3>Let it run in the background</h3>
+          <p>Give location access <strong>all the time</strong>, allow notifications, and set the app's battery use to <strong>Unrestricted</strong>. Without these, Android is free to stop the recorder when the screen is off.</p>
+        </div>
+      </li>
+    </ol>
+  </section>
+</div>
+
+<!-- ═════════════ 03 OTHER TRACKERS ═════════════ -->
+<div class="leg" id="other">
+  <div class="rail"><span class="mark" aria-hidden="true">03</span></div>
+  <section class="leg-body" aria-labelledby="other-h">
+    <div class="head">
+      <div>
+        <p class="kick">Anything that speaks HTTP</p>
+        <h2 id="other-h">You do not need the app.</h2>
+      </div>
+      <p class="lede">GPSLogger and OwnTracks push to the same endpoint, and so does anything that can send JSON. Create a key under <strong>Settings → API</strong> first.</p>
+    </div>
+    <div class="code">
+      <div class="code-bar"><span class="fn">one point, with curl</span><span class="code-actions"><button type="button" data-copy="curl-cmd">Copy</button></span></div>
+<pre tabindex="0" aria-label="A curl command that sends one location to Roamly"><code id="curl-cmd">curl -X POST http://localhost:8001/api/push/ \
+  -H "Authorization: Bearer YOUR_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"device_id":"phone","latitude":45.52,"longitude":-122.68}'</code></pre>
+    </div>
+    <p style="margin-top:1rem">A device appears the first time it pushes. For GPSLogger, set the custom URL to <code>https://your-domain/api/push/</code>; the trailing slash matters. The <a class="ul ul-on" href="{% url 'tracker:docs' %}#gpslogger">documentation</a> has the field-by-field setup for GPSLogger and OwnTracks.</p>
+  </section>
+</div>
+
+<!-- ═════════════ 04 HTTPS ═════════════ -->
+<div class="leg" id="https">
+  <div class="rail"><span class="mark" aria-hidden="true">04</span></div>
+  <section class="leg-body" aria-labelledby="https-h">
+    <div class="head">
+      <div>
+        <p class="kick">Before it faces the internet</p>
+        <h2 id="https-h">Put HTTPS in front of it.</h2>
+      </div>
+      <p class="lede">Roamly does not terminate TLS itself. Run any reverse proxy on the same machine and point it at port 8001. Caddy does the certificate for you.</p>
+    </div>
+    <div class="two" style="align-items:start">
+      <div class="code">
+        <div class="code-bar"><span class="fn">Caddyfile</span><span class="code-actions"><button type="button" data-copy="caddy">Copy</button></span></div>
+<pre tabindex="0" aria-label="A Caddyfile that proxies to Roamly"><code id="caddy">roamly.example.com {
+    reverse_proxy localhost:8001
+}</code></pre>
+      </div>
+      <div>
+        <p>Then change these three lines in <code>.env</code> to match your domain, and run <code>docker compose up -d</code> again:</p>
+        <div class="code" style="margin-top:.9rem">
+          <div class="code-bar"><span class="fn">.env</span><span class="code-actions"><button type="button" data-copy="env-https">Copy</button></span></div>
+<pre tabindex="0" aria-label="The three .env lines to change for a domain"><code id="env-https">ALLOWED_HOSTS=roamly.example.com
+CSRF_TRUSTED_ORIGINS=https://roamly.example.com
+SITE_URL=https://roamly.example.com</code></pre>
+        </div>
+      </div>
+    </div>
+    <p class="callout" style="margin-top:1.4rem"><strong>Close the side doors.</strong> With a proxy on the same host, change the compose port to <code>"127.0.0.1:8001:8000"</code> so only the proxy can reach the app. Leave <code>HSTS_SECONDS</code> at 0 until you are sure HTTPS is permanent, because browsers remember it.</p>
+  </section>
+</div>
+
+<!-- ═════════════ 05 UPDATING ═════════════ -->
+<div class="leg" id="update">
+  <div class="rail"><span class="mark" aria-hidden="true">05</span></div>
+  <section class="leg-body" aria-labelledby="update-h">
+    <div class="head">
+      <div>
+        <p class="kick">Staying current</p>
+        <h2 id="update-h">Updating is a pull and a restart.</h2>
+      </div>
+      <p class="lede">Migrations run on start. Take a dump first if the history matters to you, which it does.</p>
+    </div>
+    <div class="two" style="align-items:start">
+      <div class="code">
+        <div class="code-bar"><span class="fn">back up, then update</span><span class="code-actions"><button type="button" data-copy="update-cmd">Copy</button></span></div>
+<pre tabindex="0" aria-label="Commands that back up the database and update Roamly"><code id="update-cmd">docker compose exec db pg_dump -U roamly roamly &gt; backup.sql
+docker compose pull
+docker compose up -d</code></pre>
+      </div>
+      <p>To stay on a known version, replace <code>waxn/roamly:latest</code> with a release number such as <code>waxn/roamly:0.100.0</code>. Image tags follow the project's <code>v…</code> releases. Inside the app, Settings can also schedule automatic backups to any S3-compatible bucket.</p>
+    </div>
+  </section>
+</div>
+
+<section class="band" aria-labelledby="band-h">
+  <div class="wrap">
+    <div>
+      <h2 id="band-h">Stuck on a step?</h2>
+      <p>The documentation covers troubleshooting, and the code is open.</p>
+    </div>
+    <div class="cta" style="margin:0">
+      <a class="btn btn-primary btn-lg" href="{% url 'tracker:docs' %}">Read the documentation <span class="arr" aria-hidden="true">→</span></a>
+      <a class="btn btn-lg" href="https://github.com/waxn/roamly/issues">Open an issue</a>
+    </div>
+  </div>
+</section>
+{% endblock %}
