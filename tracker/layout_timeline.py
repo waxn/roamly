@@ -22,7 +22,7 @@ Query parameters
 ``?points=D`` answers
   {"date": "2026-11-27", "total": 812, "shown": 812, "thinned": false,
    "points": [[lon, lat, mode, suspect], ...]}      # time order
-where ``mode`` is 0 unclassified/still, 1 walk, 2 cycle, 3 vehicle, 4 plane and
+where ``mode`` is 0 unclassified/still, 1 walk, 2 cycle, 3 vehicle, 4 plane, 5 boat and
 ``suspect`` is 1 for a point the quality scan flagged (the map's "hide outliers").
 
 POST  {"action": "recap", "date": "YYYY-MM-DD"}  writes an AI recap of that one
@@ -108,7 +108,7 @@ MAX_PLACES_PER_DAY = 8
 # log a fix a second (86k a day); a circle layer draws a few thousand without
 # effort, so a busier day is thinned evenly and says so.
 MAX_DOT_POINTS = 6000
-_DOT_MODE_CODE = {'walk': 1, 'cycle': 2, 'vehicle': 3, 'plane': 4}
+_DOT_MODE_CODE = {'walk': 1, 'cycle': 2, 'vehicle': 3, 'plane': 4, 'boat': 5}
 EXCERPT_CHARS = 200
 # Consecutive fixes further apart than this are a tracking hole, not motion
 # (matches transport_tasks._MAX_BRIDGE_S).
@@ -118,7 +118,7 @@ _MOVE_MAX_GAP_S = 900
 _MOVE_MIN_MPS = 0.7
 _MOVE_MIN_STEP_M = 30.0
 _MOVE_MAX_ACC_M = 100.0
-_MOVING_MODES = ('walk', 'cycle', 'vehicle', 'plane')
+_MOVING_MODES = ('walk', 'cycle', 'vehicle', 'plane', 'boat')
 ACTIVITY_MONTHS = 24
 _FIRST_DAY_TTL = 600
 _RECAP_LIMIT = 30          # day recaps per account per hour (each spends the user's AI credits)

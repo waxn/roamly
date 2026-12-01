@@ -3452,7 +3452,7 @@ def _apply_place_filter(qs, get):
 # "transport" buttons. Values are the Location.transport_mode codes plus
 # ``none`` for unclassified (''), which is every point recorded since the
 # manual detection job last ran, so it has to be selectable like any mode.
-_MODE_FILTER_VALUES = ('still', 'walk', 'cycle', 'vehicle', 'plane', 'none')
+_MODE_FILTER_VALUES = ('still', 'walk', 'cycle', 'vehicle', 'plane', 'boat', 'none')
 
 
 def _mode_filter(get):

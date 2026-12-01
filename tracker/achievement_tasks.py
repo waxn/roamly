@@ -637,7 +637,7 @@ def _history_pass(user, prog):
                     p85 = spd[int(len(spd) * 0.85)] if spd else 0.0
                     if not mode:
                         mode = ('walk' if p85 < 2.5 else 'cycle' if p85 < 7 else 'vehicle')
-                    if mode != 'plane':
+                    if mode not in ('plane', 'boat'):
                         journeys.append({
                             'start': jr['start'], 'end': jr['last_move'], 'km': jr['km'],
                             'mode': mode, 'p85': p85,
@@ -690,7 +690,7 @@ def _history_pass(user, prog):
                 if len(win) == _SPEED_WIN:
                     med = corroborated_speed([w[:5] for w in win])
                     mid = win[_SPEED_WIN // 2]
-                    if med is not None and (mid[5] or '') != 'plane':
+                    if med is not None and (mid[5] or '') not in ('plane', 'boat'):
                         m = mid[5] or ''
                         cand = (med, seen, dev_id, mid[2], mid[6], mid[0], mid[1], m)
                         _keep_top(speed_top, cand, _SPEED_CANDIDATES)
@@ -1326,7 +1326,7 @@ def _roads(user, snap, prog, geo):
                ) s
                WHERE pg IS NOT NULL AND dt > interval '0' AND dt <= interval '120 seconds'
                  AND coalesce(acc, 0) <= 50 AND coalesce(pacc, 0) <= 50
-                 AND mode <> 'plane' AND flag <> 'suspect'
+                 AND mode NOT IN ('plane', 'boat') AND flag <> 'suspect'
                  AND NOT ST_Equals(pg, g)
                  AND ST_DistanceSphere(pg, g) BETWEEN 5 AND 2000""",
             [devices])

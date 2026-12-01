@@ -65,8 +65,8 @@ DATA_TOOL_SCHEMAS = [
         "This week / month / year compared with the previous one, a monthly "
         "breakdown, and the user's top cities, countries and places overall."),
     _fn("get_travel_modes",
-        "How the user travels: distance and time by walking, cycling, vehicle "
-        "and plane, all time."),
+        "How the user travels: distance and time by walking, cycling, vehicle, "
+        "plane and boat, all time."),
     _fn("get_stays",
         "The user's stays (places they stopped at, with arrival/leave times) "
         "between two dates, chronological, plus the top places by time. Best "

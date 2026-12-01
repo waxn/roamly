@@ -78,7 +78,7 @@ _SNAP_CACHE_VERSION = 'v2'
 # dragging it there destroys exactly the granular detail that makes walking
 # around a property worth recording.
 _SNAP_MODES = ('vehicle', 'cycle')
-_SNAP_NEVER_MODES = ('walk', 'still', 'plane')
+_SNAP_NEVER_MODES = ('walk', 'still', 'plane', 'boat')
 # Fallback threshold when transport_mode is unset. ~18 km/h: comfortably clear of
 # transport_tasks._WALK_MAX_MPS (2.2 m/s) so a brisk walk or jog never qualifies,
 # low enough to admit cycling.
