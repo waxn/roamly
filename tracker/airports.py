@@ -16,7 +16,7 @@ _PATH = os.path.join(os.path.dirname(__file__), 'static', 'tracker', 'data', 'ai
 _lock = threading.Lock()
 _by_code = None
 _grid = None  # (int lat, int lon) -> large/medium IATA airports, for nearest()
-_grid_all = None  # same, but every IATA airport including small fields, for near_any()
+_grid_all = None  # same, but every airport with an IATA or ICAO code, small fields too, for near_any()
 
 
 def _load():
@@ -40,9 +40,12 @@ def _load():
                        'country': cc, 'lat': lat, 'lon': lon, 'size': size}
                 if icao:
                     idx.setdefault(icao, rec)
+                if iata or icao:
+                    # Every field with a code of either kind, for near_any: a small
+                    # airfield often has an ICAO identifier and no IATA code.
+                    grid_all.setdefault((math.floor(lat), math.floor(lon)), []).append(rec)
                 if iata:
                     idx[iata] = rec  # IATA wins a 3-letter clash with an ICAO
-                    grid_all.setdefault((math.floor(lat), math.floor(lon)), []).append(rec)
                     if size:
                         grid.setdefault((math.floor(lat), math.floor(lon)), []).append(rec)
             global _grid, _grid_all
@@ -93,7 +96,7 @@ def nearest(lat, lon):
 
 
 def near_any(lat, lon, km=4.0):
-    """True when any IATA airport, whatever its size, is within `km` of a position.
+    """True when any airport in the bundled data, whatever its size, is within `km`.
 
     `nearest` leaves small fields out on purpose: in a city they sit close enough
     to ordinary streets to claim a fix. This is for the one question where a small
