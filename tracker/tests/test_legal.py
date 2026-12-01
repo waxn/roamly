@@ -145,3 +145,26 @@ def test_self_hosted_signup_needs_no_checkbox(client, django_user_model):
     r = _signup(client, accept=False)
     assert r.status_code == 302
     assert django_user_model.objects.filter(username='newbie').exists()
+
+
+# ── the outbound-request schedule names what the code actually calls ────────
+
+@pytest.mark.parametrize('edition', ['selfhosted', 'hosted'])
+def test_privacy_schedule_names_every_outbound_service(client, settings, edition):
+    settings.ROAMLY_HOSTED = edition == 'hosted'
+    privacy = _page(client, '/privacy/')
+    # Road snapping sends coordinates to Mapbox/OSRM, boundary import calls
+    # geoBoundaries, and map styles fetch label fonts from MapLibre's server.
+    # Each was missing from the policy once; keep them listed.
+    for needle in ('road-snapping', 'geoboundaries', 'demotiles.maplibre.org',
+                   'open-meteo', 'overpass', 'firebase'):
+        assert needle in privacy, needle
+
+
+@pytest.mark.parametrize('edition', ['selfhosted', 'hosted'])
+def test_privacy_is_numbered_in_legal_form(client, settings, edition):
+    settings.ROAMLY_HOSTED = edition == 'hosted'
+    page = client.get('/privacy/').content.decode()
+    assert 'class="legal-doc"' in page
+    assert '<span class="cn">1.1</span>' in page
+    assert 'Schedule 1' in page and 'Schedule 2' in page
