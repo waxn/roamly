@@ -3717,10 +3717,9 @@ _DWELL_WINDOW_MAX_S = 7 * 24 * 3600  # ceiling on an expand request's window
 # real curvature. Only pairs where BOTH ends snapped are routed: that proves
 # both anchors sit on the road network, so the route is a real road path rather
 # than an invented one from a fix that was never near a road.
-_LINE_DENSIFY_MIN_M = 40.0       # below this a chord is visually indistinguishable from the road
+_LINE_DENSIFY_MIN_M = 40.0       # routed fallback only: below this a chord is visually indistinguishable
 _LINE_DENSIFY_MAX_M = 3000.0     # above this it's a recording gap — don't invent a path across it
-_LINE_DENSIFY_MAX_DETOUR = 2.5   # reject a "road route" this much longer than the direct line
-_LINE_MAX_ROUTE_CALLS = 200      # per-request routing budget, so one huge range can't hang the map
+_LINE_MAX_ROUTE_CALLS = 40       # per-request budget for the routed fallback only (see _follow_roads)
 _LINE_ROUTE_CACHE_TTL = 2592000  # 30 days — a pair of fixes and the road between them are both immutable
 _LINE_ROUTE_CACHE_VERSION = 'v1'
 
@@ -3849,18 +3848,18 @@ def _line_gate_points(points, snapped_coords):
     """Selective decimation of one contiguous transit run into line vertices.
 
     `points` is a time-ordered list of dicts with 'id'/'lat'/'lng'/'accuracy'/'ts'
-    (epoch seconds); `snapped_coords` maps point id -> (lng, lat) for points the
-    road-snap pass moved. Keeps a point only once it clears a distance gate from
-    the last *kept* point (accuracy-scaled for unsnapped fixes, a small fixed
-    floor for snapped ones since those already sit on real road geometry) and
-    rejects any hop faster than a GPS teleport — same two ideas
-    _gated_distance_segments uses for the equivalent distance-accumulation
+    (epoch seconds)/'speed'; `snapped_coords` maps point id -> (lng, lat, way_id)
+    for points the road-snap pass moved. Keeps a point only once it clears a
+    distance gate from the last *kept* point (accuracy-scaled for unsnapped
+    fixes, a small fixed floor for snapped ones since those already sit on real
+    road geometry) and rejects any hop faster than a GPS teleport — same two
+    ideas _gated_distance_segments uses for the equivalent distance-accumulation
     problem, just keeping coordinates instead of summing metres.
 
-    Returns a list of ``{'lng', 'lat', 'id', 'snapped'}`` vertices rather than
-    bare coordinates, because [_densify_along_roads] needs both the point ids
-    (to cache a routed leg per immutable pair) and which ends actually landed on
-    a road (only then is routing between them meaningful).
+    Returns ``{'lng', 'lat', 'rlng', 'rlat', 'id', 'ts', 'speed', 'snapped',
+    'way'}`` vertices: the drawn (snapped where it snapped) and recorded
+    positions both, so the client can switch between them without a refetch, and
+    the matched way, which [_follow_roads] follows to the next vertex.
     """
     kept = []
     anchor = None  # (lat, lon, epoch)
@@ -3868,7 +3867,9 @@ def _line_gate_points(points, snapped_coords):
         snap = snapped_coords.get(p['id'])
         lat, lon = (snap[1], snap[0]) if snap else (p['lat'], p['lng'])
         epoch = p['ts']
-        vertex = {'lng': _jf(lon), 'lat': _jf(lat), 'id': p['id'], 'snapped': bool(snap)}
+        vertex = {'lng': _jf(lon), 'lat': _jf(lat), 'rlng': _jf(p['lng']), 'rlat': _jf(p['lat']),
+                  'id': p['id'], 'ts': epoch, 'speed': p.get('speed'), 'snapped': bool(snap),
+                  'way': snap[2] if snap and len(snap) > 2 else None}
         if anchor is None:
             kept.append(vertex)
             anchor = (lat, lon, epoch)
@@ -3896,75 +3897,119 @@ def _polyline_len_m(coords):
     )
 
 
-def _densify_along_roads(profile, verts, mode, budget):
+def _leg_speeds(verts):
+    """m/s for each leg between consecutive vertices, for the speed gradient.
+
+    Same rule as the Timeline map: the arriving fix's Doppler speed when it has
+    one, else recorded distance over time.
+    """
+    out = []
+    for a, b in zip(verts, verts[1:]):
+        sp = b['speed'] if b['speed'] is not None and b['speed'] > 0 else None
+        if sp is None:
+            dt = b['ts'] - a['ts']
+            d = _haversine_km(a['rlat'], a['rlng'], b['rlat'], b['rlng']) * 1000.0
+            sp = d / dt if dt > 0 else 0.0
+        out.append(round(float(sp), 1))
+    return out
+
+
+def _follow_roads(profile, verts, mode, budget):
     """Splice real road geometry between consecutive snapped vertices.
 
     Snapping puts each fix *on* the right road; this is what makes the line
-    *follow* it. For each consecutive pair where both ends snapped, ask the road
-    provider for the actual path between them (`roads.route_between` — local A*,
-    Mapbox Directions or OSRM, whichever the profile resolves to) and insert its
-    intermediate shape points.
+    *follow* it. The local snapper says which way each fix landed on, so for
+    almost every pair the road between them comes straight from those ways
+    (`road_match.leg_path`: along one way, through the junction two ways share,
+    or across one connector) — one geometry query for the whole run and no
+    routing search, which is what makes a curve, a corner or a turn onto
+    another road follow the kerb even with fixes 10 seconds apart.
 
-    Guards, in order of how often they matter:
-      - both ends must have snapped, so both anchors are known to be on a road;
-      - the gap must be worth routing (`_LINE_DENSIFY_MIN_M`) and not a
-        recording hole a route would fabricate a path across (`_..._MAX_M`);
-      - a returned route much longer than the direct line is a bad match (wrong
-        carriageway, a loop around a block) and is discarded in favour of the
-        straight chord — a wrong road reads far worse than a slightly flat bend;
-      - `budget` is a shared per-request countdown so one huge range can't fire
-        thousands of A* searches and hang the map.
+    Only a pair the ways can't explain falls back to `roads.route_between`
+    (A*, or Mapbox/OSRM, which don't report a way), under `budget` — a shared
+    per-request countdown — and with results cached per (provider, id_a, id_b)
+    for 30 days, read in one get_many. Either way a path much longer than the
+    straight line between its ends is a bad match and loses to the chord.
 
-    Results cache per (provider, id_a, id_b) for 30 days — the two fixes and the
-    road between them are all immutable — with an empty list as the "no usable
-    route" sentinel so a failed pair isn't retried on every pan.
+    Returns (coords, vertex_index, routed_legs): `vertex_index[k]` is where
+    verts[k] sits in `coords`, so the client can cut the line back into legs.
     """
-    from . import roads as roads_mod
+    from . import road_match, roads as roads_mod
 
     provider = profile.road_provider_resolved
-    out = [(verts[0]['lng'], verts[0]['lat'])]
-    routed_legs = 0
+    ways = {}
+    if provider == 'local':
+        try:
+            ways = roads_mod.way_geometries(v['way'] for v in verts if v['snapped'])
+        except Exception:
+            logger.exception('Trip-lines way geometry fetch failed')
+            ways = {}
+    located = []
+    for v in verts:
+        w = ways.get(v['way']) if v['snapped'] else None
+        pos = road_match.locate(w['coords'], (v['lng'], v['lat'])) if w else None
+        located.append({'way': v['way'], 'pos': pos} if pos else None)
 
-    for a, b in zip(verts, verts[1:]):
-        tail = (b['lng'], b['lat'])
+    # Pass 1: what the matched ways say, and which legs still need a route.
+    mids = [None] * (len(verts) - 1)
+    fallback = []
+    for k, (a, b) in enumerate(zip(verts, verts[1:])):
         if not (a['snapped'] and b['snapped']):
-            out.append(tail)
             continue
         d_m = _haversine_km(a['lat'], a['lng'], b['lat'], b['lng']) * 1000.0
-        if d_m < _LINE_DENSIFY_MIN_M or d_m > _LINE_DENSIFY_MAX_M:
-            out.append(tail)
+        if d_m > _LINE_DENSIFY_MAX_M:
             continue
-
-        key = f"lineroute:{_LINE_ROUTE_CACHE_VERSION}:{provider}:{a['id']}:{b['id']}"
-        mid = cache.get(key)
-        if mid is None:
-            if budget[0] <= 0:
-                out.append(tail)
+        pa, pb = (a['lng'], a['lat']), (b['lng'], b['lat'])
+        if located[k] and located[k + 1]:
+            path = road_match.leg_path(ways, located[k], located[k + 1])
+            if path and road_match.acceptable(path, pa, pb):
+                mids[k] = [[round(c[0], 6), round(c[1], 6)] for c in path[1:-1]]
                 continue
-            budget[0] -= 1
-            try:
-                path = roads_mod.route_between(
-                    profile, (a['lng'], a['lat']), (b['lng'], b['lat']), mode)
-            except roads_mod.RoadProviderError:
-                path = None
-            except Exception:
-                logger.exception('Trip-lines road routing failed')
-                path = None
-            mid = []
-            if path and len(path) > 2:
-                if _polyline_len_m(path) <= d_m * _LINE_DENSIFY_MAX_DETOUR:
-                    mid = [[round(c[0], 6), round(c[1], 6)] for c in path[1:-1]]
-            cache.set(key, mid, _LINE_ROUTE_CACHE_TTL)
+        if d_m >= _LINE_DENSIFY_MIN_M:
+            fallback.append(k)
 
-        if mid:
-            out.extend((c[0], c[1]) for c in mid)
-            routed_legs += 1
-        out.append(tail)
+    # Pass 2: routed fallback, cache first.
+    if fallback:
+        keys = {k: f"lineroute:{_LINE_ROUTE_CACHE_VERSION}:{provider}:{verts[k]['id']}:{verts[k + 1]['id']}"
+                for k in fallback}
+        cached = cache.get_many(list(keys.values()))
+        fresh = {}
+        for k in fallback:
+            hit = cached.get(keys[k])
+            if hit is None:
+                if budget[0] <= 0:
+                    continue
+                budget[0] -= 1
+                a, b = verts[k], verts[k + 1]
+                try:
+                    path = roads_mod.route_between(profile, (a['lng'], a['lat']), (b['lng'], b['lat']), mode)
+                except roads_mod.RoadProviderError:
+                    path = None
+                except Exception:
+                    logger.exception('Trip-lines road routing failed')
+                    path = None
+                hit = []
+                if path and len(path) > 2 and road_match.acceptable(path, (a['lng'], a['lat']), (b['lng'], b['lat'])):
+                    hit = [[round(c[0], 6), round(c[1], 6)] for c in path[1:-1]]
+                fresh[keys[k]] = hit
+            if hit:
+                mids[k] = hit
+        if fresh:
+            cache.set_many(fresh, _LINE_ROUTE_CACHE_TTL)
 
-    return out, routed_legs
+    coords = [(verts[0]['lng'], verts[0]['lat'])]
+    vertex_index = [0]
+    routed = 0
+    for k, b in enumerate(verts[1:]):
+        if mids[k]:
+            coords.extend((c[0], c[1]) for c in mids[k])
+            routed += 1
+        coords.append((b['lng'], b['lat']))
+        vertex_index.append(len(coords) - 1)
+    return coords, vertex_index, routed
 
 
-def _build_line_segments(points, dwells, profile, gap_break_s, budget, keep_modes=None):
+def _build_line_segments(points, dwells, profile, gap_break_s, budget, keep_modes=None, snap=True):
     """Split one device's points into gated, road-snapped transit LineStrings.
 
     `points` is every point for the device/range in timestamp order. `dwells`
@@ -3975,13 +4020,19 @@ def _build_line_segments(points, dwells, profile, gap_break_s, budget, keep_mode
     in between, so nothing should be drawn across it).
 
     `budget` is the shared per-request routing countdown handed to
-    [_densify_along_roads]; see there for why the line follows road curvature
-    rather than cutting straight between snapped fixes.
+    [_follow_roads]; see there for how the line follows road curvature rather
+    than cutting straight between snapped fixes. `snap=False` (the map's
+    snapped view switched off) skips snapping entirely.
 
     `keep_modes` is the map's transport filter (see [_mode_filter]); a point
     whose mode it excludes breaks the run like a stop does. Dropping those
     points from the query instead would join the walk before a bus ride to the
     walk after it with a straight chord across the hidden ride.
+
+    Each segment is ``{coords, raw, vi, sp, snapped, routed}``: `coords` is the
+    drawn line (road-following where it snapped), `raw` the same vertices at
+    their recorded positions, `vi[k]` the index of vertex k in `coords`, and
+    `sp[k]` the speed (m/s) of the leg from vertex k to k+1.
     """
     from . import roads as roads_mod
 
@@ -4029,14 +4080,14 @@ def _build_line_segments(points, dwells, profile, gap_break_s, budget, keep_mode
         if len(run) < 2:
             continue
         snapped_coords = {}
-        if profile.snap_to_roads:
+        if snap and profile.snap_to_roads:
             snap_pts = [
                 {'id': p['id'], 'lat': p['lat'], 'lng': p['lng'], 'accuracy': p['accuracy'],
                  'speed': p['speed'], 'transport_mode': p['transport_mode'], 'timestamp': p['dt']}
                 for p in run
             ]
             try:
-                snapped_coords = roads_mod.snap_points(profile, snap_pts)
+                snapped_coords = roads_mod.snap_points_matched(profile, snap_pts)
             except roads_mod.RoadProviderError:
                 snapped_coords = {}
             except Exception:
@@ -4054,14 +4105,16 @@ def _build_line_segments(points, dwells, profile, gap_break_s, budget, keep_mode
             modes = Counter(
                 (p['transport_mode'] or '').strip() for p in run if (p['transport_mode'] or '').strip())
             mode = modes.most_common(1)[0][0] if modes else ''
-            coords, routed_legs = _densify_along_roads(profile, verts, mode, budget)
+            coords, vi, routed_legs = _follow_roads(profile, verts, mode, budget)
         else:
             coords = [(v['lng'], v['lat']) for v in verts]
+            vi = list(range(len(verts)))
 
-        if len(coords) < 2:
-            continue
         segments.append({
             'coords': coords,
+            'raw': [(v['rlng'], v['rlat']) for v in verts],
+            'vi': vi,
+            'sp': _leg_speeds(verts),
             'snapped': bool(snapped_coords) and (len(snapped_coords) * 2 >= len(run)),
             'routed': routed_legs > 0,
         })
@@ -4154,6 +4207,10 @@ def trip_lines_api(request):
     # Not narrowed in the query (see _build_line_segments): stops are still
     # detected from the whole stream, so a blob covers the same window either way.
     keep_modes = _mode_filter(request.GET)
+    # The sidebar's "snapped view" off: skip the snap work outright. Part of the
+    # querystring, so it is its own cache entry; a snapped response also carries
+    # the raw line, so switching off from it needs no request at all.
+    want_snap = request.GET.get('snap') != '0'
 
     profile, _ = UserProfile.objects.get_or_create(user=request.user)
 
@@ -4193,7 +4250,7 @@ def trip_lines_api(request):
         # halves are derived from one stream and can't disagree about a window.
         found = _detect_dwells(pts, cluster_radius_m=dwell_radius_m,
                                 min_duration_s=dwell_min_min * 60, min_points=dwell_min_points)
-        segments = _build_line_segments(pts, found, profile, gap_break_s, budget, keep_modes)
+        segments = _build_line_segments(pts, found, profile, gap_break_s, budget, keep_modes, snap=want_snap)
         # A blob is time spent stationary, so it follows the "still" button
         # rather than the modes of its member points: before detection has run
         # every point is unclassified, and the blobs should still be hideable.
