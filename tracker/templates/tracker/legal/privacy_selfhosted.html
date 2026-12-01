@@ -1,205 +1,227 @@
 {% extends 'tracker/legal/base.html' %}
 {% block doc_title %}Privacy Policy{% endblock %}
-{% block doc_heading %}privacy policy{% endblock %}
+{% block doc_heading %}Privacy Policy{% endblock %}
+{% block doc_updated %}<p class="updated">Self-hosted edition · Version <strong>{{ LEGAL_VERSION }}</strong> · Effective on the date of that version</p>{% endblock %}
 {% block doc_toc %}
-<nav class="toc" aria-label="sections">
-    <a href="#who">who runs this</a><a href="#collect">what is collected</a><a href="#leaves">what leaves the server</a>
-    <a href="#security">security</a><a href="#retention">retention</a><a href="#rights">your rights</a>
-    <a href="#cookies">cookies</a><a href="#others">other people</a><a href="#contact">contact</a>
+<nav class="toc" aria-label="Articles">
+    <a href="#parties">1. Parties and Scope</a><a href="#collect">2. Information Collected</a><a href="#leaves">3. Disclosures</a>
+    <a href="#security">4. Security</a><a href="#retention">5. Retention</a><a href="#rights">6. Your Rights</a>
+    <a href="#cookies">7. Cookies</a><a href="#others">8. Other People</a><a href="#contact">9. Changes and Contact</a>
 </nav>
 {% endblock %}
 
 {% block doc_body %}
 {% with op=LEGAL_OPERATOR_NAME|default:"the person or organisation that runs this instance" %}
+<div class="legal-doc">
 
-<div class="doc-card" id="who">
-    <h2><span class="section-num">1</span> who runs this, and who is responsible</h2>
+<div class="doc-card" id="parties">
+    <h2><span class="art-n">1.</span> Parties, Scope and Definitions</h2>
     <div class="callout">
-        <p><strong>this roamly instance is run by {{ op }} (the “operator”), not by the roamly
-        project.</strong> roamly is open-source software that anyone can run on their own server. the
-        operator decides who gets an account, where the data is stored, how it is secured and backed up,
-        and who can read it. for the data in this instance the operator is the “controller” (gdpr) or
-        “business” (us state laws).</p>
-        <p>the roamly authors do not run this instance, can't see its data, and receive nothing from it. the
-        software has no telemetry and does not report back to them. the
-        authors run a separate hosted service with its own terms; it is not this one.</p>
+        <p><strong>This Roamly instance is run by {{ op }} (the “Operator”), not by the Roamly project.</strong>
+        Roamly is open-source software that anyone may run on their own server. The Operator decides who
+        receives an account, where data is stored, how it is secured and backed up, and who can read it.</p>
     </div>
-    <p>this page describes what the <em>software</em> does with your data. anything the operator promises
-    beyond that, or does differently, is theirs to tell you: ask them (section 9).
-    <strong>the operator can see everything you store here</strong>, including your full location history,
-    unless they have set up encryption of their own, which the software does not do for them.</p>
+    <div class="cl"><span class="cn">1.1</span>For the Personal Data processed in this Instance, the Operator is the “controller” (under the GDPR
+    and UK GDPR) or the “business” (under United States state privacy laws).</div>
+    <div class="cl"><span class="cn">1.2</span>The authors of Roamly (the “Authors”) do not run this Instance, cannot see its data and receive
+    nothing from it. The Software contains no telemetry and does not report to the Authors. The Authors operate a
+    separate hosted service under its own terms; that service is not this one.</div>
+    <div class="cl"><span class="cn">1.3</span>This Policy describes what the <em>Software</em> does with your data. Anything the Operator promises
+    beyond this Policy, or does differently, is for the Operator to tell you: contact the Operator under
+    <a href="#contact">Article 9</a>.</div>
+    <div class="cl"><span class="cn">1.4</span><strong>The Operator can see everything you store in this Instance</strong>, including your complete
+    location history, unless the Operator has arranged encryption of their own. The Software does not provide it
+    (<a href="#security">Article 4</a>).</div>
+    <div class="cl"><span class="cn">1.5</span>In this Policy: <dfn>“Software”</dfn> means the Roamly application, its web interface, Android app and
+    tracker API; <dfn>“Instance”</dfn> means the installation of the Software that served you this page;
+    <dfn>“Personal Data”</dfn> means information relating to an identified or identifiable person; and
+    <dfn>“you”</dfn> means a person who uses the Instance or whose data is stored in it.</div>
 </div>
 
 <div class="doc-card" id="collect">
-    <h2><span class="section-num">2</span> what this software collects</h2>
-    <p>only what the features you use need. the full list:</p>
-    <ul>
-        <li><strong>account:</strong> username, password (stored as a salted hash), an optional email
-        address (needed if the operator has turned email on), optional two-factor secret and hashed
-        backup codes, api keys, hashed tokens for devices you have verified, and your settings. credentials
-        you enter for other services (ai provider, map token, zepp token, s3 keys) are kept in the database
-        <strong>without extra encryption</strong>.</li>
-        <li><strong>location and movement:</strong> gps fixes (latitude, longitude, time, altitude, speed,
-        heading, accuracy, battery, device name) sent by the android app, a hardware tracker, third-party
-        logging apps or an import, and what is worked out from them: visits, places, distances, transport
-        mode, time zones and city / state / country names. naming happens offline on the server.</li>
-        <li><strong>activities, flights and places</strong> you record, including, if you scan one,
-        boarding-pass data (name, booking reference, seat); and, if you enable it, mobile-signal data (cell
-        towers, carrier, signal strength).</li>
-        <li><strong>health and activity</strong> (optional): steps, distance, calories and exercise
-        sessions from android health connect, a zepp / amazfit account or imported files.</li>
-        <li><strong>things you write and upload:</strong> journals, notes, trip posts, comments, photos and
-        videos (including the time and location stored inside photos), and ai-assistant conversations.</li>
-        <li><strong>sharing:</strong> family circles (membership, whether you share, shared places and alerts),
-        location-share links, trip-blog links and push-notification tokens.</li>
-        <li><strong>logs:</strong> an <em>access log</em> of each request (ip address, page, method, result,
-        response time, user agent, time, account), an <em>event log</em> of sign-ins, failed sign-ins,
-        sign-ups, deletions, key creation, admin actions and errors (with ip address and, where relevant,
-        username), and <em>daily totals</em> with no ip addresses or usernames. the country of an ip is looked up
-        offline.</li>
-        <li>a short-lived memory cache: rate-limit counters, one-time email codes (15 minutes) and
-        copies of computed results.</li>
-    </ul>
-    <p>an operator may be able to see more than this on their own server (for example reverse-proxy logs,
-    database backups or disk images) and can add a custom script to every page.
-    {% if CUSTOM_JS_SNIPPET %}<strong>this instance currently loads an additional script added by the operator</strong>
-    (for example, analytics). it is not described here; ask the operator what it does.{% else %}no
-    such script is configured right now.{% endif %}</p>
+    <h2><span class="art-n">2.</span> Information the Software Collects</h2>
+    <div class="cl"><span class="cn">2.1</span>The Software collects only what the features you use require, as follows.</div>
+    <div class="cl"><span class="cn">2.2</span><strong>Account data:</strong> a username; a password (stored only as a salted hash); an optional email
+    address (required if the Operator has enabled email); an optional two-factor secret and hashed backup codes;
+    API keys; hashed tokens for devices you have verified; and your settings. Credentials you enter for other
+    services (an AI provider, a map token, a Zepp token, S3 keys) are kept in the database
+    <strong>without extra encryption</strong>.</div>
+    <div class="cl"><span class="cn">2.3</span><strong>Location and movement data:</strong> GPS fixes (latitude, longitude, time, altitude, speed,
+    heading, accuracy, battery level and device name) sent by the Android app, a hardware tracker, third-party
+    logging apps or an import; and what is derived from them, namely visits, places, distances, transport mode,
+    snapped road routes, time zones, and city, state and country names. Naming is performed offline on the
+    server.</div>
+    <div class="cl"><span class="cn">2.4</span><strong>Activities, flights and places</strong> you record, including, if you scan one,
+    boarding-pass data (name, booking reference and seat); and, if you enable it, mobile-signal data (cell towers,
+    carrier and signal strength).</div>
+    <div class="cl"><span class="cn">2.5</span><strong>Health and activity data (optional):</strong> steps, distance, calories and exercise sessions
+    from Android Health Connect, a Zepp / Amazfit account you connect, or imported files.</div>
+    <div class="cl"><span class="cn">2.6</span><strong>Content you write or upload:</strong> journals, notes, trip posts, comments, photos and videos
+    (including the time and location embedded in photos), and conversations with the AI assistant.</div>
+    <div class="cl"><span class="cn">2.7</span><strong>Sharing data:</strong> family-circle membership, whether you share your position, shared places
+    and alerts; location-share and trip-blog links; and push-notification tokens.</div>
+    <div class="cl"><span class="cn">2.8</span><strong>Logs.</strong> The Software keeps:
+        <ol>
+            <li>an <em>access log</em> of each request (IP address, page, method, result, response time, user agent,
+            time and account);</li>
+            <li>an <em>event log</em> of sign-ins, failed sign-ins, sign-ups, deletions, key creation, administrator
+            actions and errors (with IP address and, where relevant, username); and</li>
+            <li><em>daily totals</em>, which contain no IP addresses or usernames.</li>
+        </ol>
+        The country of an IP address is looked up offline.</div>
+    <div class="cl"><span class="cn">2.9</span><strong>Short-lived cache:</strong> rate-limit counters, one-time email codes (valid for 15 minutes) and
+    copies of computed results.</div>
+    <div class="cl"><span class="cn">2.10</span>The Operator may be able to see more than the Software records, for example reverse-proxy logs, database
+    backups or disk images, and may add a custom script to every page.
+    {% if CUSTOM_JS_SNIPPET %}<strong>This Instance currently loads an additional script added by the Operator</strong>
+    (for example, analytics). That script is not described in this Policy; ask the Operator what it does.{% else %}No
+    such script is configured at this time.{% endif %}</div>
 </div>
 
 <div class="doc-card" id="leaves">
-    <h2><span class="section-num">3</span> what leaves the server</h2>
-    <p>roamly is self-hosted, so almost everything stays on hardware the operator controls. these are the
-    exceptions: every outside request the software can make, and what it carries. the operator decides which are
-    turned on; ask them if you need to know.</p>
+    <h2><span class="art-n">3.</span> Disclosures to Third Parties</h2>
+    <div class="cl"><span class="cn">3.1</span>Roamly is self-hosted, so almost all data remains on hardware the Operator controls. Schedule 1 lists every
+    outside request the Software can make and what it carries. The Operator decides which are enabled.</div>
     <div class="table-responsive">
     <table class="doc-table">
-        <thead><tr><th>goes to</th><th>what is sent</th><th>when</th></tr></thead>
+        <caption>Schedule 1 — Outbound requests</caption>
+        <thead><tr><th>Recipient</th><th>Data sent</th><th>When</th></tr></thead>
         <tbody>
-            <tr><td>map tile providers<br><span class="dim">carto, esri, openstreetmap, optionally mapbox, maptiler and others</span></td>
-                <td>the tiles you view (roughly where you are looking) and your browser's or phone's ip address. your stored locations are not sent</td>
-                <td><strong>on by default</strong>, whenever you open a map</td></tr>
-            <tr><td>overpass api mirrors</td>
-                <td>bounding boxes of areas this instance's users travelled through, and town names</td>
-                <td>when road, subway or place data is downloaded (admin-controlled; on by default)</td></tr>
-            <tr><td>open-meteo</td>
-                <td>a location rounded to about 1 km and a date</td>
-                <td><strong>on by default</strong>, when you open a journal day with no weather. can be turned off in the journals settings</td></tr>
-            <tr><td>aerodatabox, opensky network</td>
-                <td>a flight number and date, or an aircraft identifier, airport and time window, using the operator's key</td>
-                <td>when a flight is looked up or saved, if the operator has set the keys</td></tr>
-            <tr><td>your ai provider<br><span class="dim">whichever you configure</span></td>
-                <td><strong>your location history, visits, health summaries and, if you allow it, journal text.</strong> the largest disclosure the app can make, and it goes where you point it</td>
-                <td>opt-in, off by default: ai ask, summaries and summary emails, journal titles, recaps</td></tr>
-            <tr><td>google firebase cloud messaging</td>
-                <td>a token for your phone and the text of each alert (for family-circle alerts, names of people and places)</td>
-                <td>only if the operator has set up push with a firebase project</td></tr>
-            <tr><td>google play services (android only)</td>
-                <td>the app uses google's fused-location service and an on-device barcode scanner. positions are read on your phone; the app sends them only to this instance. google's own terms and your phone's location settings govern those components</td>
-                <td>on the android app</td></tr>
-            <tr><td>cloudflare turnstile</td>
-                <td>your ip address and browser characteristics</td>
-                <td>only if the operator turns on the captcha</td></tr>
-            <tr><td>zepp / amazfit</td>
-                <td>your zepp token and account id, and the health data returned</td>
-                <td>opt-in, only if you connect a zepp account</td></tr>
-            <tr><td>an s3 storage provider</td>
-                <td>a complete backup of your data and optionally your photos</td>
-                <td>opt-in, only if automatic backups are configured</td></tr>
-            <tr><td>an smtp provider</td>
-                <td>email addresses and the contents of email the app sends</td>
-                <td>only if the operator has configured email</td></tr>
-            <tr><td>github</td>
-                <td>the server's ip address (not yours)</td>
-                <td>when the server checks for a new android app version</td></tr>
-            <tr><td>the operator's own hosting, proxy or cdn<br><span class="dim">for example a reverse proxy or a tunnel</span></td>
-                <td>possibly all traffic, including your ip address and what you upload</td>
-                <td>depends on how the operator exposes the instance</td></tr>
+            <tr><td>Map tile providers<br><span class="dim">CARTO, Esri, OpenStreetMap and other basemaps offered in the app; Mapbox, MapTiler, Thunderforest and Stadia Maps where a key is set</span></td>
+                <td>The tiles you view (roughly where you are looking) and your browser's or phone's IP address. Your stored locations are not sent</td>
+                <td><strong>On by default</strong>, whenever a map is opened</td></tr>
+            <tr><td>MapLibre font server<br><span class="dim">demotiles.maplibre.org</span></td>
+                <td>The label-font ranges a map style requests, and your browser's IP address</td>
+                <td>Whenever a map style that uses it is opened</td></tr>
+            <tr><td>Overpass API mirrors</td>
+                <td>Bounding boxes of areas this Instance's users travelled through, and town names</td>
+                <td>When road, subway or place data is downloaded (Operator-controlled; on by default)</td></tr>
+            <tr><td>geoBoundaries<br><span class="dim">hosted on GitHub</span></td>
+                <td>A country code and administrative level; the server's IP address</td>
+                <td>When an administrator imports boundary data</td></tr>
+            <tr><td>Open-Meteo</td>
+                <td>A location rounded to about 1 km and a date</td>
+                <td><strong>On by default</strong>, when a journal day has no weather. Can be switched off in the journals settings</td></tr>
+            <tr><td>Road-snapping and routing service<br><span class="dim">Mapbox, or an OSRM server whose address is set in an account's settings</span></td>
+                <td>The coordinates of points being snapped to roads, or of the start and end of a route being filled in</td>
+                <td>When road snapping or gap filling runs and no downloaded local road data is available, if a Mapbox token or OSRM address is set</td></tr>
+            <tr><td>AeroDataBox, OpenSky Network</td>
+                <td>A flight number and date, or an aircraft identifier, airport and time window, using the Operator's key</td>
+                <td>When a flight is looked up or saved, if the Operator has set the keys</td></tr>
+            <tr><td>Your AI provider<br><span class="dim">whichever you configure</span></td>
+                <td><strong>Your location history, visits, health summaries and, if you allow it, journal text.</strong> This is the largest disclosure the Software can make, and it goes wherever you point it</td>
+                <td>Opt-in, off by default: AI Ask, summaries and summary emails, journal titles, recaps</td></tr>
+            <tr><td>Google Firebase Cloud Messaging</td>
+                <td>A token for your phone and the text of each alert (for family-circle alerts, the names of people and places)</td>
+                <td>Only if the Operator has set up push with a Firebase project</td></tr>
+            <tr><td>Google Play services<br><span class="dim">Android only</span></td>
+                <td>The app uses Google's fused-location service and an on-device barcode scanner. Positions are read on your phone and sent only to this Instance. Google's terms and your phone's location settings govern those components</td>
+                <td>On the Android app</td></tr>
+            <tr><td>Cloudflare Turnstile</td>
+                <td>Your IP address and browser characteristics</td>
+                <td>Only if the Operator enables the CAPTCHA</td></tr>
+            <tr><td>Zepp / Amazfit</td>
+                <td>Your Zepp token and account ID, and the health data returned</td>
+                <td>Opt-in, only if you connect a Zepp account</td></tr>
+            <tr><td>An S3 storage provider</td>
+                <td>A complete backup of your data and, optionally, your photos</td>
+                <td>Opt-in, only if automatic backups are configured</td></tr>
+            <tr><td>An SMTP provider</td>
+                <td>Email addresses and the contents of email the Software sends</td>
+                <td>Only if the Operator has configured email</td></tr>
+            <tr><td>GitHub</td>
+                <td>The server's IP address (not yours)</td>
+                <td>When the server checks for, or downloads, a new Android app version</td></tr>
+            <tr><td>The Operator's hosting, proxy or CDN<br><span class="dim">for example a reverse proxy or tunnel</span></td>
+                <td>Possibly all traffic, including your IP address and what you upload</td>
+                <td>Depends on how the Operator exposes the Instance</td></tr>
         </tbody>
     </table>
     </div>
-    <p>reverse geocoding is fully offline: no coordinate is sent anywhere to be named. the web app loads
-    no third-party javascript of its own; fonts and the map library are served from the instance.</p>
-    <p>the software does not sell data, does not run advertising or analytics, and does not train ai
-    models on your data.</p>
+    <div class="cl"><span class="cn">3.2</span>Reverse geocoding is performed offline; no coordinate is sent anywhere to be named. The web app loads no
+    third-party JavaScript of its own: fonts and the map library are served by the Instance.</div>
+    <div class="cl"><span class="cn">3.3</span>The Software does not sell Personal Data, does not run advertising or analytics, and does not train AI
+    models on your data.</div>
 </div>
 
 <div class="doc-card" id="security">
-    <h2><span class="section-num">4</span> security</h2>
-    <p>the software hashes passwords, supports two-factor authentication and emailed new-device codes,
-    rate-limits sign-in and password reset, and keeps users' data separate inside the app. sharing links can
-    be pin-protected and revoked. <strong>the software does not encrypt the database or uploaded files at
-    rest, and has no end-to-end encryption</strong>: anyone with access to the instance's server, disk or
-    backups can read the data. how well the server, network, backups and admin accounts are protected is the
-    operator's responsibility, not something the software can guarantee.</p>
+    <h2><span class="art-n">4.</span> Security</h2>
+    <div class="cl"><span class="cn">4.1</span>The Software hashes passwords, supports two-factor authentication and emailed new-device codes,
+    rate-limits sign-in and password reset, and keeps users' data separate within the application. Sharing links
+    may be protected by a PIN and may be revoked.</div>
+    <div class="cl"><span class="cn">4.2</span><strong>The Software does not encrypt the database or uploaded files at rest, and provides no end-to-end
+    encryption.</strong> Anyone with access to the Instance's server, disks or backups can read the data.</div>
+    <div class="cl"><span class="cn">4.3</span>The protection of the server, network, backups and administrator accounts is the responsibility of the
+    Operator. The Software cannot guarantee it.</div>
 </div>
 
 <div class="doc-card" id="retention">
-    <h2><span class="section-num">5</span> how long things are kept</h2>
-    <ul>
-        <li>your account and content: until you or the operator delete it. points removed in the map editor
-        are held in a recoverable trash for 30 days.</li>
-        <li>access log: {% if access_log_days %}{{ access_log_days }} days, then deleted automatically{% else %}no automatic deletion is set{% endif %}.
-        <strong>not removed when an account is deleted</strong>; the account is detached but the ip addresses stay until the period ends.</li>
-        <li>event log: {% if event_log_days %}{{ event_log_days }} days, then deleted automatically{% else %}no automatic deletion is set, so it can be kept indefinitely{% endif %}.
-        <strong>not removed when an account is deleted</strong>.</li>
-        <li>daily totals (no personal data): indefinitely.</li>
-        <li>server backups and copies held by providers in section 3: as long as the operator or provider
-        keeps them.</li>
-    </ul>
-    <p>deleting your account removes your account and its data from the live database. the exceptions are
-    the logs and backups above.</p>
+    <h2><span class="art-n">5.</span> Retention</h2>
+    <div class="cl"><span class="cn">5.1</span>Your account and content are kept until you or the Operator delete them. Points removed in the map editor
+    are held in a recoverable trash for 30 days.</div>
+    <div class="cl"><span class="cn">5.2</span>The access log is kept for: {% if access_log_days %}{{ access_log_days }} days, then deleted automatically{% else %}no automatic deletion is set{% endif %}.
+    <strong>It is not removed when an account is deleted</strong>: the account is detached, but IP addresses remain
+    until the period ends.</div>
+    <div class="cl"><span class="cn">5.3</span>The event log is kept for: {% if event_log_days %}{{ event_log_days }} days, then deleted automatically{% else %}no automatic deletion is set, so it can be kept indefinitely{% endif %}.
+    <strong>It is not removed when an account is deleted.</strong></div>
+    <div class="cl"><span class="cn">5.4</span>Daily totals (which contain no personal data) are kept indefinitely. Server backups, and copies held by
+    the providers in Schedule 1, are kept for as long as the Operator or provider keeps them.</div>
+    <div class="cl"><span class="cn">5.5</span>Deleting your account removes it and its data from the live database. The exceptions are the logs and
+    backups described above.</div>
 </div>
 
 <div class="doc-card" id="rights">
-    <h2><span class="section-num">6</span> your rights and choices</h2>
-    <p>you can do most of this in the app: download a full backup (json), or your history as csv or gpx;
-    edit or delete your data and points; delete your account; switch off health sync, ai, push, weather,
-    location sharing and family-circle sharing; unsubscribe from optional email.</p>
-    <p>for anything else, including access, correction, erasure, restriction, portability and objection
-    under the gdpr / uk gdpr, or the access, deletion, correction and opt-out rights under us state privacy
-    laws, <strong>contact the operator</strong>. the operator may need to confirm who you are first.
-    the roamly authors cannot act on requests about this instance because they hold no data from it. you
-    may also complain to your data-protection authority or state attorney general.</p>
+    <h2><span class="art-n">6.</span> Your Rights and Choices</h2>
+    <div class="cl"><span class="cn">6.1</span>In the app you can download a complete backup (JSON) or your history as CSV or GPX; edit or delete your
+    data and points; delete your account; switch off health sync, AI, push alerts, weather, location sharing and
+    family-circle sharing; and unsubscribe from optional email.</div>
+    <div class="cl"><span class="cn">6.2</span>For anything else, including rights of access, correction, erasure, restriction, portability and objection
+    under the GDPR and UK GDPR, or the rights of access, deletion, correction and opt-out under United States state
+    privacy laws, <strong>contact the Operator</strong>. The Operator may need to confirm your identity first.</div>
+    <div class="cl"><span class="cn">6.3</span>The Authors cannot act on requests about this Instance because they hold no data from it. You may also
+    complain to your data-protection authority or state attorney general.</div>
 </div>
 
 <div class="doc-card" id="cookies">
-    <h2><span class="section-num">7</span> cookies and local storage</h2>
-    <p>used only to make the app work; none is for advertising or tracking.</p>
+    <h2><span class="art-n">7.</span> Cookies and Local Storage</h2>
+    <div class="cl"><span class="cn">7.1</span>Cookies and local storage are used only to make the Software work. None is used for advertising or tracking.</div>
     <div class="table-responsive">
     <table class="doc-table">
-        <thead><tr><th>name</th><th>purpose</th><th>lasts</th></tr></thead>
+        <caption>Schedule 2 — Cookies and local storage</caption>
+        <thead><tr><th>Name</th><th>Purpose</th><th>Lasts</th></tr></thead>
         <tbody>
-            <tr><td><code>sessionid</code></td><td>keeps you signed in</td><td>30 days</td></tr>
-            <tr><td><code>csrftoken</code></td><td>protects forms against forged requests</td><td>about a year</td></tr>
-            <tr><td><code>roamly_device</code></td><td>remembers a verified device (skips the emailed code)</td><td>2 years</td></tr>
-            <tr><td><code>rly_tv</code></td><td>trip-blog visitors: their name, comments and reactions</td><td>2 years</td></tr>
-            <tr><td><code>roamly_*</code> (local storage), service worker cache</td><td>display preferences; faster loading</td><td>until you clear it</td></tr>
+            <tr><td><code>sessionid</code></td><td>Keeps you signed in</td><td>30 days</td></tr>
+            <tr><td><code>csrftoken</code></td><td>Protects forms against forged requests</td><td>About a year</td></tr>
+            <tr><td><code>roamly_device</code></td><td>Remembers a verified device (skips the emailed code)</td><td>2 years</td></tr>
+            <tr><td><code>rly_tv</code></td><td>Trip-blog visitors: their name, comments and reactions</td><td>2 years</td></tr>
+            <tr><td><code>roamly_*</code> (local storage) and service worker cache</td><td>Display preferences; faster loading</td><td>Until you clear it</td></tr>
         </tbody>
     </table>
     </div>
-    <p>a proxy or cdn in front of the instance, or turnstile if enabled, may set cookies of its own.</p>
+    <div class="cl"><span class="cn">7.2</span>A proxy or CDN in front of the Instance, or Turnstile if enabled, may set cookies of its own.</div>
 </div>
 
 <div class="doc-card" id="others">
-    <h2><span class="section-num">8</span> information about other people</h2>
-    <p>people who open a location-share link are recorded by username (if signed in) and time, not ip
-    address, in that list. trip-blog visitors are recorded by a cookie, the name they type, and their comments
-    and reactions; a visitor who subscribes to updates has their email address stored (confirmed by double
-    opt-in) and used only for those updates. the ip address of any visitor is in the access log. a family-circle
-    member's location is visible only to members once they have accepted and chosen to share. if you upload
-    photos, boarding passes or notes naming other people, you are responsible for having a good reason to
-    hold that information.</p>
+    <h2><span class="art-n">8.</span> Information About Other People</h2>
+    <div class="cl"><span class="cn">8.1</span>People who open a location-share link are recorded by username (if signed in) and time, not by IP address,
+    in that list. Trip-blog visitors are recorded by a cookie, the name they type, and their comments and
+    reactions. A visitor who subscribes to updates has their email address stored (confirmed by double opt-in) and
+    used only for those updates. The IP address of any visitor appears in the access log.</div>
+    <div class="cl"><span class="cn">8.2</span>A family-circle member's location is visible only to members, and only once they have accepted and chosen
+    to share.</div>
+    <div class="cl"><span class="cn">8.3</span>If you upload photos, boarding passes or notes that name other people, you are responsible for having a
+    good reason to hold that information.</div>
 </div>
 
 <div class="doc-card" id="contact">
-    <h2><span class="section-num">9</span> contact, and changes</h2>
-    <p>questions or requests about <em>your</em> data on this instance: {% if CONTACT_EMAIL %}<a href="mailto:{{ CONTACT_EMAIL }}">{{ CONTACT_EMAIL }}</a>{% else %}use the contact link on this site's <a href="{% url 'tracker:landing' %}">home page</a>, or ask the person who gave you access{% endif %}.
-    the operator may add their own policy or details to this page. this description is version
-    <strong>{{ LEGAL_VERSION }}</strong>; it changes when the software's behaviour does. software
-    questions can go to the <a href="https://github.com/waxn/roamly">project on github</a>, but please
-    don't post personal data there.</p>
+    <h2><span class="art-n">9.</span> Changes and Contact</h2>
+    <div class="cl"><span class="cn">9.1</span>Questions or requests about <em>your</em> data in this Instance: {% if CONTACT_EMAIL %}<a href="mailto:{{ CONTACT_EMAIL }}">{{ CONTACT_EMAIL }}</a>{% else %}use the contact link on this site's <a href="{% url 'tracker:landing' %}">home page</a>, or ask the person who gave you access{% endif %}.</div>
+    <div class="cl"><span class="cn">9.2</span>The Operator may add their own policy or details to this page. This description is version
+    <strong>{{ LEGAL_VERSION }}</strong> and changes when the Software's behaviour changes.</div>
+    <div class="cl"><span class="cn">9.3</span>Questions about the Software may be raised with the <a href="https://github.com/waxn/roamly">project on GitHub</a>.
+    Please do not post personal data there.</div>
 </div>
 
+</div>
 {% endwith %}
 {% endblock %}
