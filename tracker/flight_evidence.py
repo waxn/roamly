@@ -224,6 +224,17 @@ def _evaluate(t, run, logged_at, road_check, airport_check):
             break
     if 'cruise' not in reasons and len(live) == 1 and (t.dop[live[0]] or 0) >= CRUISE_MPS:
         reasons.append('cruise')
+    if 'cruise' not in reasons:
+        # Imported history has no Doppler: two fast hops in a row whose straight
+        # line across both is also fast. A teleport out and back fails the second.
+        for a, b, c in zip(live, live[1:], live[2:]):
+            if (t.dop[b] is None and t.dop[c] is None and t.hop[b] and t.hop[c]
+                    and t.hop[b] >= CRUISE_MPS and t.hop[c] >= CRUISE_MPS
+                    and t.ep[c] > t.ep[a]
+                    and _hav_m(t.fixes[a][1], t.fixes[a][2], t.fixes[c][1], t.fixes[c][2])
+                    / (t.ep[c] - t.ep[a]) >= 0.8 * CRUISE_MPS):
+                reasons.append('cruise')
+                break
     if any(t.alt[i] is not None and t.alt[i] >= HIGH_ALT_M and (t.v[i] or 0) >= HIGH_ALT_MIN_MPS
            for i in live):
         reasons.append('high')

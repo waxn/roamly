@@ -154,3 +154,16 @@ def test_a_repeat_after_landing_does_not_extend_the_flight():
     tr = _track(230.0, 300) + [(5000, 60.0, LON0, None, 5.0, 0.0), (5060, 60.0, LON0, None, 5.0, 0.0)]
     mask, _ = fe.flown_mask(tr)
     assert all(mask[:-2]) and not any(mask[-2:])
+
+
+def test_imported_history_with_no_doppler_is_flown_on_displacement():
+    tr = _track(230.0, 600, doppler=False)
+    assert all(fe.flown_mask(tr)[0])
+
+
+def test_a_teleport_out_and_back_is_not_a_flight():
+    # One glitched fix 150 km away between two honest ones: two fast hops, but the
+    # straight line across them goes nowhere.
+    tr = [(0, 44.0, -70.0, None, 5.0, None), (10, 45.35, -70.0, None, 5.0, None),
+          (20, 44.0001, -70.0, None, 5.0, None), (30, 44.0002, -70.0, None, 5.0, None)]
+    assert not any(fe.flown_mask(tr)[0])
