@@ -304,7 +304,7 @@ function clearPlaceFilter() {
 // recorded since the manual detection job last ran. map.html only; the editor
 // leaves TRANSPORT_FILTER_ENABLED off, so its own filters never pick this up.
 const TRANSPORT_FILTER_ENABLED = !!ROAMLY_MAP_CFG.transportFilter;
-const TRANSPORT_MODES = ['walk', 'cycle', 'vehicle', 'plane', 'still', 'none'];
+const TRANSPORT_MODES = ['walk', 'cycle', 'vehicle', 'plane', 'boat', 'still', 'none'];
 let transportModes = new Set(TRANSPORT_MODES);
 if (TRANSPORT_FILTER_ENABLED) {
     try {

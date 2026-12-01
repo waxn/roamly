@@ -908,8 +908,8 @@ function renderSpeed(d) {
     });
 }
 
-const MODE_LABEL = { still: 'Still', walk: 'Walking', cycle: 'Cycling', vehicle: 'Vehicle', plane: 'Flying' };
-const MODE_COLOR = { walk: '--clay-mint', cycle: '--clay-amber', vehicle: '--clay-sky', plane: '--clay-lavender', still: '--text-dim' };
+const MODE_LABEL = { still: 'Still', walk: 'Walking', cycle: 'Cycling', vehicle: 'Vehicle', plane: 'Flying', boat: 'Boat' };
+const MODE_COLOR = { walk: '--clay-mint', cycle: '--clay-amber', vehicle: '--clay-sky', plane: '--clay-lavender', boat: '--clay-coral', still: '--text-dim' };
 function renderMove(d) {
     const t = d.transport || {};
     const modes = (t.modes || []).filter(x => x.mode !== 'still' && x.km > 0);

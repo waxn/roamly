@@ -168,6 +168,7 @@ html[data-layout="chronicle"] [data-mode="walk"] { --tm-mode: var(--clay-mint, v
 html[data-layout="chronicle"] [data-mode="cycle"] { --tm-mode: var(--clay-amber, var(--text-muted)); }
 html[data-layout="chronicle"] [data-mode="vehicle"] { --tm-mode: var(--clay-sky, var(--text-muted)); }
 html[data-layout="chronicle"] [data-mode="plane"] { --tm-mode: var(--clay-lavender, var(--text-muted)); }
+html[data-layout="chronicle"] [data-mode="boat"] { --tm-mode: var(--clay-coral, var(--text-muted)); }
 
 html[data-layout="chronicle"] .lx-ch-tm-journal { margin-top: 16px; padding-left: 14px; border-left: 2px solid var(--border); }
 html[data-layout="chronicle"] .lx-ch-tm-journal-title { font-family: var(--font-display); font-size: 17px; font-weight: 500; color: var(--text); }
@@ -550,7 +551,7 @@ html[data-layout="chronicle"] .lx-ch-tm-grip[hidden] { display: none; }
             spark: '<path d="M12 3l1.9 4.6L18.5 9.5l-4.6 1.9L12 16l-1.9-4.6L5.5 9.5l4.6-1.9z"/><path d="M19 15l.8 1.7 1.7.8-1.7.8L19 20l-.8-1.7-1.7-.8 1.7-.8z"/>',
         };
         const svg = name => '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">' + (ICON[name] || '') + '</svg>';
-        const MODE_LABEL = { walk: 'On foot', cycle: 'Cycling', vehicle: 'Vehicle', plane: 'Flying' };
+        const MODE_LABEL = { walk: 'On foot', cycle: 'Cycling', vehicle: 'Vehicle', plane: 'Flying', boat: 'By boat' };
         const WORKOUT_LABEL = {
             running: 'Run', walking: 'Walk', biking: 'Ride', hiking: 'Hike', rowing: 'Row', swimming: 'Swim', workout: 'Workout',
         };
@@ -1524,6 +1525,7 @@ html[data-layout="chronicle"] .lx-ch-tm-grip[hidden] { display: none; }
                 cycle: token('--clay-amber', '#e0a84a'),
                 vehicle: token('--clay-sky', '#6aa6d8'),
                 plane: token('--clay-lavender', '#a58fd6'),
+                boat: token('--clay-coral', '#e08a7c'),
             };
             const light = document.documentElement.getAttribute('data-theme') === 'light';
             const qs = root.getAttribute('data-tile-qs') || '';
@@ -1619,7 +1621,7 @@ html[data-layout="chronicle"] .lx-ch-tm-grip[hidden] { display: none; }
                 if (!map.getLayer('dots')) map.addLayer({ id: 'dots', type: 'circle', source: 'dots',
                     paint: {
                         'circle-radius': ['interpolate', ['linear'], ['zoom']].concat(DOT_RADIUS[lsGet('roamly_dot_size', 'medium')] || DOT_RADIUS.medium),
-                        'circle-color': ['match', ['get', 'm'], 1, C.walk, 2, C.cycle, 3, C.vehicle, 4, C.plane, C.muted],
+                        'circle-color': ['match', ['get', 'm'], 1, C.walk, 2, C.cycle, 3, C.vehicle, 4, C.plane, 5, C.boat, C.muted],
                         'circle-opacity': 0.9,
                         'circle-stroke-color': C.bg,
                         'circle-stroke-width': ['interpolate', ['linear'], ['zoom'], 11, 0, 14, 0.75],

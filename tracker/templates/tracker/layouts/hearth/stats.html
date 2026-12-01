@@ -931,8 +931,8 @@ html[data-layout="hearth"] {
     /* ── How you travelled ─────────────────────────────────────────────── */
     // Populated by the "Detect Transport Modes" job in Settings → Background
     // Jobs; until that has run every point is unclassified and the card says so.
-    const TM_LABELS = { still: 'still', walk: 'walking', cycle: 'cycling', vehicle: 'vehicle', plane: 'flying' };
-    const TM_COLORS = { still: 'var(--text-dim)', walk: 'var(--clay-mint)', cycle: 'var(--clay-amber)', vehicle: 'var(--clay-sky)', plane: 'var(--clay-lavender)' };
+    const TM_LABELS = { still: 'still', walk: 'walking', cycle: 'cycling', vehicle: 'vehicle', plane: 'flying', boat: 'boat' };
+    const TM_COLORS = { still: 'var(--text-dim)', walk: 'var(--clay-mint)', cycle: 'var(--clay-amber)', vehicle: 'var(--clay-sky)', plane: 'var(--clay-lavender)', boat: 'var(--clay-coral)' };
 
     function tmNote(parts) {
         const n = el('div', 'lx-st-note');

@@ -78,7 +78,10 @@ def test_mode_filter_parsing():
     assert parse('modes=walk,bogus') == ('walk',)
     # Nothing ticked matches nothing, which is not the same as no filter.
     assert parse('modes=') == ()
-    assert parse('modes=still,walk,cycle,vehicle,plane,none') is None
+    assert parse('modes=still,walk,cycle,vehicle,plane,boat,none') is None
+    assert parse('modes=boat') == ('boat',)
+    # Every mode but boat is a narrowing: ferries are no longer inside 'vehicle'.
+    assert parse('modes=still,walk,cycle,vehicle,plane,none') == ('', 'cycle', 'plane', 'still', 'vehicle', 'walk')
 
 
 def test_track_narrows_to_the_chosen_modes(client, mixed):
