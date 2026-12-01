@@ -296,6 +296,28 @@
     .toc a { color: var(--text-dim); font-size: 0.8rem; font-weight: 700; text-decoration: none; }
     .toc a:hover { color: var(--primary); }
     .doc-card { scroll-margin-top: 70px; }
+
+    /* Formal legal-document layout (privacy policies): numbered articles with
+       numbered clauses (1.1, 1.2) and lettered sub-clauses, in running capitalised text. */
+    .legal-doc .doc-card h2 { font-size: 1.2rem; letter-spacing: 0; align-items: baseline; border-bottom: 1px solid var(--border-strong); padding-bottom: 0.6rem; margin-bottom: 1.1rem; }
+    .legal-doc .art-n { font-family: var(--font-mono); font-size: 0.85rem; color: var(--primary); min-width: 2.2rem; }
+    .legal-doc .cl { position: relative; padding-left: 3.4rem; color: var(--text-muted); line-height: 1.8; font-size: 0.975rem; margin-bottom: 0.8rem; }
+    .legal-doc .cl .cn { position: absolute; left: 0; top: 0; font-family: var(--font-mono); font-size: 0.8rem; color: var(--text-dim); font-weight: 600; }
+    .legal-doc .cl > ol, .legal-doc .cl > ul { margin: 0.5rem 0 0; padding-left: 1.5rem; }
+    .legal-doc .cl > ol { list-style: lower-alpha; }
+    .legal-doc .cl li { margin-bottom: 0.4rem; }
+    .legal-doc .cl dfn { font-style: normal; font-weight: 700; color: var(--text); }
+    .legal-doc .doc-card > p { padding-left: 3.4rem; }
+    .legal-doc .table-responsive, .legal-doc .callout { margin-left: 3.4rem; }
+    .legal-doc .doc-table caption { text-align: left; color: var(--text-dim); font-size: 0.78rem; letter-spacing: 0.08em; text-transform: uppercase; padding-bottom: 0.4rem; caption-side: top; }
+    .legal-doc .doc-table th { white-space: normal; }
+    .legal-doc .toc a { text-transform: none; }
+    .page-hero .updated strong { color: var(--text); }
+    @media (max-width: 600px) {
+        .legal-doc .cl { padding-left: 2.6rem; }
+        .legal-doc .doc-card > p { padding-left: 0; }
+        .legal-doc .table-responsive, .legal-doc .callout { margin-left: 0; }
+    }
     </style>
 </head>
 <body>
@@ -305,11 +327,11 @@
             <span class="nav-word">Roamly</span>
         </a>
         <div class="nav-links">
-            <a href="{% url 'tracker:landing' %}" class="btn btn-ghost">home</a>
+            <a href="{% url 'tracker:landing' %}" class="btn btn-ghost">Home</a>
             {% if user.is_authenticated %}
-                <a href="{% url 'tracker:map' %}" class="btn btn-primary">open app →</a>
+                <a href="{% url 'tracker:map' %}" class="btn btn-primary">Open app →</a>
             {% else %}
-                <a href="{% url 'tracker:signup' %}" class="btn btn-primary">get started →</a>
+                <a href="{% url 'tracker:signup' %}" class="btn btn-primary">Create an account →</a>
             {% endif %}
         </div>
     </nav>
@@ -326,13 +348,14 @@
     </div>
 
     <footer class="footer">
-        <div class="footer-left">roamly · gps you own · &copy; 2026</div>
+        <div class="footer-left">Roamly · GPS you own · &copy; 2026</div>
         <div class="footer-links">
-            <a href="https://github.com/waxn/roamly">source code</a>
-            <a href="{% url 'tracker:docs' %}">docs</a>
-            <a href="{% url 'tracker:terms' %}">terms</a>
-            <a href="{% url 'tracker:privacy' %}">privacy</a>
-            <a href="{% url 'tracker:notices' %}">notices</a>
+            <a href="https://github.com/waxn/roamly">Source code</a>
+            <a href="{% url 'tracker:get' %}">Quickstart</a>
+            <a href="{% url 'tracker:docs' %}">Docs</a>
+            <a href="{% url 'tracker:terms' %}">Terms</a>
+            <a href="{% url 'tracker:privacy' %}">Privacy</a>
+            <a href="{% url 'tracker:notices' %}">Notices</a>
         </div>
     </footer>
     {% if CUSTOM_JS_SNIPPET %}{{ CUSTOM_JS_SNIPPET|safe }}{% endif %}
