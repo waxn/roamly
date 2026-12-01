@@ -16,6 +16,7 @@ _PATH = os.path.join(os.path.dirname(__file__), 'static', 'tracker', 'data', 'ai
 _lock = threading.Lock()
 _by_code = None
 _grid = None  # (int lat, int lon) -> large/medium IATA airports, for nearest()
+_grid_all = None  # same, but every IATA airport including small fields, for near_any()
 
 
 def _load():
@@ -31,6 +32,7 @@ def _load():
             except (OSError, ValueError):
                 rows = []
             grid = {}
+            grid_all = {}
             for row in rows:
                 iata, icao, name, city, cc, lat, lon = row[:7]
                 size = row[7] if len(row) > 7 else 0
@@ -40,10 +42,12 @@ def _load():
                     idx.setdefault(icao, rec)
                 if iata:
                     idx[iata] = rec  # IATA wins a 3-letter clash with an ICAO
+                    grid_all.setdefault((math.floor(lat), math.floor(lon)), []).append(rec)
                     if size:
                         grid.setdefault((math.floor(lat), math.floor(lon)), []).append(rec)
-            global _grid
+            global _grid, _grid_all
             _grid = grid
+            _grid_all = grid_all
             _by_code = idx
     return _by_code
 
@@ -86,6 +90,26 @@ def nearest(lat, lon):
                 if best_key is None or key < best_key:
                     best, best_key = a, key
     return best
+
+
+def near_any(lat, lon, km=4.0):
+    """True when any IATA airport, whatever its size, is within `km` of a position.
+
+    `nearest` leaves small fields out on purpose: in a city they sit close enough
+    to ordinary streets to claim a fix. This is for the one question where a small
+    field matters — whether a fast journey began and ended at an airfield — and it
+    is only ever asked of a journey's two ends, never of a single point.
+    """
+    _load()
+    if lat is None or lon is None or not _grid_all:
+        return False
+    gy, gx = math.floor(lat), math.floor(lon)
+    for dy in (-1, 0, 1):
+        for dx in (-1, 0, 1):
+            for a in _grid_all.get((gy + dy, ((gx + dx + 180) % 360) - 180), ()):
+                if great_circle_km(lat, lon, a['lat'], a['lon']) <= km:
+                    return True
+    return False
 
 
 def great_circle_km(lat1, lon1, lat2, lon2):
