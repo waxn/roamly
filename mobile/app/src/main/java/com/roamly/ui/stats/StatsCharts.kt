@@ -252,7 +252,7 @@ internal fun YearHeatmap(d: DistanceResponse) {
 }
 
 private fun modeLabel(m: String?) = when (m) {
-    "still" -> "Still"; "walk" -> "Walking"; "cycle" -> "Cycling"; "vehicle" -> "Vehicle"; "plane" -> "Flying"
+    "still" -> "Still"; "walk" -> "Walking"; "cycle" -> "Cycling"; "vehicle" -> "Vehicle"; "plane" -> "Flying"; "boat" -> "Boat"
     else -> m.orEmpty().replaceFirstChar { it.uppercase() }
 }
 

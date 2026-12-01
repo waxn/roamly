@@ -36,7 +36,10 @@ data class MapLayers(
     ).joinToString(";") { (k, v) -> "$k=${if (v) 1 else 0}" } + ";modes=" + TRANSPORT_MODES.filter { it in modes }.joinToString(",")
 
     companion object {
-        val TRANSPORT_MODES = listOf("walk", "cycle", "vehicle", "plane", "still", "none")
+        val TRANSPORT_MODES = listOf("walk", "cycle", "vehicle", "plane", "boat", "still", "none")
+
+        /** Every mode there was before "boat": a saved set equal to this was "show everything". */
+        private val MODES_BEFORE_BOAT = setOf("walk", "cycle", "vehicle", "plane", "still", "none")
 
         /** Tolerant: unknown keys are ignored and missing ones keep their defaults. */
         fun decode(raw: String?): MapLayers {
@@ -48,6 +51,9 @@ data class MapLayers(
             val d = MapLayers()
             fun flag(k: String, def: Boolean) = kv[k]?.let { it == "1" } ?: def
             val modes = kv["modes"]?.split(',')?.map { it.trim() }?.filter { it in TRANSPORT_MODES }?.toSet()
+                // The app saves its mode set even when nothing is filtered; without this,
+                // everyone who had every mode on would stop seeing boats after the update.
+                ?.let { if (it == MODES_BEFORE_BOAT) it + "boat" else it }
             return MapLayers(
                 fog = flag("fog", d.fog),
                 filledGaps = flag("gaps", d.filledGaps),

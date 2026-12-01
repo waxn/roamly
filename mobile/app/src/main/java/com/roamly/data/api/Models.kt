@@ -23,7 +23,7 @@ data class LocationPoint(
     val deviceId: String? = null,
     /** 'suspect' when the quality scan flagged the fix (map "hide outliers"). */
     val flag: String? = null,
-    /** walk / cycle / vehicle / plane / still, or blank before detection ran. */
+    /** walk / cycle / vehicle / plane / boat / still, or blank before detection ran. */
     @SerializedName("transport_mode") val transportMode: String? = null,
 )
 

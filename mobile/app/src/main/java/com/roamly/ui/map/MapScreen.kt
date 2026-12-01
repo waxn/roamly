@@ -645,7 +645,7 @@ private fun RangePickerDialog(onDismiss: () -> Unit, onPick: (DateRange) -> Unit
 
 private val TRANSPORT_LABELS = mapOf(
     "walk" to "Walk", "cycle" to "Cycle", "vehicle" to "Vehicle",
-    "plane" to "Plane", "still" to "Still", "none" to "Unclassified",
+    "plane" to "Plane", "boat" to "Boat", "still" to "Still", "none" to "Unclassified",
 )
 
 /**
