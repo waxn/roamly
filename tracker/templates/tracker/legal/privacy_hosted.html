@@ -1,418 +1,412 @@
 {% extends 'tracker/legal/base.html' %}
 {% block doc_title %}Privacy Policy{% endblock %}
-{% block doc_heading %}privacy policy{% endblock %}
+{% block doc_heading %}Privacy Policy{% endblock %}
+{% block doc_updated %}<p class="updated">Hosted service · Version <strong>{{ LEGAL_VERSION }}</strong> · Effective on the date of that version</p>{% endblock %}
 {% block doc_toc %}
-<nav class="toc" aria-label="sections">
-    <a href="#summary">summary</a><a href="#who">who we are</a><a href="#collect">what we collect</a>
-    <a href="#use">how we use it</a><a href="#sharing">who gets it</a><a href="#security">security</a>
-    <a href="#retention">retention</a><a href="#rights">your rights</a><a href="#children">age</a>
-    <a href="#transfers">where it's stored</a><a href="#cookies">cookies</a><a href="#others">other people</a>
-    <a href="#changes">changes</a><a href="#contact">contact</a>
+<nav class="toc" aria-label="Articles">
+    <a href="#summary">1. Material Risks</a><a href="#who">2. Operator and Scope</a><a href="#collect">3. Information Collected</a>
+    <a href="#use">4. Purposes</a><a href="#sharing">5. Disclosures</a><a href="#security">6. Security</a>
+    <a href="#retention">7. Retention</a><a href="#rights">8. Your Rights</a><a href="#children">9. Age</a>
+    <a href="#transfers">10. Transfers</a><a href="#cookies">11. Cookies</a><a href="#others">12. Other People</a>
+    <a href="#changes">13. Changes</a><a href="#contact">14. Contact</a>
 </nav>
 {% endblock %}
 
 {% block doc_body %}
 {% with op=LEGAL_OPERATOR_NAME|default:"the operator of this service" %}
+<div class="legal-doc">
 
 <div class="doc-card" id="summary">
-    <h2><span class="section-num">1</span> the short version</h2>
+    <h2><span class="art-n">1.</span> Summary of Material Risks</h2>
     <div class="callout warn">
-        <p><strong>please read this part.</strong> this is a small service run by one person, on one
-        shared server. that has real consequences for your privacy:</p>
+        <p><strong>Please read this Article.</strong> This is a small service run by one person on one shared
+        server. That has real consequences for your privacy:</p>
         <ul>
-            <li><strong>your data is not encrypted at rest.</strong> your locations, journals, photos and
-            settings sit in a database and on disk in readable form. the connection to your browser or
-            phone is encrypted (https), but the stored data is not.</li>
-            <li><strong>the operator can read everything you store here</strong>, including your full
-            location history. there is no end-to-end encryption.</li>
-            <li><strong>the server is shared:</strong> it also hosts other software and services.</li>
-            <li><strong>cloudflare sits in front of the service</strong> and can see your traffic as it passes through.</li>
-            <li>the service is for <strong>adults only (18+)</strong>.</li>
+            <li><strong>Your data is not encrypted at rest.</strong> Your locations, journals, photos and settings
+            are held in a database and on disk in readable form. The connection to your browser or phone is
+            encrypted (HTTPS); the stored data is not.</li>
+            <li><strong>The Operator can read everything you store here</strong>, including your complete location
+            history. There is no end-to-end encryption.</li>
+            <li><strong>The server is shared:</strong> it also hosts other software and services.</li>
+            <li><strong>Cloudflare sits in front of the Service</strong> and can see your traffic as it passes through.</li>
+            <li>The Service is for <strong>adults only (18 or older)</strong>.</li>
         </ul>
-        <p>if that is not acceptable for the data you want to keep, don't put it here. you can
-        <a href="https://github.com/waxn/roamly">run roamly yourself</a> instead.</p>
+        <p>If that is not acceptable for the data you wish to keep, do not store it here. You may
+        <a href="https://github.com/waxn/roamly">run Roamly yourself</a> instead.</p>
     </div>
-    <p>what we do not do: we don't sell your data, we don't share it for advertising, we don't run
-    ad trackers{% if not CUSTOM_JS_SNIPPET %} or analytics{% endif %} of our own, and we don't build profiles of you. location data and health
-    data are sensitive, and we treat them that way.</p>
+    <div class="cl"><span class="cn">1.1</span>The Operator does not sell your data, does not share it for advertising, does not run advertising trackers{% if not CUSTOM_JS_SNIPPET %} or analytics{% endif %} of its own, and does not build profiles of you. Location data and health data are sensitive, and the Operator treats them accordingly.</div>
 </div>
 
 <div class="doc-card" id="who">
-    <h2><span class="section-num">2</span> who we are, and what this covers</h2>
-    <p>this roamly service is operated by <strong>{{ op }}</strong> (“<strong>we</strong>”,
-    “<strong>us</strong>”), an individual, not a company. for the data you put into this service, we
-    are the “controller” (in gdpr terms) or the “business” (in us state-law terms). contact details are
-    in <a href="#contact">section 14</a>.</p>
-    <p>this policy covers this service only: the website, the android app, the tracker api, and the
-    optional hardware tracker, as used against this server. it does not cover roamly copies run by other
-    people. those are separate services with their own operators, and the roamly authors have no access
-    to them.</p>
-    <p>the roamly software is open source (<a href="https://github.com/waxn/roamly">source code</a>).
-    that makes the code public. it does not make anyone's data public.</p>
+    <h2><span class="art-n">2.</span> The Operator and the Scope of this Policy</h2>
+    <div class="cl"><span class="cn">2.1</span>This Roamly service (the “Service”) is operated by <strong>{{ op }}</strong> (the “Operator”), an
+    individual and not a company. For the data you put into the Service, the Operator is the “controller” (under
+    the GDPR) or the “business” (under United States state privacy laws). Contact details are in
+    <a href="#contact">Article 14</a>.</div>
+    <div class="cl"><span class="cn">2.2</span>This Policy covers the Service only: the website, the Android app, the tracker API and the optional
+    hardware tracker, as used against this server. It does not cover copies of Roamly run by other people. Those
+    are separate services with their own operators, and the Roamly authors have no access to them.</div>
+    <div class="cl"><span class="cn">2.3</span>The Roamly software is open source (<a href="https://github.com/waxn/roamly">source code</a>). That makes
+    the code public. It does not make anyone's data public.</div>
 </div>
 
 <div class="doc-card" id="collect">
-    <h2><span class="section-num">3</span> what we collect</h2>
-    <p>everything below is collected only if you use the feature it belongs to. we list it all so
-    nothing is a surprise.</p>
-
-    <h3>account</h3>
-    <ul>
-        <li>username, password (stored only as a salted hash), and an email address if you give one
-        (required when this service has email turned on).</li>
-        <li>if you turn on two-factor authentication: the authenticator secret and hashed backup codes.</li>
-        <li>api keys you create, and a hashed token for each device you've signed in from (so we can
-        recognise it).</li>
-        <li>your settings and preferences.</li>
-        <li>third-party credentials you choose to enter, such as an ai provider key, a map token, a
-        zepp token or an s3 key. <strong>these are stored in the database as you entered them, without
-        extra encryption</strong>. only enter credentials you could rotate if they leaked.</li>
-        <li>the date you accepted these terms and our policy, and the version you accepted.</li>
-    </ul>
-
-    <h3>location and movement</h3>
-    <ul>
-        <li>gps fixes sent by the android app, the hardware tracker, or apps like gpslogger and owntracks,
-        or that you import from files: latitude, longitude, time, altitude, speed, heading, accuracy,
-        battery level and the device name.</li>
-        <li>things we work out from your fixes: visits and stays, places, distances, transport mode
-        (walking, driving, flying…), snapped road routes, time zones, and city / state / country names. the
-        naming is done offline on our server; coordinates are not sent anywhere to be named.</li>
-        <li>activities you record, flights you log (including flight numbers, airports, times and, if you
-        scan one, <strong>boarding-pass data such as your name, booking reference and seat</strong>), and
-        places you save.</li>
-        <li>mobile-signal data, if you enable it: cell tower ids, carrier and signal strength. the android
-        app also holds permissions for bluetooth (to pair a hardware tracker), phone state and camera
-        (to scan boarding passes), and media location (to read where a photo was taken).</li>
-    </ul>
-
-    <h3>health and activity data (optional, off until you connect it)</h3>
-    <ul>
-        <li>steps, distance, calories and exercise sessions, read from android health connect, from a zepp /
-        amazfit account you connect, or from files you import.</li>
-    </ul>
-
-    <h3>things you write and upload</h3>
-    <ul>
-        <li>journal entries and day notes, adventure and trip-blog posts, comments, photos and videos
-        (including the time and location stored inside photos), and the names you give things.</li>
-        <li>messages you send to the optional ai assistant, and the answers it returns, if you use it.</li>
-    </ul>
-
-    <h3>sharing with other people</h3>
-    <ul>
-        <li>family circles you join: your membership, whether you share your live location, and shared
-        places (geofences) and the alerts you've chosen. if you share, other members of that circle can see
-        your live position.</li>
-        <li>location-share links and trip-blog links you create, and who opened them (see
-        <a href="#others">section 12</a>).</li>
-        <li>a push-notification token for each phone, so alerts can reach it.</li>
-    </ul>
-
-    <h3>technical and security logs</h3>
-    <ul>
-        <li><strong>access log:</strong> for each request, your ip address, the page or endpoint, method,
-        result, response time, your browser or app identifier (“user agent”), the time, and your account if
-        you were signed in. map-tile and static-file requests are left out.</li>
-        <li><strong>event log:</strong> sign-ins, failed sign-ins, sign-ups, sign-outs, account and data
-        deletions, key creation, admin actions and server errors, each with your ip address and, where
-        relevant, your username.</li>
-        <li><strong>daily totals:</strong> counts of requests, unique visitors, sign-ins and errors per day.
-        these contain no ip addresses or usernames.</li>
-        <li>the country of each ip address is looked up offline, using a database on our server, to show
-        the operator where visitors come from.</li>
-        <li>short-lived data in a memory cache: rate-limit counters, one-time email codes (15 minutes) and
-        copies of computed results.</li>
-    </ul>
-
-    <h3>what cloudflare sees</h3>
-    <p>everything in the log list above and more, because all traffic passes through it. see
-    <a href="#sharing">section 5</a>.</p>
+    <h2><span class="art-n">3.</span> Information Collected</h2>
+    <div class="cl"><span class="cn">3.1</span>Each item below is collected only if you use the feature it belongs to.</div>
+    <div class="cl"><span class="cn">3.2</span><strong>Account data:</strong>
+        <ol>
+            <li>a username; a password (stored only as a salted hash); and an email address if you provide one
+            (required when the Service has email enabled);</li>
+            <li>if you enable two-factor authentication, the authenticator secret and hashed backup codes;</li>
+            <li>API keys you create, and a hashed token for each device you have signed in from;</li>
+            <li>your settings and preferences;</li>
+            <li>third-party credentials you choose to enter, such as an AI provider key, a map token, a Zepp token
+            or an S3 key, which are <strong>stored in the database as entered, without extra encryption</strong>
+            (enter only credentials you could rotate if they leaked); and</li>
+            <li>the date you accepted the Terms and this Policy, and the version you accepted.</li>
+        </ol></div>
+    <div class="cl"><span class="cn">3.3</span><strong>Location and movement data:</strong>
+        <ol>
+            <li>GPS fixes sent by the Android app, the hardware tracker or apps such as GPSLogger and OwnTracks, or
+            imported from files: latitude, longitude, time, altitude, speed, heading, accuracy, battery level and
+            device name;</li>
+            <li>information derived from your fixes: visits and stays, places, distances, transport mode, snapped
+            road routes, time zones, and city, state and country names (naming is performed offline on the server;
+            coordinates are not sent anywhere to be named);</li>
+            <li>activities you record, flights you log (including flight numbers, airports and times and, if you scan
+            one, <strong>boarding-pass data such as your name, booking reference and seat</strong>), and places you
+            save; and</li>
+            <li>mobile-signal data, if you enable it: cell tower IDs, carrier and signal strength. The Android app
+            also holds permissions for Bluetooth (to pair a hardware tracker), phone state and camera (to scan
+            boarding passes) and media location (to read where a photo was taken).</li>
+        </ol></div>
+    <div class="cl"><span class="cn">3.4</span><strong>Health and activity data</strong> (optional; off until you connect it): steps, distance, calories
+    and exercise sessions read from Android Health Connect, a Zepp / Amazfit account you connect, or files you
+    import.</div>
+    <div class="cl"><span class="cn">3.5</span><strong>Content you write and upload:</strong> journal entries and day notes, adventure and trip-blog
+    posts, comments, photos and videos (including the time and location embedded in photos), the names you give
+    things, and messages you send to the optional AI assistant together with its answers.</div>
+    <div class="cl"><span class="cn">3.6</span><strong>Sharing data:</strong> family circles you join (membership, whether you share your live location,
+    shared places and the alerts you chose); location-share and trip-blog links you create and who opened them
+    (<a href="#others">Article 12</a>); and a push-notification token for each phone.</div>
+    <div class="cl"><span class="cn">3.7</span><strong>Technical and security logs:</strong>
+        <ol>
+            <li><em>access log</em>: for each request, your IP address, the page or endpoint, method, result,
+            response time, user agent, time and your account if signed in (map-tile and static-file requests are
+            excluded);</li>
+            <li><em>event log</em>: sign-ins, failed sign-ins, sign-ups, sign-outs, account and data deletions, key
+            creation, administrator actions and server errors, with your IP address and, where relevant, username;</li>
+            <li><em>daily totals</em>: counts of requests, unique visitors, sign-ins and errors, containing no IP
+            addresses or usernames;</li>
+            <li>the country of each IP address, looked up offline; and</li>
+            <li>a short-lived memory cache holding rate-limit counters, one-time email codes (15 minutes) and copies
+            of computed results.</li>
+        </ol></div>
+    <div class="cl"><span class="cn">3.8</span><strong>What Cloudflare sees:</strong> everything in the log list above and more, because all traffic
+    passes through it (<a href="#sharing">Article 5</a>).</div>
 </div>
 
 <div class="doc-card" id="use">
-    <h2><span class="section-num">4</span> how we use it, and our legal basis</h2>
+    <h2><span class="art-n">4.</span> Purposes and Legal Bases</h2>
+    <div class="cl"><span class="cn">4.1</span>The Operator processes Personal Data for the purposes and on the legal bases (GDPR and UK GDPR) in the
+    table below.</div>
     <div class="table-responsive">
     <table class="doc-table">
-        <thead><tr><th>why</th><th>what data</th><th>legal basis (gdpr / uk gdpr)</th></tr></thead>
+        <caption>Purposes and legal bases</caption>
+        <thead><tr><th>Purpose</th><th>Data</th><th>Legal basis</th></tr></thead>
         <tbody>
-            <tr><td>run the service you signed up for: store, show, map, export and share your data</td>
-                <td>account, location, content, sharing data</td><td>contract: it is the service itself</td></tr>
-            <tr><td>sign-in security, rate limits, spam and abuse prevention, fixing errors</td>
-                <td>ip address, user agent, event and access logs</td><td>legitimate interests: keeping the service safe and working</td></tr>
-            <tr><td>email: sign-up codes, new-device codes, password resets and, only if you opt in, summaries and alerts</td>
-                <td>email address, content you ask us to summarise</td><td>contract; consent for optional summaries and alerts</td></tr>
-            <tr><td>optional features: health sync, ai assistant, push alerts, weather, flight lookups, backups</td>
-                <td>only the data each feature needs</td><td><strong>consent</strong>: you switch these on, and you can switch them off</td></tr>
-            <tr><td>comply with law and answer valid legal requests</td>
-                <td>whatever the law requires</td><td>legal obligation</td></tr>
-            <tr><td>enforce our terms, defend legal claims</td>
-                <td>relevant account and log data</td><td>legitimate interests</td></tr>
+            <tr><td>Provide the Service you signed up for: store, display, map, export and share your data</td>
+                <td>Account, location, content and sharing data</td><td>Contract: it is the Service itself</td></tr>
+            <tr><td>Sign-in security, rate limits, spam and abuse prevention, fixing errors</td>
+                <td>IP address, user agent, event and access logs</td><td>Legitimate interests: keeping the Service safe and working</td></tr>
+            <tr><td>Email: sign-up codes, new-device codes, password resets and, only if you opt in, summaries and alerts</td>
+                <td>Email address; content you ask the Operator to summarise</td><td>Contract; consent for optional summaries and alerts</td></tr>
+            <tr><td>Optional features: health sync, AI assistant, push alerts, weather, flight lookups, road snapping, backups</td>
+                <td>Only the data each feature needs</td><td><strong>Consent</strong>: you switch these on and may switch them off</td></tr>
+            <tr><td>Comply with law and answer valid legal requests</td>
+                <td>Whatever the law requires</td><td>Legal obligation</td></tr>
+            <tr><td>Enforce the Terms and defend legal claims</td>
+                <td>Relevant account and log data</td><td>Legitimate interests</td></tr>
         </tbody>
     </table>
     </div>
-    <p>we do <strong>not</strong>: sell personal information, “share” it for cross-context behavioural
-    advertising, use it to train ai models, or make automated decisions that have legal or similarly
-    significant effects on you. if you use the ai assistant, the model that answers is run by the provider
-    you configured, not by us.</p>
-    <p><strong>sensitive data.</strong> precise location and health data are sensitive personal data in
-    many laws. we use them only to provide the features you use. we ask for your consent in the app and
-    settings before collecting health data, and you can withdraw consent at any time by turning the feature
-    off and deleting the data. some us states (for example washington, nevada and connecticut) have special
-    “consumer health data” rules. we do not claim to meet every state's rules; if you are covered by one and
-    have a concern, contact us.</p>
+    <div class="cl"><span class="cn">4.2</span>The Operator does <strong>not</strong> sell personal information, “share” it for cross-context behavioural
+    advertising, use it to train AI models, or make automated decisions with legal or similarly significant
+    effects on you. If you use the AI assistant, the model that answers is run by the provider you configured, not
+    by the Operator.</div>
+    <div class="cl"><span class="cn">4.3</span><strong>Sensitive data.</strong> Precise location and health data are sensitive personal data under many
+    laws. The Operator uses them only to provide the features you use, and asks for your consent in the app and
+    settings before collecting health data. You may withdraw consent at any time by turning the feature off and
+    deleting the data. Some US states (for example Washington, Nevada and Connecticut) have special “consumer
+    health data” rules; the Operator does not claim to meet every state's rules and invites you to make contact if
+    you are covered by one and have a concern.</div>
 </div>
 
 <div class="doc-card" id="sharing">
-    <h2><span class="section-num">5</span> who gets your data</h2>
-    <p>no one gets your data unless you share it or one of the services below needs it to work.
-    “optional” means it only happens if you (or the operator) turn it on.</p>
+    <h2><span class="art-n">5.</span> Who Receives Your Data</h2>
+    <div class="cl"><span class="cn">5.1</span>No one receives your data unless you share it or one of the services in Schedule 1 needs it to work.
+    “Optional” means that it happens only if you (or the Operator) switch it on.</div>
     <div class="table-responsive">
     <table class="doc-table">
-        <thead><tr><th>who</th><th>what they get</th><th>when</th></tr></thead>
+        <caption>Schedule 1 — Recipients</caption>
+        <thead><tr><th>Recipient</th><th>What it receives</th><th>When</th></tr></thead>
         <tbody>
             <tr>
-                <td><strong>cloudflare</strong><br><span class="dim">tunnel, dns, ddos protection</span></td>
-                <td><strong>all of your traffic to this service.</strong> your connection is encrypted between you and cloudflare, then carried to our server over the tunnel. cloudflare ends that encryption, so it can technically read requests and responses: your ip address, cookies, the locations your phone uploads, what you write. cloudflare handles this under <a href="https://www.cloudflare.com/privacypolicy/">its own policy</a></td>
-                <td><strong>always.</strong> the service is only reachable through it</td>
+                <td><strong>Cloudflare</strong><br><span class="dim">tunnel, DNS, DDoS protection</span></td>
+                <td><strong>All of your traffic to the Service.</strong> Your connection is encrypted between you and Cloudflare, then carried to the Operator's server over a tunnel. Cloudflare ends that encryption, so it can technically read requests and responses: your IP address, cookies, the locations your phone uploads and what you write. Cloudflare handles this under <a href="https://www.cloudflare.com/privacypolicy/">its own privacy policy</a></td>
+                <td><strong>Always.</strong> The Service is reachable only through it</td>
             </tr>
             <tr>
-                <td><strong>cloudflare turnstile</strong><br><span class="dim">captcha</span></td>
-                <td>your ip address and browser characteristics</td>
-                <td>on the sign-in and sign-up pages if the operator turns it on</td>
+                <td><strong>Cloudflare Turnstile</strong><br><span class="dim">CAPTCHA</span></td>
+                <td>Your IP address and browser characteristics</td>
+                <td>On the sign-in and sign-up pages if the Operator enables it</td>
             </tr>
             <tr>
-                <td><strong>google firebase cloud messaging</strong><br><span class="dim">push notifications</span></td>
-                <td>a token for your phone, and the text of each alert. <strong>for family-circle alerts that text names people and places</strong> (for example “name arrived at school”). google handles it under <a href="https://policies.google.com/privacy">its own policy</a></td>
-                <td>on the android app, if push is set up on this service</td>
+                <td><strong>Google Firebase Cloud Messaging</strong><br><span class="dim">push notifications</span></td>
+                <td>A token for your phone and the text of each alert. <strong>For family-circle alerts that text names people and places</strong> (for example “Name arrived at school”). Google handles it under <a href="https://policies.google.com/privacy">its own policy</a></td>
+                <td>On the Android app, if push is set up on the Service</td>
             </tr>
             <tr>
-                <td><strong>google play services</strong><br><span class="dim">android app only</span></td>
-                <td>the app uses google's fused-location service and an on-device barcode scanner. positions are read on your phone; the app sends them only to this service. google's own terms and your phone's location settings govern those components</td>
-                <td>on the android app</td>
+                <td><strong>Google Play services</strong><br><span class="dim">Android app only</span></td>
+                <td>The app uses Google's fused-location service and an on-device barcode scanner. Positions are read on your phone and sent only to the Service. Google's terms and your phone's location settings govern those components</td>
+                <td>On the Android app</td>
             </tr>
             <tr>
-                <td><strong>map tile providers</strong><br><span class="dim">carto, esri, openstreetmap, and mapbox / maptiler / others if a key is set</span></td>
-                <td>the tiles you view, which show roughly where you are looking, plus your browser's or phone's ip address. your <em>stored</em> locations are not sent; the map is drawn on your device</td>
-                <td><strong>on by default</strong>, whenever you open a map. see <a href="https://osmfoundation.org/wiki/Privacy_Policy">osm</a> and <a href="https://carto.com/privacy">carto</a></td>
+                <td><strong>Map tile providers</strong><br><span class="dim">CARTO, Esri, OpenStreetMap and other basemaps offered in the app; Mapbox, MapTiler, Thunderforest and Stadia Maps where a key is set</span></td>
+                <td>The tiles you view, which show roughly where you are looking, plus your browser's or phone's IP address. Your <em>stored</em> locations are not sent; the map is drawn on your device</td>
+                <td><strong>On by default</strong>, whenever you open a map. See <a href="https://osmfoundation.org/wiki/Privacy_Policy">OSM</a> and <a href="https://carto.com/privacy">CARTO</a></td>
             </tr>
             <tr>
-                <td><strong>overpass api mirrors</strong><br><span class="dim">openstreetmap data</span></td>
-                <td>bounding boxes of areas that users of this service have travelled through, and names of towns. these are not tied to your account, but they do reveal that someone was there</td>
-                <td>when the operator downloads road, subway or place data; enabled by default</td>
+                <td><strong>MapLibre font server</strong><br><span class="dim">demotiles.maplibre.org</span></td>
+                <td>The label-font ranges a map style requests, and your browser's IP address</td>
+                <td>Whenever a map style that uses it is opened</td>
             </tr>
             <tr>
-                <td><strong>open-meteo</strong><br><span class="dim">weather</span></td>
-                <td>a location rounded to about 1 km and a date</td>
-                <td><strong>on by default</strong>, when you open a journal day with no weather. you can turn it off in the journals settings</td>
+                <td><strong>Overpass API mirrors</strong><br><span class="dim">OpenStreetMap data</span></td>
+                <td>Bounding boxes of areas that users of the Service have travelled through, and names of towns. These are not tied to your account, but they do reveal that someone was there</td>
+                <td>When the Operator downloads road, subway or place data; enabled by default</td>
             </tr>
             <tr>
-                <td><strong>flight data services</strong><br><span class="dim">aerodatabox, opensky network</span></td>
-                <td>a flight number and date, or an aircraft identifier, airport and time window. these requests come from the server with the operator's key, not tied to your name</td>
-                <td>when you look up or save a flight</td>
+                <td><strong>geoBoundaries</strong><br><span class="dim">hosted on GitHub</span></td>
+                <td>A country code and administrative level; the server's IP address</td>
+                <td>When an administrator imports boundary data</td>
             </tr>
             <tr>
-                <td><strong>your ai provider</strong><br><span class="dim">any openai-compatible service you configure</span></td>
-                <td><strong>your location history, visits, health summaries and, if you allow it, journal text.</strong> this is the largest disclosure the service can make, and it goes wherever you point it. their policy applies, not ours</td>
-                <td><strong>optional, off by default</strong>: ai ask, ai summaries and emails, journal titles, recaps</td>
+                <td><strong>Open-Meteo</strong><br><span class="dim">weather</span></td>
+                <td>A location rounded to about 1 km and a date</td>
+                <td><strong>On by default</strong>, when you open a journal day with no weather. You can turn it off in the journals settings</td>
             </tr>
             <tr>
-                <td><strong>zepp / amazfit</strong></td>
-                <td>your zepp token and account id, and the health data they return</td>
-                <td>optional, only if you connect a zepp account</td>
+                <td><strong>Road-snapping and routing service</strong><br><span class="dim">Mapbox, or an OSRM server whose address is set in an account's settings</span></td>
+                <td>The coordinates of points being snapped to roads, or of the start and end of a route being filled in. If you enter a Mapbox token for maps, it may also be used for snapping</td>
+                <td>When road snapping or gap filling runs and no downloaded local road data is available, if a Mapbox token or OSRM address is set</td>
             </tr>
             <tr>
-                <td><strong>your s3 storage provider</strong></td>
-                <td>a full backup of your data and optionally your photos</td>
-                <td>optional, only if you configure automatic backups</td>
+                <td><strong>Flight data services</strong><br><span class="dim">AeroDataBox, OpenSky Network</span></td>
+                <td>A flight number and date, or an aircraft identifier, airport and time window. These requests come from the server with the Operator's key and are not tied to your name</td>
+                <td>When you look up or save a flight</td>
             </tr>
             <tr>
-                <td><strong>email provider</strong></td>
-                <td>your email address and the content of emails we send you</td>
-                <td>only if email is enabled on this service</td>
+                <td><strong>Your AI provider</strong><br><span class="dim">any OpenAI-compatible service you configure</span></td>
+                <td><strong>Your location history, visits, health summaries and, if you allow it, journal text.</strong> This is the largest disclosure the Service can make, and it goes wherever you point it. Their policy applies, not the Operator's</td>
+                <td><strong>Optional, off by default:</strong> AI Ask, AI summaries and emails, journal titles, recaps</td>
             </tr>
             <tr>
-                <td><strong>github</strong></td>
-                <td>the server's ip address (not yours)</td>
-                <td>when the server checks for a new android app version</td>
+                <td><strong>Zepp / Amazfit</strong></td>
+                <td>Your Zepp token and account ID, and the health data they return</td>
+                <td>Optional, only if you connect a Zepp account</td>
             </tr>
             <tr>
-                <td><strong>other roamly users</strong></td>
-                <td>whatever you choose to share: a family circle, an adventure or trip you invite someone to, or a link you create</td>
-                <td>only when you share</td>
+                <td><strong>Your S3 storage provider</strong></td>
+                <td>A full backup of your data and, optionally, your photos</td>
+                <td>Optional, only if you configure automatic backups</td>
             </tr>
             <tr>
-                <td><strong>authorities and courts</strong></td>
-                <td>data we are legally required to hand over</td>
-                <td>we will tell you about the request where the law allows</td>
+                <td><strong>Email provider</strong></td>
+                <td>Your email address and the content of emails sent to you</td>
+                <td>Only if email is enabled on the Service</td>
+            </tr>
+            <tr>
+                <td><strong>GitHub</strong></td>
+                <td>The server's IP address (not yours)</td>
+                <td>When the server checks for, or downloads, a new Android app version</td>
+            </tr>
+            <tr>
+                <td><strong>Other Roamly users</strong></td>
+                <td>Whatever you choose to share: a family circle, an adventure or trip you invite someone to, or a link you create</td>
+                <td>Only when you share</td>
+            </tr>
+            <tr>
+                <td><strong>Authorities and courts</strong></td>
+                <td>Data the Operator is legally required to hand over</td>
+                <td>You will be told of the request where the law allows</td>
             </tr>
         </tbody>
     </table>
     </div>
-    <p>the web app loads no third-party javascript of its own: fonts and the map library are served from
-    our server. {% if CUSTOM_JS_SNIPPET %}<strong>however, this service currently loads an additional script added by the
-    operator through the admin panel</strong> (for example, analytics). it is not described in the table
-    above; ask us at the contact address if you want to know what it is.{% else %}the operator can add a custom script through the admin panel (for
-    example, analytics). none is configured right now; if one is added, this policy will be updated.{% endif %}</p>
-    <p>if the operator uses a service not named here to run the service (for example hosting or storage),
-    it is bound by a contract or standard terms and may only use your data to provide that service.</p>
+    <div class="cl"><span class="cn">5.2</span>The web app loads no third-party JavaScript of its own: fonts and the map library are served by the
+    Service. {% if CUSTOM_JS_SNIPPET %}<strong>However, the Service currently loads an additional script added by the
+    Operator through the admin panel</strong> (for example, analytics). It is not described in Schedule 1; ask at the
+    contact address if you want to know what it is.{% else %}The Operator can add a custom script through the admin panel (for
+    example, analytics). None is configured at this time; if one is added, this Policy will be updated.{% endif %}</div>
+    <div class="cl"><span class="cn">5.3</span>If the Operator uses a service not named here to run the Service (for example hosting or storage), it is
+    bound by a contract or standard terms and may use your data only to provide that service.</div>
 </div>
 
 <div class="doc-card" id="security">
-    <h2><span class="section-num">6</span> security: what we do, and what we don't</h2>
-    <p><strong>what protects your data:</strong></p>
-    <ul>
-        <li>https between your device and cloudflare, and an encrypted tunnel from cloudflare to the
-        server.</li>
-        <li>passwords stored as salted hashes. optional two-factor authentication. sign-in from a new
-        device can require an emailed code. rate limits on sign-in, sign-up and password reset.</li>
-        <li>other users' data is kept separate from yours inside the app, and links that share your
-        location or a trip can be protected with a pin or a sign-in requirement and revoked at any time.</li>
-    </ul>
-    <p><strong>what does not protect your data, and you should know:</strong></p>
-    <ul>
-        <li><strong>no encryption at rest.</strong> the database, uploaded photos and videos, and any
-        server backups are stored unencrypted. anyone with access to the server, its disks or its backups
-        can read them.</li>
-        <li><strong>the operator can read everything.</strong> there is no end-to-end encryption and no
-        technical barrier between the operator and your data. we promise only to access it to run, secure
-        and repair the service, to respond to your requests, or because the law requires it.</li>
-        <li><strong>shared server.</strong> the service runs on a server that also hosts other software and
-        services. a flaw in any of them could affect this service.</li>
-        <li>inside the server, the tunnel software hands traffic to the app over the local network without
-        additional encryption.</li>
-        <li><strong>cloudflare</strong> can read traffic that passes through it (see section 5).</li>
-        <li>no system is perfectly secure. we can't guarantee that unauthorised access will never happen.
-        if a breach affects your personal data, we will notify you and any regulator as the law requires.</li>
-    </ul>
-    <p>treat this service accordingly: do not store things such as government ids or financial account
-    numbers, don't put secrets in journal text, and think before sharing a live location publicly.</p>
+    <h2><span class="art-n">6.</span> Security: What Is and Is Not Protected</h2>
+    <div class="cl"><span class="cn">6.1</span><strong>Protections in place:</strong>
+        <ol>
+            <li>HTTPS between your device and Cloudflare, and an encrypted tunnel from Cloudflare to the server;</li>
+            <li>passwords stored as salted hashes, optional two-factor authentication, an emailed code for sign-in
+            from a new device, and rate limits on sign-in, sign-up and password reset; and</li>
+            <li>separation of other users' data from yours inside the application, and sharing links that can be
+            protected with a PIN or a sign-in requirement and revoked at any time.</li>
+        </ol></div>
+    <div class="cl"><span class="cn">6.2</span><strong>Limits you should know:</strong>
+        <ol>
+            <li><strong>No encryption at rest.</strong> The database, uploaded photos and videos, and any server
+            backups are stored unencrypted. Anyone with access to the server, its disks or its backups can read them.</li>
+            <li><strong>The Operator can read everything.</strong> There is no end-to-end encryption and no
+            technical barrier between the Operator and your data. The Operator undertakes to access it only to run,
+            secure and repair the Service, to respond to your requests, or because the law requires it.</li>
+            <li><strong>Shared server.</strong> The Service runs on a server that also hosts other software and
+            services. A flaw in any of them could affect the Service.</li>
+            <li>Inside the server, the tunnel software hands traffic to the app over the local network without
+            additional encryption.</li>
+            <li><strong>Cloudflare</strong> can read traffic that passes through it (<a href="#sharing">Article 5</a>).</li>
+            <li>No system is perfectly secure. If a breach affects your Personal Data, the Operator will notify you
+            and any regulator as the law requires.</li>
+        </ol></div>
+    <div class="cl"><span class="cn">6.3</span>Treat the Service accordingly: do not store government IDs or financial account numbers, do not put
+    secrets in journal text, and think before sharing a live location publicly.</div>
 </div>
 
 <div class="doc-card" id="retention">
-    <h2><span class="section-num">7</span> how long we keep things</h2>
+    <h2><span class="art-n">7.</span> Retention</h2>
     <div class="table-responsive">
     <table class="doc-table">
-        <thead><tr><th>data</th><th>kept</th></tr></thead>
+        <caption>Retention periods</caption>
+        <thead><tr><th>Data</th><th>Kept</th></tr></thead>
         <tbody>
-            <tr><td>account, locations, journals, photos, flights, health, shares and everything else you create</td>
-                <td>until you delete it or delete your account</td></tr>
-            <tr><td>points you remove in the map editor</td>
-                <td>held in a recoverable trash for 30 days, then removed</td></tr>
-            <tr><td>access log (ip address, user agent, pages)</td>
-                <td>{% if access_log_days %}{{ access_log_days }} days, then deleted automatically{% else %}no automatic deletion is set on this service right now{% endif %}.
-                    <strong>this log is not deleted when you delete your account.</strong> your account is detached from the rows, but the ip addresses remain until the period ends</td></tr>
-            <tr><td>event log (sign-ins, failed sign-ins, sign-ups, deletions, errors; with ip address and username)</td>
-                <td>{% if event_log_days %}{{ event_log_days }} days, then deleted automatically{% else %}no automatic deletion is set on this service right now, so it can be kept indefinitely{% endif %}.
-                    <strong>not deleted when you delete your account</strong>, although it is detached from your account</td></tr>
-            <tr><td>daily totals (no personal data)</td><td>indefinitely</td></tr>
-            <tr><td>one-time email codes and rate-limit counters</td><td>minutes to hours</td></tr>
-            <tr><td>server backups, if the operator keeps any</td>
-                <td>until the backup is overwritten or deleted. data you have deleted may remain in a backup until then, and is not restored into the live service except to recover from a failure</td></tr>
-            <tr><td>copies held by third parties (section 5)</td><td>under their own policies</td></tr>
+            <tr><td>Account, locations, journals, photos, flights, health data, shares and everything else you create</td>
+                <td>Until you delete it or delete your account</td></tr>
+            <tr><td>Points you remove in the map editor</td>
+                <td>Held in a recoverable trash for 30 days, then removed</td></tr>
+            <tr><td>Access log (IP address, user agent, pages)</td>
+                <td>{% if access_log_days %}{{ access_log_days }} days, then deleted automatically{% else %}No automatic deletion is set on this Service right now{% endif %}.
+                    <strong>This log is not deleted when you delete your account.</strong> Your account is detached from the rows, but the IP addresses remain until the period ends</td></tr>
+            <tr><td>Event log (sign-ins, failed sign-ins, sign-ups, deletions, errors; with IP address and username)</td>
+                <td>{% if event_log_days %}{{ event_log_days }} days, then deleted automatically{% else %}No automatic deletion is set on this Service right now, so it can be kept indefinitely{% endif %}.
+                    <strong>Not deleted when you delete your account</strong>, although it is detached from your account</td></tr>
+            <tr><td>Daily totals (no personal data)</td><td>Indefinitely</td></tr>
+            <tr><td>One-time email codes and rate-limit counters</td><td>Minutes to hours</td></tr>
+            <tr><td>Server backups, if the Operator keeps any</td>
+                <td>Until the backup is overwritten or deleted. Data you have deleted may remain in a backup until then, and is not restored into the live Service except to recover from a failure</td></tr>
+            <tr><td>Copies held by third parties (Article 5)</td><td>Under their own policies</td></tr>
         </tbody>
     </table>
     </div>
-    <p>when you delete your account, your account and the data attached to it are removed from the live
-    database right away. the exceptions are the logs and backups described above. you can also delete
-    only your location data, or only some of it, without deleting your account.</p>
+    <div class="cl"><span class="cn">7.1</span>When you delete your account, it and the data attached to it are removed from the live database right
+    away. The exceptions are the logs and backups described above. You may also delete only your location data, or
+    only some of it, without deleting your account.</div>
 </div>
 
 <div class="doc-card" id="rights">
-    <h2><span class="section-num">8</span> your rights and choices</h2>
-    <p>wherever you live, you can do most of this yourself in the app:</p>
-    <ul>
-        <li><strong>see and download your data:</strong> download a full backup (json, including your photos
-        as a zip), or your location history as csv or gpx, from settings.</li>
-        <li><strong>correct it:</strong> edit your profile, places, journals and points directly.</li>
-        <li><strong>delete it:</strong> settings → delete data, or delete your account.</li>
-        <li><strong>switch features off:</strong> health sync, ai, push alerts, weather, location sharing and
-        family-circle sharing each have their own switch. stopping the app stops location collection.</li>
-        <li><strong>stop emails:</strong> every optional email has an unsubscribe link and a setting.</li>
-    </ul>
-    <p>if you can't do something yourself, or want to exercise a legal right, contact us (section 14).
-    we may need to confirm you own the account first, and we aim to answer within 30 days.</p>
-    <p><strong>if you are in the eu, uk or switzerland</strong> you also have the right to access,
-    rectification, erasure, restriction, portability and objection, to withdraw consent at any time, and to
-    complain to your local data-protection authority.</p>
-    <p><strong>if you live in california, virginia, colorado, connecticut or another us state with a
-    privacy law</strong> you may have the right to know, access, correct, delete and port your data, to
-    opt out of sale, targeted advertising and profiling, and to appeal a refusal. we don't sell or share
-    data for advertising, so there is nothing to opt out of. we won't treat you differently for using these
-    rights. you can have an authorised agent act for you. a small service like this may fall below some
-    laws' thresholds; we choose to honour these rights anyway.</p>
-    <p><strong>do not track.</strong> we don't track you across other sites, so we don't change
-    behaviour in response to a do-not-track signal.</p>
+    <h2><span class="art-n">8.</span> Your Rights and Choices</h2>
+    <div class="cl"><span class="cn">8.1</span>Wherever you live, you can do most of the following yourself in the app:
+        <ol>
+            <li><strong>See and download your data:</strong> a full backup (JSON, with your photos as a zip), or your
+            location history as CSV or GPX, from settings;</li>
+            <li><strong>correct it:</strong> edit your profile, places, journals and points directly;</li>
+            <li><strong>delete it:</strong> Settings → Delete data, or delete your account;</li>
+            <li><strong>switch features off:</strong> health sync, AI, push alerts, weather, location sharing and
+            family-circle sharing each have their own switch, and stopping the app stops location collection; and</li>
+            <li><strong>stop emails:</strong> every optional email has an unsubscribe link and a setting.</li>
+        </ol></div>
+    <div class="cl"><span class="cn">8.2</span>If you cannot do something yourself, or wish to exercise a legal right, contact the Operator
+    (<a href="#contact">Article 14</a>). The Operator may need to confirm that you own the account first and aims
+    to answer within 30 days.</div>
+    <div class="cl"><span class="cn">8.3</span><strong>EU, UK and Switzerland.</strong> You also have the rights of access, rectification, erasure,
+    restriction, portability and objection, the right to withdraw consent at any time, and the right to complain
+    to your local data-protection authority.</div>
+    <div class="cl"><span class="cn">8.4</span><strong>California, Virginia, Colorado, Connecticut and other US states with a privacy law.</strong> You
+    may have the right to know, access, correct, delete and port your data, to opt out of sale, targeted
+    advertising and profiling, and to appeal a refusal. The Operator does not sell or share data for advertising,
+    so there is nothing to opt out of, and will not treat you differently for exercising these rights. You may use
+    an authorised agent. A small service like this may fall below some laws' thresholds; the Operator chooses to
+    honour these rights regardless.</div>
+    <div class="cl"><span class="cn">8.5</span><strong>Do Not Track.</strong> The Operator does not track you across other sites and so does not change
+    behaviour in response to a Do Not Track signal.</div>
 </div>
 
 <div class="doc-card" id="children">
-    <h2><span class="section-num">9</span> age: adults only</h2>
-    <p>this service is for people <strong>18 or older</strong>. you confirm that when you sign up. it is
-    not meant for, and we do not knowingly collect personal information from, anyone under 18. if you
-    believe a minor has an account, tell us and we will delete it. <strong>please do not create accounts for
-    children, and do not use family circles or location sharing to track a child through this
-    service.</strong></p>
+    <h2><span class="art-n">9.</span> Age: Adults Only</h2>
+    <div class="cl"><span class="cn">9.1</span>The Service is for people <strong>18 or older</strong>, which you confirm when you sign up. It is not meant
+    for, and the Operator does not knowingly collect personal information from, anyone under 18. If you believe a
+    minor has an account, tell the Operator and it will be deleted.</div>
+    <div class="cl"><span class="cn">9.2</span><strong>Do not create accounts for children, and do not use family circles or location sharing to track
+    a child through the Service.</strong></div>
 </div>
 
 <div class="doc-card" id="transfers">
-    <h2><span class="section-num">10</span> where your data is stored</h2>
-    <p>the server is in the <strong>united states</strong>. your data is stored and processed
-    there, and the providers in section 5 may process it in the us and other countries. if you are in the
-    eu, uk or switzerland, you are sending your data to the us. this is an individual-run service and we
-    have not put in place a formal transfer mechanism such as standard contractual clauses. if that is not
-    acceptable to you, don't use this service.</p>
+    <h2><span class="art-n">10.</span> Where Data Is Stored and International Transfers</h2>
+    <div class="cl"><span class="cn">10.1</span>The server is in the <strong>United States</strong>. Your data is stored and processed there, and the
+    recipients in Schedule 1 may process it in the United States and other countries.</div>
+    <div class="cl"><span class="cn">10.2</span>If you are in the EU, UK or Switzerland, you are sending your data to the United States. This is an
+    individual-run service and the Operator has not put in place a formal transfer mechanism such as standard
+    contractual clauses. If that is not acceptable to you, do not use the Service.</div>
 </div>
 
 <div class="doc-card" id="cookies">
-    <h2><span class="section-num">11</span> cookies and local storage</h2>
-    <p>we use cookies and your browser's local storage only to make the service work. there are no
-    advertising cookies{% if not CUSTOM_JS_SNIPPET %}, and we run no analytics of our own{% endif %}.</p>
+    <h2><span class="art-n">11.</span> Cookies and Local Storage</h2>
+    <div class="cl"><span class="cn">11.1</span>Cookies and local storage are used only to make the Service work. There are no advertising cookies{% if not CUSTOM_JS_SNIPPET %}, and the Operator runs no analytics of its own{% endif %}.</div>
     <div class="table-responsive">
     <table class="doc-table">
-        <thead><tr><th>name</th><th>purpose</th><th>lasts</th></tr></thead>
+        <caption>Schedule 2 — Cookies and local storage</caption>
+        <thead><tr><th>Name</th><th>Purpose</th><th>Lasts</th></tr></thead>
         <tbody>
-            <tr><td><code>sessionid</code></td><td>keeps you signed in</td><td>30 days</td></tr>
-            <tr><td><code>csrftoken</code></td><td>protects forms against forged requests</td><td>about a year</td></tr>
-            <tr><td><code>roamly_device</code></td><td>remembers a device you have verified, so it isn't asked for an emailed code each time</td><td>2 years</td></tr>
-            <tr><td><code>rly_tv</code></td><td>trip-blog visitors: remembers a visitor on a shared trip link, for their name, comments and reactions</td><td>2 years</td></tr>
-            <tr><td><code>roamly_*</code> (local storage)</td><td>your display preferences: map style, units, theme</td><td>until you clear it</td></tr>
-            <tr><td>service worker cache</td><td>lets the app load faster and work with a poor connection</td><td>until you clear it</td></tr>
-            <tr><td>cloudflare cookies</td><td>set by cloudflare for security and, if turned on, turnstile</td><td>set by cloudflare</td></tr>
+            <tr><td><code>sessionid</code></td><td>Keeps you signed in</td><td>30 days</td></tr>
+            <tr><td><code>csrftoken</code></td><td>Protects forms against forged requests</td><td>About a year</td></tr>
+            <tr><td><code>roamly_device</code></td><td>Remembers a device you have verified, so it is not asked for an emailed code each time</td><td>2 years</td></tr>
+            <tr><td><code>rly_tv</code></td><td>Trip-blog visitors: remembers a visitor on a shared trip link, for their name, comments and reactions</td><td>2 years</td></tr>
+            <tr><td><code>roamly_*</code> (local storage)</td><td>Your display preferences: map style, units, theme</td><td>Until you clear it</td></tr>
+            <tr><td>Service worker cache</td><td>Lets the app load faster and work with a poor connection</td><td>Until you clear it</td></tr>
+            <tr><td>Cloudflare cookies</td><td>Set by Cloudflare for security and, if enabled, Turnstile</td><td>Set by Cloudflare</td></tr>
         </tbody>
     </table>
     </div>
 </div>
 
 <div class="doc-card" id="others">
-    <h2><span class="section-num">12</span> information about other people</h2>
-    <p><strong>people who open a link you shared.</strong> a location-share link records that someone
-    opened it (their username if signed in, and the time, but not their ip address in that list). a
-    trip-blog link records a visitor cookie, the name they type, and any comments and reactions they leave.
-    if a visitor subscribes to daily updates, we store their email address (confirmed by a double opt-in) and
-    use it only to send those updates. every email has an unsubscribe link. the visitor's ip address is
-    in the ordinary access log (section 3). these visitors can ask us (section 14) to delete what is held
-    about them.</p>
-    <p><strong>people in a family circle or adventure.</strong> you only see a member's location when
-    they have accepted and chosen to share. a member can stop sharing or leave at any time.</p>
-    <p><strong>people in your content.</strong> if you upload photos, boarding passes or notes naming
-    other people, you are responsible for having a good reason to hold that information.</p>
+    <h2><span class="art-n">12.</span> Information About Other People</h2>
+    <div class="cl"><span class="cn">12.1</span><strong>People who open a link you shared.</strong> A location-share link records that someone opened it
+    (their username if signed in, and the time, but not their IP address in that list). A trip-blog link records
+    a visitor cookie, the name they type, and any comments and reactions they leave. If a visitor subscribes to
+    daily updates, their email address is stored (confirmed by double opt-in) and used only to send those updates;
+    every email has an unsubscribe link. The visitor's IP address is in the ordinary access log
+    (<a href="#collect">Article 3</a>). These visitors may ask the Operator (<a href="#contact">Article 14</a>) to
+    delete what is held about them.</div>
+    <div class="cl"><span class="cn">12.2</span><strong>People in a family circle or adventure.</strong> You see a member's location only when they have
+    accepted and chosen to share. A member may stop sharing or leave at any time.</div>
+    <div class="cl"><span class="cn">12.3</span><strong>People in your content.</strong> If you upload photos, boarding passes or notes naming other
+    people, you are responsible for having a good reason to hold that information.</div>
 </div>
 
 <div class="doc-card" id="changes">
-    <h2><span class="section-num">13</span> changes to this policy</h2>
-    <p>if we change this policy in a way that matters, we'll update the date at the top, tell signed-in
-    users in the app or by email when we have an address, and, for changes that reduce your privacy, give
-    notice before they take effect. the current version is <strong>{{ LEGAL_VERSION }}</strong>. earlier
-    versions are in the project's public source history.</p>
+    <h2><span class="art-n">13.</span> Changes to this Policy</h2>
+    <div class="cl"><span class="cn">13.1</span>If the Operator changes this Policy in a way that matters, it will update the version at the top, tell
+    signed-in users in the app or by email where an address is held and, for changes that reduce your privacy,
+    give notice before they take effect. The current version is <strong>{{ LEGAL_VERSION }}</strong>. Earlier
+    versions are in the project's public source history.</div>
 </div>
 
 <div class="doc-card" id="contact">
-    <h2><span class="section-num">14</span> contact</h2>
-    <p>for privacy questions, to use your rights, or to report a problem: {% if CONTACT_EMAIL %}<a href="mailto:{{ CONTACT_EMAIL }}">{{ CONTACT_EMAIL }}</a>{% else %}use the contact link on this site's <a href="{% url 'tracker:landing' %}">home page</a>{% endif %}. the operator is <strong>{{ op }}</strong>.
-    please don't put sensitive details in a public github issue.</p>
-    <p>if you are unhappy with our answer you can complain to your data-protection authority or state
-    attorney general.</p>
+    <h2><span class="art-n">14.</span> Contact</h2>
+    <div class="cl"><span class="cn">14.1</span>For privacy questions, to exercise your rights, or to report a problem: {% if CONTACT_EMAIL %}<a href="mailto:{{ CONTACT_EMAIL }}">{{ CONTACT_EMAIL }}</a>{% else %}use the contact link on this site's <a href="{% url 'tracker:landing' %}">home page</a>{% endif %}. The Operator is <strong>{{ op }}</strong>. Please do not put sensitive details in a public GitHub issue.</div>
+    <div class="cl"><span class="cn">14.2</span>If you are unhappy with the answer you may complain to your data-protection authority or state attorney general.</div>
 </div>
 
+</div>
 {% endwith %}
 {% endblock %}
