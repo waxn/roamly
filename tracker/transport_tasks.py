@@ -14,6 +14,16 @@ track into *journeys* — runs of movement bounded by stops — scores each jour
 from its whole speed profile, and stamps every point in the journey with the
 result. A red light stays 'vehicle' because the journey around it is one.
 
+Flights are not scored by speed
+-------------------------------
+A small plane's 50-70 m/s is a fast car's, a high-speed train's 80-100 m/s is a
+slow airliner's, and a phone in the air logs sparsely. So ``plane`` is decided by
+``flight_evidence`` — runs of fixes judged with ~10 neighbours of smoothing and
+proof a road cannot produce (logged flight times, cruise speed, height, an
+altitude profile with airports) — and never by a journey's speed profile.
+Whatever it finds is ``plane`` whichever journey it fell in, and what is left of
+that journey (the taxi) is scored on its own.
+
 Speed source
 ------------
 ``Location.speed`` is the chip's Doppler reading. It stays trustworthy even when
@@ -27,6 +37,7 @@ import logging
 import threading
 from .scheduler_utils import db_thread
 import time
+from datetime import datetime, timezone as dt_timezone
 
 from django.db import close_old_connections
 from django.db.models import Q
@@ -39,11 +50,15 @@ _running_threads = {}
 # Mode codes stored on Location.transport_mode ('' = unclassified).
 MODES = ('still', 'walk', 'cycle', 'vehicle', 'plane')
 
+# Bump when the rules change enough that old labels are wrong. The nightly pass
+# relabels a user's whole history once when theirs is behind (UserProfile.
+# transport_labels_version); 0 is every label written before the evidence rules.
+CLASSIFIER_VERSION = 2
+
 # Upper speed bound (m/s) for each mode, tested in order. Deliberately no
 # car/train split: their speed profiles overlap far too much to call reliably.
 _WALK_MAX_MPS = 2.2       # ~8 km/h — brisk walk / slow jog
 _CYCLE_MAX_MPS = 8.0      # ~29 km/h — above this you're not pedalling for long
-_VEHICLE_MAX_MPS = 90.0   # ~324 km/h — beyond this only aircraft sustain it
 
 # A journey is "moving" while speed stays above this.
 _MOVE_MPS = 0.7
@@ -189,9 +204,71 @@ def _classify(speeds):
         return 'walk'
     if p85 <= _CYCLE_MAX_MPS:
         return 'cycle'
-    if p85 <= _VEHICLE_MAX_MPS:
-        return 'vehicle'
-    return 'plane'
+    # Never 'plane' from speed: a high-speed train is as fast as a slow airliner.
+    # Flights are found by flight_evidence, which needs proof, not a speed.
+    return 'vehicle'
+
+
+# A fix is "on a road" within this many metres of one; road data counts as
+# covering a point when some road is within _ROAD_COVER_M of it.
+_ROAD_NEAR_M = 40.0
+_ROAD_COVER_M = 3000.0
+_ROAD_MIN_COVERED = 4
+
+
+def _road_check(sample):
+    """Share of `sample` ``[(lat, lon, acc)]`` on a road, or None when road data
+    does not cover them. A point with no road anywhere near says nothing: it
+    could be the sea, a field, or somewhere roads were never downloaded."""
+    from django.db import connection
+    from .models import HAS_POSTGIS
+    if not HAS_POSTGIS or not sample:
+        return None
+    values = ','.join(['(%s::double precision, %s::double precision)'] * len(sample))
+    params = []
+    for lat, lon, _acc in sample:
+        params.extend([lon, lat])
+    try:
+        with connection.cursor() as cur:
+            cur.execute(f"""
+                SELECT c.d
+                FROM (VALUES {values}) AS p(lng, lat)
+                CROSS JOIN LATERAL (
+                    SELECT ST_Distance(
+                               r.geom::geography,
+                               ST_SetSRID(ST_MakePoint(p.lng, p.lat), 4326)::geography) AS d
+                    FROM tracker_roadsegment r
+                    ORDER BY r.geom <-> ST_SetSRID(ST_MakePoint(p.lng, p.lat), 4326)
+                    LIMIT 1
+                ) c
+            """, params)
+            dists = [row[0] for row in cur.fetchall()]
+    except Exception:
+        logger.exception("Road lookup for flight evidence failed")
+        return None
+    covered = [d for d in dists if d is not None and d <= _ROAD_COVER_M]
+    if len(covered) < _ROAD_MIN_COVERED:
+        return None
+    return sum(1 for d in covered if d <= _ROAD_NEAR_M) / len(covered)
+
+
+def _airport_check(lat, lon):
+    from . import airports
+    from .flight_evidence import AIRPORT_KM
+    return airports.near_any(lat, lon, AIRPORT_KM)
+
+
+def _flown_ids(rows, imported, logged_at):
+    """Ids of `rows` (one device, time order) that were flown."""
+    if imported:
+        # A Flightradar24 import is the flight: every fix of it, taxi and all.
+        return {r['id'] for r in rows}
+    from .flight_evidence import flown_mask
+    fixes = [(r['timestamp'].timestamp(), r['latitude'], r['longitude'], r.get('altitude'),
+              r['accuracy'], r['speed']) for r in rows]
+    mask, _ = flown_mask(fixes, logged_at=logged_at, road_check=_road_check,
+                         airport_check=_airport_check)
+    return {r['id'] for r, f in zip(rows, mask) if f}
 
 
 def _classify_device(dev_id, start=None, write_from=None, should_stop=None, on_chunk=None):
@@ -206,7 +283,12 @@ def _classify_device(dev_id, start=None, write_from=None, should_stop=None, on_c
     `should_stop()` aborts between chunks; `on_chunk(processed, classified)`
     reports progress. Returns ``(processed, classified)``.
     """
-    from .models import Location
+    from .flight_points import FLIGHT_KML_DEVICE, logged_flight_windows, make_logged_at
+    from .models import Device, Location
+
+    dev = Device.objects.filter(pk=dev_id).values('user_id', 'device_id').first()
+    imported = bool(dev) and dev['device_id'] == FLIGHT_KML_DEVICE
+    logged_at = make_logged_at(logged_flight_windows(dev['user_id'])) if dev and not imported else None
 
     processed = 0
     classified = 0
@@ -231,7 +313,7 @@ def _classify_device(dev_id, start=None, write_from=None, should_stop=None, on_c
             )
         chunk = list(
             qs.order_by('timestamp', 'id')
-            .values('id', 'latitude', 'longitude', 'timestamp', 'speed', 'accuracy')[:BATCH_SIZE]
+            .values('id', 'latitude', 'longitude', 'timestamp', 'speed', 'accuracy', 'altitude')[:BATCH_SIZE]
         )
         if not chunk:
             break
@@ -239,7 +321,10 @@ def _classify_device(dev_id, start=None, write_from=None, should_stop=None, on_c
         more = len(chunk) == BATCH_SIZE
 
         rows = carry + chunk
-        journeys = list(_split_journeys(_point_speeds(rows)))
+        scored = list(_point_speeds(rows))
+        speed_of = {r['id']: spd for r, spd in scored}
+        flown = _flown_ids(rows, imported, logged_at)
+        journeys = list(_split_journeys(iter(scored)))
         # The last journey may run on into the next chunk, so hold it back and
         # re-score it there rather than classifying half a drive.
         if more and journeys:
@@ -251,9 +336,16 @@ def _classify_device(dev_id, start=None, write_from=None, should_stop=None, on_c
 
         assigned = {}
         for j_rows, j_speeds in journeys:
+            if flown:
+                # What is left of a journey once its flight is taken out (the
+                # taxi) is scored on its own speeds, not the flight's.
+                j_speeds = [speed_of[r['id']] for r in j_rows
+                            if r['id'] not in flown and speed_of[r['id']] is not None]
             mode = _classify(j_speeds)
             for r in j_rows:
                 assigned[r['id']] = mode
+        for rid in flown:
+            assigned[rid] = 'plane'
 
         # Everything not inside a journey is the user parked somewhere.
         # Labelling it explicitly (rather than leaving it be) keeps the whole
@@ -324,6 +416,7 @@ def _transport_worker(user_id):
             totals['classified'] += classified
             if should_stop():
                 return
+        _stamp_labels_version(user_id)
 
     except Exception:
         logger.exception(f"Transport detection failed for user {user_id}")
@@ -395,19 +488,41 @@ def classify_since(user_id, since):
     return classified
 
 
+def _labels_version(user_id):
+    from .models import UserProfile
+    profile, _ = UserProfile.objects.get_or_create(user_id=user_id)
+    return profile.transport_labels_version
+
+
+def _stamp_labels_version(user_id):
+    from .models import UserProfile
+    UserProfile.objects.filter(user_id=user_id).update(transport_labels_version=CLASSIFIER_VERSION)
+
+
 def classify_backlog(user_id):
     """The nightly pass: everything still unclassified, and at least the last
     48 hours. The first night after an upgrade this is the whole unlabelled
-    history; after that it is about a day."""
+    history; after that it is about a day.
+
+    A user whose labels came from older rules (`CLASSIFIER_VERSION`) gets their
+    whole history relabelled once instead, then stamped: a flight an older rule
+    called a drive stays a drive otherwise, since it is not unlabelled."""
     from datetime import timedelta
     from .models import Location
 
+    behind = _labels_version(user_id) < CLASSIFIER_VERSION
     since = timezone.now() - timedelta(seconds=_NIGHTLY_MIN_WINDOW_S)
-    oldest = (Location.objects.filter(device__user_id=user_id, transport_mode='')
-              .order_by('timestamp').values_list('timestamp', flat=True).first())
-    if oldest is not None and oldest < since:
-        since = oldest
-    return classify_since(user_id, since)
+    if behind:
+        since = datetime(1971, 1, 1, tzinfo=dt_timezone.utc)
+    else:
+        oldest = (Location.objects.filter(device__user_id=user_id, transport_mode='')
+                  .order_by('timestamp').values_list('timestamp', flat=True).first())
+        if oldest is not None and oldest < since:
+            since = oldest
+    n = classify_since(user_id, since)
+    if behind:
+        _stamp_labels_version(user_id)
+    return n
 
 
 def _is_thread_alive(user_id):

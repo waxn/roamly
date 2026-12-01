@@ -73,7 +73,15 @@ def test_context_is_read_but_not_rewritten(user, device):
     assert modes(after) == {'walk'}
 
 
+def _current_labels(user):
+    """A user whose labels were written by the current rules (no one-off relabel)."""
+    from tracker.models import UserProfile
+    UserProfile.objects.update_or_create(
+        user=user, defaults={'transport_labels_version': transport_tasks.CLASSIFIER_VERSION})
+
+
 def test_backlog_reaches_back_to_the_oldest_unlabelled_point(user, device):
+    _current_labels(user)
     now = timezone.now()
     labelled = walk(device, now - timedelta(days=20), mode='vehicle')
     backlog = walk(device, now - timedelta(days=10))
@@ -93,3 +101,59 @@ def test_recent_endpoint_labels_then_skips_until_new_points(client, user, device
 
 def test_recent_endpoint_needs_post(client):
     assert client.get('/api/transport/detect/recent/').status_code == 405
+
+
+def test_older_labels_are_redone_once_then_left_alone(user, device):
+    # An old rule called this walk a drive; being labelled is not enough to keep it.
+    now = timezone.now()
+    old = walk(device, now - timedelta(days=20), mode='vehicle')
+    transport_tasks.classify_backlog(user.id)
+    assert modes(old) == {'walk'}
+    # Stamped: a label set by hand afterwards is no longer touched.
+    Location.objects.filter(id__in=[p.id for p in old]).update(transport_mode='vehicle')
+    transport_tasks.classify_backlog(user.id)
+    assert modes(old) == {'vehicle'}
+
+
+def _flight(device, start, speed=55.0, minutes=40, alt=True):
+    """A northbound light-plane flight, a fix every 10 s, climbing and descending."""
+    pts, n = [], minutes * 6
+    for i in range(n + 1):
+        t = i * 10
+        a = None
+        if alt:
+            ramp = min(t, n * 10 - t, 600)
+            a = 100.0 + 2.5 * ramp
+        pts.append(Location.objects.create(
+            device=device, latitude=44.0 + speed * t / 111195.0, longitude=-70.0, accuracy=5,
+            speed=speed, altitude=a, timestamp=start + timedelta(seconds=t)))
+    return pts
+
+
+def test_a_small_plane_is_labelled_plane_not_vehicle(user, device, monkeypatch):
+    _current_labels(user)
+    monkeypatch.setattr(transport_tasks, '_road_check', lambda sample: 0.1)
+    monkeypatch.setattr(transport_tasks, '_airport_check', lambda lat, lon: True)
+    now = timezone.now()
+    pts = _flight(device, now - timedelta(hours=3))
+    transport_tasks.classify_since(user.id, now - timedelta(hours=6))
+    assert modes(pts) == {'plane'}
+
+
+def test_a_fast_train_with_no_proof_is_a_vehicle_not_a_plane(user, device, monkeypatch):
+    _current_labels(user)
+    monkeypatch.setattr(transport_tasks, '_road_check', lambda sample: 0.0)
+    monkeypatch.setattr(transport_tasks, '_airport_check', lambda lat, lon: True)
+    now = timezone.now()
+    pts = _flight(device, now - timedelta(hours=3), speed=95.0, alt=False)
+    transport_tasks.classify_since(user.id, now - timedelta(hours=6))
+    assert modes(pts) == {'vehicle'}
+
+
+def test_an_imported_flight_track_is_all_plane(user):
+    _current_labels(user)
+    imp = Device.objects.create(user=user, device_id='flight-kml', name='Imported flight tracks')
+    now = timezone.now()
+    pts = walk(imp, now - timedelta(hours=3))
+    transport_tasks.classify_since(user.id, now - timedelta(hours=6))
+    assert modes(pts) == {'plane'}

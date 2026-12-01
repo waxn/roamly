@@ -1315,6 +1315,10 @@ class UserProfile(models.Model):
     # server-side opt-in — splitting one feature's switches across two stores
     # would be worse. '' means "auto": resolve local → mapbox → osrm.
     road_provider = models.CharField(max_length=10, blank=True, default='')  # ''|local|mapbox|osrm
+    # Which transport_tasks.CLASSIFIER_VERSION wrote this user's transport labels.
+    # Behind it, the nightly pass relabels the whole history once. Operational, so
+    # not in backups: a restore has its labels recomputed the same way.
+    transport_labels_version = models.PositiveSmallIntegerField(default=0)
     osrm_url = models.CharField(max_length=300, blank=True, default='')
     # Display-only: snapped coordinates are cached, never written to Location.
     # Defaults ON (migration 0071 also flips every pre-existing profile) because
