@@ -204,10 +204,13 @@ def water_states(sample):
     from .models import DownloadedRegion
     if not sample:
         return []
-    values = ','.join(['(%s::double precision, %s::double precision)'] * len(sample))
+    # An explicit index and ORDER BY: rows are zipped back onto `sample` below, and
+    # a plan that returned them in another order would pair a coast with the
+    # wrong point.
+    values = ','.join(['(%s::int, %s::double precision, %s::double precision)'] * len(sample))
     params = []
-    for lat, lon, _acc in sample:
-        params.extend([lon, lat])
+    for i, (lat, lon, _acc) in enumerate(sample):
+        params.extend([i, lon, lat])
     pt = 'ST_SetSRID(ST_MakePoint(p.lng, p.lat), 4326)'
     with connection.cursor() as cur:
         cur.execute(f"""
@@ -220,13 +223,14 @@ def water_states(sample):
                  WHERE f.kind = 'water' AND f.geom && {pt} AND ST_Covers(f.geom, {pt})
                  ORDER BY ST_Area(f.geom) DESC LIMIT 1),
               c.d, c.gj
-            FROM (VALUES {values}) AS p(lng, lat)
+            FROM (VALUES {values}) AS p(idx, lng, lat)
             LEFT JOIN LATERAL (
                 SELECT ST_Distance(f.geom::geography, {pt}::geography) AS d,
                        ST_AsGeoJSON(f.geom, 6) AS gj
                   FROM tracker_waterfeature f WHERE f.kind = 'coast'
                   ORDER BY f.geom <-> {pt} LIMIT 1
             ) c ON TRUE
+            ORDER BY p.idx
         """, params)
         rows = cur.fetchall()
     covered = set(DownloadedRegion.objects.filter(kind='water', key__in=_cell_keys(sample))
