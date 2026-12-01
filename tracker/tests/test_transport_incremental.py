@@ -157,3 +157,64 @@ def test_an_imported_flight_track_is_all_plane(user):
     pts = walk(imp, now - timedelta(hours=3))
     transport_tasks.classify_since(user.id, now - timedelta(hours=6))
     assert modes(pts) == {'plane'}
+
+
+def _run(device, start, speed, minutes):
+    """A northbound run at `speed` m/s, a fix every 30 s."""
+    return [Location.objects.create(
+        device=device, latitude=44.0 + speed * 30 * i / 111195.0, longitude=-70.0, accuracy=5,
+        speed=speed, timestamp=start + timedelta(seconds=30 * i))
+        for i in range(minutes * 2 + 1)]
+
+
+def test_a_ferry_crossing_is_a_boat(user, device):
+    from django.contrib.gis.geos import LineString
+    from tracker.models import WaterFeature
+    _current_labels(user)
+    WaterFeature.objects.create(
+        ref='w1', kind='ferry', geom=LineString((-70.0, 43.95), (-70.0, 44.3), srid=4326))
+    cache.delete('water_available')
+    now = timezone.now()
+    pts = _run(device, now - timedelta(hours=3), 9.0, 30)
+    transport_tasks.classify_since(user.id, now - timedelta(hours=6))
+    assert modes(pts) == {'boat'}
+
+
+def test_a_car_on_a_bridge_over_water_stays_a_vehicle(user, device):
+    from django.contrib.gis.geos import LineString, Polygon
+    from tracker.models import RoadSegment, WaterFeature
+    _current_labels(user)
+    WaterFeature.objects.create(
+        ref='w2', kind='water', geom=Polygon.from_bbox((-70.1, 43.9, -69.9, 44.3)))
+    RoadSegment.objects.create(
+        way_id=1, highway='primary', geom=LineString((-70.0, 43.95), (-70.0, 44.3), srid=4326))
+    cache.delete('water_available')
+    now = timezone.now()
+    pts = _run(device, now - timedelta(hours=3), 20.0, 20)
+    transport_tasks.classify_since(user.id, now - timedelta(hours=6))
+    assert modes(pts) == {'vehicle'}
+
+
+def test_no_water_downloaded_means_no_boats(user, device):
+    _current_labels(user)
+    now = timezone.now()
+    pts = _run(device, now - timedelta(hours=3), 9.0, 30)
+    transport_tasks.classify_since(user.id, now - timedelta(hours=6))
+    assert modes(pts) == {'vehicle'}
+
+
+def test_history_is_relabelled_again_once_water_is_ready(user, device):
+    from django.contrib.gis.geos import LineString
+    from tracker.models import UserProfile, WaterFeature
+    _current_labels(user)
+    now = timezone.now()
+    pts = _run(device, now - timedelta(days=30), 9.0, 30)
+    Location.objects.filter(id__in=[p.id for p in pts]).update(transport_mode='vehicle')
+    transport_tasks.classify_backlog(user.id)
+    assert modes(pts) == {'vehicle'}                 # no water yet: nothing to redo
+    WaterFeature.objects.create(
+        ref='w3', kind='ferry', geom=LineString((-70.0, 43.95), (-70.0, 44.3), srid=4326))
+    cache.delete('water_available')
+    transport_tasks.classify_backlog(user.id)
+    assert modes(pts) == {'boat'}
+    assert UserProfile.objects.get(user=user).transport_labels_version == transport_tasks.BOAT_VERSION

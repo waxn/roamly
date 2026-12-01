@@ -48,12 +48,15 @@ logger = logging.getLogger(__name__)
 _running_threads = {}
 
 # Mode codes stored on Location.transport_mode ('' = unclassified).
-MODES = ('still', 'walk', 'cycle', 'vehicle', 'plane')
+MODES = ('still', 'walk', 'cycle', 'vehicle', 'plane', 'boat')
 
 # Bump when the rules change enough that old labels are wrong. The nightly pass
 # relabels a user's whole history once when theirs is behind (UserProfile.
 # transport_labels_version); 0 is every label written before the evidence rules.
 CLASSIFIER_VERSION = 2
+# Boats can only be found where water has been downloaded, so history needs one
+# more relabel once it has: see _required_version.
+BOAT_VERSION = 3
 
 # Upper speed bound (m/s) for each mode, tested in order. Deliberately no
 # car/train split: their speed profiles overlap far too much to call reliably.
@@ -271,6 +274,39 @@ def _flown_ids(rows, imported, logged_at):
     return {r['id'] for r, f in zip(rows, mask) if f}
 
 
+def _path_km(rows):
+    km = 0.0
+    for a, b in zip(rows, rows[1:]):
+        km += _haversine_m(a['latitude'], a['longitude'], b['latitude'], b['longitude']) / 1000.0
+    return km
+
+
+def _is_boat(j_rows, j_speeds):
+    """Whether a journey (already not flown) was on the water.
+
+    The cheap tests come first so the water lookup only runs for a journey with
+    the shape of a boat; see water.boat_decision for what keeps a bridge, a train,
+    a plane and a shore walk out of it."""
+    from . import water
+    if len(j_speeds) < 4 or len(j_rows) < 4:
+        return False
+    s = sorted(j_speeds)
+    p85 = _percentile(s, 0.85)
+    if not water.BOAT_MIN_P85_MPS <= p85 <= water.BOAT_MAX_P85_MPS:
+        return False
+    duration = (j_rows[-1]['timestamp'] - j_rows[0]['timestamp']).total_seconds()
+    if duration < water.BOAT_MIN_S:
+        return False
+    km = _path_km(j_rows)
+    if km < water.BOAT_MIN_KM:
+        return False
+    sample = water.sample_fixes(j_rows)
+    share = water.water_fraction(sample)
+    if share is None or share < water.WATER_SHARE:
+        return False
+    return water.boat_decision(p85, duration, km, share, _road_check(sample))
+
+
 def _classify_device(dev_id, start=None, write_from=None, should_stop=None, on_chunk=None):
     """Label one device's points with how it was moving, oldest first.
 
@@ -288,6 +324,8 @@ def _classify_device(dev_id, start=None, write_from=None, should_stop=None, on_c
 
     dev = Device.objects.filter(pk=dev_id).values('user_id', 'device_id').first()
     imported = bool(dev) and dev['device_id'] == FLIGHT_KML_DEVICE
+    from . import water
+    water_on = water.water_available()
     logged_at = make_logged_at(logged_flight_windows(dev['user_id'])) if dev and not imported else None
 
     processed = 0
@@ -342,6 +380,10 @@ def _classify_device(dev_id, start=None, write_from=None, should_stop=None, on_c
                 j_speeds = [speed_of[r['id']] for r in j_rows
                             if r['id'] not in flown and speed_of[r['id']] is not None]
             mode = _classify(j_speeds)
+            if (water_on and mode in ('walk', 'cycle', 'vehicle')
+                    and not all(r['id'] in flown for r in j_rows) and _is_boat(
+                        [r for r in j_rows if r['id'] not in flown], j_speeds)):
+                mode = 'boat'
             for r in j_rows:
                 assigned[r['id']] = mode
         for rid in flown:
@@ -400,6 +442,7 @@ def _transport_worker(user_id):
                 return True
             return job.status != 'running'
 
+        required = _required_version()
         device_ids = list(Device.objects.filter(user_id=user_id).values_list('id', flat=True))
         for dev_id in device_ids:
             base = dict(totals)
@@ -416,7 +459,7 @@ def _transport_worker(user_id):
             totals['classified'] += classified
             if should_stop():
                 return
-        _stamp_labels_version(user_id)
+        _stamp_labels_version(user_id, required)
 
     except Exception:
         logger.exception(f"Transport detection failed for user {user_id}")
@@ -494,9 +537,21 @@ def _labels_version(user_id):
     return profile.transport_labels_version
 
 
-def _stamp_labels_version(user_id):
+def _required_version():
+    """The version a user's labels must have reached: the flight rules, plus
+    boats once the water layer is downloaded and no download is still adding to
+    it (a pass run on half the water would stamp history as done without it)."""
+    from . import water
+    from .models import WaterDownloadJob
+    if water.water_available() and not WaterDownloadJob.objects.filter(
+            pk=1, status='running').exists():
+        return BOAT_VERSION
+    return CLASSIFIER_VERSION
+
+
+def _stamp_labels_version(user_id, version):
     from .models import UserProfile
-    UserProfile.objects.filter(user_id=user_id).update(transport_labels_version=CLASSIFIER_VERSION)
+    UserProfile.objects.filter(user_id=user_id).update(transport_labels_version=version)
 
 
 def classify_backlog(user_id):
@@ -504,13 +559,14 @@ def classify_backlog(user_id):
     48 hours. The first night after an upgrade this is the whole unlabelled
     history; after that it is about a day.
 
-    A user whose labels came from older rules (`CLASSIFIER_VERSION`) gets their
+    A user whose labels came from older rules (`_required_version`) gets their
     whole history relabelled once instead, then stamped: a flight an older rule
     called a drive stays a drive otherwise, since it is not unlabelled."""
     from datetime import timedelta
     from .models import Location
 
-    behind = _labels_version(user_id) < CLASSIFIER_VERSION
+    required = _required_version()
+    behind = _labels_version(user_id) < required
     since = timezone.now() - timedelta(seconds=_NIGHTLY_MIN_WINDOW_S)
     if behind:
         since = datetime(1971, 1, 1, tzinfo=dt_timezone.utc)
@@ -521,7 +577,7 @@ def classify_backlog(user_id):
             since = oldest
     n = classify_since(user_id, since)
     if behind:
-        _stamp_labels_version(user_id)
+        _stamp_labels_version(user_id, required)
     return n
 
 
