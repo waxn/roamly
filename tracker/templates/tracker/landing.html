@@ -2,6 +2,7 @@
 {% load static %}
 {% block title %}Roamly — self-hosted GPS tracking you own{% endblock %}
 {% block body_attrs %} class="lp"{% endblock %}
+{% block theme_color %}<meta name="theme-color" content="#f4f3ee">{% endblock %}
 {% block head_extra %}
 <script type="application/ld+json">
 {
@@ -20,44 +21,94 @@
 
 {% block content %}
 {% comment %}
-  The landing in the Chronicle idiom: time is the axis. The hero is a working
-  miniature of the Chronicle timeline (pick a day, its route draws on the map),
-  and the features are told as one sample day on a date spine. Styles: the
-  "Landing (Chronicle)" block at the end of site.css, all scoped to body.lp so
-  /get/ keeps its own look. Behaviour: the [data-ch-demo] block in site.js; with
-  scripts off the first day is shown selected and everything still reads.
-  Every figure in the miniatures is invented and labelled sample.
+  The landing. One idea leads: a year of location history, replayed. The hero
+  is an atlas of a sample year (real country outlines from
+  tracker/data/world-countries.json, drawn on a canvas by the [data-year]
+  block in site.js) that plays once on load and can be scrubbed day by day;
+  two Chronicle cards over it follow the date. Below it, the Chronicle
+  Timeline at full size ([data-ch-demo]), the data ledger, the phone and
+  the server, and a close on today's date. Styles: the "Landing" block at the
+  end of site.css, scoped to body.lp (a light atlas look; /get/ keeps its own).
+  Every place, date and figure in the sample year and the Timeline is made
+  up and labelled as a sample. With scripts off the hero shows its text and
+  the cards' year-end state; under reduced motion the year is drawn at once.
 {% endcomment %}
 
 <section class="lp-hero" aria-labelledby="hero-h">
-  <div class="wrap lp-hero-grid">
-    <div class="lp-hero-copy">
-      <p class="lp-kick lp-in" style="--i:0">Open-source location history you host yourself</p>
-      <h1 id="hero-h" class="lp-in" style="--i:1">Your days, and where they took you.</h1>
-      <p class="lp-lede lp-in" style="--i:2">Roamly records where you go, draws each day on a map and works out how long you spent in every place. It runs in Docker on hardware you choose, and an Android app uploads to it.</p>
-      <div class="lp-cta lp-in" style="--i:3">
-        {% if user.is_authenticated %}
-          <a class="lp-btn lp-btn-primary" href="{% url 'tracker:map' %}">Open your map</a>
-        {% else %}
-          <a class="lp-btn lp-btn-primary" href="{% url 'tracker:signup' %}">Create an account</a>
-        {% endif %}
-        <a class="lp-btn" href="{% url 'tracker:get' %}">Run your own</a>
-      </div>
-      <dl class="lp-stats lp-in" style="--i:4" aria-label="On this instance">
-        <div><dt>points logged here</dt><dd data-count="{{ site_total_points }}">{{ site_total_points }}</dd></div>
-        <div><dt>cities visited</dt><dd data-count="{{ site_total_cities }}">{{ site_total_cities }}</dd></div>
-        <div><dt data-distance-unit>m tracked</dt><dd data-meters="{{ site_total_meters }}">{{ site_total_meters }}</dd></div>
-      </dl>
+  <div class="wrap lp-hero-text">
+    {% if HOSTED_SERVICE %}
+    <h1 id="hero-h" class="lp-in" style="--i:0">Every place you went this year, in one private history.</h1>
+    {% else %}
+    <h1 id="hero-h" class="lp-in" style="--i:0">Every place you went this year, kept on a server you own.</h1>
+    {% endif %}
+    <p class="lp-lede lp-in" style="--i:1">Roamly records your location from an Android app, draws each day on a map and counts the time you spent in every place. It is open source and runs in Docker.</p>
+    <div class="lp-cta lp-in" style="--i:2">
+      {% if user.is_authenticated %}
+        <a class="lp-btn lp-btn-primary" href="{% url 'tracker:map' %}">Open your map</a>
+      {% else %}
+        <a class="lp-btn lp-btn-primary" href="{% url 'tracker:signup' %}">Create an account</a>
+      {% endif %}
+      <a class="lp-btn" href="{% url 'tracker:get' %}">Run your own</a>
     </div>
+  </div>
 
-    <figure class="ch-demo lp-in" style="--i:2" data-ch-demo aria-label="A sample of the Timeline: five days in a list beside a map. Choosing a day draws its route.">
-      <div class="ch-demo-bar">
-        <span class="ch-demo-title">Timeline</span>
-        <span class="ch-demo-note">Sample days</span>
+  <div class="lp-atlas-wrap lp-in" style="--i:3">
+    <figure class="lp-atlas" data-year data-geo="{% static 'tracker/data/world-countries.json' %}">
+      <canvas class="lp-atlas-canvas" aria-hidden="true"></canvas>
+      <figcaption class="lp-sr">A map of Europe with a sample year of travel drawn on it: trips from Amsterdam to Berlin, Lisbon and Porto, Paris, Hamburg, Copenhagen, Oslo and Bergen, Athens and Naxos, Edinburgh, Munich and Vienna.</figcaption>
+
+      <div class="lp-card lp-card-day" aria-live="off">
+        <div class="lp-card-date"><span class="lp-day-num" data-y-num>31</span><span class="lp-day-month" data-y-month>December</span></div>
+        <p class="lp-day-where" data-y-where>Home, Amsterdam</p>
+        <p class="lp-day-km" data-y-km>8.9 km that day</p>
       </div>
-      <div class="ch-strip" aria-hidden="true">
-        <i style="--h:0.36"></i><i style="--h:0.37"></i><i style="--h:0.61"></i><i style="--h:0.46"></i><i style="--h:0.68"></i><i style="--h:0.66"></i><i style="--h:0.59"></i><i style="--h:0.77"></i><i style="--h:0.61"></i><i style="--h:0.75"></i><i style="--h:0.61"></i><i style="--h:1.00"></i><i style="--h:0.67"></i><i style="--h:0.76"></i><i style="--h:0.46"></i><i style="--h:0.44"></i><i style="--h:0.51"></i><i style="--h:0.60"></i><i style="--h:0.54"></i><i style="--h:0.54"></i><i style="--h:0.80"></i><i style="--h:0.52"></i><i style="--h:0.85"></i><i style="--h:1.00"></i><i style="--h:0.64"></i><i style="--h:0.64"></i><i style="--h:0.70"></i><i style="--h:0.86"></i><i style="--h:0.61"></i><i style="--h:0.71"></i><i style="--h:0.68"></i><i style="--h:0.53"></i><i style="--h:0.53"></i><i style="--h:0.29"></i><i style="--h:0.32"></i><i style="--h:0.43"></i><i class="is-sel" style="--h:1.00"></i><i style="--h:0.62"></i><i style="--h:0.63"></i><i style="--h:0.76"></i><i style="--h:0.74"></i><i style="--h:0.70"></i><i style="--h:0.88"></i><i style="--h:0.83"></i><i style="--h:0.65"></i><i style="--h:0.73"></i><i style="--h:0.67"></i><i style="--h:0.74"></i><i style="--h:0.63"></i><i style="--h:1.00"></i><i style="--h:0.60"></i><i style="--h:0.36"></i>
+
+      <div class="lp-card lp-card-year">
+        <p class="lp-card-h">So far this year</p>
+        <p class="lp-year-total"><b data-y-total>19,971</b> <span data-y-unit>km</span></p>
+        <p class="lp-year-sub"><span data-y-countries>9</span> countries, <span data-y-places>14</span> places</p>
+        <ol class="lp-places" data-y-list>
+          <li><span>Amsterdam</span><b>321 d</b></li>
+          <li><span>Naxos</span><b>6 d</b></li>
+          <li><span>Lisbon</span><b>5 d</b></li>
+          <li><span>Vienna</span><b>5 d</b></li>
+        </ol>
       </div>
+
+      <div class="lp-scrub">
+        <button type="button" class="lp-play" data-y-play aria-label="Play the sample year" hidden>
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path class="i-play" d="M4 2.5v11l9-5.5z"/><path class="i-pause" d="M4 2.5h3v11H4zM9 2.5h3v11H9z"/></svg>
+        </button>
+        <div class="lp-scrub-track">
+          <canvas class="lp-scrub-bars" aria-hidden="true"></canvas>
+          <input type="range" min="0" max="364" value="364" step="1" data-y-range aria-label="Day of the sample year" aria-valuetext="31 December">
+          <div class="lp-months" aria-hidden="true"><span>Jan</span><span>Feb</span><span>Mar</span><span>Apr</span><span>May</span><span>Jun</span><span>Jul</span><span>Aug</span><span>Sep</span><span>Oct</span><span>Nov</span><span>Dec</span></div>
+        </div>
+        <span class="lp-sample">Sample year</span>
+      </div>
+    </figure>
+  </div>
+</section>
+
+<section class="lp-sec lp-timeline" id="features" aria-labelledby="features-h">
+  <div class="wrap">
+    <h2 id="features-h">Scroll back to any day.</h2>
+    <p class="lp-lede">The Timeline lists your days newest first: distance, places, how you travelled and what you wrote, beside a map of that day's route. Pick a day below.</p>
+
+    <figure class="ch-app" data-ch-demo aria-label="A sample of the Timeline: five days in a list beside a map. Choosing a day draws its route.">
+      <div class="ch-side" aria-hidden="true">
+        <div class="ch-side-brand"><img src="{% static 'tracker/roamlymark.svg' %}" alt="" width="24" height="24"><span>Roamly</span></div>
+        <div class="ch-side-search">Search<kbd>/</kbd></div>
+        <ul class="ch-side-nav">
+          <li>Overview</li><li class="is-on">Timeline</li><li>Map</li><li>Journals</li><li>Places</li><li>Adventures</li><li>Health</li><li>Stats</li>
+        </ul>
+        <div class="ch-side-foot">A year ago today</div>
+      </div>
+      <div class="ch-main">
+        <div class="ch-demo-bar">
+          <span class="ch-demo-title">Timeline</span>
+          <span class="ch-demo-note">Sample days</span>
+        </div>
       <div class="ch-demo-body">
         <ol class="ch-feed">
           <li class="ch-month" aria-hidden="true">September</li>
@@ -139,147 +190,31 @@
           <p class="ch-map-cap" data-ch-cap aria-live="polite">Saturday 14 September: 14.2 km on foot, a stop at Fenn Lake, and a journal entry.</p>
         </div>
       </div>
+      </div>
     </figure>
+
+    <ul class="lp-also">
+      <li><b>Visits</b>Days and hours per town, state and country, from the gaps between fixes.</li>
+      <li><b>Map</b>A heatmap of everywhere, tracks coloured by speed, and a replay of any day.</li>
+      <li><b>Journals</b>One entry a day with mood, weather and photos beside that day's route.</li>
+      <li><b>Adventures</b>A trip shared with other people, each route in its own colour on one map.</li>
+      <li><b>Places</b>Draw your own geofences and get arrival alerts.</li>
+      <li><b>Flights</b>A flight log from boarding passes, matched to your track.</li>
+      <li><b>Health</b>Steps and workouts from Health Connect.</li>
+      <li><b>Import</b>CSV, GPX, KML, Takeout, OwnTracks. Export it all as JSON.</li>
+    </ul>
   </div>
 </section>
 
-<!-- A sample day: the features in the order a day uses them -->
-<section class="lp-sec" id="features" aria-labelledby="features-h">
+<section class="lp-sec lp-data" id="data" aria-labelledby="data-h">
   <div class="wrap">
-    <div class="lp-head">
-      <h2 id="features-h">One day, the way Roamly keeps it.</h2>
-      <p class="lp-lede">Points arrive from your phone. Roamly turns them into tracks, visits, daily distance and journals. Everything on this page ships in the app; none of it is an add-on. The day below is a made-up sample.</p>
-    </div>
-
-    <ol class="lp-spine">
-      <li class="lp-at">
-        <div class="lp-at-head"><span class="lp-at-time">06:40</span><span class="lp-at-sub">Out the door</span></div>
-        <div class="lp-at-body">
-          <div class="lp-at-text">
-            <h3>The phone logs in the background</h3>
-            <p>The Android app keeps recording while the screen is off and the phone is in your pocket. With no signal, points wait on the phone and upload later.</p>
-          </div>
-          <div class="lp-mini lp-mini-queue" aria-hidden="true">
-            <div class="q-row"><span>06:40:12</span><span>51.4823, −0.0712</span><i class="q-up">Sent</i></div>
-            <div class="q-row"><span>06:40:42</span><span>51.4829, −0.0704</span><i class="q-up">Sent</i></div>
-            <div class="q-row"><span>06:41:12</span><span>51.4836, −0.0698</span><i>Waiting for signal</i></div>
-            <div class="q-row"><span>06:41:42</span><span>51.4840, −0.0689</span><i>Waiting for signal</i></div>
-          </div>
-        </div>
-      </li>
-
-      <li class="lp-at">
-        <div class="lp-at-head"><span class="lp-at-time">07:15</span><span class="lp-at-sub">On the move</span></div>
-        <div class="lp-at-body">
-          <div class="lp-at-text">
-            <h3>The route draws itself</h3>
-            <p>Tracks are coloured by speed, any day can be replayed, and a heatmap shows everywhere you have ever been. History is served as vector tiles from PostGIS, so a million points stay quick.</p>
-          </div>
-          <div class="lp-mini lp-mini-map" aria-hidden="true">
-            <svg viewBox="0 0 360 170" focusable="false">
-              <defs><linearGradient id="lp-spd" x1="0" x2="1"><stop offset="0" stop-color="#93b17c"/><stop offset=".5" stop-color="#dcab55"/><stop offset="1" stop-color="#e8763d"/></linearGradient></defs>
-              <g class="m-c"><path d="M-10 40C80 10 150 70 250 34S340 50 370 24"/><path d="M-10 120C70 92 160 150 260 112S350 126 370 104"/></g>
-              <path d="M20 150C60 120 80 132 108 92C136 52 170 76 204 58C238 40 258 86 284 116C304 140 330 128 344 100" fill="none" stroke="url(#lp-spd)" stroke-width="3.2" stroke-linecap="round"/>
-              <g class="m-ticks"><circle cx="20" cy="150" r="3"/><circle cx="108" cy="92" r="3"/><circle cx="204" cy="58" r="3"/><circle cx="284" cy="116" r="3"/><circle cx="344" cy="100" r="3"/></g>
-            </svg>
-            <div class="lp-key"><span><i style="background:#93b17c"></i>Slow</span><span><i style="background:#dcab55"></i>Steady</span><span><i style="background:#e8763d"></i>Fast</span></div>
-          </div>
-        </div>
-      </li>
-
-      <li class="lp-at">
-        <div class="lp-at-head"><span class="lp-at-time">12:30</span><span class="lp-at-sub">Stopped</span></div>
-        <div class="lp-at-body">
-          <div class="lp-at-text">
-            <h3>Time is counted where you spend it</h3>
-            <p>Roamly credits the gap between two fixes to the place you were in, so you get days and hours per town, state and country, not a count of points.</p>
-          </div>
-          <div class="lp-mini"><table class="lp-visits">
-            <caption>Time spent, sample year</caption>
-            <thead><tr><th scope="col">Place</th><th scope="col">Time there</th><th scope="col">Days</th></tr></thead>
-            <tbody>
-              <tr><td>Alder Ridge<i style="--w:100%"></i></td><td>41 d 6 h</td><td>212</td></tr>
-              <tr><td>Kettle Creek<i style="--w:34%"></i></td><td>12 d 19 h</td><td>48</td></tr>
-              <tr><td>Fenn Lake<i style="--w:17%"></i></td><td>6 d 2 h</td><td>15</td></tr>
-              <tr><td>Harrow Cross<i style="--w:9%"></i></td><td>3 d 11 h</td><td>22</td></tr>
-            </tbody>
-          </table></div>
-        </div>
-      </li>
-
-      <li class="lp-at">
-        <div class="lp-at-head"><span class="lp-at-time">16:05</span><span class="lp-at-sub">With friends</span></div>
-        <div class="lp-at-body">
-          <div class="lp-at-text">
-            <h3>Trips with other people share one map</h3>
-            <p>Log a trip with other people. Each member's route draws in its own colour on one map, next to a shared day-by-day log and rated places.</p>
-          </div>
-          <div class="lp-mini lp-mini-map" aria-hidden="true">
-            <svg viewBox="0 0 360 150" focusable="false">
-              <g class="m-c"><path d="M-10 50C90 20 170 80 260 44S350 60 370 36"/><path d="M-10 118C80 96 170 140 270 108S350 120 370 100"/></g>
-              <path d="M20 120C70 90 100 110 150 70S250 40 330 30" fill="none" stroke="#e8763d" stroke-width="2.8" stroke-linecap="round"/>
-              <path d="M24 132C80 114 110 130 160 94S250 72 326 54" fill="none" stroke="#86acc0" stroke-width="2.8" stroke-linecap="round"/>
-              <path d="M18 104C60 70 110 86 150 50S250 24 322 14" fill="none" stroke="#93b17c" stroke-width="2.8" stroke-linecap="round"/>
-            </svg>
-            <div class="lp-key"><span><i style="background:#e8763d"></i>You</span><span><i style="background:#86acc0"></i>Sam</span><span><i style="background:#93b17c"></i>Ari</span></div>
-          </div>
-        </div>
-      </li>
-
-      <li class="lp-at">
-        <div class="lp-at-head"><span class="lp-at-time">21:10</span><span class="lp-at-sub">Evening</span></div>
-        <div class="lp-at-body">
-          <div class="lp-at-text">
-            <h3>You write the day down</h3>
-            <p>One journal entry a day, with mood, weather and photos, beside that day's route from your own history. If you connect an AI provider, it can also write a short recap of the day.</p>
-          </div>
-          <div class="lp-mini lp-entry" aria-hidden="true">
-            <div class="lp-entry-date"><span class="lp-entry-num">14</span><span>Saturday, September</span></div>
-            <p class="lp-entry-t">Up the ridge before the fog</p>
-            <p class="lp-entry-p">Left at six. Cold at the saddle, clear above it. Lunch at the lake.</p>
-            <div class="lp-entry-f"><span>Mood 4 of 5</span><span>11 °C</span><span>14.2 km</span></div>
-          </div>
-        </div>
-      </li>
-
-      <li class="lp-at">
-        <div class="lp-at-head"><span class="lp-at-time">23:59</span><span class="lp-at-sub">The day closes</span></div>
-        <div class="lp-at-body">
-          <div class="lp-at-text">
-            <h3>It joins the calendar</h3>
-            <p>A calendar shows how far you moved each day. GPS jitter is filtered out, so a day on the sofa reads as zero, and any square opens that day on the map.</p>
-          </div>
-          <div class="lp-mini" aria-hidden="true">
-            <div class="lp-heat"><i data-l="1"></i><i data-l="0"></i><i data-l="2"></i><i data-l="2"></i><i data-l="2"></i><i data-l="2"></i><i data-l="2"></i><i data-l="1"></i><i data-l="2"></i><i data-l="0"></i><i data-l="1"></i><i data-l="0"></i><i data-l="3"></i><i data-l="1"></i><i data-l="0"></i><i data-l="2"></i><i data-l="2"></i><i data-l="0"></i><i data-l="0"></i><i data-l="0"></i><i data-l="0"></i><i data-l="0"></i><i data-l="0"></i><i data-l="1"></i><i data-l="0"></i><i data-l="0"></i><i data-l="0"></i><i data-l="2"></i><i data-l="3"></i><i data-l="1"></i><i data-l="0"></i><i data-l="1"></i><i data-l="0"></i><i data-l="0"></i><i data-l="1"></i><i data-l="0"></i><i data-l="2"></i><i data-l="1"></i><i data-l="0"></i><i data-l="1"></i><i data-l="2"></i><i data-l="2"></i><i data-l="2"></i><i data-l="0"></i><i data-l="0"></i><i data-l="2"></i><i data-l="0"></i><i data-l="1"></i><i data-l="4"></i><i data-l="0"></i><i data-l="1"></i><i data-l="1"></i><i data-l="0"></i><i data-l="3"></i><i data-l="3"></i><i data-l="4"></i><i data-l="2"></i><i data-l="1"></i><i data-l="2"></i><i data-l="0"></i><i data-l="1"></i><i data-l="3"></i><i data-l="2"></i><i data-l="3"></i><i data-l="1"></i><i data-l="0"></i><i data-l="0"></i><i data-l="0"></i><i data-l="0"></i><i data-l="0"></i><i data-l="1"></i><i data-l="0"></i><i data-l="2"></i><i data-l="2"></i><i data-l="3"></i><i data-l="2"></i><i data-l="2"></i><i data-l="1"></i><i data-l="3"></i><i data-l="0"></i><i data-l="2"></i><i data-l="2"></i><i data-l="2"></i><i data-l="0"></i><i data-l="3"></i><i data-l="0"></i><i data-l="0"></i><i data-l="1"></i><i data-l="0"></i><i data-l="1"></i><i data-l="3"></i><i data-l="0"></i><i data-l="1"></i><i data-l="0"></i><i data-l="0"></i><i data-l="0"></i><i data-l="0"></i><i data-l="1"></i><i data-l="2"></i><i data-l="1"></i><i data-l="0"></i><i data-l="0"></i><i data-l="1"></i><i data-l="0"></i><i data-l="2"></i><i data-l="0"></i><i data-l="1"></i><i data-l="3"></i><i data-l="2"></i><i data-l="2"></i><i data-l="3"></i><i data-l="0"></i><i data-l="4"></i><i data-l="4"></i><i data-l="0"></i><i data-l="0"></i><i data-l="0"></i><i data-l="1"></i><i data-l="0"></i><i data-l="1"></i><i data-l="1"></i><i data-l="0"></i><i data-l="1"></i><i data-l="0"></i><i data-l="2"></i><i data-l="2"></i><i data-l="2"></i><i data-l="0"></i><i data-l="2"></i><i data-l="0"></i><i data-l="0"></i><i data-l="2"></i><i data-l="2"></i><i data-l="0"></i><i data-l="0"></i><i data-l="0"></i><i data-l="0"></i><i data-l="0"></i><i data-l="2"></i><i data-l="1"></i><i data-l="0"></i><i data-l="2"></i><i data-l="0"></i><i data-l="2"></i><i data-l="0"></i><i data-l="0"></i><i data-l="2"></i><i data-l="3"></i><i data-l="1"></i><i data-l="2"></i><i data-l="0"></i><i data-l="2"></i><i data-l="1"></i><i data-l="2"></i></div>
-            <div class="lp-heat-key"><span>Less</span><i data-l="0"></i><i data-l="1"></i><i data-l="2"></i><i data-l="3"></i><i data-l="4"></i><span>More</span></div>
-          </div>
-        </div>
-      </li>
-    </ol>
-
-    <div class="lp-also">
-      <h3>Also in the app</h3>
-      <ul>
-        <li><b>Places</b><span>Draw your own geofences and get arrival alerts.</span></li>
-        <li><b>Search</b><span>Find a day, a town or points near a spot.</span></li>
-        <li><b>Flights</b><span>A flight log from boarding passes, matched to your track.</span></li>
-        <li><b>Health</b><span>Steps and workouts from Health Connect.</span></li>
-        <li><b>Family</b><span>Share live position with people you pick.</span></li>
-        <li><b>Import</b><span>CSV, GPX, KML, Takeout, OwnTracks. Export it all as JSON.</span></li>
-      </ul>
-    </div>
-  </div>
-</section>
-
-<section class="lp-sec" id="data" aria-labelledby="data-h">
-  <div class="wrap">
-    <div class="lp-head">
+    <div class="lp-statement">
       {% if HOSTED_SERVICE %}
       <h2 id="data-h">Your points stay on this service's server.</h2>
       {% else %}
       <h2 id="data-h">Your points stay on the server you run.</h2>
       {% endif %}
-      <p class="lp-lede">The software sends no usage reports and shows no ads{% if not CUSTOM_JS_SNIPPET %}, and it runs no analytics{% endif %}. These are the only ways data leaves the server, and the <a href="{% url 'tracker:privacy' %}">privacy policy</a> lists every one.</p>
+      <p>The software sends no usage reports and shows no ads{% if not CUSTOM_JS_SNIPPET %}, and it runs no analytics{% endif %}. These are the only ways data leaves the server, and the <a href="{% url 'tracker:privacy' %}">privacy policy</a> lists every one.</p>
     </div>
 
     <div class="lp-ledger">
@@ -313,26 +248,28 @@
   </div>
 </section>
 
-<div class="lp-sec lp-pair">
+<section class="lp-sec lp-pair" aria-label="The Android app and the server">
   <div class="wrap lp-pair-grid">
-    <section id="android" aria-labelledby="android-h">
-      <h2 id="android-h">An app that keeps logging when the phone sleeps.</h2>
-      <p class="lp-lede">It records in the background, holds points on the phone when there is no signal, and uploads to your server when there is. It also browses your map, stats and journals.</p>
-      <ul class="lp-facts">
-        <li><b>Built for Doze and battery saver</b>A foreground service with exact alarms that take over when Android suspends everything else, a boot receiver, and a watchdog.</li>
-        <li><b>Offline first</b>Points are stored on the phone and uploaded in batches, so a dead connection only delays them.</li>
-        <li><b>Installed from a file</b>There is no Play Store listing. Download the signed APK from your server, and the app updates itself from there.</li>
-      </ul>
+    <div class="lp-panel" id="android">
+      <h2>An app that keeps logging when the phone sleeps.</h2>
+      <p>It records in the background, holds points on the phone when there is no signal, and uploads to your server when there is. Built for Doze and battery saver: a foreground service, exact alarms, a boot receiver and a watchdog.</p>
+      <div class="lp-queue" aria-hidden="true">
+        <div class="q-row"><span>08:40:12</span><span>52.3702, 4.8952</span><i class="q-up">Sent</i></div>
+        <div class="q-row"><span>08:40:42</span><span>52.3709, 4.8960</span><i class="q-up">Sent</i></div>
+        <div class="q-row"><span>08:41:12</span><span>52.3716, 4.8973</span><i>Waiting for signal</i></div>
+        <div class="q-row"><span>08:41:42</span><span>52.3722, 4.8981</span><i>Waiting for signal</i></div>
+      </div>
+      <p class="lp-small">There is no Play Store listing. Download the signed APK from your server, and the app updates itself from there.</p>
       <div class="lp-cta">
         <a class="lp-btn lp-btn-primary" href="{% url 'tracker:mobile_download_apk' %}" download>Download the APK</a>
         <a class="lp-btn" href="{% url 'tracker:get' %}#android">Install steps</a>
       </div>
-      <p class="lp-small" data-apk-version>Android 8.0 or newer, signed release from GitHub</p>
-    </section>
+      <p class="lp-fine" data-apk-version>Android 8.0 or newer, signed release from GitHub</p>
+    </div>
 
-    <section id="run" aria-labelledby="run-h">
-      <h2 id="run-h">Three containers and one file.</h2>
-      <p class="lp-lede">Roamly is a Django app with PostGIS and Redis behind it. The published image is multi-arch, and migrations run when it starts. There is no build step.</p>
+    <div class="lp-panel" id="run">
+      <h2>Three containers and one file.</h2>
+      <p>Roamly is a Django app with PostGIS and Redis behind it. The published image is multi-arch, migrations run when it starts, and the first account you create is the admin.</p>
       <div class="code short lp-code">
         <div class="code-bar"><span class="fn">terminal</span><span class="code-actions"><button type="button" data-copy="run-cmds">Copy</button></span></div>
 <pre tabindex="0" aria-label="Commands to start Roamly"><code id="run-cmds"><span class="c"># after saving docker-compose.yml and .env</span>
@@ -340,21 +277,18 @@ docker compose up -d
 <span class="c"># then open</span>
 http://localhost:8001</code></pre>
       </div>
-      <ul class="lp-facts">
-        <li><b>Compose file included</b>The quickstart page has a complete, pasteable <code>docker-compose.yml</code> and a two-minute <code>.env</code>.</li>
-        <li><b>The first account is the admin</b>Nothing to set aside beforehand, and updates are a pull and a restart.</li>
-      </ul>
+      <p class="lp-small">The quickstart page has a complete, pasteable <code>docker-compose.yml</code> and a two-minute <code>.env</code>. Updates are a pull and a restart.</p>
       <div class="lp-cta"><a class="lp-btn lp-btn-primary" href="{% url 'tracker:get' %}">Open the quickstart</a></div>
-    </section>
+    </div>
   </div>
-</div>
+</section>
 
 <section class="lp-close" aria-labelledby="close-h">
   <div class="wrap lp-close-grid">
-    <div class="lp-close-date" aria-hidden="true"><span class="lp-close-num" data-today-num>{% now "j" %}</span><span data-today-sub>{% now "l, F" %}</span></div>
+    <p class="lp-close-date" aria-hidden="true"><span class="lp-close-num" data-today-num>{% now "j" %}</span><span data-today-sub>{% now "l, F" %}</span></p>
     <div>
-      <h2 id="close-h">{% if user.is_authenticated %}Today is still being written.{% else %}Today is the first entry.{% endif %}</h2>
-      <p>Open source, free to run, and the code is on GitHub.</p>
+      <h2 id="close-h">{% if user.is_authenticated %}Today is still being written.{% else %}Today can be the first day on your map.{% endif %}</h2>
+      <p>Open source under the AGPL-3.0, free to run, and the code is on GitHub.</p>
       <div class="lp-cta">
         {% if user.is_authenticated %}
           <a class="lp-btn lp-btn-primary" href="{% url 'tracker:map' %}">Open your map</a>

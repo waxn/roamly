@@ -15,8 +15,8 @@
     <meta property="og:image" content="{{ request.scheme }}://{{ request.get_host }}{% static 'tracker/roamly.png' %}">
     <meta name="twitter:card" content="summary_large_image">
     <meta name="color-scheme" content="dark light">
-    <meta name="theme-color" content="#14160f" media="(prefers-color-scheme: dark)">
-    <meta name="theme-color" content="#f3ecd9" media="(prefers-color-scheme: light)">
+    {% block theme_color %}<meta name="theme-color" content="#14160f" media="(prefers-color-scheme: dark)">
+    <meta name="theme-color" content="#f3ecd9" media="(prefers-color-scheme: light)">{% endblock %}
     <link rel="icon" type="image/x-icon" href="{% static 'tracker/roamlymark.ico' %}">
     <link rel="manifest" href="{% static 'tracker/manifest.json' %}">
     <link rel="apple-touch-icon" href="{% static 'tracker/icon-192.png' %}">
