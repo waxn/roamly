@@ -8,7 +8,7 @@ class StaticViewSitemap(Sitemap):
     changefreq = 'monthly'
 
     def items(self):
-        return ['tracker:landing', 'tracker:docs', 'tracker:terms', 'tracker:privacy']
+        return ['tracker:landing', 'tracker:get', 'tracker:docs', 'tracker:terms', 'tracker:privacy']
 
     def location(self, item):
         return reverse(item)
