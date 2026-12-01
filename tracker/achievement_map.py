@@ -538,7 +538,8 @@ def group_points(user, ids, gjs=()):
         'cells AS (SELECT DISTINCT ON (ST_SnapToGrid(l.location::geometry, %(step)s)) '
         '  l.longitude AS lon, l.latitude AS lat '
         '  FROM tracker_location l JOIN tracker_device d ON d.id = l.device_id '
-        '  WHERE d.user_id = %(uid)s AND d.device_id <> %(flight)s AND l.location IS NOT NULL '
+        '  WHERE d.user_id = %(uid)s AND d.device_id <> %(flight)s AND l.transport_mode <> \'plane\' '
+        '    AND l.location IS NOT NULL '
         "    AND COALESCE(l.flag, '') <> 'suspect' AND (l.accuracy IS NULL OR l.accuracy <= 100) "
         '    AND l.location && ST_MakeEnvelope(%(x0)s, %(y0)s, %(x1)s, %(y1)s, 4326)::geography) '
         'SELECT c.lon, c.lat, ST_Intersects(ST_SetSRID(ST_MakePoint(c.lon, c.lat), 4326), s.g) '

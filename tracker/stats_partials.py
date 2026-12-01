@@ -50,7 +50,7 @@ from .dwell_utils import credit_gap_in_place
 logger = logging.getLogger(__name__)
 
 # Bump to force every snapshot to rebuild its map from scratch on the next run.
-PARTIALS_VERSION = 2
+PARTIALS_VERSION = 3   # 3: flown (plane-labelled) points no longer count toward dwell
 
 # Key separator inside a composite day-map key. \x1f (ASCII unit separator) can't
 # occur in a geocoded place name, so split() round-trips the tuple exactly.

@@ -71,6 +71,17 @@ def test_a_glitch_in_a_longer_run_does_not_cost_a_train_ride():
     assert _feed(track) == [t for t, *_ in track]
 
 
+def test_a_fix_the_classifier_proved_was_flown_is_not_credited():
+    # A small plane's 55 m/s is a fast car's: only the label (written on proof by
+    # flight_evidence) says it was flown, and that is enough.
+    got = []
+    air = at._FlightFilter(got.append)
+    air.add((0, 44.0), 44.0, -70.0, 0.0, 55.0, None, 'plane')
+    air.add((60, 44.0), 44.0, -70.0, 60.0, 0.0, None, '')
+    air.close()
+    assert [f[0] for f in got] == [60]
+
+
 def test_a_fix_inside_a_logged_flight_is_not_credited_whatever_it_reads():
     # No speed at all, as an imported CSV with only lat/lon/time would be.
     logged = ([1000.0], [5000.0])
@@ -180,3 +191,43 @@ def test_a_flightradar_kml_through_the_generic_importer_is_filed_as_a_flight(cli
     assert r.json()['imported'] == 1
     assert Device.objects.get(user=user).device_id == FLIGHT_KML_DEVICE
     assert Location.objects.filter(device__user=user).count() == 1
+
+
+@pytest.mark.django_db
+def test_visits_overview_and_fog_skip_points_labelled_plane(django_user_model):
+    from tracker.models import Device, Location
+    from tracker import views
+
+    user = django_user_model.objects.create_user('fp', password='pw-123456')
+    phone = Device.objects.create(user=user, device_id='phone', name='Phone')
+    t = datetime(2025, 7, 1, 12, 0, tzinfo=dt_timezone.utc)
+    _fix(phone, 44.5, -69.1, t, 'Waldo', 'Maine')
+    over = _fix(phone, 41.0, -80.0, t + timedelta(hours=2), 'Ashtabula', 'Ohio', spd=55.0, alt=1500.0)
+    Location.objects.filter(pk=over.pk).update(transport_mode='plane')
+
+    qs = Location.objects.filter(device__user=user).exclude(city='')
+    out = views._compute_visits_from_qs(qs)
+    assert [c['city'] for c in out['cities']] == ['Waldo']
+    ov = views._compute_overview_from_qs(Location.objects.filter(device__user=user), user)
+    assert ov['cities'] == 1 and ov['total_points'] == 2
+    assert len(views._visited_cells(user)['cells']) // 3 == 1
+
+
+@pytest.mark.django_db
+def test_scan_credits_no_town_for_a_fix_labelled_plane(django_user_model):
+    from tracker.models import AchievementSnapshot, Device, Location
+
+    user = django_user_model.objects.create_user('fq', password='pw-123456')
+    phone = Device.objects.create(user=user, device_id='phone', name='Phone')
+    t0 = datetime(2025, 7, 1, 12, 0, tzinfo=dt_timezone.utc)
+    for d in range(3):
+        for k in range(4):
+            _fix(phone, 44.45, -69.10, t0 + timedelta(days=d, minutes=10 * k), 'Waldo', 'Maine', spd=0.0)
+    over = _fix(phone, 41.0, -80.0, t0 + timedelta(days=1, hours=3), 'Ashtabula', 'Ohio', spd=40.0)
+    Location.objects.filter(pk=over.pk).update(transport_mode='plane')
+
+    at.compute_achievements(user.id)
+    snap = AchievementSnapshot.objects.get(user=user)
+    assert snap.status == 'done', snap.error
+    assert snap.payload_json['metrics']['towns'] == 1
+    assert snap.payload_json['metrics']['us_states'] == 1

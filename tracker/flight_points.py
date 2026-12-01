@@ -5,7 +5,9 @@ A Flightradar24 KML/CSV that is attached to a logged flight is stored as ordinar
 Those rows are somebody's flight path, not the user being on the ground at each
 of them, so ground-visit aggregates (Visits, overview counts, the visited-cell
 fog, the Achievements town/county credit) must never read them: a single imported
-fix mid-route used to register its county as a visit.
+fix mid-route used to register its county as a visit. The same goes for any point
+the transport classifier proved was flown (``transport_mode == 'plane'``, see
+``flight_evidence``) — a phone that logged a small-plane flight is no different.
 
 Kept in its own tiny module so `views`, `stats_*` and `achievement_tasks` can
 share one definition without importing each other.
@@ -15,11 +17,19 @@ FLIGHT_KML_DEVICE = 'flight-kml'
 
 
 def exclude_flight_import(qs, device_path='device'):
-    """`qs` without points stored under the imported-flight-tracks device.
+    """`qs` without flown points: those stored under the imported-flight-tracks
+    device and those the transport classifier labelled `plane`.
+
+    `plane` is only ever written on proof (`flight_evidence`): a speed alone,
+    which a fast train shares, never produces it. A fix labelled before the
+    classifier has seen it is unlabelled and so still counts, as it always has.
 
     `device_path` is the lookup from the queryset's model to its Device
-    (`'device'` for Location, `'location__device'` etc. for related rows)."""
-    return qs.exclude(**{f'{device_path}__device_id': FLIGHT_KML_DEVICE})
+    (`'device'` for Location, `'location__device'` etc. for related rows); the
+    label is read from the same model's `transport_mode`."""
+    mode_path = device_path[:-len('device')] + 'transport_mode'
+    return (qs.exclude(**{f'{device_path}__device_id': FLIGHT_KML_DEVICE})
+            .exclude(**{mode_path: 'plane'}))
 
 
 def logged_flight_windows(user):

@@ -233,12 +233,13 @@ class _FlightFilter:
         i = bisect_right(starts, ep) - 1
         return i >= 0 and ep <= ends[i]
 
-    def add(self, fix, lat, lon, ep, spd, alt=None):
+    def add(self, fix, lat, lon, ep, spd, alt=None, mode=None):
         prev, self.prev = self.prev, (lat, lon, ep)
-        if self._aloft(ep):
-            # The flight log says the user was in the air: whatever this fix
-            # reads, it is not a place visited. (A lone fix, or one with no
-            # speed at all, can't prove that on its own.)
+        if mode == 'plane' or self._aloft(ep):
+            # The classifier proved this fix was flown (flight_evidence), or the
+            # flight log says the user was in the air: whatever it reads, it is
+            # not a place visited. (A lone fix, or one with no speed at all,
+            # can't prove that on its own.)
             self.close()
             return
         if prev and ep - prev[2] > _AIR_RUN_GAP_S:
@@ -662,7 +663,7 @@ def _history_pass(user, prog):
                     continue
 
                 ep = ts.timestamp()
-                air.add((lat, lon, ts, acc, city, state, country, cc, d), lat, lon, ep, spd, alt)
+                air.add((lat, lon, ts, acc, city, state, country, cc, d), lat, lon, ep, spd, alt, mode)
 
                 if (acc is None or acc <= 100) and local.hour < 5:
                     night_counts[(round(lat * _HOME_CELL), round(lon * _HOME_CELL))] += 1
