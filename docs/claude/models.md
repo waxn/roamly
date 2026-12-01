@@ -104,3 +104,5 @@ Streaks (`_journal_compute_streaks`) and lifetime totals computed from entry dat
 
 **Geocoding reference data:**
 - `Boundary` — admin polygon (`name`, `state`, `country_code`, PostGIS `geom` MultiPolygon, GiST-indexed). `kind` = `place`|`cousub`|`county` (US Census TIGER) or `adm1`|`adm2`|`adm3` (geoBoundaries, other countries). Only `place`/`cousub` are read by the geocoder. PostGIS-only.
+
+**`WaterFeature` / `WaterDownloadJob`** (migration `0123`). Instance-wide water for boat detection: lakes/rivers as areas, coastlines, ferry lines. PostGIS only (a stub class stands in on SQLite). No user FK, so not in backups. `UserProfile.transport_labels_version` (migration `0122`) records which classifier wrote a user's transport labels; operational, not in backups. See transport-roads.md and downloads.md.
