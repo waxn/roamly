@@ -461,7 +461,7 @@
     <!-- ── Downloads tab ── -->
     <div id="tab-downloads" style="display:none;">
         <p class="settings-section-desc" style="margin-bottom:1.25rem;">
-            Road, subway and POI data are instance-wide reference tables shared by every
+            Road, subway, water and POI data are instance-wide reference tables shared by every
             user — no user owns them, so downloading and deleting them lives here rather
             than in each person's own Settings. The download area for each covers
             <strong>everyone's</strong> combined travel history, not just yours.
@@ -557,6 +557,37 @@
                     <div id="dl-subway-bar" style="height:100%;width:0%;background:var(--primary);border-radius:var(--r-auto, 0);transition:width 0.4s ease;"></div>
                 </div>
                 <div id="dl-subway-status" style="font-size:0.8125rem;color:var(--text-muted);"></div>
+            </div>
+        </div>
+
+        <div class="card" style="transition:none;">
+            <div class="card-header" style="display:flex;align-items:center;gap:0.4rem;">
+                Water Data
+                <span class="badge badge-warning" style="font-size:0.65rem;">instance-wide</span>
+            </div>
+            <p class="settings-section-desc">
+                Fetch OpenStreetMap coastlines, lakes, rivers and ferry routes for the areas
+                anyone on this instance has been, so a journey on the water is labelled
+                <strong>boat</strong> instead of a drive. A road bridge, a train or a plane
+                over water is never called a boat. Without this, boats stay unlabelled.
+                Lakes mapped as one big multipolygon (the Great Lakes, say) are not fetched.
+            </p>
+            <label style="display:flex;align-items:center;gap:0.5rem;font-size:0.8125rem;cursor:pointer;margin-bottom:0.75rem;">
+                <input type="checkbox" id="dl-water-auto" {% if auto_download_water %}checked{% endif %}
+                       onchange="dlToggleAuto('water', this.checked)">
+                Auto-download new regions (checks every few hours; only asks Overpass about areas not already covered)
+            </label>
+            <div class="settings-actions">
+                <button class="btn btn-primary btn-sm" id="dl-water-btn" onclick="dlStart('water')">Download Water</button>
+                <button class="btn btn-outline btn-sm" id="dl-water-stop-btn" onclick="dlStop('water')" style="display:none;">Stop</button>
+                <button class="btn btn-outline btn-sm" id="dl-water-delete-btn" onclick="dlDelete('water')"
+                        style="color:var(--danger);border-color:var(--danger);">Delete Water Data</button>
+            </div>
+            <div id="dl-water-progress-wrap" style="margin-top:0.6rem;display:none;">
+                <div style="background:var(--bg-input);border-radius:var(--r-auto, 0);height:6px;overflow:hidden;margin-bottom:0.35rem;">
+                    <div id="dl-water-bar" style="height:100%;width:0%;background:var(--primary);border-radius:var(--r-auto, 0);transition:width 0.4s ease;"></div>
+                </div>
+                <div id="dl-water-status" style="font-size:0.8125rem;color:var(--text-muted);"></div>
             </div>
         </div>
 
@@ -1898,6 +1929,22 @@ const DL_JOBS = {
         coverUnit: 'areas', deleteLabel: 'Delete Subway Data',
         hasScanPhase: true,
     },
+    water: {
+        startUrl: '/api/water/download/', statusUrl: '/api/water/download/status/',
+        stopUrl: '/api/water/download/stop/', deleteUrl: '/api/water/delete/',
+        deleteConfirm: 'Delete all downloaded water data for this instance?\n\n'
+            + 'New journeys on the water will stop being labelled boat until you download it again. '
+            + 'Labels already written are kept.',
+        finishedMsg: (d, label) => `${label} — ${(d.features || 0).toLocaleString()} new features, `
+            + `${(d.total_features || 0).toLocaleString()} stored in total`,
+        progressMsg: (d, eta) => `area ${d.processed.toLocaleString()}/${d.total.toLocaleString()}`
+            + `${d.total > 0 ? ' (' + Math.round(d.processed / d.total * 100) + '%)' : ''}, `
+            + `${(d.features || 0).toLocaleString()} features${eta ? ' — ' + eta : ''}`,
+        deleteMsg: d => `deleted — ${(d.deleted || 0).toLocaleString()} features removed.`,
+        storedCount: d => d.total_features || 0,
+        coverUnit: 'areas', deleteLabel: 'Delete Water Data',
+        hasScanPhase: true,
+    },
     poi: {
         startUrl: '/api/poi/download/', statusUrl: '/api/poi/status/',
         stopUrl: '/api/poi/stop/', deleteUrl: '/api/poi/delete/',
@@ -2317,9 +2364,8 @@ function testOverpass() {
 }
 
 function dlToggleAuto(kind, checked) {
-    // Server takes all three flags together (SiteConfig has no per-field PATCH
-    // endpoint here), so always send the current state of all three checkboxes
-    // rather than just the one that changed.
+    // Always send the current state of every checkbox in this group rather than
+    // just the one that changed.
     fetch('/api/site/auto-download/', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'X-CSRFToken': getCookie('csrftoken') },
@@ -2327,6 +2373,7 @@ function dlToggleAuto(kind, checked) {
             auto_download_roads: document.getElementById('dl-roads-auto').checked,
             auto_download_subway: document.getElementById('dl-subway-auto').checked,
             auto_download_pois: document.getElementById('dl-poi-auto').checked,
+            auto_download_water: document.getElementById('dl-water-auto').checked,
         }),
     }).catch(() => {});
 }
@@ -2416,7 +2463,7 @@ async function bndDelete() {
 function loadDownloads() {
     bndLoad();
     loadOverpassConfig();
-    ['roads', 'subway', 'poi'].forEach(kind => {
+    ['roads', 'subway', 'water', 'poi'].forEach(kind => {
         fetch(DL_JOBS[kind].statusUrl)
             .then(r => { if (r.ok) return r.json(); })
             .then(data => {
