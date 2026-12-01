@@ -65,6 +65,18 @@ def test_landing_states_no_analytics_on_a_default_instance(client):
     assert 'it runs no analytics' in client.get('/').content.decode()
 
 
+
+def test_landing_shows_this_servers_totals_only_when_it_has_some(client):
+    # The "on this server" half of the fork states the instance's real totals,
+    # read from the site_stats cache; an empty server says nothing at all.
+    cache.set('site_stats', {'site_total_points': 1204881, 'site_total_cities': 38,
+                             'site_total_meters': 0}, 60)
+    page = client.get('/').content.decode()
+    assert '1,204,881' in page and 'points so far' in page
+    cache.set('site_stats', {'site_total_points': 0, 'site_total_cities': 0,
+                             'site_total_meters': 0}, 60)
+    assert 'points so far' not in client.get('/').content.decode()
+
 # ── quickstart ──────────────────────────────────────────────────────────────
 
 def test_get_page_serves_and_links_the_apk(client):

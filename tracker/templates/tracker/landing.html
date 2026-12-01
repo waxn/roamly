@@ -2,7 +2,8 @@
 {% load static %}
 {% block title %}Roamly — self-hosted GPS tracking you own{% endblock %}
 {% block body_attrs %} class="lp"{% endblock %}
-{% block theme_color %}<meta name="theme-color" content="#f4f3ee">{% endblock %}
+{% block theme_color %}<meta name="theme-color" content="#121510" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#e9ebe6" media="(prefers-color-scheme: light)">{% endblock %}
 {% block head_extra %}
 <script type="application/ld+json">
 {
@@ -21,188 +22,104 @@
 
 {% block content %}
 {% comment %}
-  The landing. One idea leads: a year of location history, replayed. The hero
-  is an atlas of a sample year (real country outlines from
-  tracker/data/world-countries.json, drawn on a canvas by the [data-year]
-  block in site.js) that plays once on load and can be scrubbed day by day;
-  two Chronicle cards over it follow the date. Below it, the Chronicle
-  Timeline at full size ([data-ch-demo]), the data ledger, the phone and
-  the server, and a close on today's date. Styles: the "Landing" block at the
-  end of site.css, scoped to body.lp (a light atlas look; /get/ keeps its own).
-  Every place, date and figure in the sample year and the Timeline is made
-  up and labelled as a sample. With scripts off the hero shows its text and
-  the cards' year-end state; under reduced motion the year is drawn at once.
+  The landing is built on the one thing Roamly stores: a GPS fix, drawn as
+  a dot. The app logs one every 30 seconds by default, so the spacing of the
+  dots is the speed, a pile of them is a stay, and a hole is a ride with no
+  sky. The hero is one sample day drawn that way (a static SVG in
+  _landing_day.html, so it reads without scripts) with a key that reads it.
+  Straight under it, the one choice a visitor has to make: keep the dots on
+  this server (sign up) or on a server they run (the quickstart). Then the
+  rest of what is built on the same dots, the data ledger (copy kept in step
+  with the privacy policy) and the Android app. Styles: the "Landing" block
+  at the end of site.css, scoped to body.lp. Every place and time in the
+  sample day is invented and labelled as a sample.
 {% endcomment %}
 
 <section class="lp-hero" aria-labelledby="hero-h">
-  <div class="wrap lp-hero-text">
-    {% if HOSTED_SERVICE %}
-    <h1 id="hero-h" class="lp-in" style="--i:0">Every place you went this year, in one private history.</h1>
-    {% else %}
-    <h1 id="hero-h" class="lp-in" style="--i:0">Every place you went this year, kept on a server you own.</h1>
-    {% endif %}
-    <p class="lp-lede lp-in" style="--i:1">Roamly records your location from an Android app, draws each day on a map and counts the time you spent in every place. It is open source and runs in Docker.</p>
-    <div class="lp-cta lp-in" style="--i:2">
-      {% if user.is_authenticated %}
-        <a class="lp-btn lp-btn-primary" href="{% url 'tracker:map' %}">Open your map</a>
-      {% else %}
-        <a class="lp-btn lp-btn-primary" href="{% url 'tracker:signup' %}">Create an account</a>
-      {% endif %}
-      <a class="lp-btn" href="{% url 'tracker:get' %}">Run your own</a>
-    </div>
-  </div>
+  <div class="wrap">
+    <h1 id="hero-h">A dot every 30 seconds, and a day you can read back.</h1>
+    <p class="lp-lede">The Roamly Android app logs where you are. The server turns the dots into places, hours, routes and how you travelled. It is open source and runs in Docker.</p>
 
-  <div class="lp-atlas-wrap lp-in" style="--i:3">
-    <figure class="lp-atlas" data-year data-geo="{% static 'tracker/data/world-countries.json' %}">
-      <canvas class="lp-atlas-canvas" aria-hidden="true"></canvas>
-      <figcaption class="lp-sr">A map of Europe with a sample year of travel drawn on it: trips from Amsterdam to Berlin, Lisbon and Porto, Paris, Hamburg, Copenhagen, Oslo and Bergen, Athens and Naxos, Edinburgh, Munich and Vienna.</figcaption>
-
-      <div class="lp-card lp-card-day" aria-live="off">
-        <div class="lp-card-date"><span class="lp-day-num" data-y-num>31</span><span class="lp-day-month" data-y-month>December</span></div>
-        <p class="lp-day-where" data-y-where>Home, Amsterdam</p>
-        <p class="lp-day-km" data-y-km>8.9 km that day</p>
-      </div>
-
-      <div class="lp-card lp-card-year">
-        <p class="lp-card-h">So far this year</p>
-        <p class="lp-year-total"><b data-y-total>19,971</b> <span data-y-unit>km</span></p>
-        <p class="lp-year-sub"><span data-y-countries>9</span> countries, <span data-y-places>14</span> places</p>
-        <ol class="lp-places" data-y-list>
-          <li><span>Amsterdam</span><b>321 d</b></li>
-          <li><span>Naxos</span><b>6 d</b></li>
-          <li><span>Lisbon</span><b>5 d</b></li>
-          <li><span>Vienna</span><b>5 d</b></li>
-        </ol>
-      </div>
-
-      <div class="lp-scrub">
-        <button type="button" class="lp-play" data-y-play aria-label="Play the sample year" hidden>
-          <svg viewBox="0 0 16 16" aria-hidden="true"><path class="i-play" d="M4 2.5v11l9-5.5z"/><path class="i-pause" d="M4 2.5h3v11H4zM9 2.5h3v11H9z"/></svg>
-        </button>
-        <div class="lp-scrub-track">
-          <canvas class="lp-scrub-bars" aria-hidden="true"></canvas>
-          <input type="range" min="0" max="364" value="364" step="1" data-y-range aria-label="Day of the sample year" aria-valuetext="31 December">
-          <div class="lp-months" aria-hidden="true"><span>Jan</span><span>Feb</span><span>Mar</span><span>Apr</span><span>May</span><span>Jun</span><span>Jul</span><span>Aug</span><span>Sep</span><span>Oct</span><span>Nov</span><span>Dec</span></div>
+    <div class="lp-day">
+      <figure class="lp-day-fig">
+        <div class="lp-day-plot">
+        {% include 'tracker/_landing_day.html' %}
+        <span class="lp-tag" style="left:9%;top:84.6%">Home<small>until 08:12</small></span>
+        <span class="lp-tag is-left" style="left:64%;top:15.4%">Office<small>8 h 39 m</small></span>
+        <span class="lp-tag is-left" style="left:83%;top:75.4%">Lake<small>from 18:55</small></span>
         </div>
-        <span class="lp-sample">Sample year</span>
-      </div>
-    </figure>
+        <figcaption>Sample day. The places and times are made up.</figcaption>
+      </figure>
+
+      <ul class="lp-key" aria-label="How to read the dots">
+        <li><svg class="lp-sw sw-walk" viewBox="0 0 40 10" aria-hidden="true"><circle cx="5" cy="5"/><circle cx="13" cy="5"/><circle cx="21" cy="5"/><circle cx="29" cy="5"/><circle cx="37" cy="5"/></svg>
+          <p><b>Close together: on foot.</b> One fix every 30 seconds, so the gap between dots is how fast you went.</p></li>
+        <li><svg class="lp-sw sw-ride" viewBox="0 0 40 10" aria-hidden="true"><circle cx="4" cy="5"/><circle cx="20" cy="5"/><circle cx="36" cy="5"/></svg>
+          <p><b>Far apart: a train or a car.</b> Roamly can tell walking from cycling from a vehicle, and calls it a plane only when a flight proves it.</p></li>
+        <li><svg class="lp-sw sw-fill" viewBox="0 0 40 10" aria-hidden="true"><circle cx="5" cy="5"/><circle cx="20" cy="5"/><circle cx="35" cy="5"/></svg>
+          <p><b>Hollow: underground.</b> A subway has no GPS. Roamly can fill the ride in along the real line, so its distance counts.</p></li>
+        <li><svg class="lp-sw sw-stay" viewBox="0 0 40 10" aria-hidden="true"><circle cx="14" cy="4"/><circle cx="18" cy="6"/><circle cx="21" cy="3"/><circle cx="24" cy="6"/><circle cx="17" cy="8"/><circle cx="27" cy="4"/></svg>
+          <p><b>A pile: a stay.</b> Visits adds up the hours in every town, state and country from the time between fixes.</p></li>
+        <li><svg class="lp-sw sw-held" viewBox="0 0 40 10" aria-hidden="true"><rect x="1" y="1" width="38" height="8" rx="4"/><circle cx="10" cy="5"/><circle cx="20" cy="5"/><circle cx="30" cy="5"/></svg>
+          <p><b>Inside the dashed line: no signal.</b> The phone kept these points and sent them once it was back online.</p></li>
+      </ul>
+    </div>
   </div>
 </section>
 
-<section class="lp-sec lp-timeline" id="features" aria-labelledby="features-h">
+<section class="lp-fork" aria-labelledby="fork-h">
   <div class="wrap">
-    <h2 id="features-h">Scroll back to any day.</h2>
-    <p class="lp-lede">The Timeline lists your days newest first: distance, places, how you travelled and what you wrote, beside a map of that day's route. Pick a day below.</p>
-
-    <figure class="ch-app" data-ch-demo aria-label="A sample of the Timeline: five days in a list beside a map. Choosing a day draws its route.">
-      <div class="ch-side" aria-hidden="true">
-        <div class="ch-side-brand"><img src="{% static 'tracker/roamlymark.svg' %}" alt="" width="24" height="24"><span>Roamly</span></div>
-        <div class="ch-side-search">Search<kbd>/</kbd></div>
-        <ul class="ch-side-nav">
-          <li>Overview</li><li class="is-on">Timeline</li><li>Map</li><li>Journals</li><li>Places</li><li>Adventures</li><li>Health</li><li>Stats</li>
-        </ul>
-        <div class="ch-side-foot">A year ago today</div>
-      </div>
-      <div class="ch-main">
-        <div class="ch-demo-bar">
-          <span class="ch-demo-title">Timeline</span>
-          <span class="ch-demo-note">Sample days</span>
-        </div>
-      <div class="ch-demo-body">
-        <ol class="ch-feed">
-          <li class="ch-month" aria-hidden="true">September</li>
-          <li><button type="button" class="ch-day" aria-pressed="true" data-ch-day="0" data-cap="Saturday 14 September: 14.2 km on foot, a stop at Fenn Lake, and a journal entry.">
-            <span class="ch-num">14</span><span class="ch-sub">Sat</span>
-            <span class="ch-body"><span class="ch-title">Up the ridge before the fog</span>
-              <span class="ch-meta"><b>14.2 km</b><span>On foot 3 h 10 m</span><span>Journal</span></span>
-              <span class="ch-modes" aria-hidden="true"><i class="mo-w" style="--w:100%"></i></span></span>
-          </button></li>
-          <li><button type="button" class="ch-day" aria-pressed="false" data-ch-day="1" data-cap="Friday 13 September: 9.8 km, mostly by bike, to the office and back the long way.">
-            <span class="ch-num">13</span><span class="ch-sub">Fri</span>
-            <span class="ch-body"><span class="ch-title">Office, then the long way home</span>
-              <span class="ch-meta"><b>9.8 km</b><span>Cycling 41 m</span><span>2 places</span></span>
-              <span class="ch-modes" aria-hidden="true"><i class="mo-b" style="--w:86%"></i><i class="mo-w" style="--w:14%"></i></span></span>
-          </button></li>
-          <li><button type="button" class="ch-day is-quiet" aria-pressed="false" data-ch-day="2" data-cap="Thursday 12 September: a quiet day, 0.4 km, all of it at home.">
-            <span class="ch-num">12</span><span class="ch-sub">Thu</span>
-            <span class="ch-body"><span class="ch-title">Quiet day at home</span>
-              <span class="ch-meta"><b>0.4 km</b><span>Home all day</span></span></span>
-          </button></li>
-          <li><button type="button" class="ch-day" aria-pressed="false" data-ch-day="3" data-cap="Wednesday 11 September: 63 km, most of it by train to Harrow Cross.">
-            <span class="ch-num">11</span><span class="ch-sub">Wed</span>
-            <span class="ch-body"><span class="ch-title">Train to Harrow Cross</span>
-              <span class="ch-meta"><b>63 km</b><span>Vehicle 52 m</span><span>Photos</span></span>
-              <span class="ch-modes" aria-hidden="true"><i class="mo-t" style="--w:92%"></i><i class="mo-w" style="--w:8%"></i></span></span>
-          </button></li>
-          <li><button type="button" class="ch-day" aria-pressed="false" data-ch-day="4" data-cap="Tuesday 10 September: a 6.1 km loop on foot around Kettle Creek.">
-            <span class="ch-num">10</span><span class="ch-sub">Tue</span>
-            <span class="ch-body"><span class="ch-title">Kettle Creek loop</span>
-              <span class="ch-meta"><b>6.1 km</b><span>On foot 34 m</span></span>
-              <span class="ch-modes" aria-hidden="true"><i class="mo-w" style="--w:100%"></i></span></span>
-          </button></li>
-        </ol>
-
-        <div class="ch-map">
-          <svg viewBox="0 0 400 460" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false">
-            <rect class="m-land" width="400" height="460"/>
-            <path class="m-wood" d="M222 40C276 26 352 40 400 70V180C356 176 316 160 288 136C256 110 226 86 222 40Z"/>
-            <g class="m-c">
-              <path d="M262 64C302 60 330 84 326 112C322 142 292 156 262 150C232 144 216 120 222 96C228 74 242 66 262 64Z"/>
-              <path d="M262 34C324 30 368 72 362 118C356 168 304 192 254 184C204 176 178 140 186 98C194 58 222 36 262 34Z"/>
-              <path d="M140 250C170 248 192 268 188 292C184 318 158 330 132 324C106 318 94 298 100 278C106 260 118 252 140 250Z"/>
-              <path d="M140 220C192 218 226 252 220 294C214 340 170 360 126 352C82 344 60 310 70 272C80 238 104 222 140 220Z"/>
-            </g>
-            <path class="m-road" d="M0 402C80 396 160 384 240 360S360 318 400 306"/>
-            <path class="m-road" d="M120 460V300C120 260 150 230 196 214S300 190 400 196"/>
-            <path class="m-rail" d="M60 460L400 110"/>
-            <path class="m-water-line" d="M0 300C40 290 70 312 104 330C140 348 176 316 214 300C252 284 286 296 330 280C360 270 380 256 400 240"/>
-            <path class="m-water" d="M226 196C240 180 272 180 282 194C292 208 280 224 258 226C236 228 214 212 226 196Z"/>
-            <g class="m-lbl">
-              <text x="306" y="78" text-anchor="middle">Alder Ridge</text>
-              <text x="300" y="214">Fenn Lake</text>
-              <text x="150" y="246" text-anchor="middle">Kettle Hill</text>
-              <text x="330" y="300" class="m-lbl-w">Kettle Creek</text>
-            </g>
-            <g class="ch-route is-on" data-ch-route="0">
-              <path class="r-casing" d="M120 392C142 352 116 312 154 286C190 262 226 252 244 216C262 180 236 146 262 100"/>
-              <path class="r-line" pathLength="1" d="M120 392C142 352 116 312 154 286C190 262 226 252 244 216C262 180 236 146 262 100"/>
-              <circle class="r-stop" cx="244" cy="216" r="11"/><circle class="r-dot" cx="262" cy="100" r="5"/>
-            </g>
-            <g class="ch-route" data-ch-route="1">
-              <path class="r-casing" d="M120 392C170 400 214 378 252 366C292 354 318 344 342 334C336 296 292 280 246 296C204 310 160 344 120 392"/>
-              <path class="r-line" pathLength="1" d="M120 392C170 400 214 378 252 366C292 354 318 344 342 334C336 296 292 280 246 296C204 310 160 344 120 392"/>
-              <circle class="r-stop" cx="342" cy="334" r="11"/>
-            </g>
-            <g class="ch-route" data-ch-route="2">
-              <circle class="r-stop r-stop-big" cx="120" cy="392" r="22"/>
-            </g>
-            <g class="ch-route" data-ch-route="3">
-              <path class="r-casing" d="M120 392C112 372 96 360 96 352L226 218L320 120L400 40"/>
-              <path class="r-line r-train" pathLength="1" d="M120 392C112 372 96 360 96 352L226 218L320 120L400 40"/>
-            </g>
-            <g class="ch-route" data-ch-route="4">
-              <path class="r-casing" d="M120 392C96 368 74 324 96 290C116 258 166 258 186 288C204 318 194 356 158 376C144 384 132 390 120 392"/>
-              <path class="r-line" pathLength="1" d="M120 392C96 368 74 324 96 290C116 258 166 258 186 288C204 318 194 356 158 376C144 384 132 390 120 392"/>
-            </g>
-            <g class="m-home"><circle cx="120" cy="392" r="7"/><circle cx="120" cy="392" r="2.6" class="m-home-in"/></g>
-          </svg>
-          <p class="ch-map-cap" data-ch-cap aria-live="polite">Saturday 14 September: 14.2 km on foot, a stop at Fenn Lake, and a journal entry.</p>
+    <h2 id="fork-h">Pick where your dots are kept.</h2>
+    <div class="lp-fork-grid">
+      <div class="lp-way">
+        <p class="lp-way-k">{% if HOSTED_SERVICE %}On this service{% else %}On this server{% endif %}</p>
+        {% if HOSTED_SERVICE %}
+        <h3>Sign up and point the app here.</h3>
+        <p>Nothing to install but the app. The operator of this service stores your points and can read them.</p>
+        {% else %}
+        <h3>An account on this server.</h3>
+        <p>Someone already runs this one. Sign up, point the app at this address, and your points are kept here with theirs.</p>
+        {% endif %}
+        {% if site_total_points %}<p class="lp-way-fact">This server holds <b data-count="{{ site_total_points }}">{{ site_total_points|floatformat:"0g" }}</b> points so far{% if site_total_cities %}, from <b data-count="{{ site_total_cities }}">{{ site_total_cities|floatformat:"0g" }}</b> cities{% endif %}.</p>{% endif %}
+        <div class="lp-cta">
+          {% if user.is_authenticated %}
+            <a class="lp-btn lp-btn-primary" href="{% url 'tracker:map' %}">Open your map</a>
+          {% else %}
+            <a class="lp-btn lp-btn-primary" href="{% url 'tracker:signup' %}">Create an account</a>
+          {% endif %}
         </div>
       </div>
-      </div>
-    </figure>
 
-    <ul class="lp-also">
-      <li><b>Visits</b>Days and hours per town, state and country, from the gaps between fixes.</li>
-      <li><b>Map</b>A heatmap of everywhere, tracks coloured by speed, and a replay of any day.</li>
-      <li><b>Journals</b>One entry a day with mood, weather and photos beside that day's route.</li>
-      <li><b>Adventures</b>A trip shared with other people, each route in its own colour on one map.</li>
-      <li><b>Places</b>Draw your own geofences and get arrival alerts.</li>
-      <li><b>Flights</b>A flight log from boarding passes, matched to your track.</li>
-      <li><b>Health</b>Steps and workouts from Health Connect.</li>
-      <li><b>Import</b>CSV, GPX, KML, Takeout, OwnTracks. Export it all as JSON.</li>
-    </ul>
+      <div class="lp-way">
+        <p class="lp-way-k">On a server you run</p>
+        <h3>Three containers and one file.</h3>
+        <p>Roamly, PostGIS and Redis. The image is multi-arch, migrations run when it starts, and the first account you create is the admin.</p>
+        <div class="code short lp-code">
+          <div class="code-bar"><span class="fn">terminal</span><span class="code-actions"><button type="button" data-copy="run-cmds">Copy</button></span></div>
+<pre tabindex="0" aria-label="Commands to start Roamly"><code id="run-cmds"><span class="c"># after saving docker-compose.yml and .env</span>
+docker compose up -d</code></pre>
+        </div>
+        <div class="lp-cta">
+          <a class="lp-btn lp-btn-primary" href="{% url 'tracker:get' %}">Open the quickstart</a>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="lp-sec lp-more" id="features" aria-labelledby="features-h">
+  <div class="wrap">
+    <h2 id="features-h">Everything else reads the same dots.</h2>
+    <dl class="lp-also">
+      <div><dt>Timeline</dt><dd>Your days newest first, each with its distance, places and route.</dd></div>
+      <div><dt>Map</dt><dd>A heatmap of everywhere, tracks coloured by speed, and a replay of any day.</dd></div>
+      <div><dt>Journals</dt><dd>One entry a day with mood, weather and photos beside that day's route.</dd></div>
+      <div><dt>Adventures</dt><dd>A trip shared with other people, each route in its own colour on one map.</dd></div>
+      <div><dt>Places</dt><dd>Draw your own geofences and get arrival alerts.</dd></div>
+      <div><dt>Flights</dt><dd>A flight log from boarding passes, matched to your track.</dd></div>
+      <div><dt>Health</dt><dd>Steps and workouts from Health Connect.</dd></div>
+      <div><dt>Import</dt><dd>CSV, GPX, KML, Takeout, OwnTracks. Export it all as JSON.</dd></div>
+    </dl>
   </div>
 </section>
 
@@ -248,17 +165,11 @@
   </div>
 </section>
 
-<section class="lp-sec lp-pair" aria-label="The Android app and the server">
-  <div class="wrap lp-pair-grid">
-    <div class="lp-panel" id="android">
-      <h2>An app that keeps logging when the phone sleeps.</h2>
+<section class="lp-sec lp-android" id="android" aria-labelledby="android-h">
+  <div class="wrap lp-android-grid">
+    <div>
+      <h2 id="android-h">An app that keeps logging when the phone sleeps.</h2>
       <p>It records in the background, holds points on the phone when there is no signal, and uploads to your server when there is. Built for Doze and battery saver: a foreground service, exact alarms, a boot receiver and a watchdog.</p>
-      <div class="lp-queue" aria-hidden="true">
-        <div class="q-row"><span>08:40:12</span><span>52.3702, 4.8952</span><i class="q-up">Sent</i></div>
-        <div class="q-row"><span>08:40:42</span><span>52.3709, 4.8960</span><i class="q-up">Sent</i></div>
-        <div class="q-row"><span>08:41:12</span><span>52.3716, 4.8973</span><i>Waiting for signal</i></div>
-        <div class="q-row"><span>08:41:42</span><span>52.3722, 4.8981</span><i>Waiting for signal</i></div>
-      </div>
       <p class="lp-small">There is no Play Store listing. Download the signed APK from your server, and the app updates itself from there.</p>
       <div class="lp-cta">
         <a class="lp-btn lp-btn-primary" href="{% url 'tracker:mobile_download_apk' %}" download>Download the APK</a>
@@ -266,37 +177,12 @@
       </div>
       <p class="lp-fine" data-apk-version>Android 8.0 or newer, signed release from GitHub</p>
     </div>
-
-    <div class="lp-panel" id="run">
-      <h2>Three containers and one file.</h2>
-      <p>Roamly is a Django app with PostGIS and Redis behind it. The published image is multi-arch, migrations run when it starts, and the first account you create is the admin.</p>
-      <div class="code short lp-code">
-        <div class="code-bar"><span class="fn">terminal</span><span class="code-actions"><button type="button" data-copy="run-cmds">Copy</button></span></div>
-<pre tabindex="0" aria-label="Commands to start Roamly"><code id="run-cmds"><span class="c"># after saving docker-compose.yml and .env</span>
-docker compose up -d
-<span class="c"># then open</span>
-http://localhost:8001</code></pre>
-      </div>
-      <p class="lp-small">The quickstart page has a complete, pasteable <code>docker-compose.yml</code> and a two-minute <code>.env</code>. Updates are a pull and a restart.</p>
-      <div class="lp-cta"><a class="lp-btn lp-btn-primary" href="{% url 'tracker:get' %}">Open the quickstart</a></div>
-    </div>
-  </div>
-</section>
-
-<section class="lp-close" aria-labelledby="close-h">
-  <div class="wrap lp-close-grid">
-    <p class="lp-close-date" aria-hidden="true"><span class="lp-close-num" data-today-num>{% now "j" %}</span><span data-today-sub>{% now "l, F" %}</span></p>
-    <div>
-      <h2 id="close-h">{% if user.is_authenticated %}Today is still being written.{% else %}Today can be the first day on your map.{% endif %}</h2>
-      <p>Open source under the AGPL-3.0, free to run, and the code is on GitHub.</p>
-      <div class="lp-cta">
-        {% if user.is_authenticated %}
-          <a class="lp-btn lp-btn-primary" href="{% url 'tracker:map' %}">Open your map</a>
-        {% else %}
-          <a class="lp-btn lp-btn-primary" href="{% url 'tracker:signup' %}">Create an account</a>
-        {% endif %}
-        <a class="lp-btn" href="https://github.com/waxn/roamly">View the source</a>
-      </div>
+    <div class="lp-queue" aria-hidden="true">
+      <div class="q-row"><span>18:58:12</span><span>52.3702, 4.8952</span><i class="q-up">Sent</i></div>
+      <div class="q-row"><span>18:58:42</span><span>52.3709, 4.8960</span><i class="q-up">Sent</i></div>
+      <div class="q-row"><span>18:59:12</span><span>52.3716, 4.8973</span><i>Waiting for signal</i></div>
+      <div class="q-row"><span>18:59:42</span><span>52.3722, 4.8981</span><i>Waiting for signal</i></div>
+      <div class="q-row"><span>19:00:12</span><span>52.3727, 4.8990</span><i>Waiting for signal</i></div>
     </div>
   </div>
 </section>
