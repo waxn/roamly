@@ -69,7 +69,9 @@ _SNAP_CHUNK = 400          # points per SQL round-trip
 _SNAP_CACHE_TTL = 2592000
 # Bumped whenever the eligibility rules below change: entries cached under the
 # old rules would otherwise keep returning decisions this version disagrees with.
-_SNAP_CACHE_VERSION = 'v2'
+# v3: entries carry the matched way id as a third element ([lng, lat, way_id]),
+# which Trip Lines uses to follow that way between fixes (road_match.py).
+_SNAP_CACHE_VERSION = 'v3'
 
 # --- What may be snapped ----------------------------------------------------
 # Only road journeys. Walking is never snapped: no pedestrian geometry is stored
@@ -261,7 +263,15 @@ def _profile_for(provider, mode):
 # ---------------------------------------------------------------------------
 
 def snap_points(profile, pts):
+    """Snap points to the road network: {id: (lng, lat)}. See snap_points_matched."""
+    return {k: (v[0], v[1]) for k, v in snap_points_matched(profile, pts).items()}
+
+
+def snap_points_matched(profile, pts):
     """Snap points to the road network. Display only — nothing is persisted.
+
+    Returns {id: (lng, lat, way_id)}; way_id is the RoadSegment.way_id the local
+    provider matched, or None from Mapbox/OSRM (which don't say).
 
     `pts` is a list of {'id', 'lat', 'lng', 'accuracy', 'speed',
     'transport_mode', 'timestamp'} in **timestamp order** — the smoother relies
@@ -300,7 +310,7 @@ def snap_points(profile, pts):
         if hit is None:
             todo.append(p)
         elif hit:                      # falsy sentinel = known-unsnappable
-            out[p['id']] = (hit[0], hit[1])
+            out[p['id']] = (hit[0], hit[1], hit[2] if len(hit) > 2 else None)
 
     if todo:
         # Only the cache misses are re-snapped, so `todo` can be a sparse slice of
@@ -326,9 +336,10 @@ def snap_points(profile, pts):
         to_cache = {}
         for p in todo:
             coord = fresh.get(p['id'])
-            to_cache[keys[p['id']]] = list(coord) if coord else 0
             if coord:
+                coord = (coord[0], coord[1], coord[2] if len(coord) > 2 else None)
                 out[p['id']] = coord
+            to_cache[keys[p['id']]] = list(coord) if coord else 0
         if to_cache:
             cache.set_many(to_cache, _SNAP_CACHE_TTL)
 
@@ -504,6 +515,8 @@ def _local_candidates(pts):
 def _local_snap(pts):
     """Nearest-road candidates, then a Viterbi pass for continuity.
 
+    Returns {id: (lng, lat, way_id)}.
+
     Snapping each point to its own nearest road independently is what produces
     the classic artefact of a track hopping between a motorway and the service
     road beside it. Treating the sequence as a hidden-state problem — which road
@@ -528,7 +541,7 @@ def _local_snap(pts):
         for step in range(len(run) - 1, -1, -1):
             step_cands, step_back = back[step]
             way_id, lng, lat, _d = step_cands[best_i]
-            out[run[step]] = (lng, lat)
+            out[run[step]] = (lng, lat, way_id)
             best_i = step_back[best_i][1]
             if best_i < 0:
                 break
@@ -571,6 +584,24 @@ def _local_snap(pts):
         prev_raw = (p['lng'], p['lat'])
 
     _emit_run()
+    return out
+
+
+def way_geometries(way_ids):
+    """{way_id: {'coords': [(lng, lat), ...], 'oneway': bool}} in one query.
+
+    What road_match follows between two snapped fixes. Local provider only.
+    """
+    from .models import RoadSegment
+
+    ids = [w for w in set(way_ids) if w is not None]
+    out = {}
+    for i in range(0, len(ids), 2000):
+        for way_id, oneway, geom in (RoadSegment.objects.filter(way_id__in=ids[i:i + 2000])
+                                     .values_list('way_id', 'oneway', 'geom')):
+            coords = [(c[0], c[1]) for c in geom.coords]
+            if len(coords) >= 2:
+                out[way_id] = {'coords': coords, 'oneway': bool(oneway)}
     return out
 
 
