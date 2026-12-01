@@ -48,6 +48,7 @@ from django.db import close_old_connections, connection
 from django.utils import timezone
 
 from . import achievement_defs as defs
+from .flight_points import logged_flight_windows
 from .scheduler_utils import db_thread
 
 logger = logging.getLogger(__name__)
@@ -303,29 +304,7 @@ def _flight_windows(user):
     return out
 
 
-def _logged_flight_windows(user):
-    """Times a logged flight says the user was aloft, merged: ``(starts, ends)``
-    as epoch seconds, or None. Unpadded (the takeoff and the landing are the
-    flight's own times), unlike `_flight_windows`, which suits a speed record.
-    A recorded track's own span counts too. Date-only flights have no times and
-    add nothing here."""
-    from .models import Flight
-    spans = []
-    for f in Flight.objects.filter(user=user):
-        for a, b in ((f.actual_dep, f.actual_arr), (f.sched_dep, f.sched_arr), (f.track_start, f.track_end)):
-            if a and b and b > a:
-                spans.append((a.timestamp(), b.timestamp()))
-                break
-    if not spans:
-        return None
-    spans.sort()
-    merged = [list(spans[0])]
-    for a, b in spans[1:]:
-        if a <= merged[-1][1]:
-            merged[-1][1] = max(merged[-1][1], b)
-        else:
-            merged.append([a, b])
-    return [m[0] for m in merged], [m[1] for m in merged]
+_logged_flight_windows = logged_flight_windows
 
 
 def _ground_speed_records(speed_top, mode_top, airborne, flights):
