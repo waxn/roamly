@@ -1,6 +1,8 @@
 /* Roamly public site — landing (/) and quickstart (/get/).
  *
- * One printed-survey-sheet idea carried through both pages: a dashed trail runs
+ * The landing has its own Chronicle-style block at the end of this file
+ * (scoped to body.lp). Everything above it is the quickstart's printed
+ * survey-sheet idea, plus the header, footer and code panels both share: a dashed trail runs
  * down the left edge with a numbered waymark at every section, the hero is a
  * paper map sheet laid on the ink-dark page, and the data is set in mono like a
  * map legend. Colours are tokens only; the paper sheet and code panels stay
@@ -395,7 +397,7 @@ body.lp{
   --tint-2:color-mix(in srgb,var(--text) 9%,transparent);
   --r-1:8px;--r-2:13px;--r-3:20px;
   --m-land:#171a12;--m-c:#2a3020;--m-road:#22271b;--m-water:#24404d;--m-water-line:#4f86a3;--m-lbl:#7f8070;
-  --mo-w:var(--moss);--mo-b:var(--water);--mo-t:var(--ochre);--mo-r:var(--orange);
+  --mo-w:var(--moss);--mo-b:var(--ochre);--mo-t:var(--water);
 }
 @supports (corner-shape:squircle){body.lp{--r-1:10px;--r-2:16px;--r-3:26px}body.lp *{corner-shape:squircle}}
 @media (prefers-color-scheme:light){
@@ -440,7 +442,7 @@ body.lp main a:not([class]):hover{color:var(--orange-text)}
 .lp-stats>div{display:flex;flex-direction:column-reverse;gap:.3rem}
 .lp-stats dd{font:400 1.4rem/1 var(--f-mono);font-variant-numeric:tabular-nums;letter-spacing:-.02em;color:var(--text)}
 .lp-stats dt{font-size:.82rem;color:var(--muted)}
-@media (max-width:1080px){.lp-hero-grid{grid-template-columns:1fr}.lp-hero h1{max-width:13ch}}
+@media (max-width:1080px){.lp-hero-grid{grid-template-columns:1fr}.lp-hero h1{max-width:13ch}.ch-demo{max-width:44rem}}
 
 /* ── the Timeline miniature ──────────────────────── */
 .ch-demo{border:1px solid var(--hair);border-radius:var(--r-3);background:var(--bg);overflow:hidden;box-shadow:0 1px 0 color-mix(in srgb,var(--text) 6%,transparent) inset,0 40px 80px -48px rgba(0,0,0,.7)}
@@ -473,12 +475,12 @@ body.lp main a:not([class]):hover{color:var(--orange-text)}
 .ch-meta b{font-weight:600;color:var(--text)}
 .ch-modes{display:flex;gap:2px;height:3px;margin-top:.25rem}
 .ch-modes i{flex:0 0 var(--w);border-radius:2px;background:var(--mo-w)}
-.ch-modes .mo-b{background:var(--mo-b)}.ch-modes .mo-t{background:var(--mo-t)}.ch-modes .mo-r{background:var(--mo-r)}
+.ch-modes .mo-b{background:var(--mo-b)}.ch-modes .mo-t{background:var(--mo-t)}
 .ch-day.is-quiet .ch-num{font-size:1.25rem;color:var(--muted)}
 .ch-day.is-quiet .ch-title{font-weight:500;color:var(--muted)}
 
-.ch-map{position:relative;min-width:0;display:flex;flex-direction:column;background:var(--m-land)}
-.ch-map svg{flex:1 1 auto;min-height:0;width:100%;height:100%}
+.ch-map{position:relative;min-width:0;min-height:0;display:grid;grid-template-rows:minmax(0,1fr) auto;background:var(--m-land)}
+.ch-map svg{display:block;width:100%;height:100%;min-height:0}
 .m-land{fill:var(--m-land)}
 .m-wood{fill:color-mix(in srgb,var(--moss) 12%,transparent)}
 .m-c path,.lp-mini .m-c path{fill:none;stroke:var(--m-c);stroke-width:1}
@@ -499,7 +501,7 @@ body.lp main a:not([class]):hover{color:var(--orange-text)}
 .m-home .m-home-in{fill:var(--m-land)}
 .ch-map-cap{flex:none;max-width:none;min-height:3.6rem;padding:.65rem 1rem;background:var(--bg);border-top:1px solid var(--hair);font-size:.8rem;line-height:1.45;color:var(--text)}
 @media (max-width:640px){
-  .ch-demo-body{grid-template-columns:1fr;grid-template-rows:19rem auto;height:auto}
+  .ch-demo-body{grid-template-columns:1fr;grid-template-rows:24rem auto;height:auto}
   .ch-map{grid-row:1}
   .ch-feed{grid-row:2;border-right:0;border-top:1px solid var(--hair);overflow:visible}
   .ch-strip{padding-inline:1rem}
