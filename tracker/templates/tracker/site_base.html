@@ -1,0 +1,97 @@
+{% load static %}<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{% block title %}Roamly — self-hosted GPS tracking{% endblock %}</title>
+    <meta name="description" content="{% block description %}Roamly is open-source GPS tracking you run yourself: a map of everywhere you have been, journals, visit stats and an Android app, on your own server.{% endblock %}">
+    <link rel="canonical" href="{{ request.scheme }}://{{ request.get_host }}{% block canonical %}/{% endblock %}">
+    <meta name="robots" content="index, follow">
+    <meta property="og:site_name" content="Roamly">
+    <meta property="og:type" content="website">
+    <meta property="og:title" content="{% block og_title %}Roamly — self-hosted GPS tracking{% endblock %}">
+    <meta property="og:description" content="{% block og_description %}Your location history on your own server: map, journals, stats and an Android app.{% endblock %}">
+    <meta property="og:url" content="{{ request.scheme }}://{{ request.get_host }}{% block canonical_og %}/{% endblock %}">
+    <meta property="og:image" content="{{ request.scheme }}://{{ request.get_host }}{% static 'tracker/roamly.png' %}">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="color-scheme" content="dark light">
+    <meta name="theme-color" content="#14160f" media="(prefers-color-scheme: dark)">
+    <meta name="theme-color" content="#f3ecd9" media="(prefers-color-scheme: light)">
+    <link rel="icon" type="image/x-icon" href="{% static 'tracker/roamlymark.ico' %}">
+    <link rel="manifest" href="{% static 'tracker/manifest.json' %}">
+    <link rel="apple-touch-icon" href="{% static 'tracker/icon-192.png' %}">
+    <link rel="preload" as="font" type="font/woff2" crossorigin href="{% static 'tracker/fonts/fraunces-latin-var.woff2' %}">
+    <link rel="preload" as="font" type="font/woff2" crossorigin href="{% static 'tracker/fonts/plex-sans-latin-400.woff2' %}">
+    <link rel="stylesheet" href="{% static 'tracker/site.css' %}">
+    {% block head_extra %}{% endblock %}
+</head>
+<body>
+    <a class="skip" href="#main">Skip to the content</a>
+
+    <header class="top" id="top">
+        <div class="wrap">
+            <a class="brand" href="{% url 'tracker:landing' %}" aria-label="Roamly, home">
+                <img src="{% static 'tracker/roamlymark.svg' %}" alt="" width="34" height="34">
+                <span>Roamly</span>
+            </a>
+            <button type="button" class="menu-btn" aria-expanded="false" aria-controls="site-nav site-acct">Menu</button>
+            <nav class="nav" id="site-nav" aria-label="Site">
+                <a href="{% url 'tracker:landing' %}#features">Features</a>
+                <a href="{% url 'tracker:landing' %}#data">Your data</a>
+                <a href="{% url 'tracker:landing' %}#android">Android</a>
+                <a href="{% url 'tracker:get' %}"{% if nav_current == 'get' %} aria-current="page"{% endif %}>Quickstart</a>
+                <a href="{% url 'tracker:docs' %}">Docs</a>
+            </nav>
+            <div class="acct" id="site-acct">
+                {% if user.is_authenticated %}
+                    <a class="btn btn-primary" href="{% url 'tracker:map' %}">Open your map <span class="arr" aria-hidden="true">→</span></a>
+                {% else %}
+                    <a class="btn btn-quiet" href="{% url 'tracker:login' %}">Log in</a>
+                    <a class="btn btn-primary" href="{% url 'tracker:signup' %}">Create an account</a>
+                {% endif %}
+            </div>
+        </div>
+    </header>
+
+    <main id="main" tabindex="-1">
+    {% block content %}{% endblock %}
+    </main>
+
+    <footer class="site">
+        <div class="wrap">
+            <div>
+                <div class="foot-brand"><img src="{% static 'tracker/roamlymark.svg' %}" alt="" width="28" height="28">Roamly</div>
+                <p class="foot-sub">GPS tracking you run yourself. Open source under the AGPL-3.0.</p>
+            </div>
+            <div class="foot-cols">
+                <div>
+                    <h2>Run it</h2>
+                    <ul>
+                        <li><a href="{% url 'tracker:get' %}">Quickstart</a></li>
+                        <li><a href="{% url 'tracker:get' %}#android">Android app</a></li>
+                        <li><a href="{% url 'tracker:docs' %}">Documentation</a></li>
+                        <li><a href="https://github.com/waxn/roamly">Source on GitHub</a></li>
+                    </ul>
+                </div>
+                <div>
+                    <h2>Legal</h2>
+                    <ul>
+                        <li><a href="{% url 'tracker:privacy' %}">Privacy policy</a></li>
+                        <li><a href="{% url 'tracker:terms' %}">Terms</a></li>
+                        <li><a href="{% url 'tracker:notices' %}">Licenses and credits</a></li>
+                        {% if CONTACT_EMAIL %}
+                        <li>{% if EMAIL_ENABLED %}<a href="#" onclick="openContactForm();return false;">Contact</a>{% else %}<a href="mailto:{{ CONTACT_EMAIL }}">Contact</a>{% endif %}</li>
+                        {% endif %}
+                    </ul>
+                </div>
+            </div>
+        </div>
+    </footer>
+
+    <div id="copy-status" class="sr" role="status" aria-live="polite"></div>
+    {% include 'tracker/_contact.html' %}
+    <script src="{% static 'tracker/site.js' %}" defer></script>
+    <script>if ('serviceWorker' in navigator) { navigator.serviceWorker.register('/sw.js', { scope: '/' }); }</script>
+    {% if CUSTOM_JS_SNIPPET %}{{ CUSTOM_JS_SNIPPET|safe }}{% endif %}
+</body>
+</html>
