@@ -2524,7 +2524,7 @@ def site_auto_download_api(request):
     # Each flag is applied only when sent, so the Boundaries card (which posts
     # just its own) can't switch the other three off by omission.
     for name in ('auto_download_roads', 'auto_download_subway', 'auto_download_pois',
-                 'auto_download_boundaries'):
+                 'auto_download_boundaries', 'auto_download_water'):
         if name in data:
             setattr(config, name, bool(data.get(name)))
             fields.append(name)
@@ -13697,6 +13697,7 @@ def admin_panel_view(request):
         'auto_download_subway': site_config.auto_download_subway,
         'auto_download_pois': site_config.auto_download_pois,
         'auto_download_boundaries': site_config.auto_download_boundaries,
+        'auto_download_water': site_config.auto_download_water,
     })
 
 
@@ -14833,6 +14834,66 @@ def subway_data_delete_api(request):
     DownloadedRegion.objects.filter(kind='subway').delete()
     cache.delete(SUBWAY_AVAILABLE_CACHE_KEY)
     return JsonResponse({'status': 'ok', 'deleted': ways, 'stations': stations})
+
+
+@login_required
+@require_http_methods(["POST"])
+def water_download_api(request):
+    """Start downloading OSM water (coastlines, lakes, ferries) for boat detection."""
+    err = _require_admin(request)
+    if err:
+        return err
+    from .water_download_tasks import start_water_download
+    job = start_water_download()
+    return JsonResponse({'status': job.status, 'total': job.total})
+
+
+@login_required
+def water_download_status_api(request):
+    """Check water-download progress."""
+    err = _require_admin(request)
+    if err:
+        return err
+    from .water_download_tasks import get_water_download_status
+    return JsonResponse(get_water_download_status())
+
+
+@login_required
+@require_http_methods(["POST"])
+def water_download_stop_api(request):
+    """Stop a running water download."""
+    err = _require_admin(request)
+    if err:
+        return err
+    from .water_download_tasks import stop_water_download
+    return JsonResponse({'stopped': stop_water_download()})
+
+
+@login_required
+@require_http_methods(["POST"])
+def water_data_delete_api(request):
+    """Delete all downloaded water (instance-wide, like road data)."""
+    err = _require_admin(request)
+    if err:
+        return err
+    from .models import WaterFeature
+    from .water import WATER_AVAILABLE_CACHE_KEY
+    from .water_download_tasks import stop_water_download
+
+    stop_water_download()
+    features = WaterFeature.objects.count()
+    if features:
+        from django.db import connection
+        if connection.vendor == 'postgresql':
+            with connection.cursor() as cur:
+                cur.execute(f'TRUNCATE TABLE {WaterFeature._meta.db_table}')
+        else:
+            WaterFeature.objects.all().delete()
+    # Coverage must reset with the data it describes, or every cell stays
+    # "already downloaded" against an empty table.
+    DownloadedRegion.objects.filter(kind='water').delete()
+    cache.delete(WATER_AVAILABLE_CACHE_KEY)
+    return JsonResponse({'status': 'ok', 'deleted': features})
 
 
 def _subway_gaps_cached(user):

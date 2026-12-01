@@ -100,6 +100,19 @@ def _maybe_start_subway():
     start_subway_download()
 
 
+def _maybe_start_water():
+    from .models import WaterDownloadJob
+    from .water_download_tasks import start_water_download
+    # Not .load(): that creates the row with the default status 'running', which
+    # _already_running would then take for a download in progress on the first
+    # sweep and skip it for six hours.
+    job = WaterDownloadJob.objects.filter(pk=1).first()
+    if job is not None and _already_running(job):
+        return
+    logger.info('auto-download: checking for new water areas')
+    start_water_download()
+
+
 def _maybe_start_poi():
     from .models import POIDownloadJob
     from .poi_tasks import start_poi_download
@@ -128,6 +141,11 @@ def _do_sweep():
             _maybe_start_subway()
         except Exception:
             logger.exception('auto-download: subway check failed')
+    if config.auto_download_water:
+        try:
+            _maybe_start_water()
+        except Exception:
+            logger.exception('auto-download: water check failed')
     if config.auto_download_pois:
         try:
             _maybe_start_poi()
