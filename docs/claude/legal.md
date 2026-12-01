@@ -26,6 +26,6 @@ _Read when: Terms, privacy policy, notices, signup consent, `ROAMLY_HOSTED`, LIC
 
 **Known gaps** (flagged, not fixed): provenance and licenses of `static/tracker/data/world-countries.json` and `us-states.json` are not recorded in the repo; the Android app shows no in-app link to the privacy policy (Health Connect's rationale screen should point at it); the official APK's Firebase project belongs to the maintainer; no DMCA agent is registered; accounts that predate the hosted checkbox never accepted the current terms.
 
-Last audit of the schedule against the code (2026-12-01) added road snapping/routing (Mapbox or a user's OSRM), geoBoundaries and the MapLibre font server; `LEGAL_VERSION` was bumped to match.
+Water data (coastlines, lakes, ferry routes, for boat detection) is one more Overpass download: it sends the same visited-area bounding boxes as roads and subway, so the Overpass row and the OSM attribution now name it. Last audit of the schedule against the code (2026-12-01) added road snapping/routing (Mapbox or a user's OSRM), geoBoundaries and the MapLibre font server; `LEGAL_VERSION` was bumped to match.
 
 Tests: `tracker/tests/test_legal.py` (edition selection, load-bearing sentences, retention text, signup gate incl. the email-verification path).
