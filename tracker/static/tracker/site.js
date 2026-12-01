@@ -78,6 +78,33 @@
   });
   document.querySelectorAll('[data-distance-unit]').forEach(function (el) { el.textContent = imperial ? 'mi tracked' : 'km tracked'; });
 
+  // ── landing: the Timeline miniature. Choosing a day shows its route (which
+  //    redraws, since the draw animation restarts when the group is shown) and
+  //    announces the day in the caption. The server renders day 0 selected. ──
+  document.querySelectorAll('[data-ch-demo]').forEach(function (demo) {
+    var days = demo.querySelectorAll('[data-ch-day]');
+    var cap = demo.querySelector('[data-ch-cap]');
+    days.forEach(function (b) {
+      b.addEventListener('click', function () {
+        var id = b.getAttribute('data-ch-day');
+        days.forEach(function (o) { o.setAttribute('aria-pressed', o === b ? 'true' : 'false'); });
+        demo.querySelectorAll('[data-ch-route]').forEach(function (g) {
+          g.classList.toggle('is-on', g.getAttribute('data-ch-route') === id);
+        });
+        if (cap) cap.textContent = b.getAttribute('data-cap') || '';
+      });
+    });
+  });
+
+  // ── landing: the closing date is today in the visitor's own time zone ──
+  var tn = document.querySelector('[data-today-num]');
+  var ts = document.querySelector('[data-today-sub]');
+  if (tn && ts) {
+    var now = new Date();
+    tn.textContent = now.getDate();
+    try { ts.textContent = now.toLocaleDateString('en-GB', { weekday: 'long' }) + ', ' + now.toLocaleDateString('en-GB', { month: 'long' }); } catch (e) { /* keep server text */ }
+  }
+
   // ── latest Android build: size and version, filled in when the server can say ──
   var dl = document.querySelectorAll('[data-apk-version]');
   if (dl.length && window.fetch) {
@@ -87,7 +114,7 @@
         if (!j || !j.version_name) return;
         var mb = j.size ? (j.size / 1048576).toFixed(0) + ' MB' : '';
         dl.forEach(function (el) {
-          el.textContent = 'Version ' + j.version_name + (mb ? ' · ' + mb : '') + ' · Android 8.0 or newer';
+          el.textContent = 'Version ' + j.version_name + (mb ? ', ' + mb : '') + ', Android 8.0 or newer';
         });
       })
       .catch(function () { /* leave the static text */ });

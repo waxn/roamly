@@ -25,7 +25,7 @@
     <link rel="stylesheet" href="{% static 'tracker/site.css' %}">
     {% block head_extra %}{% endblock %}
 </head>
-<body>
+<body{% block body_attrs %}{% endblock %}>
     <a class="skip" href="#main">Skip to the content</a>
 
     <header class="top" id="top">
