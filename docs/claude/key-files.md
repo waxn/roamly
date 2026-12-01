@@ -8,6 +8,7 @@ _Read when: Locating which file owns a feature._
 |------|---------|
 | `tracker/models.py` | All models |
 | `tracker/views.py` | Every view and API endpoint (~19,000 lines) |
+| `tracker/templates/tracker/site_base.html`, `landing.html`, `get.html`, `static/tracker/site.css/.js` | The public site: landing (`/`) and quickstart + APK download (`/get/`); see web-ui.md |
 | `tracker/appearance.py` | Settings → Appearance registry: palettes, components, shapes, type, backgrounds, extras, presets + `sanitize` |
 | `tracker/static/tracker/styles/` | The appearance layers: `palettes/`, `components/`, `backgrounds/`, `facets.css`, `extras.css/.js` |
 | `tracker/urls.py` | All URL patterns |
