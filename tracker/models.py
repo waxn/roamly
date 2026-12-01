@@ -451,8 +451,10 @@ class DownloadedRegion(models.Model):
     (no user FK) ⇒ excluded from backups.
     """
     # 'boundary' keys are ISO3 country codes: a country whose geoBoundaries
-    # ADM1-3 polygons were fetched (boundary_download_tasks.py).
-    KIND_CHOICES = [('road', 'Road'), ('subway', 'Subway'), ('poi', 'POI'), ('boundary', 'Boundary')]
+    # ADM1-3 polygons were fetched (boundary_download_tasks.py). 'water' keys are
+    # "gy,gx" grid cells, like road/subway (water_download_tasks.py).
+    KIND_CHOICES = [('road', 'Road'), ('subway', 'Subway'), ('poi', 'POI'), ('boundary', 'Boundary'),
+                    ('water', 'Water')]
     kind = models.CharField(max_length=10, choices=KIND_CHOICES)
     key = models.CharField(max_length=200)
 
@@ -612,6 +614,38 @@ if HAS_POSTGIS and gis_models:
 
         def __str__(self):
             return f"{self.name or 'station'} ({self.node_id})"
+
+    class WaterFeature(gis_models.Model):
+        """Water the transport classifier checks a boat journey against.
+
+        One table, three kinds, because the question is one question ("was this
+        point on the water?") and each kind answers it differently:
+
+        * ``water``  — a lake, reservoir or river mapped as an *area* (closed
+          way, ``natural=water`` / ``waterway=riverbank``): inside it means
+          afloat. Ponds under ~200 m across are never stored.
+        * ``coast``  — ``natural=coastline``. OSM has no sea polygon; the sea is
+          whatever lies to the *right* of a coastline way (land on the left, by
+          mapping convention), so the stored node order is load-bearing.
+        * ``ferry``  — a ``route=ferry`` line: on it, you are on a boat.
+
+        A multipolygon lake (a relation) is not stored: the Great Lakes' member
+        geometry would be enormous. ``ref`` is ``w<id>`` / ``r<id>`` because way
+        and relation ids share a number space. Instance-wide reference data,
+        like ``RoadSegment`` (no user FK) ⇒ excluded from backups.
+        """
+        ref = gis_models.CharField(max_length=24, unique=True)
+        kind = gis_models.CharField(max_length=8, db_index=True)
+        name = gis_models.CharField(max_length=200, blank=True)
+        geom = gis_models.GeometryField(srid=4326)
+
+        class Meta:
+            indexes = [
+                GistIndex(fields=['geom'], name='tracker_water_geom_gist'),
+            ]
+
+        def __str__(self):
+            return f"{self.name or self.kind} ({self.ref})"
 else:
     class RailSegment(models.Model):
         """SQLite fallback — no geometry, so subway routing is unavailable."""
@@ -629,6 +663,15 @@ else:
 
         def __str__(self):
             return f"{self.name or 'station'} ({self.node_id})"
+
+    class WaterFeature(models.Model):
+        """SQLite fallback — no geometry, so boat detection is unavailable."""
+        ref = models.CharField(max_length=24, unique=True)
+        kind = models.CharField(max_length=8, db_index=True)
+        name = models.CharField(max_length=200, blank=True)
+
+        def __str__(self):
+            return f"{self.name or self.kind} ({self.ref})"
 
 
 SUBWAY_AVAILABLE_CACHE_KEY = 'subway_available'
@@ -767,6 +810,38 @@ class RailDownloadJob(models.Model):
 
     def __str__(self):
         return f"Subway Download: {self.processed}/{self.total}"
+
+
+class WaterDownloadJob(models.Model):
+    """Persistent state for the background OSM water download task.
+
+    The same singleton (pk=1) shape as RoadDownloadJob / RailDownloadJob: worker
+    token ownership, progress columns, and the last Overpass failure.
+    """
+    STATUS_CHOICES = [
+        ('running', 'Running'),
+        ('completed', 'Completed'),
+        ('stopped', 'Stopped'),
+    ]
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='running')
+    processed = models.IntegerField(default=0)   # areas downloaded
+    total = models.IntegerField(default=0)       # areas queued
+    features = models.IntegerField(default=0)    # WaterFeature rows stored this run
+    failed = models.IntegerField(default=0)
+    last_error = models.CharField(max_length=300, blank=True, default='')
+    last_error_kind = models.CharField(max_length=16, blank=True, default='')
+    last_error_endpoint = models.CharField(max_length=300, blank=True, default='')
+    worker_token = models.CharField(max_length=32, blank=True, default='')
+    started_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    @classmethod
+    def load(cls):
+        obj, _ = cls.objects.get_or_create(pk=1)
+        return obj
+
+    def __str__(self):
+        return f"Water Download: {self.processed}/{self.total}"
 
 
 class EditBatch(models.Model):
@@ -1503,6 +1578,8 @@ class SiteConfig(models.Model):
     auto_download_roads = models.BooleanField(default=True)
     auto_download_subway = models.BooleanField(default=True)
     auto_download_pois = models.BooleanField(default=True)
+    # Water for boat detection (coastlines, lakes, ferry routes). See water_download_tasks.py.
+    auto_download_water = models.BooleanField(default=True)
     # geoBoundaries region/district polygons for every country someone on the
     # instance has spent more than a week in (Achievements coverage). See
     # tracker/boundary_download_tasks.py.
