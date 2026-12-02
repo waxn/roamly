@@ -25,7 +25,7 @@ def pts():
 
 @pytest.fixture
 def matched(monkeypatch):
-    def fake_snap(profile, ps):
+    def fake_snap(profile, ps, road_run=False):
         out = {}
         for p in ps:
             way = FIXES[p['id'] - 1][2]
@@ -33,6 +33,7 @@ def matched(monkeypatch):
             out[p['id']] = (-69.0, p['lat'], 1) if way == 1 else (p['lng'], 44.401, 2)
         return out
     monkeypatch.setattr(roads, 'snap_points_matched', fake_snap)
+    monkeypatch.setattr(roads, 'ways_near', lambda coords, radius_m=250.0: dict(WAYS))
     monkeypatch.setattr(roads, 'way_geometries', lambda ids: {w: WAYS[w] for w in set(ids) if w in WAYS})
     monkeypatch.setattr(roads, 'route_between', lambda *a, **k: pytest.fail('no routing needed'))
 
@@ -59,6 +60,7 @@ def test_snap_off_draws_the_recorded_line(matched):
 
 
 def test_unexplained_leg_uses_the_budgeted_fallback(monkeypatch, matched):
+    monkeypatch.setattr(roads, 'ways_near', lambda coords, radius_m=250.0: {})
     monkeypatch.setattr(roads, 'way_geometries', lambda ids: {})
     calls = []
 
@@ -70,3 +72,65 @@ def test_unexplained_leg_uses_the_budgeted_fallback(monkeypatch, matched):
     monkeypatch.setattr(views.cache, 'set_many', lambda d, t=None: None)
     views._build_line_segments(pts(), [], PROFILE, 3600, [1])
     assert len(calls) == 1      # the budget, not one per leg
+
+
+# SIDE -> LINK -> FAR, where no fix lands on LINK.
+LINK = [(-69.002, 44.401), (-69.002, 44.4005)]
+FAR = [(-69.002, 44.4005), (-69.003, 44.4005), (-69.004, 44.4005)]
+CORRIDOR = {2: {'coords': SIDE, 'oneway': False}, 3: {'coords': LINK, 'oneway': False},
+            4: {'coords': FAR, 'oneway': False}}
+
+
+def _run(fixes):
+    return [{'id': i + 1, 'lat': lat, 'lng': lng, 'accuracy': 5, 'speed': 8.0,
+             'transport_mode': 'vehicle', 'flag': '', 'ts': (T0 + timedelta(seconds=10 * i)).timestamp(),
+             'dt': T0 + timedelta(seconds=10 * i)}
+            for i, (lng, lat, _w) in enumerate(fixes)]
+
+
+def _corridor(monkeypatch, fixes):
+    from tracker import road_match
+
+    def fake_snap(profile, ps, road_run=False):
+        out = {}
+        for p in ps:
+            w = fixes[p['id'] - 1][2]
+            if w is not None:
+                q = road_match.locate(CORRIDOR[w]['coords'], (p['lng'], p['lat']))[2]
+                out[p['id']] = (q[0], q[1], w)
+        return out
+    monkeypatch.setattr(roads, 'snap_points_matched', fake_snap)
+    monkeypatch.setattr(roads, 'ways_near', lambda coords, radius_m=250.0: dict(CORRIDOR))
+    monkeypatch.setattr(roads, 'way_geometries', lambda ids: {})
+    monkeypatch.setattr(roads, 'route_between', lambda *a, **k: pytest.fail('no routing needed'))
+
+
+def test_leg_follows_a_way_no_fix_landed_on(monkeypatch):
+    fixes = [(-69.0005, 44.40104, 2), (-69.0015, 44.40104, 2), (-69.0025, 44.40046, 4), (-69.0035, 44.40046, 4)]
+    _corridor(monkeypatch, fixes)
+    stats = {}
+    [seg] = views._build_line_segments(_run(fixes), [], PROFILE, 3600, [5], stats=stats)
+    coords = [tuple(c) for c in seg['coords']]
+    assert (-69.002, 44.401) in coords and (-69.002, 44.4005) in coords
+    assert stats == {'graph': 3}
+
+
+def test_unsnapped_spike_is_stepped_over(monkeypatch):
+    fixes = [(-69.0005, 44.40104, 2), (-69.0011, 44.4013, None), (-69.0015, 44.40104, 2), (-69.0025, 44.40046, 4)]
+    _corridor(monkeypatch, fixes)
+    [seg] = views._build_line_segments(_run(fixes), [], PROFILE, 3600, [5])
+    assert (-69.0011, 44.4013) not in [tuple(c) for c in seg['coords']]
+    assert len(seg['vi']) == len(seg['raw']) == 4
+    assert seg['vi'] == sorted(seg['vi'])
+
+
+def test_a_mostly_road_run_snaps_every_fix(monkeypatch, matched):
+    """A slow fix at a corner fails the per-point speed bar; the run decides instead."""
+    seen = {}
+    monkeypatch.setattr(roads, 'snappable', lambda ps: [True, True, False, True])
+    def fake_snap(profile, ps, road_run=False):
+        seen['road_run'] = road_run
+        return {}
+    monkeypatch.setattr(roads, 'snap_points_matched', fake_snap)
+    views._build_line_segments(pts(), [], PROFILE, 3600, [5])
+    assert seen['road_run'] is True

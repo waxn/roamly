@@ -1823,7 +1823,15 @@ function tripLinesInfo(data, pending) {
     else if (!data.snap_enabled) roadNote = 'roads: off (Settings → Road Snapping)';
     else if (!data.snap_provider) roadNote = 'roads: no data (ask an admin to download road data)';
     else if (!snapOn) roadNote = 'roads: recorded line (snapped view off)';
-    else roadNote = `roads: ${data.snap_provider}${routed ? ` · ${routed} following roads` : ' · none matched'}`;
+    else {
+        // How every leg was drawn, so "it still cuts corners" comes with a number.
+        const ls = data.leg_stats || {};
+        const onRoad = (ls.graph || 0) + (ls.routed || 0);
+        const total = onRoad + (ls.chord || 0);
+        roadNote = total
+            ? `roads: ${data.snap_provider} · ${Math.round(100 * onRoad / total)}% of ${total.toLocaleString()} legs on roads`
+            : `roads: ${data.snap_provider}${routed ? ` · ${routed} following roads` : ' · none matched'}`;
+    }
     document.getElementById('map-info').textContent =
         `${segs.toLocaleString()} line segment(s) · ${stops.toLocaleString()} stop(s) · ${roadNote}`;
 }

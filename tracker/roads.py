@@ -267,11 +267,17 @@ def snap_points(profile, pts):
     return {k: (v[0], v[1]) for k, v in snap_points_matched(profile, pts).items()}
 
 
-def snap_points_matched(profile, pts):
+def snap_points_matched(profile, pts, road_run=False):
     """Snap points to the road network. Display only — nothing is persisted.
 
     Returns {id: (lng, lat, way_id)}; way_id is the RoadSegment.way_id the local
     provider matched, or None from Mapbox/OSRM (which don't say).
+
+    `road_run=True` says the caller already knows `pts` is one road journey
+    (Trip Lines decides that for a whole run), so the per-point speed fallback
+    in [snappable] is skipped. Without it a car slowing for a corner or waiting
+    at a light falls below the speed bar, stays unsnapped, and the line cuts
+    the very corner it should turn. `_SNAP_NEVER_MODES` still apply.
 
     `pts` is a list of {'id', 'lat', 'lng', 'accuracy', 'speed',
     'transport_mode', 'timestamp'} in **timestamp order** — the smoother relies
@@ -290,7 +296,10 @@ def snap_points_matched(profile, pts):
     # Decide eligibility before touching the cache or the road table: a walk is
     # rejected here for nothing, which is also what keeps the pre-paint snap wait
     # proportional to driving points only.
-    eligible = snappable(pts)
+    if road_run:
+        eligible = [(p.get('transport_mode') or '').strip() not in _SNAP_NEVER_MODES for p in pts]
+    else:
+        eligible = snappable(pts)
 
     out = {}
     todo = []
@@ -602,6 +611,47 @@ def way_geometries(way_ids):
             coords = [(c[0], c[1]) for c in geom.coords]
             if len(coords) >= 2:
                 out[way_id] = {'coords': coords, 'oneway': bool(oneway)}
+    return out
+
+
+# Trip Lines' corridor: every road within this of the run's recorded track is
+# loaded into its matching graph, so a leg can pass along a way no fix landed
+# on. Wide enough for any detour road_match.acceptable would allow on a
+# 10-second leg, narrow enough that a city day stays a few thousand ways.
+_CORRIDOR_M = 250.0
+_CORRIDOR_MAX_WAYS = 40000
+
+
+def ways_near(coords, radius_m=_CORRIDOR_M):
+    """Every RoadSegment within `radius_m` of the polyline `coords`, in one query.
+
+    Same shape as way_geometries. Returns None when the corridor holds more
+    than _CORRIDOR_MAX_WAYS ways, so the caller can fall back to fewer.
+    """
+    from django.contrib.gis.geos import LineString
+    from .models import RoadSegment
+
+    if len(coords) < 2:
+        coords = list(coords) * 2
+    if not coords:
+        return {}
+    line = LineString([(c[0], c[1]) for c in coords], srid=4326)
+    # A few-metre simplification keeps a day of fixes a short WKT string; the
+    # corridor is far wider than what it moves the line.
+    line = line.simplify(0.00005, preserve_topology=False) or line
+    max_lat = max(abs(c[1]) for c in coords)
+    # Degrees, generous in longitude (it shrinks with latitude).
+    deg = radius_m / (111320.0 * max(0.2, math.cos(math.radians(min(max_lat, 85.0)))))
+    rows = list(RoadSegment.objects.filter(geom__dwithin=(line, deg))
+                .values_list('way_id', 'oneway', 'geom')[:_CORRIDOR_MAX_WAYS + 1])
+    if len(rows) > _CORRIDOR_MAX_WAYS:
+        logger.info('Trip-lines corridor: %d ways, above cap', len(rows))
+        return None
+    out = {}
+    for way_id, oneway, geom in rows:
+        cs = [(c[0], c[1]) for c in geom.coords]
+        if len(cs) >= 2:
+            out[way_id] = {'coords': cs, 'oneway': bool(oneway)}
     return out
 
 

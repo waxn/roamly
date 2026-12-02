@@ -22,8 +22,8 @@ def _clean(monkeypatch):
     # The All-time overview starts a tile warm-up thread, which would fight the
     # test transaction for the database.
     monkeypatch.setattr(views, '_kick_tile_warmup', lambda *a, **k: None)
-    monkeypatch.setattr(roads, 'snap_points', lambda profile, pts: {})
-    monkeypatch.setattr(roads, 'snap_points_matched', lambda profile, pts: {})
+    monkeypatch.setattr(roads, 'snap_points', lambda profile, pts, **k: {})
+    monkeypatch.setattr(roads, 'snap_points_matched', lambda profile, pts, **k: {})
     cache.clear()
     yield
     cache.clear()
