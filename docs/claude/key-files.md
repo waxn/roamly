@@ -24,6 +24,7 @@ _Read when: Locating which file owns a feature._
 | `tracker/poi_tasks.py` | OSM POI download (runs in threads) |
 | `tracker/transport_tasks.py` | Transport-mode detection (journey segmentation + classify) |
 | `tracker/roads.py` | Road snapping + routing; local/Mapbox/OSRM providers |
+| `tracker/road_match.py` | Django-free leg matcher: follows the matched ways between snapped fixes (Trip Lines) |
 | `tracker/overpass.py` | The only place that talks to Overpass — endpoint pool, failover, failure classification |
 | `tracker/road_download_tasks.py` | Overpass road download into `RoadSegment` |
 | `tracker/rail_download_tasks.py` | Overpass subway download into `RailSegment`/`RailStation` |
