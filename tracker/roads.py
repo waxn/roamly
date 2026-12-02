@@ -250,6 +250,27 @@ def snappable(pts):
     return out
 
 
+def road_eligible(pts):
+    """Which fixes of a known journey may be matched onto roads (Trip Lines).
+
+    Looser than [snappable]: the map matcher itself decides whether a fix is
+    on a road (no road near it, or no road path to its neighbours, leaves it
+    where it was), so there is no per-point speed bar here. That bar is what
+    kept a car slowing for a corner unsnapped. Only what is certainly not a
+    road journey is kept off: walk/still/plane/boat labels, and a sustained
+    speed above any road's (a train beside a road).
+    """
+    speeds = _derived_speeds(pts)
+    out = []
+    for i, p in enumerate(pts):
+        mode = (p.get('transport_mode') or '').strip()
+        lo = max(0, i - _SNAP_SPEED_WINDOW)
+        med = _median(speeds[lo:i + _SNAP_SPEED_WINDOW + 1])
+        out.append(mode not in _SNAP_NEVER_MODES
+                   and not (med is not None and med > _SNAP_MAX_PLAUSIBLE_ROAD_MPS))
+    return out
+
+
 def _profile_for(provider, mode):
     """Map a Location.transport_mode to the provider's routing profile."""
     if provider == 'mapbox':

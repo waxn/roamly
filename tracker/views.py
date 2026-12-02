@@ -3869,6 +3869,7 @@ def _line_gate_points(points, snapped_coords):
         epoch = p['ts']
         vertex = {'lng': _jf(lon), 'lat': _jf(lat), 'rlng': _jf(p['lng']), 'rlat': _jf(p['lat']),
                   'id': p['id'], 'ts': epoch, 'speed': p.get('speed'), 'snapped': bool(snap),
+                  'acc': p.get('accuracy'), 'mode': (p.get('transport_mode') or '').strip(),
                   'way': snap[2] if snap and len(snap) > 2 else None}
         if anchor is None:
             kept.append(vertex)
@@ -3915,27 +3916,15 @@ def _leg_speeds(verts):
 
 
 def _follow_roads(profile, verts, mode, budget, stats=None):
-    """Splice real road geometry between consecutive snapped vertices.
+    """Road geometry between snapped vertices, for the Mapbox/OSRM providers.
 
-    Snapping puts each fix *on* the right road; this is what makes the line
-    *follow* it. With local roads, every way in a corridor round the run is
-    loaded in one query (`roads.ways_near`) and cut into a junction graph
-    (`road_match.RoadGraph`); each snapped fix is placed on its matched way's
-    edge, and each leg is the shortest road path to the next fix, bounded by
-    `road_match.max_path_m`. Because the graph holds every nearby road, not
-    just the ways some fix landed on, a leg that skips a junction link, a
-    bridge stub or a short split of the road still follows the kerb. No
-    routing budget applies; it is all in memory.
-
-    A fix that didn't snap between two that did (a GPS spike off the road) is
-    stepped over: the leg runs from the snapped fix before it to the one after
-    along the road, and the skipped vertex is pinned to the nearest point of
-    that path so the client can still cut the line into legs.
-
-    Only legs the graph can't explain (and every leg on Mapbox/OSRM, which
-    don't report a way) fall back to `roads.route_between`, under `budget` (a
-    shared per-request countdown) and cached per (provider, id_a, id_b) for 30
-    days.
+    The local provider doesn't come here: [_match_run_segment] map-matches the
+    whole run against the local road graph. Mapbox and OSRM snap each fix but
+    don't report which road, so each leg between two snapped vertices is
+    routed with `roads.route_between`, for legs of `_LINE_DENSIFY_MIN_M` or
+    more, under `budget` (a shared per-request countdown) and cached per
+    (provider, id_a, id_b) for 30 days. A path much longer than the straight
+    line between its ends is a bad match and loses to the chord.
 
     Returns (coords, vertex_index, routed_legs): `vertex_index[k]` is where
     verts[k] sits in `coords`.
@@ -3945,90 +3934,16 @@ def _follow_roads(profile, verts, mode, budget, stats=None):
     if stats is None:
         stats = {}
     provider = profile.road_provider_resolved
-    graph = None
-    ways = {}
-    if provider == 'local':
-        try:
-            ways = roads_mod.ways_near([(v['rlng'], v['rlat']) for v in verts])
-            matched = {v['way'] for v in verts if v['snapped'] and v['way'] is not None}
-            missing = matched - set(ways or ())
-            if ways is None:
-                ways = {}
-                missing = matched
-            if missing:
-                ways.update(roads_mod.way_geometries(missing))
-            if ways:
-                graph = road_match.RoadGraph(ways, honour_oneway=mode not in ('walk', 'cycle'))
-        except Exception:
-            logger.exception('Trip-lines road graph load failed')
-            graph = None
-
-    placed = []
-    for v in verts:
-        pos = None
-        if graph is not None and v['snapped'] and v['way'] in graph:
-            pos = graph.place(v['way'], (v['lng'], v['lat']))
-        placed.append(pos)
-
     n = len(verts)
-    # mids[k]: road geometry strictly between verts[k] and the next drawn vertex.
     mids = [None] * max(0, n - 1)
-    skip_to = {}          # k -> j: verts k+1..j-1 are stepped over by the leg k -> j
     fallback = []
-
-    free = []             # the same graph without one-way rules, built on first need
-
-    def graph_leg(i, j):
-        a, b = verts[i], verts[j]
-        pa, pb = (a['lng'], a['lat']), (b['lng'], b['lat'])
-        if placed[i] is None or placed[j] is None:
-            return None
-        limit = road_match.max_path_m(pa, pb)
-        path = graph.path(placed[i], placed[j], limit)
-        if not path and graph.honour_oneway:
-            # The snapper doesn't know the heading, so on a dual carriageway a fix
-            # can land on the opposite one-way, which then admits no path at all.
-            # The road is still right; draw along it rather than a chord. Edges
-            # are built in the same order, so the placements carry over.
-            if not free:
-                free.append(road_match.RoadGraph(ways, honour_oneway=False))
-            path = free[0].path(placed[i], placed[j], limit)
-        return path if path and len(path) >= 2 else None
-
-    k = 0
-    while k < n - 1:
-        a, b = verts[k], verts[k + 1]
-        if a['snapped'] and not b['snapped'] and placed[k] is not None:
-            # Step over up to two unsnapped fixes to the next snapped one.
-            j = next((j for j in range(k + 2, min(n, k + 4)) if verts[j]['snapped']), None)
-            if j is not None:
-                path = graph_leg(k, j)
-                if path:
-                    mids[k] = [[round(c[0], 6), round(c[1], 6)] for c in path[1:-1]]
-                    skip_to[k] = j
-                    stats['graph'] = stats.get('graph', 0) + 1
-                    k = j
-                    continue
-        if not (a['snapped'] and b['snapped']):
-            stats['chord'] = stats.get('chord', 0) + 1
-            k += 1
-            continue
+    for k, (a, b) in enumerate(zip(verts, verts[1:])):
         d_m = _haversine_km(a['lat'], a['lng'], b['lat'], b['lng']) * 1000.0
-        if d_m > _LINE_DENSIFY_MAX_M:
-            stats['chord'] = stats.get('chord', 0) + 1
-            k += 1
-            continue
-        path = graph_leg(k, k + 1)
-        if path:
-            mids[k] = [[round(c[0], 6), round(c[1], 6)] for c in path[1:-1]]
-            stats['graph'] = stats.get('graph', 0) + 1
-        elif d_m >= _LINE_DENSIFY_MIN_M:
+        if a['snapped'] and b['snapped'] and _LINE_DENSIFY_MIN_M <= d_m <= _LINE_DENSIFY_MAX_M:
             fallback.append(k)
         else:
             stats['chord'] = stats.get('chord', 0) + 1
-        k += 1
 
-    # Routed fallback, cache first.
     if fallback:
         keys = {k: f"lineroute:{_LINE_ROUTE_CACHE_VERSION}:{provider}:{verts[k]['id']}:{verts[k + 1]['id']}"
                 for k in fallback}
@@ -4064,25 +3979,94 @@ def _follow_roads(profile, verts, mode, budget, stats=None):
     coords = [(verts[0]['lng'], verts[0]['lat'])]
     vertex_index = [0]
     routed = 0
-    k = 0
-    while k < n - 1:
-        j = skip_to.get(k, k + 1)
-        start = len(coords) - 1
+    for k, b in enumerate(verts[1:]):
         if mids[k]:
             coords.extend((c[0], c[1]) for c in mids[k])
             routed += 1
-        coords.append((verts[j]['lng'], verts[j]['lat']))
-        # Pin each stepped-over vertex to the nearest point of the leg, in order.
-        lo = start
-        for s in range(k + 1, j):
-            rp = (verts[s]['rlng'], verts[s]['rlat'])
-            best = min(range(lo, len(coords)),
-                       key=lambda i: road_match.haversine_m(coords[i][0], coords[i][1], rp[0], rp[1]))
-            vertex_index.append(best)
-            lo = best
+        coords.append((b['lng'], b['lat']))
         vertex_index.append(len(coords) - 1)
-        k = j
     return coords, vertex_index, routed
+
+
+def _match_run_segment(run, stats=None):
+    """One run's Trip Lines segment, map-matched onto the local road network.
+
+    Every road within a corridor of the run is loaded once (`roads.ways_near`)
+    into a junction graph, and `road_match.match` (a hidden Markov model over
+    candidate road positions, the standard map-matching method) picks which
+    road each fix was on *and* the road path between consecutive fixes, so a
+    turn at an intersection follows the corner. Fixes with no road near them
+    are stepped over while the chain holds; where no road path explains two
+    fixes (a car park, a recording hole) the line draws the recorded chord.
+
+    Fixes labelled walk/still/plane/boat and sustained train-speed stretches
+    stay off the roads (`roads.road_eligible`).
+    """
+    from . import road_match, roads as roads_mod
+
+    if stats is None:
+        stats = {}
+    verts = _line_gate_points(run, {})
+    n = len(verts)
+    if n < 2:
+        return None
+    raw = [(v['rlng'], v['rlat']) for v in verts]
+
+    positions, legs = [None] * n, []
+    try:
+        ways = roads_mod.ways_near(raw)
+        if ways:
+            honour = not all(v['mode'] in ('walk', 'cycle') for v in verts if v['mode'])
+            graph = road_match.RoadGraph(ways, honour_oneway=honour)
+            free = road_match.RoadGraph(ways, honour_oneway=False) if honour else None
+            eligible = roads_mod.road_eligible(
+                [{'transport_mode': v['mode'], 'lat': v['rlat'], 'lng': v['rlng'], 'speed': v['speed'],
+                  'timestamp': datetime.fromtimestamp(v['ts'], dt_timezone.utc)} for v in verts])
+            positions, legs = road_match.match(
+                graph, [(v['rlng'], v['rlat'], v['acc']) for v in verts], eligible, free_graph=free)
+    except Exception:
+        logger.exception('Trip-lines map matching failed')
+        positions, legs = [None] * n, []
+
+    at = [(round(p[0], 6), round(p[1], 6)) if p else raw[k] for k, p in enumerate(positions)]
+    by_start = {i: (j, c) for i, j, c in legs}
+    coords = [at[0]]
+    vi = [0]
+    k = 0
+    while k < n - 1:
+        if k in by_start:
+            j, path = by_start[k]
+            start = len(coords) - 1
+            for c in path[1:-1]:
+                _pt = (round(c[0], 6), round(c[1], 6))
+                if _pt != coords[-1]:
+                    coords.append(_pt)
+            coords.append(at[j])
+            # Fixes the leg stepped over: pinned to the nearest point of it, in order.
+            lo = start
+            for s_ in range(k + 1, j):
+                best = min(range(lo, len(coords)),
+                           key=lambda i: road_match.haversine_m(coords[i][0], coords[i][1], raw[s_][0], raw[s_][1]))
+                vi.append(best)
+                lo = best
+            vi.append(len(coords) - 1)
+            stats['graph'] = stats.get('graph', 0) + (j - k)
+            k = j
+        else:
+            coords.append(at[k + 1])
+            vi.append(len(coords) - 1)
+            stats['chord'] = stats.get('chord', 0) + 1
+            k += 1
+
+    matched = sum(1 for p in positions if p)
+    return {
+        'coords': coords,
+        'raw': raw,
+        'vi': vi,
+        'sp': _leg_speeds(verts),
+        'snapped': matched * 2 >= n,
+        'routed': bool(legs),
+    }
 
 
 def _build_line_segments(points, dwells, profile, gap_break_s, budget, keep_modes=None, snap=True, stats=None):
@@ -4156,11 +4140,17 @@ def _build_line_segments(points, dwells, profile, gap_break_s, budget, keep_mode
         runs.append(current)
 
     segments = []
+    provider = profile.road_provider_resolved if (snap and profile.snap_to_roads) else ''
     for run in runs:
         if len(run) < 2:
             continue
+        if provider == 'local':
+            seg = _match_run_segment(run, stats)
+            if seg:
+                segments.append(seg)
+            continue
         snapped_coords = {}
-        if snap and profile.snap_to_roads:
+        if provider:
             snap_pts = [
                 {'id': p['id'], 'lat': p['lat'], 'lng': p['lng'], 'accuracy': p['accuracy'],
                  'speed': p['speed'], 'transport_mode': p['transport_mode'], 'timestamp': p['dt']}
@@ -4245,9 +4235,9 @@ def trip_lines_api(request):
         dwell_radius_m = _DWELL_CLUSTER_RADIUS_M
 
     gen = cache.get(f"cache_gen:{request.user.id}", 0)
-    # v2: road-graph matching. Versioned so a deploy doesn't serve old lines
+    # v3: HMM map matching. Versioned so a deploy doesn't serve old lines
     # for the hour a past range stays cached.
-    cache_key = f"tripline:v2:{request.user.id}:{gen}:{request.GET.urlencode()}"
+    cache_key = f"tripline:v3:{request.user.id}:{gen}:{request.GET.urlencode()}"
     cached = cache.get(cache_key)
     if cached is not None:
         return JsonResponse(cached)

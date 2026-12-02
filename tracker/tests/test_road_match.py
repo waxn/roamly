@@ -140,3 +140,72 @@ def test_a_day_of_fixes_is_fast():
             prev = (pos, pt)
     assert found >= 12 * len(pts)
     assert time.perf_counter() - t0 < 1.0
+
+
+# -- Map matching -----------------------------------------------------------
+
+def test_match_turns_at_the_corner_and_steps_over_a_stray_fix():
+    g = rm.RoadGraph({1: W(MAIN), 2: W(SIDE)})
+    pts = [(-69.00004, 44.4003, 5), (-69.00004, 44.4008, 5), (-69.0004, 44.4030, 5),   # stray, ~220m off
+           (-69.0006, 44.40104, 5), (-69.0015, 44.40104, 5)]
+    pos, legs = rm.match(g, pts)
+    assert pos[2] is None
+    assert [(i, j) for i, j, _c in legs] == [(0, 1), (1, 3), (3, 4)]
+    corner = legs[1][2]
+    assert (-69.0, 44.401) in corner
+
+
+def test_match_keeps_ineligible_fixes_off_the_road():
+    g = rm.RoadGraph({1: W(MAIN)})
+    pts = [(-69.00004, 44.4003, 5), (-69.00004, 44.4008, 5), (-69.00004, 44.4015, 5)]
+    pos, legs = rm.match(g, pts, eligible=[True, False, True])
+    assert pos[1] is None and legs == []
+
+
+def _grid(n=12, step=0.001, oneway_every=3):
+    """n x n two-way grid of ~80-110m blocks, every third street one-way."""
+    ways, wid = {}, 0
+    for i in range(n):
+        for j in range(n - 1):
+            ways[wid] = W([(-69.0 + step * i, 44.4 + step * j), (-69.0 + step * i, 44.4 + step * (j + 1))],
+                          oneway=(i % oneway_every == 1))
+            wid += 1
+            ways[wid] = W([(-69.0 + step * j, 44.4 + step * i), (-69.0 + step * (j + 1), 44.4 + step * i)],
+                          oneway=(i % oneway_every == 2))
+            wid += 1
+    return ways
+
+
+def test_noisy_drives_stay_on_the_roads_they_took():
+    """Seeded drives over a grid, 10s fixes with 8m GPS noise: legs follow the true streets."""
+    import random
+    ways = _grid()
+    g, free = rm.RoadGraph(ways), rm.RoadGraph(ways, honour_oneway=False)
+    rnd = random.Random(7)
+    good = total = 0
+    for _ in range(8):
+        while True:
+            e1, e2 = rnd.randrange(len(g.edges)), rnd.randrange(len(g.edges))
+            r = g.routes_from((e1, g.edges[e1].length / 2), [(e2, g.edges[e2].length / 2)], 5000).get(0)
+            if r and r[0] > 800:
+                break
+        truth = r[1]
+        cum = [0.0]
+        for a, b in zip(truth, truth[1:]):
+            cum.append(cum[-1] + rm.haversine_m(a[0], a[1], b[0], b[1]))
+        pts, s = [], 0.0
+        while s < cum[-1]:
+            k = max(i for i in range(len(cum) - 1) if cum[i] <= s)
+            t = (s - cum[k]) / ((cum[k + 1] - cum[k]) or 1)
+            x = truth[k][0] + (truth[k + 1][0] - truth[k][0]) * t
+            y = truth[k][1] + (truth[k + 1][1] - truth[k][1]) * t
+            pts.append((x + rnd.gauss(0, 8) / 79500, y + rnd.gauss(0, 8) / 111320, 8))
+            s += rnd.uniform(4, 14) * 10
+        _pos, legs = rm.match(g, pts, free_graph=free)
+        for _i, _j, coords in legs:
+            total += 1
+            dev = max(min(rm._project(c, truth[m], truth[m + 1])[2] for m in range(len(truth) - 1))
+                      for c in coords)
+            good += dev < 12
+        assert sum(j - i for i, j, _c in legs) >= len(pts) - 2      # nearly every leg matched
+    assert good / total >= 0.95

@@ -300,3 +300,220 @@ class RoadGraph:
         for c in (B.slice(0.0, ob) if forward_b else B.slice(B.length, ob)):
             _append(out, c)
         return out
+
+    # -- Map matching ------------------------------------------------------
+
+    _CELL_DEG = 0.002              # ~200m spatial buckets for candidate search
+
+    def _ensure_index(self):
+        if getattr(self, '_index', None) is not None:
+            return
+        idx = {}
+        c = self._CELL_DEG
+        for e_i, e in enumerate(self.edges):
+            pts = e.coords
+            for s in range(len(pts) - 1):
+                a, b = pts[s], pts[s + 1]
+                x0, x1 = int(min(a[0], b[0]) // c), int(max(a[0], b[0]) // c)
+                y0, y1 = int(min(a[1], b[1]) // c), int(max(a[1], b[1]) // c)
+                for x in range(x0, x1 + 1):
+                    for y in range(y0, y1 + 1):
+                        idx.setdefault((x, y), []).append((e_i, s))
+        self._index = idx
+
+    def candidates(self, pt, radius_m, k=6):
+        """Nearest point of each edge within `radius_m` of `pt`, closest first.
+
+        Returns up to `k` of (distance_m, (edge_index, offset_m), (lng, lat)).
+        """
+        self._ensure_index()
+        c = self._CELL_DEG
+        reach_y = int(radius_m / 111320.0 // c) + 1
+        reach_x = int(radius_m / (111320.0 * max(0.2, math.cos(math.radians(pt[1])))) // c) + 1
+        cx, cy = int(pt[0] // c), int(pt[1] // c)
+        best = {}
+        for x in range(cx - reach_x, cx + reach_x + 1):
+            for y in range(cy - reach_y, cy + reach_y + 1):
+                for e_i, s in self._index.get((x, y), ()):
+                    e = self.edges[e_i]
+                    t, q, d = _project(pt, e.coords[s], e.coords[s + 1])
+                    if d <= radius_m and (e_i not in best or d < best[e_i][0]):
+                        a = e.coords[s]
+                        best[e_i] = (d, (e_i, e.cum[s] + haversine_m(a[0], a[1], q[0], q[1])), q)
+        return sorted(best.values(), key=lambda r: r[0])[:k]
+
+    def routes_from(self, pa, targets, limit_m):
+        """Shortest road path from `pa` to each of `targets` (positions), within `limit_m`.
+
+        One bounded Dijkstra for all targets. Returns {target_index: (length_m, coords)}.
+        """
+        ea, oa = pa
+        A = self.edges[ea]
+        out = {}
+        ends = {}
+        for ti, (eb, ob) in enumerate(targets):
+            B = self.edges[eb]
+            if eb == ea:
+                back = oa - ob
+                if back <= 0 or not A.oneway or back <= ONEWAY_WOBBLE_M:
+                    out[ti] = (abs(back), A.slice(oa, ob))
+                    if A.u != A.v:
+                        continue          # nothing through the network beats an open edge
+            ends.setdefault(B.u, []).append((ti, ob, True))
+            if not B.oneway:
+                ends.setdefault(B.v, []).append((ti, B.length - ob, False))
+        if not ends:
+            return out
+
+        dist, prev, heap = {}, {}, []
+        for d, node, fwd in ((A.length - oa, A.v, True), (oa, A.u, False)):
+            if not fwd and A.oneway:
+                continue
+            if d <= limit_m and d < dist.get(node, float('inf')):
+                dist[node] = d
+                prev[node] = (None, fwd)
+                heapq.heappush(heap, (d, node))
+        found = {}                         # ti -> (total, node, forward_into_target)
+        pending = {ti for lst in ends.values() for ti, _o, _f in lst}
+        while heap:
+            d, node = heapq.heappop(heap)
+            if d > dist.get(node, float('inf')):
+                continue
+            # Every target whose best is already no worse than this frontier is final.
+            if pending and all(ti in found and found[ti][0] <= d for ti in pending):
+                break
+            for ti, tail, fwd in ends.get(node, ()):
+                tot = d + tail
+                if tot <= limit_m and (ti not in found or tot < found[ti][0]):
+                    found[ti] = (tot, node, fwd)
+            for e_i, fwd in self.adj.get(node, ()):
+                e = self.edges[e_i]
+                nd = d + e.length
+                if nd > limit_m:
+                    continue
+                nxt = e.v if fwd else e.u
+                if nd < dist.get(nxt, float('inf')):
+                    dist[nxt] = nd
+                    prev[nxt] = (node, (e_i, fwd))
+                    heapq.heappush(heap, (nd, nxt))
+
+        for ti, (tot, node, fwd_b) in found.items():
+            if ti in out and out[ti][0] <= tot:
+                continue
+            legs = []
+            n = node
+            while prev[n][0] is not None:
+                legs.append(prev[n][1])
+                n = prev[n][0]
+            legs.reverse()
+            first_fwd = prev[n][1]
+            coords = A.slice(oa, A.length) if first_fwd else A.slice(oa, 0.0)
+            for e_i, f in legs:
+                e = self.edges[e_i]
+                for c in (e.coords if f else reversed(e.coords)):
+                    _append(coords, c)
+            eb, ob = targets[ti]
+            B = self.edges[eb]
+            for c in (B.slice(0.0, ob) if fwd_b else B.slice(B.length, ob)):
+                _append(coords, c)
+            out[ti] = (tot, coords)
+        return out
+
+
+# Map matching (hidden Markov model, after Newson & Krumm 2009). Each fix has
+# a few candidate positions on nearby roads; the chosen sequence is the one
+# that best balances "the candidate is close to the fix" against "the road
+# distance between consecutive candidates is close to the straight distance
+# between the fixes". The second term is what picks the right road at an
+# intersection: the road you actually turned onto is the one that gets you to
+# the next fix without a detour.
+SIGMA_MIN_M = 8.0          # GPS noise floor, even for a fix reporting 2m accuracy (tuned on simulated drives)
+SIGMA_MAX_M = 20.0
+RADIUS_MIN_M = 30.0        # candidate search radius floor
+RADIUS_MAX_M = 60.0
+BETA_M = 8.0               # transition scale: how hard a road-vs-straight mismatch is punished
+MAX_CANDIDATES = 6
+
+
+def _sigma(acc):
+    return min(SIGMA_MAX_M, max(SIGMA_MIN_M, float(acc) if acc else 10.0))
+
+
+def match(graph, pts, eligible=None, free_graph=None):
+    """Match a time-ordered track onto `graph`.
+
+    `pts` are (lng, lat, accuracy_m). `eligible[i]` False keeps fix i off the
+    roads (a walk inside a building, a ferry). `free_graph` is the same graph
+    without one-way rules, used for a step the one-way graph can't explain
+    (the snapper picking the opposite carriageway of a dual carriageway).
+
+    Returns (positions, legs): positions[i] is (lng, lat) on the road for a
+    matched fix or None; legs is a list of (i, j, coords) where coords is the
+    road path from fix i to fix j, consecutive matched fixes of one chain.
+    Unmatched fixes between i and j are stepped over.
+    """
+    n = len(pts)
+    positions = [None] * n
+    legs = []
+    chain = []           # [(i, cands, scores, back)] ; back[c] = (prev_c, coords) or None
+
+    def close_chain():
+        if not chain:
+            return
+        last_i, cands, scores, _b = chain[-1]
+        c = max(range(len(cands)), key=lambda x: scores[x])
+        for step in range(len(chain) - 1, -1, -1):
+            i, cands, _s, back = chain[step]
+            positions[i] = cands[c][2]
+            link = back[c]
+            if link is None:
+                break
+            pc, coords = link
+            legs.append((chain[step - 1][0], i, coords))
+            c = pc
+        chain.clear()
+
+    for i, (lng, lat, acc) in enumerate(pts):
+        if eligible is not None and not eligible[i]:
+            close_chain()
+            continue
+        sigma = _sigma(acc)
+        radius = min(RADIUS_MAX_M, max(RADIUS_MIN_M, 3 * sigma))
+        cands = graph.candidates((lng, lat), radius, MAX_CANDIDATES)
+        if not cands:
+            continue     # no road here: step over it, the chain carries on
+        emis = [-0.5 * (d / sigma) ** 2 for d, _p, _q in cands]
+        if not chain:
+            chain.append((i, cands, emis, [None] * len(cands)))
+            continue
+
+        pi, pcands, pscores, _pb = chain[-1]
+        p_lng, p_lat, _pa = pts[pi]
+        gc = haversine_m(p_lng, p_lat, lng, lat)
+        limit = gc * MAX_DETOUR + DETOUR_SLACK_M + 2 * radius
+        targets = [p for _d, p, _q in cands]
+        best = [None] * len(cands)
+        for g in (graph, free_graph):
+            if g is None:
+                continue
+            for pc, (_d, ppos, _q) in enumerate(pcands):
+                if pscores[pc] is None:
+                    continue
+                for ti, (length, coords) in g.routes_from(ppos, targets, limit).items():
+                    s = pscores[pc] + emis[ti] - abs(length - gc) / BETA_M
+                    if best[ti] is None or s > best[ti][0]:
+                        best[ti] = (s, pc, coords)
+            if any(b is not None for b in best):
+                break
+        if all(b is None for b in best):
+            # No road path from the last fix: a recording hole or a bad match.
+            close_chain()
+            chain.append((i, cands, emis, [None] * len(cands)))
+            continue
+        # Drop candidates nothing reaches, rather than keep them with no history.
+        keep = [ti for ti in range(len(cands)) if best[ti] is not None]
+        chain.append((i, [cands[t] for t in keep], [best[t][0] for t in keep],
+                      [(best[t][1], best[t][2]) for t in keep]))
+    close_chain()
+    legs.sort(key=lambda x: x[0])
+    return positions, legs
