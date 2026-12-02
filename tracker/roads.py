@@ -620,6 +620,8 @@ def way_geometries(way_ids):
 # 10-second leg, narrow enough that a city day stays a few thousand ways.
 _CORRIDOR_M = 250.0
 _CORRIDOR_MAX_WAYS = 40000
+_CORRIDOR_PIECE_VERTS = 30       # track vertices per corridor piece (~1km at 10s driving fixes)
+_CORRIDOR_PIECES_PER_QUERY = 200
 
 
 def ways_near(coords, radius_m=_CORRIDOR_M):
@@ -627,32 +629,45 @@ def ways_near(coords, radius_m=_CORRIDOR_M):
 
     Same shape as way_geometries. Returns None when the corridor holds more
     than _CORRIDOR_MAX_WAYS ways, so the caller can fall back to fewer.
-    """
-    from django.contrib.gis.geos import LineString
-    from .models import RoadSegment
 
-    if len(coords) < 2:
-        coords = list(coords) * 2
+    The track is cut into short pieces and each is matched on its own. One
+    ST_DWithin against the whole line would let the index test every road's
+    box against the *whole run's* box, which for a commute or a motorway drive
+    is every road in a city-sized rectangle.
+    """
+    from django.db import connection
+
+    coords = [(c[0], c[1]) for c in coords]
     if not coords:
         return {}
-    line = LineString([(c[0], c[1]) for c in coords], srid=4326)
-    # A few-metre simplification keeps a day of fixes a short WKT string; the
-    # corridor is far wider than what it moves the line.
-    line = line.simplify(0.00005, preserve_topology=False) or line
     max_lat = max(abs(c[1]) for c in coords)
     # Degrees, generous in longitude (it shrinks with latitude).
     deg = radius_m / (111320.0 * max(0.2, math.cos(math.radians(min(max_lat, 85.0)))))
-    rows = list(RoadSegment.objects.filter(geom__dwithin=(line, deg))
-                .values_list('way_id', 'oneway', 'geom')[:_CORRIDOR_MAX_WAYS + 1])
-    if len(rows) > _CORRIDOR_MAX_WAYS:
-        logger.info('Trip-lines corridor: %d ways, above cap', len(rows))
-        return None
-    out = {}
-    for way_id, oneway, geom in rows:
-        cs = [(c[0], c[1]) for c in geom.coords]
-        if len(cs) >= 2:
-            out[way_id] = {'coords': cs, 'oneway': bool(oneway)}
-    return out
+
+    pieces = []
+    step = _CORRIDOR_PIECE_VERTS - 1
+    for i in range(0, max(1, len(coords) - 1), step):
+        part = coords[i:i + _CORRIDOR_PIECE_VERTS]
+        if len(part) == 1:
+            pieces.append('POINT(%.7f %.7f)' % part[0])
+        else:
+            pieces.append('LINESTRING(%s)' % ','.join('%.7f %.7f' % c for c in part))
+
+    ids = set()
+    with connection.cursor() as cur:
+        for i in range(0, len(pieces), _CORRIDOR_PIECES_PER_QUERY):
+            chunk = pieces[i:i + _CORRIDOR_PIECES_PER_QUERY]
+            values = ','.join(['(ST_GeomFromText(%s, 4326))'] * len(chunk))
+            cur.execute(f"""
+                SELECT DISTINCT r.way_id
+                FROM (VALUES {values}) AS p(g)
+                JOIN tracker_roadsegment r ON ST_DWithin(r.geom, p.g, %s)
+            """, chunk + [deg])
+            ids.update(row[0] for row in cur.fetchall())
+            if len(ids) > _CORRIDOR_MAX_WAYS:
+                logger.info('Trip-lines corridor: over %d ways, above cap', _CORRIDOR_MAX_WAYS)
+                return None
+    return way_geometries(ids)
 
 
 def _vkey(lng, lat):

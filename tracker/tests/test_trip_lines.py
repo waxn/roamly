@@ -134,3 +134,32 @@ def test_a_mostly_road_run_snaps_every_fix(monkeypatch, matched):
     monkeypatch.setattr(roads, 'snap_points_matched', fake_snap)
     views._build_line_segments(pts(), [], PROFILE, 3600, [5])
     assert seen['road_run'] is True
+
+
+@pytest.mark.django_db
+def test_real_corridor_query_and_snap_follow_the_unmatched_way():
+    """Nothing in roads stubbed: PostGIS finds the corridor, the local snapper
+    matches the fixes, and the leg across LINK (which no fix is on) follows it."""
+    from django.contrib.gis.geos import LineString
+    from django.core.cache import cache
+    from tracker.models import RoadSegment
+
+    cache.clear()
+    for wid, coords in ((902, SIDE), (903, LINK), (904, FAR)):
+        RoadSegment.objects.create(way_id=wid, highway='residential', geom=LineString(coords, srid=4326))
+    RoadSegment.objects.create(way_id=999, highway='residential',
+                               geom=LineString((-69.0, 44.45), (-69.01, 44.45), srid=4326))
+
+    fixes = [(-69.0005, 44.40104, 0), (-69.0015, 44.40104, 0), (-69.0025, 44.40046, 0), (-69.0035, 44.40046, 0)]
+    run = _run(fixes)
+    for i, p in enumerate(run):
+        p['id'] = 987_650_000 + i     # no stale snap-cache entry can answer for these
+
+    near = roads.ways_near([(lng, lat) for lng, lat, _w in fixes])
+    assert set(near) == {902, 903, 904}
+
+    stats = {}
+    [seg] = views._build_line_segments(run, [], PROFILE, 3600, [5], stats=stats)
+    coords = [(round(c[0], 6), round(c[1], 6)) for c in seg['coords']]
+    assert (-69.002, 44.401) in coords and (-69.002, 44.4005) in coords
+    assert stats.get('chord', 0) == 0 and stats.get('graph') == 3

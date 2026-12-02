@@ -3946,6 +3946,7 @@ def _follow_roads(profile, verts, mode, budget, stats=None):
         stats = {}
     provider = profile.road_provider_resolved
     graph = None
+    ways = {}
     if provider == 'local':
         try:
             ways = roads_mod.ways_near([(v['rlng'], v['rlat']) for v in verts])
@@ -3975,12 +3976,23 @@ def _follow_roads(profile, verts, mode, budget, stats=None):
     skip_to = {}          # k -> j: verts k+1..j-1 are stepped over by the leg k -> j
     fallback = []
 
+    free = []             # the same graph without one-way rules, built on first need
+
     def graph_leg(i, j):
         a, b = verts[i], verts[j]
         pa, pb = (a['lng'], a['lat']), (b['lng'], b['lat'])
         if placed[i] is None or placed[j] is None:
             return None
-        path = graph.path(placed[i], placed[j], road_match.max_path_m(pa, pb))
+        limit = road_match.max_path_m(pa, pb)
+        path = graph.path(placed[i], placed[j], limit)
+        if not path and graph.honour_oneway:
+            # The snapper doesn't know the heading, so on a dual carriageway a fix
+            # can land on the opposite one-way, which then admits no path at all.
+            # The road is still right; draw along it rather than a chord. Edges
+            # are built in the same order, so the placements carry over.
+            if not free:
+                free.append(road_match.RoadGraph(ways, honour_oneway=False))
+            path = free[0].path(placed[i], placed[j], limit)
         return path if path and len(path) >= 2 else None
 
     k = 0
