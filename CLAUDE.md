@@ -16,7 +16,7 @@ This project uses [Semantic Versioning](https://semver.org/) via git tags (`v1.2
 | New feature, new model/field, new endpoint | minor (`1.x.0`) | `v1.3.0` |
 | Breaking change to backup format, API contract, or non-rollback migration | major (`x.0.0`) | `v2.0.0` |
 
-After finishing a set of changes: `git tag v1.2.3 && git push origin v1.2.3`
+After finishing a set of changes, first set `__version__` in `roamly/__init__.py` to the new version (it is what the web footer shows, and it is not derived from the tag), commit that, then `git tag v1.2.3 && git push origin v1.2.3`.
 
 **Android releases (`mobile-vX.Y.Z`):** before tagging, bump `versionCode` (+1) and `versionName` (`X.Y.Z`) in `mobile/app/build.gradle.kts` (CI only names the APK from the tag, and Android and the in-app updater reject a build that is not newer), then write `mobile/changelog/X.Y.Z.md` — a short plain-language summary of what changed for the user (a `## heading` and `- bullets`). CI puts it at the top of the release body and appends the commit list; the in-app updater shows both (summary, then an expandable "All changes").
 
