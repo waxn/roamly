@@ -1605,6 +1605,28 @@ const tilePrefetcher = (() => {
 
 const TRIP_LINE_SOURCE = 'trip-lines-src';
 const TRIP_LINE_LAYER = 'trip-lines-layer';
+const TRIP_LINE_CASING_LAYER = 'trip-lines-casing';
+
+// The Timeline map's look (layouts/chronicle/timeline.html): a page-background
+// casing under a 3.5px line in the theme's primary colour, coloured by speed
+// when the speed gradient is on. MapLibre can't read CSS variables, so each
+// token is painted into a pixel and read back, the same trick the Timeline uses.
+const _tokenCtx = (() => {
+    try { const c = document.createElement('canvas'); c.width = c.height = 1; return c.getContext('2d', { willReadFrequently: true }); }
+    catch (e) { return null; }
+})();
+function themeToken(name, fb) {
+    const v = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+    if (!v || !_tokenCtx) return fb;
+    try {
+        _tokenCtx.clearRect(0, 0, 1, 1);
+        _tokenCtx.fillStyle = fb;
+        _tokenCtx.fillStyle = v;
+        _tokenCtx.fillRect(0, 0, 1, 1);
+        const p = _tokenCtx.getImageData(0, 0, 1, 1).data;
+        return `rgb(${p[0]},${p[1]},${p[2]})`;
+    } catch (e) { return fb; }
+}
 const TRIP_DWELL_SOURCE = 'trip-dwells-src';
 const TRIP_DWELL_LAYER = 'trip-dwells-layer';
 const TRIP_EXPAND_SOURCE = 'trip-dwell-expand-src';
@@ -1667,8 +1689,33 @@ function dwellRadiusExpr() {
 
 function clearTripLineLayers() {
     collapseDwellExpand();
-    [TRIP_DWELL_LAYER, TRIP_LINE_LAYER].forEach(id => { if (map.getLayer(id)) map.removeLayer(id); });
+    [TRIP_DWELL_LAYER, TRIP_LINE_LAYER, TRIP_LINE_CASING_LAYER].forEach(id => { if (map.getLayer(id)) map.removeLayer(id); });
     [TRIP_DWELL_SOURCE, TRIP_LINE_SOURCE].forEach(id => { if (map.getSource(id)) map.removeSource(id); });
+}
+
+// One segment as line features: the road-following line while snapped view is
+// on, the recorded one otherwise (the server sends both), cut into legs when
+// the speed gradient colours each leg by its own speed.
+function tripSegmentFeatures(seg, color, useRoad) {
+    const road = useRoad || !Array.isArray(seg.raw);
+    const coords = road ? seg.coords : seg.raw;
+    if (!coords || coords.length < 2) return [];
+    const sp = Array.isArray(seg.sp) ? seg.sp : null;
+    if (speedGradient !== 'on' || !sp) {
+        return [{ type: 'Feature', geometry: { type: 'LineString', coordinates: coords }, properties: { color } }];
+    }
+    const vi = road && Array.isArray(seg.vi) ? seg.vi : null;
+    const out = [];
+    for (let k = 0; k < sp.length; k++) {
+        const from = vi ? vi[k] : k, to = vi ? vi[k + 1] : k + 1;
+        if (to === undefined || to <= from) continue;
+        out.push({
+            type: 'Feature',
+            geometry: { type: 'LineString', coordinates: coords.slice(from, to + 1) },
+            properties: { color, speed: sp[k] },
+        });
+    }
+    return out;
 }
 
 function renderTripLines(devices, autoFit) {
@@ -1686,16 +1733,16 @@ function renderTripLines(devices, autoFit) {
         if (lat > maxLat) maxLat = lat;
     };
 
+    // One device draws in the theme's primary colour, like the Timeline; with
+    // several, each keeps its own colour so they can be told apart.
+    const drawn = devices.filter(d => (d.segments || []).length || (d.dwells || []).length);
+    const primary = themeToken('--primary', deviceColors[0]);
+    const useRoad = snapOn && tripLineSnapped;
     devices.forEach(device => {
-        const color = deviceColor(device.id);
+        const color = drawn.length > 1 ? deviceColor(device.id) : primary;
         (device.segments || []).forEach(seg => {
-            if (!seg.coords || seg.coords.length < 2) return;
-            lineFeatures.push({
-                type: 'Feature',
-                geometry: { type: 'LineString', coordinates: seg.coords },
-                properties: { color, snapped: !!seg.snapped }
-            });
-            seg.coords.forEach(c => extend(c[0], c[1]));
+            const feats = tripSegmentFeatures(seg, color, useRoad);
+            feats.forEach(f => { lineFeatures.push(f); f.geometry.coordinates.forEach(c => extend(c[0], c[1])); });
         });
         if (dwellBlobsOn) {
             (device.dwells || []).forEach(d => {
@@ -1705,16 +1752,23 @@ function renderTripLines(devices, autoFit) {
         }
     });
 
+    const lineLayout = { 'line-cap': 'round', 'line-join': 'round' };
     map.addSource(TRIP_LINE_SOURCE, { type: 'geojson', data: { type: 'FeatureCollection', features: lineFeatures } });
+    map.addLayer({
+        id: TRIP_LINE_CASING_LAYER,
+        type: 'line',
+        source: TRIP_LINE_SOURCE,
+        layout: lineLayout,
+        paint: { 'line-color': themeToken('--bg', '#14160f'), 'line-width': 6.5, 'line-opacity': 0.85 },
+    });
     map.addLayer({
         id: TRIP_LINE_LAYER,
         type: 'line',
         source: TRIP_LINE_SOURCE,
-        layout: { 'line-cap': 'round', 'line-join': 'round' },
+        layout: lineLayout,
         paint: {
-            'line-color': ['get', 'color'],
-            'line-width': ['case', ['==', ['get', 'snapped'], true], 4, 3],
-            'line-opacity': 0.8,
+            'line-color': speedGradient === 'on' ? speedColorExpr(['get', 'color']) : ['get', 'color'],
+            'line-width': 3.5,
         }
     });
 
@@ -1743,43 +1797,85 @@ function renderTripLines(devices, autoFit) {
     }
 }
 
+// Whether tripLineData came from a snapped request (so it holds road lines as
+// well as recorded ones). A snap=0 response has only the recorded line, so
+// switching snapped view on from it has to fetch.
+let tripLineSnapped = false;
+let tripLineGen = 0;
+// If the snapped response hasn't landed by then, paint the recorded line from a
+// quick snap=0 request meanwhile, so the map is never blank while a range that
+// has never been snapped before is matched to the roads.
+const TRIP_LINES_EARLY_PAINT_MS = 350;
+
+function tripLinesInfo(data, pending) {
+    const devices = data.devices || [];
+    const segs = devices.reduce((s, d) => s + (d.segments || []).length, 0);
+    const stops = devices.reduce((s, d) => s + (d.dwells || []).length, 0);
+    const routed = devices.reduce(
+        (s, d) => s + (d.segments || []).filter(x => x.routed).length, 0);
+    // Say why the lines aren't following roads rather than leaving the
+    // user to guess: the master toggle is off, or nothing resolved a
+    // provider (no road data downloaded / no token / no OSRM url).
+    let roadNote;
+    // Name the exact control that fixes each case — "roads: off" alone
+    // sent people to the sidebar button, which is a different switch.
+    if (pending) roadNote = 'snapping to roads…';
+    else if (!data.snap_enabled) roadNote = 'roads: off (Settings → Road Snapping)';
+    else if (!data.snap_provider) roadNote = 'roads: no data (ask an admin to download road data)';
+    else if (!snapOn) roadNote = 'roads: recorded line (snapped view off)';
+    else roadNote = `roads: ${data.snap_provider}${routed ? ` · ${routed} following roads` : ' · none matched'}`;
+    document.getElementById('map-info').textContent =
+        `${segs.toLocaleString()} line segment(s) · ${stops.toLocaleString()} stop(s) · ${roadNote}`;
+}
+
 function loadTripLines(autoFit) {
     if (pendingFetch) { pendingFetch.abort(); }
-    pendingFetch = new AbortController();
+    const ctrl = new AbortController();
+    pendingFetch = ctrl;
+    const gen = ++tripLineGen;
+    const wantSnap = snapOn;
 
     showMapLoading('loading...');
     const gapMinutes = Math.round(lineGapMs / 60000);
     const qs = `${buildFilterParams()}&gap_minutes=${gapMinutes}`
         + `&dwell_min_minutes=${dwellMinMinutes}&dwell_min_points=${dwellMinPoints}&dwell_radius_m=${dwellRadiusM}`;
+    const get = snap => fetch(`/api/track/lines/?${qs}&snap=${snap ? 1 : 0}`, { signal: ctrl.signal })
+        .then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); });
 
-    fetch(`/api/track/lines/?${qs}`, { signal: pendingFetch.signal })
-        .then(r => r.json())
-        .then(data => {
-            renderTripLines(data.devices, autoFit);
-            hideMapLoading();
-            const devices = data.devices || [];
-            const segs = devices.reduce((s, d) => s + (d.segments || []).length, 0);
-            const stops = devices.reduce((s, d) => s + (d.dwells || []).length, 0);
-            const routed = devices.reduce(
-                (s, d) => s + (d.segments || []).filter(x => x.routed).length, 0);
-            // Say why the lines aren't following roads rather than leaving the
-            // user to guess: the master toggle is off, or nothing resolved a
-            // provider (no road data downloaded / no token / no OSRM url).
-            let roadNote;
-            // Name the exact control that fixes each case — "roads: off" alone
-            // sent people to the sidebar button, which is a different switch.
-            if (!data.snap_enabled) roadNote = 'roads: off (Settings → Road Snapping)';
-            else if (!data.snap_provider) roadNote = 'roads: no data (ask an admin to download road data)';
-            else roadNote = `roads: ${data.snap_provider}${routed ? ` · ${routed} routed` : ' · none matched'}`;
-            document.getElementById('map-info').textContent =
-                `${segs.toLocaleString()} line segment(s) · ${stops.toLocaleString()} stop(s) · ${roadNote}`;
-        })
-        .catch(err => {
-            if (err.name === 'AbortError') return;
-            hideMapLoading();
-            document.getElementById('map-info').textContent = 'error loading data';
-            console.error(err);
-        });
+    let done = false, fitted = false;
+    const paint = (data, snapped, final) => {
+        if (gen !== tripLineGen) return;
+        tripLineSnapped = snapped;
+        renderTripLines(data.devices, autoFit && !fitted);
+        fitted = true;
+        if (final) hideMapLoading();
+        tripLinesInfo(data, !final);
+    };
+    const fail = err => {
+        if (err.name === 'AbortError' || gen !== tripLineGen) return;
+        hideMapLoading();
+        document.getElementById('map-info').textContent = 'error loading data';
+        console.error(err);
+    };
+
+    get(wantSnap).then(data => { done = true; paint(data, wantSnap, true); }).catch(fail);
+    if (wantSnap) {
+        setTimeout(() => {
+            if (done || gen !== tripLineGen) return;
+            get(false).then(data => { if (!done) paint(data, false, false); }).catch(() => {});
+        }, TRIP_LINES_EARLY_PAINT_MS);
+    }
+}
+
+// Snapped view switched on/off in Trip Lines mode. Off, or on with road lines
+// already in hand, is a redraw from memory; on after a snap=0 load fetches.
+function onTripLinesSnapToggle() {
+    if (!tripLineData) return;
+    if (snapOn && !tripLineSnapped) { loadTripLines(false); return; }
+    renderTripLines(tripLineData, false);
+    const info = document.getElementById('map-info').textContent;
+    document.getElementById('map-info').textContent = info.replace(
+        /roads: .*$/, snapOn ? 'roads: following roads' : 'roads: recorded line (snapped view off)');
 }
 
 // ── Dwell-blob click to expand into its raw point cloud ──
@@ -2140,6 +2236,10 @@ if (snapBtn) {
         snapOn = !snapOn;
         localStorage.setItem('roamly_snap_roads', snapOn ? 'on' : 'off');
         snapBtn.classList.toggle('active', snapOn);
+        if (TRIP_LINES_ENABLED && connectLines === 'on') {
+            onTripLinesSnapToggle();
+            return;
+        }
         if (snapOn) {
             const loaded = Array.from(accMap.values());
             fetchSnapsFor(loaded).then(() => {
