@@ -1828,8 +1828,18 @@ function tripLinesInfo(data, pending) {
         const ls = data.leg_stats || {};
         const onRoad = (ls.graph || 0) + (ls.routed || 0);
         const total = onRoad + (ls.chord || 0);
+        // Name the commonest reason a leg stayed straight, so a low share
+        // says what to fix (most often: no road data downloaded here).
+        const why = {
+            chord_no_roads: 'no road data here',
+            chord_ineligible: 'labelled walk/boat/plane',
+            chord_no_candidate: 'fixes far from any road',
+            chord_no_path: 'no road path between fixes',
+        };
+        const top = Object.keys(why).filter(k => ls[k]).sort((a, b) => ls[b] - ls[a])[0];
         roadNote = total
             ? `roads: ${data.snap_provider} · ${Math.round(100 * onRoad / total)}% of ${total.toLocaleString()} legs on roads`
+              + (top ? ` · rest mostly: ${why[top]}` : '')
             : `roads: ${data.snap_provider}${routed ? ` · ${routed} following roads` : ' · none matched'}`;
     }
     document.getElementById('map-info').textContent =

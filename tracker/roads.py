@@ -250,6 +250,9 @@ def snappable(pts):
     return out
 
 
+_ROAD_NEVER_MODES = ('walk', 'plane', 'boat')
+
+
 def road_eligible(pts):
     """Which fixes of a known journey may be matched onto roads (Trip Lines).
 
@@ -257,8 +260,11 @@ def road_eligible(pts):
     on a road (no road near it, or no road path to its neighbours, leaves it
     where it was), so there is no per-point speed bar here. That bar is what
     kept a car slowing for a corner unsnapped. Only what is certainly not a
-    road journey is kept off: walk/still/plane/boat labels, and a sustained
-    speed above any road's (a train beside a road).
+    road journey is kept off: walk/plane/boat labels, and a sustained speed
+    above any road's (a train beside a road). `still` is allowed: transport
+    detection labels everything outside a detected journey still, which
+    includes a car waiting at a long light in the middle of a drive (stops
+    long enough to matter are dwells, already cut out of the run).
     """
     speeds = _derived_speeds(pts)
     out = []
@@ -266,7 +272,7 @@ def road_eligible(pts):
         mode = (p.get('transport_mode') or '').strip()
         lo = max(0, i - _SNAP_SPEED_WINDOW)
         med = _median(speeds[lo:i + _SNAP_SPEED_WINDOW + 1])
-        out.append(mode not in _SNAP_NEVER_MODES
+        out.append(mode not in _ROAD_NEVER_MODES
                    and not (med is not None and med > _SNAP_MAX_PLAUSIBLE_ROAD_MPS))
     return out
 

@@ -46,7 +46,8 @@ def test_corner_turns_at_the_junction(corridor):
     [seg] = views._build_line_segments(run(CORNER), [], LOCAL, 3600, [5], stats=stats)
     assert on(seg['coords'], (-69.0, 44.401))
     assert seg['routed'] and seg['snapped']
-    assert stats == {'graph': 3}
+    assert stats['graph'] == 3 and 'chord' not in stats
+    assert stats['corridor_ways'] == len(WAYS) and 'match_ms' in stats
     # Vertex k sits at coords[vi[k]], on the road; raw keeps the recorded positions.
     assert len(seg['vi']) == len(seg['raw']) == 4
     assert abs(seg['coords'][seg['vi'][2]][1] - 44.401) < 1e-6
@@ -58,7 +59,25 @@ def test_leg_follows_a_road_no_fix_is_on(corridor):
     stats = {}
     [seg] = views._build_line_segments(run(ACROSS), [], LOCAL, 3600, [5], stats=stats)
     assert on(seg['coords'], (-69.002, 44.401)) and on(seg['coords'], (-69.002, 44.4005))
-    assert stats == {'graph': 3}
+    assert stats['graph'] == 3 and 'chord' not in stats
+
+
+def test_a_still_fix_at_the_junction_still_turns(corridor):
+    """Detection labels a wait at a light 'still'; it must not break the corner."""
+    fixes = run(CORNER)
+    fixes[1]['transport_mode'] = 'still'
+    [seg] = views._build_line_segments(fixes, [], LOCAL, 3600, [5])
+    assert on(seg['coords'], (-69.0, 44.401))
+
+
+def test_chords_say_why(corridor, monkeypatch):
+    stats = {}
+    views._build_line_segments(run(CORNER, mode='walk'), [], LOCAL, 3600, [5], stats=stats)
+    assert stats['chord'] == stats['chord_ineligible'] == 3
+    monkeypatch.setattr(roads, 'ways_near', lambda coords, radius_m=250.0: {})
+    stats = {}
+    views._build_line_segments(run(CORNER), [], LOCAL, 3600, [5], stats=stats)
+    assert stats['chord_no_roads'] == 3 and stats['corridor_ways'] == 0
 
 
 def test_fix_far_from_any_road_is_stepped_over(corridor):
@@ -119,4 +138,4 @@ def test_real_corridor_and_matcher_follow_the_road():
     stats = {}
     [seg] = views._build_line_segments(run(ACROSS, start_id=987_650_000), [], LOCAL, 3600, [5], stats=stats)
     assert on(seg['coords'], (-69.002, 44.401)) and on(seg['coords'], (-69.002, 44.4005))
-    assert stats == {'graph': 3}
+    assert stats['graph'] == 3 and 'chord' not in stats

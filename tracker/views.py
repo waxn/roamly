@@ -4012,9 +4012,14 @@ def _match_run_segment(run, stats=None):
         return None
     raw = [(v['rlng'], v['rlat']) for v in verts]
 
+    t0 = time.monotonic()
     positions, legs = [None] * n, []
+    eligible = [True] * n
+    have_roads = False
     try:
         ways = roads_mod.ways_near(raw)
+        have_roads = bool(ways)
+        stats['corridor_ways'] = stats.get('corridor_ways', 0) + len(ways or ())
         if ways:
             honour = not all(v['mode'] in ('walk', 'cycle') for v in verts if v['mode'])
             graph = road_match.RoadGraph(ways, honour_oneway=honour)
@@ -4027,6 +4032,16 @@ def _match_run_segment(run, stats=None):
     except Exception:
         logger.exception('Trip-lines map matching failed')
         positions, legs = [None] * n, []
+    stats['match_ms'] = stats.get('match_ms', 0) + int((time.monotonic() - t0) * 1000)
+
+    def chord_reason(a, b):
+        if not have_roads:
+            return 'no_roads'            # nothing downloaded here, or the corridor cap
+        if not (eligible[a] and eligible[b]):
+            return 'ineligible'          # walk/plane/boat label, or train speed
+        if positions[a] is None or positions[b] is None:
+            return 'no_candidate'        # no road within the search radius
+        return 'no_path'                 # no road path explains the step
 
     at = [(round(p[0], 6), round(p[1], 6)) if p else raw[k] for k, p in enumerate(positions)]
     by_start = {i: (j, c) for i, j, c in legs}
@@ -4056,6 +4071,8 @@ def _match_run_segment(run, stats=None):
             coords.append(at[k + 1])
             vi.append(len(coords) - 1)
             stats['chord'] = stats.get('chord', 0) + 1
+            why = 'chord_' + chord_reason(k, k + 1)
+            stats[why] = stats.get(why, 0) + 1
             k += 1
 
     matched = sum(1 for p in positions if p)
@@ -4350,7 +4367,9 @@ def trip_lines_api(request):
         'snap_enabled': bool(profile.snap_to_roads),
         'snap_provider': profile.road_provider_resolved or '',
         # How each leg was drawn: along the road graph, routed by the fallback,
-        # or a straight chord (unsnapped end, recording gap, nothing found).
+        # or a straight chord, with why (chord_no_roads / chord_ineligible /
+        # chord_no_candidate / chord_no_path), plus the corridor size and the
+        # matching time, so a "lines still cut corners" report explains itself.
         'leg_stats': stats,
     }
     cache.set(cache_key, payload, timeout=cache_ttl)
