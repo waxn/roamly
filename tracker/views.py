@@ -3721,7 +3721,7 @@ _LINE_DENSIFY_MIN_M = 40.0       # routed fallback only: below this a chord is v
 _LINE_DENSIFY_MAX_M = 3000.0     # above this it's a recording gap — don't invent a path across it
 _LINE_MAX_ROUTE_CALLS = 40       # per-request budget for the routed fallback only (see _follow_roads)
 _LINE_ROUTE_CACHE_TTL = 2592000  # 30 days — a pair of fixes and the road between them are both immutable
-_LINE_ROUTE_CACHE_VERSION = 'v1'
+_LINE_ROUTE_CACHE_VERSION = 'v2'   # v2: acceptance gained road_match's 40m slack
 
 
 def _new_cluster(lat, lon, epoch, label):
@@ -3944,6 +3944,7 @@ def _follow_roads(profile, verts, mode, budget):
         except Exception:
             logger.exception('Trip-lines way geometry fetch failed')
             ways = {}
+    index = road_match.WayIndex(ways) if ways else None
     located = []
     for v in verts:
         w = ways.get(v['way']) if v['snapped'] else None
@@ -3961,7 +3962,7 @@ def _follow_roads(profile, verts, mode, budget):
             continue
         pa, pb = (a['lng'], a['lat']), (b['lng'], b['lat'])
         if located[k] and located[k + 1]:
-            path = road_match.leg_path(ways, located[k], located[k + 1])
+            path = road_match.leg_path(ways, located[k], located[k + 1], index)
             if path and road_match.acceptable(path, pa, pb):
                 mids[k] = [[round(c[0], 6), round(c[1], 6)] for c in path[1:-1]]
                 continue

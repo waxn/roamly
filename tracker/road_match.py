@@ -174,14 +174,44 @@ def _via_shared(way_a, pa, way_b, pb, pos_a=None, pos_b=None):
     return best[1] if best else None
 
 
-def leg_path(ways, a, b):
+class WayIndex:
+    """Per-run lookups for leg_path, built once rather than once per leg.
+
+    Without it the connector search rebuilt every matched way's vertex table
+    for every leg it tried, which on a day of 10-second fixes was seconds.
+    """
+
+    def __init__(self, ways):
+        self.ways = ways
+        self._pos = {}
+        self.touching = {}                     # vkey -> {way_id}
+        for wid, w in ways.items():
+            for c in w['coords']:
+                self.touching.setdefault(vkey(c), set()).add(wid)
+
+    def positions(self, wid):
+        p = self._pos.get(wid)
+        if p is None:
+            p = self._pos[wid] = _vertex_positions(self.ways[wid]['coords'])
+        return p
+
+    def neighbours(self, wid):
+        out = set()
+        for k in self.positions(wid):
+            out |= self.touching.get(k, set())
+        out.discard(wid)
+        return out
+
+
+def leg_path(ways, a, b, index=None):
     """Road path between two snapped fixes, or None when the ways alone can't say.
 
     `ways` maps way_id -> {'coords': [(lng, lat), ...], 'oneway': bool}.
     `a`/`b` are {'way': way_id, 'pos': (seg_index, t, (lng, lat))}.
     Tries the same way, then two ways meeting at a vertex, then one intermediate
     way from `ways` (the other ways this run matched) joining both. The result
-    starts at a's snapped point and ends at b's.
+    starts at a's snapped point and ends at b's. Pass a WayIndex over the same
+    `ways` when calling this for many legs.
     """
     wa, wb = ways.get(a['way']), ways.get(b['way'])
     if not wa or not wb:
@@ -189,22 +219,21 @@ def leg_path(ways, a, b):
     if a['way'] == b['way']:
         return way_path(wa['coords'], wa['oneway'], a['pos'], b['pos'])
 
-    direct = _via_shared(wa, a['pos'], wb, b['pos'])
-    if direct:
-        return direct
+    idx = index or WayIndex(ways)
+    va, vb = idx.positions(a['way']), idx.positions(b['way'])
+    near_a = idx.neighbours(a['way'])
+    if b['way'] in near_a:
+        direct = _via_shared(wa, a['pos'], wb, b['pos'], va, vb)
+        if direct:
+            return direct
 
     # One way in between: a junction link or a short connector the fixes skipped.
-    va = _vertex_positions(wa['coords'])
-    vb = _vertex_positions(wb['coords'])
     best = None
-    for wid, wc in ways.items():
-        if wid in (a['way'], b['way']):
-            continue
-        vc = _vertex_positions(wc['coords'])
+    for wid in near_a & idx.neighbours(b['way']):
+        wc = ways[wid]
+        vc = idx.positions(wid)
         touch_a = [k for k in vc if k in va]
         touch_b = [k for k in vc if k in vb]
-        if not touch_a or not touch_b:
-            continue
         for ka in touch_a:
             for kb in touch_b:
                 if ka == kb:
