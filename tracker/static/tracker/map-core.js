@@ -2237,6 +2237,7 @@ if (snapBtn) {
         localStorage.setItem('roamly_snap_roads', snapOn ? 'on' : 'off');
         snapBtn.classList.toggle('active', snapOn);
         if (TRIP_LINES_ENABLED && connectLines === 'on') {
+            updateSnapBadge();
             onTripLinesSnapToggle();
             return;
         }
