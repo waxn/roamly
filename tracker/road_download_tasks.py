@@ -390,6 +390,11 @@ def _download_boxes(boxes, attempt=1, beat=None, depth=0):
         if len(coords) < 2:
             continue
         tags = el.get('tags') or {}
+        if tags.get('oneway') == '-1':
+            # One-way against the drawing direction. Store it drawn the way
+            # traffic flows, since everything downstream reads `oneway` as
+            # "only from the first coordinate to the last".
+            coords = coords[::-1]
         ways.append({
             'way_id': el['id'],
             'name': (tags.get('name') or '')[:200],
