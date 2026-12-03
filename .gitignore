@@ -54,3 +54,6 @@ adventure-rewrite-1.md
 
 # Agent worktrees — not part of the project.
 .claude/worktrees/
+
+# Rust build output (the Docker build compiles roadmatch/ itself)
+roadmatch/target/

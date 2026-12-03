@@ -51,3 +51,38 @@ surface exactly where `SessionGuardInterceptor` and the `X-Roamly-Client` auth
 interceptor sit. `coil` 2.7.0 is **terminal** for that artifact — Coil 3 moved
 to `io.coil-kt.coil3` with a package rename, so "updating" means migrating
 every `AsyncImage` call site.
+
+## Native code (Rust): `roadmatch/`
+
+**`roadmatch/` is a PyO3 extension (`roamly_roadmatch`), the Rust port of the
+Trip Lines map matcher in `tracker/road_match.py`** (`RoadGraph`, candidate
+search, bounded Dijkstra, the HMM `match`). About 13× faster than the Python
+on the same input. **The Python stays the reference and the fallback**:
+`road_match.match_track` uses the extension when it is importable, else the
+Python, and the two must agree exactly (iteration orders, tie-breaks and float
+evaluation order are mirrored on purpose; see the header of `src/lib.rs`).
+
+- **Pins:** `pyo3 = "0.30"` with `abi3-py313` (one wheel for CPython ≥ 3.13),
+  `Cargo.lock` committed and built with `--locked`; Rust toolchain `1.100.0`
+  (installed with rustup in the Dockerfile's `roadmatch` stage, per
+  `TARGETARCH`, so amd64 and arm64 both build natively); `maturin==1.16.0`.
+  Upgrading any of them is a Dockerfile/Cargo edit plus a rebuild.
+- **Built only in the image.** The `roadmatch` stage compiles the wheel; the app
+  stage installs it, then runs **`python -m tracker.road_match_parity`**, which
+  matches 40 seeded noisy drives (one-way streets, a roundabout, stray and
+  ineligible fixes) with both implementations and **fails the build** on any
+  difference, so a published image can't draw different lines from the
+  reference. CI's test container has no Rust toolchain (and the workflow files
+  must not be edited), so the suite runs the Python matcher there;
+  `test_road_match.test_native_matcher_agrees_with_python` runs the parity check
+  wherever the extension is installed.
+- **Changing the matcher means changing both** `road_match.py` and
+  `roadmatch/src/lib.rs`, and bumping `road_match.MATCHER_VERSION` (it keys the
+  Trip Lines run cache). Constants are passed from Python (`_native_params`),
+  so tuning them needs no Rust change.
+- **Local build:** `pip install maturin==1.16.0 && cd roadmatch && maturin build
+  --release --locked --compatibility linux --auditwheel skip`, then pip-install
+  the wheel. `roadmatch/target/` is ignored by git and Docker.
+- The release profile targets the generic x86-64 baseline (no
+  `target-cpu=native`), for the same reason as the NumPy cap above: the server
+  may run on a `qemu64` vCPU.

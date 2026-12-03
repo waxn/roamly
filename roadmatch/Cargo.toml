@@ -1,0 +1,18 @@
+[package]
+name = "roamly-roadmatch"
+version = "1.0.0"
+edition = "2021"
+publish = false
+description = "Native map matcher for Roamly's Trip Lines (mirror of tracker/road_match.py)"
+
+[lib]
+name = "roamly_roadmatch"
+crate-type = ["cdylib"]
+
+[dependencies]
+pyo3 = { version = "0.30", features = ["extension-module", "abi3-py313"] }
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1

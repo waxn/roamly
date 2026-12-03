@@ -209,3 +209,13 @@ def test_noisy_drives_stay_on_the_roads_they_took():
             good += dev < 12
         assert sum(j - i for i, j, _c in legs) >= len(pts) - 2      # nearly every leg matched
     assert good / total >= 0.95
+
+
+def test_native_matcher_agrees_with_python():
+    """The Rust port (roadmatch/) against this reference; the Dockerfile runs the
+    same check at build time. Skipped where it isn't built (CI's test job)."""
+    import pytest
+    if not rm.native_available():
+        pytest.skip('roamly_roadmatch is not installed here')
+    from tracker import road_match_parity
+    assert road_match_parity.main() == 0

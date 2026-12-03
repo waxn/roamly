@@ -420,6 +420,10 @@ class RoadGraph:
         return out
 
 
+# Bump when the matcher's output changes (constants included): it is part of
+# the Trip Lines run-cache key, so cached lines from the old matcher expire.
+MATCHER_VERSION = '1'
+
 # Map matching (hidden Markov model, after Newson & Krumm 2009). Each fix has
 # a few candidate positions on nearby roads; the chosen sequence is the one
 # that best balances "the candidate is close to the fix" against "the road
@@ -517,3 +521,50 @@ def match(graph, pts, eligible=None, free_graph=None):
     close_chain()
     legs.sort(key=lambda x: x[0])
     return positions, legs
+
+
+# -- Native fast path -------------------------------------------------------
+#
+# roadmatch/ (Rust, built into the Docker image) is a line-for-line port of
+# RoadGraph + match above. This module stays the reference and the fallback:
+# the CI test container has no Rust toolchain, so the suite runs this Python
+# version, and the Dockerfile runs road_match_parity against the built
+# extension so an image whose native matcher disagrees with it never builds.
+
+try:
+    import roamly_roadmatch as _native
+except ImportError:          # not built (CI, a bare checkout): pure Python
+    _native = None
+
+
+def _native_params():
+    return (MAX_DETOUR, DETOUR_SLACK_M, ONEWAY_WOBBLE_M, SIGMA_MIN_M, SIGMA_MAX_M,
+            RADIUS_MIN_M, RADIUS_MAX_M, BETA_M, MAX_CANDIDATES, RoadGraph._CELL_DEG)
+
+
+def native_available():
+    return _native is not None
+
+
+def match_track(ways, pts, eligible=None, honour_oneway=True, native=None):
+    """Map-match `pts` over `ways` in one call: [match] on a fresh graph.
+
+    `ways` is way_id -> {'coords', 'oneway'}; `pts` (lng, lat, accuracy).
+    Uses the Rust extension when it is installed (`native=None`), or forces one
+    side with `native=True/False` (the parity check does). Same result either
+    way; see road_match_parity.
+    """
+    use_native = _native is not None if native is None else native
+    if use_native:
+        if _native is None:
+            raise RuntimeError('roamly_roadmatch is not installed')
+        way_list = [([(float(c[0]), float(c[1])) for c in w['coords']], bool(w.get('oneway')))
+                    for w in ways.values()]
+        pt_list = [(float(p[0]), float(p[1]), float(p[2]) if p[2] is not None else None) for p in pts]
+        positions, legs = _native.match_track(
+            way_list, pt_list, list(eligible) if eligible is not None else None,
+            bool(honour_oneway), _native_params())
+        return [tuple(p) if p else None for p in positions], [(i, j, [tuple(c) for c in cs]) for i, j, cs in legs]
+    graph = RoadGraph(ways, honour_oneway=honour_oneway)
+    free = RoadGraph(ways, honour_oneway=False) if honour_oneway else None
+    return match(graph, pts, eligible, free_graph=free)

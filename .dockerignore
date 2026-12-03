@@ -28,3 +28,6 @@ media/
 .idea/
 .vscode/
 *.log
+
+# Rust build output (the Docker build compiles roadmatch/ itself)
+roadmatch/target/

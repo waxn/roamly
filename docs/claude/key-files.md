@@ -25,6 +25,8 @@ _Read when: Locating which file owns a feature._
 | `tracker/transport_tasks.py` | Transport-mode detection (journey segmentation + classify) |
 | `tracker/roads.py` | Road snapping + routing; local/Mapbox/OSRM providers |
 | `tracker/road_match.py` | Django-free map matcher: `RoadGraph` junction graph and `match` (HMM) that puts Trip Lines on the roads actually driven |
+| `roadmatch/` (Rust, PyO3) | Native port of `road_match`'s matcher, built into the Docker image; `road_match.match_track` prefers it |
+| `tracker/road_match_parity.py` | Native-vs-Python matcher check; the Dockerfile runs it and fails the build on any difference |
 | `tracker/overpass.py` | The only place that talks to Overpass — endpoint pool, failover, failure classification |
 | `tracker/road_download_tasks.py` | Overpass road download into `RoadSegment` |
 | `tracker/rail_download_tasks.py` | Overpass subway download into `RailSegment`/`RailStation` |

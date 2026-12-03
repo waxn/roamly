@@ -1,0 +1,12 @@
+[build-system]
+requires = ["maturin>=1.16,<2"]
+build-backend = "maturin"
+
+[project]
+name = "roamly-roadmatch"
+version = "1.0.0"
+description = "Native map matcher for Roamly's Trip Lines (mirror of tracker/road_match.py)"
+requires-python = ">=3.13"
+
+[tool.maturin]
+module-name = "roamly_roadmatch"
