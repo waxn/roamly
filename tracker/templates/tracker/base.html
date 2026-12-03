@@ -1942,6 +1942,14 @@
                 if (sel.title) trigger.title = sel.title;
                 carryLabel(sel, trigger);
                 if (sel.disabled) trigger.disabled = true;
+                // Follow later changes too. Setting `sel.disabled` reflects to the
+                // attribute, so this sees code that enables a select once its data
+                // has loaded (Settings' snapping provider); copying the state only
+                // once left such a select greyed out for good.
+                new MutationObserver(() => {
+                    trigger.disabled = sel.disabled;
+                    if (sel.disabled) close();
+                }).observe(sel, { attributes: true, attributeFilter: ['disabled'] });
                 copyMetrics(sel, trigger);
                 const label = document.createElement('span');
                 label.className = 'rly-select-label';
@@ -2043,6 +2051,11 @@
                 if (inp.title) trigger.title = inp.title;
                 carryLabel(inp, trigger);
                 if (inp.disabled) trigger.disabled = true;
+                // Follow later changes, as the select widget does.
+                new MutationObserver(() => {
+                    trigger.disabled = inp.disabled;
+                    if (inp.disabled) close();
+                }).observe(inp, { attributes: true, attributeFilter: ['disabled'] });
                 copyMetrics(inp, trigger);
                 const icon = document.createElement('span');
                 icon.className = 'rly-date-icon';
