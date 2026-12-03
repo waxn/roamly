@@ -40,7 +40,9 @@ All stored in `localStorage` with `roamly_` prefix:
 | `roamly_map_tile_style` | Streets / Dark / Satellite / Mapbox Streets / Mapbox Outdoors / Mapbox Satellite | Streets |
 | `roamly_snap_roads` | on / off | on (sidebar `snapped view` — display only, this browser; the account-wide master switch is `UserProfile.snap_to_roads`) |
 | `roamly_intro_active` | '1' / unset | unset (whether the welcome tour is currently in progress — see `RoamlyIntro`) |
-| `roamly_intro_step` | integer index | unset (which tour step to resume on the next page load) |
+| `roamly_intro_step` | integer index | unset (which tour page to resume on the next page load) |
+| `roamly_intro_spot` | integer index | unset (which spotlight on that page; `-1` = its last, used by Back) |
+| `roamly_intro_from` (sessionStorage) | JSON `{x,y}` | unset (where the tour card last sat, so it flies in from there on the next page) |
 | `roamly_cell_signal` | on / off | off (per-sample signal layer; follows the map's range picker) |
 | `roamly_cell_coverage` | on / off | off (measured coverage squares per carrier; follows the range picker) |
 | `roamly_cell_towers` | on / off | off (derived tower positions; **always all-time**, never date-filtered) |
