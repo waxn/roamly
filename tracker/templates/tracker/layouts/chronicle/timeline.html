@@ -271,10 +271,12 @@ html[data-layout="chronicle"] .lx-ch-tm-mapbar {
 }
 html[data-layout="chronicle"] .lx-ch-tm-mapbar > * { pointer-events: auto; }
 html[data-layout="chronicle"] .lx-ch-tm-mapcap {
-    flex: 1; min-width: 0; display: flex; align-items: center; justify-content: space-between; gap: 12px; height: 36px; padding: 0 12px;
+    /* Sized to its text, not stretched across the map (the day reads as a label, the settings button keeps the right edge). */
+    flex: 0 1 auto; min-width: 0; display: flex; align-items: center; gap: 12px; height: 36px; padding: 0 12px;
     background: var(--bg); border: 1px solid var(--border); border-radius: var(--r-2, 0px);
 }
 html[data-layout="chronicle"] .lx-ch-tm-mapcap[hidden] { display: none; }
+html[data-layout="chronicle"] #lx-ch-tm-vsbtn { margin-left: auto; }
 html[data-layout="chronicle"] .lx-ch-tm-mapdate { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; font-weight: 500; color: var(--text); }
 html[data-layout="chronicle"] .lx-ch-tm-mapopen { flex: none; font-size: 13px; color: var(--link); text-decoration: none; white-space: nowrap; }
 html[data-layout="chronicle"] .lx-ch-tm-mapopen:hover { text-decoration: underline; }
