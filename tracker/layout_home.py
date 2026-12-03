@@ -104,6 +104,7 @@ OTD_CACHE_TTL_S = 30 * 60
 ADV_CACHE_TTL_S = 6 * 3600
 
 SHAPE_MAX_POINTS = 300          # vertices in a drawn route, all segments together
+GEO_MAX_POINTS = 4000           # vertices in a tile's real map line: street-level detail, not the SVG sketch's 300
 SEGMENT_GAP_S = 20 * 60         # a longer gap breaks the drawn line (same as Journals)
 TELEPORT_MPS = 305.0            # a faster hop is a bad fix, not travel (same as Journals)
 MOVE_RUN_GAP_S = 300            # credited distance windows closer than this are one run of moving
@@ -373,6 +374,7 @@ def _section_today(ctx):
         prev = (dev, lat, lon, ts)
 
     drawn = _decimate(segments)
+    detailed = _decimate(segments, GEO_MAX_POINTS)
     chrono = sorted(rows, key=lambda r: r[3])
     places, seen = [], set()
     for r in chrono:
@@ -389,7 +391,7 @@ def _section_today(ctx):
         'first_at': _iso(chrono[0][3]),
         'last_at': _iso(chrono[-1][3]),
         'shape': project_shape(drawn),
-        'geo': _geo(drawn),
+        'geo': _geo(detailed),
     })
     return base
 
@@ -412,9 +414,9 @@ def _activity_recent(ctx):
     try:
         thumbs, _complete = _activity_thumbs(ctx.user.id, [act])
         lines = thumbs.get(act.id) or []
-        segs = _decimate([decode_polyline(s) for s in lines if isinstance(s, str)])
-        shape = project_shape(segs, min_span_m=100.0)
-        geo = _geo(segs)
+        full = [decode_polyline(s) for s in lines if isinstance(s, str)]
+        shape = project_shape(_decimate(full), min_span_m=100.0)
+        geo = _geo(_decimate(full, GEO_MAX_POINTS))
     except Exception:
         logger.exception('home: activity thumb failed for %s', act.id)
     return {
@@ -443,7 +445,7 @@ def _adventure_recent(ctx):
     if adv is None:
         return None
     end = min(adv.end_time, ctx.now)
-    key = (f'lx_home:adv:v2:{ctx.user.id}:{adv.id}:{int(adv.start_time.timestamp())}:'
+    key = (f'lx_home:adv:v3:{ctx.user.id}:{adv.id}:{int(adv.start_time.timestamp())}:'
            f'{int(end.timestamp()) // 600}:{_slow_gen(ctx.user.id)}')
     cached = cache.get(key)
     if cached is None:
@@ -451,7 +453,7 @@ def _adventure_recent(ctx):
         n = qs.count()
         segments = []
         if n:
-            stride = max(1, int(math.ceil(n / float(SHAPE_MAX_POINTS))))
+            stride = max(1, int(math.ceil(n / float(GEO_MAX_POINTS))))
             cur, prev_ts = None, None
             for i, (lat, lon, ts) in enumerate(qs.values_list('latitude', 'longitude', 'timestamp')
                                                .iterator(chunk_size=5000)):
@@ -463,7 +465,7 @@ def _adventure_recent(ctx):
                 if i % stride == 0 or gap:
                     cur.append((lat, lon))
         km = _compute_distance_from_qs(qs)['total_km'] if n else None
-        cached = {'km': km, 'shape': project_shape(segments, min_span_m=1000.0), 'geo': _geo(segments)}
+        cached = {'km': km, 'shape': project_shape(_decimate(segments), min_span_m=1000.0), 'geo': _geo(segments)}
         cache.set(key, cached, ADV_CACHE_TTL_S)
     return {
         'kind': 'trip',
