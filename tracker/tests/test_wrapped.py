@@ -18,6 +18,8 @@ NOW = datetime(2026, 6, 19, 18, 0, tzinfo=dt_timezone.utc)
 def _clean(monkeypatch):
     monkeypatch.setattr(timezone, 'now', lambda: NOW)
     monkeypatch.setattr(tz_utils, 'zone_name_for_user', lambda u: 'America/New_York')
+    # Count the year inline: a background thread would not see the test's transaction.
+    monkeypatch.setattr(wrapped, '_spawn', wrapped._compute)
     cache.clear()
     yield
     cache.clear()
@@ -51,6 +53,15 @@ def test_default_year_is_last_year_until_december():
 def test_bare_wrapped_url_redirects_to_a_year(client):
     r = client.get('/wrapped/')
     assert r.status_code == 302 and r.url.endswith('/wrapped/2025/')
+
+
+def test_a_cache_miss_answers_pending_while_the_year_is_counted(client, monkeypatch):
+    started = []
+    monkeypatch.setattr(wrapped, '_spawn', lambda uid, year: started.append((uid, year)))
+    r = client.get('/api/wrapped/2025/')
+    assert r.status_code == 202 and r.json() == {'pending': True}
+    assert client.get('/api/wrapped/2025/').status_code == 202
+    assert len(started) == 1   # the second poll does not start a second count
 
 
 def test_page_and_api_need_login():

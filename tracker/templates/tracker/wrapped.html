@@ -458,8 +458,15 @@ button { font: inherit; color: inherit; }
     });
     document.addEventListener('visibilitychange', () => { if (document.hidden) setPaused(true); });
 
-    fetch(root.dataset.api, { credentials: 'same-origin', headers: { Accept: 'application/json' } })
-        .then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); })
+    // The year is counted on the server in the background: 202 means ask again shortly.
+    let tries = 0;
+    const load = () => fetch(root.dataset.api, { credentials: 'same-origin', headers: { Accept: 'application/json' } })
+        .then((r) => {
+            if (r.status === 202 && tries++ < 200) return new Promise((res) => setTimeout(res, 2500)).then(load);
+            if (!r.ok) throw new Error(r.status);
+            return r.json();
+        });
+    load()
         .then((d) => {
             data = d;
             build(d);

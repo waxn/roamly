@@ -3,12 +3,15 @@
 ``/wrapped/`` (last year, or this year in December) and ``/wrapped/<year>/``
 render ``tracker/wrapped.html``, a full-screen slide show; the page fetches
 ``/api/wrapped/<year>/`` for its numbers so the intro can animate while the
-year is counted. The payload is cached per user and year (a past year for a
-day, the current year for an hour) because a year of points is a heavy walk.
+year is counted. A year of points is a heavy walk (three passes over every
+fix), so it never runs on the request thread: a cache miss starts a background
+thread and answers ``{"pending": true}`` (202), and the page polls until the
+payload is cached (a past year for a day, the current year for an hour).
 
 The yearly summary email links here (``summary_email_tasks._send_period``).
 See docs/claude/stats.md.
 """
+import logging
 from collections import Counter
 from datetime import date, datetime
 
@@ -18,6 +21,8 @@ from django.http import Http404, JsonResponse
 from django.shortcuts import redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_GET
+
+logger = logging.getLogger(__name__)
 
 EARTH_KM = 40075.0
 MOON_KM = 384400.0
@@ -204,6 +209,30 @@ def wrapped_view(request, year=None):
     return render(request, 'tracker/wrapped.html', {'year': year, 'standalone': True})
 
 
+def _compute(user_id, year):
+    """Fill the cache for one user's year (runs on a background thread)."""
+    from django.contrib.auth import get_user_model
+    from .tz_utils import user_timezone
+
+    key = f'wrapped:{_CACHE_VER}:{user_id}:{year}'
+    try:
+        user = get_user_model().objects.select_related('profile').get(pk=user_id)
+        with user_timezone(user):
+            data = build_payload(user, year)
+            current = year >= timezone.localdate().year
+        cache.set(key, data, 3600 if current else 86400)
+    except Exception:
+        logger.exception('Wrapped %s for user %s failed', year, user_id)
+        cache.set(key + ':err', True, 60)
+    finally:
+        cache.delete(key + ':busy')
+
+
+def _spawn(user_id, year):
+    from .scheduler_utils import db_thread
+    db_thread(_compute, args=(user_id, year), name=f'wrapped-{user_id}-{year}').start()
+
+
 @login_required
 @require_GET
 def wrapped_api(request, year):
@@ -211,7 +240,12 @@ def wrapped_api(request, year):
     key = _cache_key(request.user, year)
     data = cache.get(key)
     if data is None:
-        data = build_payload(request.user, year)
-        current = year >= timezone.localdate().year
-        cache.set(key, data, 3600 if current else 86400)
+        if cache.get(key + ':err'):
+            return JsonResponse({'error': 'Your year could not be counted just now.'}, status=500)
+        # One worker per user and year; the lock outlives a stuck thread by at most 10 minutes.
+        if cache.add(key + ':busy', True, 600):
+            _spawn(request.user.id, year)
+            data = cache.get(key)   # set already when the work ran inline (tests)
+        if data is None:
+            return JsonResponse({'pending': True}, status=202)
     return JsonResponse(data)
