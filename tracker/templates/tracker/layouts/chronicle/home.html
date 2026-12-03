@@ -323,6 +323,17 @@ html[data-layout="chronicle"] .lx-ch-hm-figu { margin-left: 4px; font-size: 0.5e
 html[data-layout="chronicle"] .lx-ch-hm-figl { font-size: 13px; line-height: 1.3; color: var(--text-muted); }
 html[data-layout="chronicle"] .lx-ch-hm-figs { display: flex; flex-wrap: wrap; gap: 12px 28px; }
 html[data-layout="chronicle"] .lx-ch-hm-stack { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+/* On this day: the recap text is never clamped; the column scrolls when it is long. */
+html[data-layout="chronicle"] .lx-ch-hm-otd { flex: 1 1 auto; min-height: 0; }
+html[data-layout="chronicle"] .lx-ch-hm-otdscroll {
+    max-height: 260px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; padding-right: 4px;
+    -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 20px), transparent); mask-image: linear-gradient(to bottom, #000 calc(100% - 20px), transparent);
+    padding-bottom: 16px;
+}
+html[data-layout="chronicle"] .lx-ch-hm-otdscroll:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+html[data-layout="chronicle"] .lx-ch-hm-grid.is-fixed .lx-ch-hm-body > .lx-ch-hm-otd { flex: 1 1 auto; min-height: 0; }
+html[data-layout="chronicle"] .lx-ch-hm-grid.is-fixed .lx-ch-hm-otdscroll { max-height: none; flex: 1 1 auto; min-height: 0; }
+html[data-layout="chronicle"] .lx-ch-hm-otdscroll .lx-ch-hm-text { display: block; -webkit-line-clamp: unset; overflow: visible; }
 html[data-layout="chronicle"] .lx-ch-hm-chips { display: flex; flex-wrap: wrap; gap: 6px; }
 html[data-layout="chronicle"] .lx-ch-hm-chip {
     display: inline-flex; align-items: center; max-width: 100%; min-height: 24px; padding: 0 10px;
@@ -1211,7 +1222,10 @@ html[data-motion="calm"][data-layout="chronicle"] .lx-ch-hm *, html[data-motion=
                 'Once your history reaches back a year, this tile shows what you did on today’s date in years past.')], href: URLS.map };
         }
         if (otdIndex >= years.length) otdIndex = 0;
-        var content = el('div', 'lx-ch-hm-stack');
+        // A long recap scrolls inside the tile instead of being cut off.
+        var content = el('div', 'lx-ch-hm-stack lx-ch-hm-otdscroll');
+        content.tabIndex = 0;
+        content.setAttribute('aria-label', 'What you did that day');
         var seg = el('div', 'lx-ch-hm-seg');
         seg.setAttribute('role', 'group');
         seg.setAttribute('aria-label', 'Choose a year');
@@ -1264,7 +1278,7 @@ html[data-motion="calm"][data-layout="chronicle"] .lx-ch-hm *, html[data-motion=
         content.setAttribute('aria-live', 'polite');
         var first = show();
         footBox = first;
-        return { body: [add(el('div', 'lx-ch-hm-stack'), head, content)], foot: first };
+        return { body: [add(el('div', 'lx-ch-hm-stack lx-ch-hm-otd'), head, content)], foot: first };
     };
 
     RENDER.stats = function (s, d) {
