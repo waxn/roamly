@@ -79,4 +79,7 @@ _Read when: Locating which file owns a feature._
 | `tracker/video_tasks.py` | Trip-blog video transcode (ffmpeg → 1080p H.264) + 10-min recovery sweep |
 | `tracker/trip_digest_tasks.py` | Trip blog daily digest email scheduler |
 | `tracker/airports.py` | Lazy lookup over the bundled OurAirports subset (`static/tracker/data/airports.json`, built by `scripts/build_airports.py`) |
+| `tracker/wrapped.py` + `templates/tracker/wrapped.html` | Roamly Wrapped: the animated yearly story page and its background-counted `/api/wrapped/<year>/` (stats.md) |
+| `tracker/static/tracker/day-map.js` | `RoamlyDayMap`: the Timeline's day map engine, shared by Timeline and Journals (web-ui.md) |
+| `tracker/static/tracker/intro.js` | `RoamlyIntro`: the spotlight welcome tour; steps live in `base.html` (web-ui.md) |
 | `trackerhw/` | Hardware tracker (ESP32-S3 + L76K GNSS) firmware and docs — see Hardware tracker below |
