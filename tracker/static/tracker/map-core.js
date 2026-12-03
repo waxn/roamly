@@ -1835,6 +1835,8 @@ function tripLinesInfo(data, pending) {
             chord_ineligible: 'labelled walk/boat/plane',
             chord_no_candidate: 'fixes far from any road',
             chord_no_path: 'no road path between fixes',
+            chord_budget: 'still matching, reload shortly',
+            chord_provider_error: `${data.snap_provider} request failed`,
         };
         const top = Object.keys(why).filter(k => ls[k]).sort((a, b) => ls[b] - ls[a])[0];
         roadNote = total

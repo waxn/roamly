@@ -294,17 +294,11 @@ def snap_points(profile, pts):
     return {k: (v[0], v[1]) for k, v in snap_points_matched(profile, pts).items()}
 
 
-def snap_points_matched(profile, pts, road_run=False):
+def snap_points_matched(profile, pts):
     """Snap points to the road network. Display only — nothing is persisted.
 
     Returns {id: (lng, lat, way_id)}; way_id is the RoadSegment.way_id the local
     provider matched, or None from Mapbox/OSRM (which don't say).
-
-    `road_run=True` says the caller already knows `pts` is one road journey
-    (Trip Lines decides that for a whole run), so the per-point speed fallback
-    in [snappable] is skipped. Without it a car slowing for a corner or waiting
-    at a light falls below the speed bar, stays unsnapped, and the line cuts
-    the very corner it should turn. `_SNAP_NEVER_MODES` still apply.
 
     `pts` is a list of {'id', 'lat', 'lng', 'accuracy', 'speed',
     'transport_mode', 'timestamp'} in **timestamp order** — the smoother relies
@@ -323,10 +317,7 @@ def snap_points_matched(profile, pts, road_run=False):
     # Decide eligibility before touching the cache or the road table: a walk is
     # rejected here for nothing, which is also what keeps the pre-paint snap wait
     # proportional to driving points only.
-    if road_run:
-        eligible = [(p.get('transport_mode') or '').strip() not in _SNAP_NEVER_MODES for p in pts]
-    else:
-        eligible = snappable(pts)
+    eligible = snappable(pts)
 
     out = {}
     todo = []
@@ -1063,7 +1054,7 @@ def _mapbox_snap(profile, pts):
     for i in range(0, len(pts), _MAPBOX_MATCH_MAX):
         chunk = pts[i:i + _MAPBOX_MATCH_MAX]
         coords = ';'.join(f"{p['lng']},{p['lat']}" for p in chunk)
-        radii = ';'.join(str(int(_snap_limit_m(p.get('accuracy')))) for p in chunk)
+        radii = ';'.join(str(_match_radius(p.get('accuracy'))) for p in chunk)
         url = f'https://api.mapbox.com/matching/v5/mapbox/driving/{coords}'
         data = _get_json(url, {
             'access_token': profile.mapbox_token,
@@ -1115,7 +1106,7 @@ def _osrm_snap(profile, pts):
     for i in range(0, len(pts), _MAPBOX_MATCH_MAX):
         chunk = pts[i:i + _MAPBOX_MATCH_MAX]
         coords = ';'.join(f"{p['lng']},{p['lat']}" for p in chunk)
-        radii = ';'.join(str(int(_snap_limit_m(p.get('accuracy')))) for p in chunk)
+        radii = ';'.join(str(_match_radius(p.get('accuracy'))) for p in chunk)
         data = _get_json(f'{base}/match/v1/{prof}/{coords}', {
             'geometries': 'geojson',
             'overview': 'false',
@@ -1155,15 +1146,154 @@ def _osrm_route(profile, a, b, mode=''):
 
 
 # ---------------------------------------------------------------------------
+# Trip Lines through Mapbox / OSRM map matching
+# ---------------------------------------------------------------------------
+#
+# Both services' map matching answers the whole question Trip Lines asks: which
+# road each fix was on *and* the road between consecutive fixes, as the legs'
+# step geometry. That is used directly, rather than snapping fixes and routing
+# each gap separately (one Directions call per leg, which a per-request budget
+# cut short, leaving most legs straight).
+
+# Mapbox rejects a radius above 50m ("radiuses must be between 0 and 50").
+_MATCH_RADIUS_MIN_M = 5
+_MATCH_RADIUS_MAX_M = 50
+_MATCH_NO_MATCH_CODES = ('NoMatch', 'NoSegment', 'NoRoute')
+
+
+def _match_radius(acc):
+    return int(max(_MATCH_RADIUS_MIN_M, min(_MATCH_RADIUS_MAX_M, _snap_limit_m(acc))))
+
+
+def _match_request(profile, provider, chunk, mode):
+    """One map-matching call for <= _MAPBOX_MATCH_MAX fixes (lng, lat, acc, ts)."""
+    coords = ';'.join(f'{p[0]:.6f},{p[1]:.6f}' for p in chunk)
+    stamps, last = [], None
+    for p in chunk:
+        t = int(p[3])
+        if last is not None and t <= last:
+            t = last + 1           # strictly increasing, as both services require
+        stamps.append(str(t))
+        last = t
+    params = {
+        'geometries': 'geojson',
+        'overview': 'false',
+        'steps': 'true',
+        'tidy': 'false',
+        'radiuses': ';'.join(str(_match_radius(p[2])) for p in chunk),
+        'timestamps': ';'.join(stamps),
+    }
+    if provider == 'mapbox':
+        params['access_token'] = profile.mapbox_token
+        prof = _profile_for('mapbox', mode)
+        return _get_json(f'https://api.mapbox.com/matching/v5/mapbox/{prof}/{coords}', params,
+                         ok_codes=_MATCH_NO_MATCH_CODES)
+    base = _osrm_base(profile)
+    prof = _profile_for('osrm', mode)
+    try:
+        return _get_json(f'{base}/match/v1/{prof}/{coords}', params, ok_codes=_MATCH_NO_MATCH_CODES)
+    except RoadProviderError:
+        if prof == 'driving':
+            raise
+        # The public demo server only serves `driving` (see _osrm_route).
+        return _get_json(f'{base}/match/v1/driving/{coords}', params, ok_codes=_MATCH_NO_MATCH_CODES)
+
+
+def _leg_geometry(matching, w):
+    """Road geometry of leg `w` (waypoint w -> w+1) of one matching, or None."""
+    legs = matching.get('legs') or []
+    if not (0 <= w < len(legs)):
+        return None
+    out = []
+    for step in legs[w].get('steps') or []:
+        for c in ((step.get('geometry') or {}).get('coordinates') or []):
+            pt = (float(c[0]), float(c[1]))
+            if not out or out[-1] != pt:
+                out.append(pt)
+    return out if len(out) >= 2 else None
+
+
+def _apply_matching(data, sub, positions, legs):
+    """Fold one response into positions/legs. `sub` maps request index -> fix index."""
+    if data.get('code') not in (None, 'Ok'):
+        return
+    from . import road_match
+    matchings = data.get('matchings') or []
+    prev = None                          # (fix index, matchings_index, waypoint_index)
+    for local, tp in enumerate((data.get('tracepoints') or [])[:len(sub)]):
+        if not tp or not tp.get('location'):
+            continue
+        k = sub[local]
+        loc = (float(tp['location'][0]), float(tp['location'][1]))
+        if positions[k] is None:
+            positions[k] = loc
+        m, w = tp.get('matchings_index'), tp.get('waypoint_index')
+        if (prev is not None and m is not None and w is not None and prev[1] == m
+                and w == prev[2] + 1 and 0 <= m < len(matchings)):
+            geo = _leg_geometry(matchings[m], prev[2])
+            # Same detour guard as the local matcher: a loop round the block
+            # between two fixes is a bad match, and the chord is better.
+            if geo and road_match.acceptable(geo, geo[0], geo[-1]):
+                legs.append((prev[0], k, geo))
+        prev = (k, m, w)
+
+
+def match_line(profile, provider, pts, eligible, mode, budget):
+    """Trip Lines for one run via Mapbox/OSRM map matching.
+
+    `pts` are (lng, lat, accuracy, epoch) in time order; `eligible[i]` False
+    keeps fix i out of the request (and breaks the line there). `budget` is the
+    per-request call countdown shared with the rest of the response. Returns
+    (positions, legs, info) in road_match.match's shape, with info counting
+    legs lost to an exhausted `budget` and to provider `errors`.
+    """
+    n = len(pts)
+    positions = [None] * n
+    legs = []
+    info = {'calls': 0, 'budget': 0, 'errors': 0}
+    i = 0
+    while i < n:
+        if not eligible[i]:
+            i += 1
+            continue
+        j = i
+        while j + 1 < n and eligible[j + 1]:
+            j += 1
+        idx = list(range(i, j + 1))
+        i = j + 1
+        start = 0
+        while start < len(idx) - 1:
+            # Consecutive requests share their boundary fix, so the leg across
+            # it isn't lost between them.
+            sub = idx[start:start + _MAPBOX_MATCH_MAX]
+            start += len(sub) - 1
+            if budget[0] <= 0:
+                info['budget'] += len(sub) - 1
+                continue
+            budget[0] -= 1
+            info['calls'] += 1
+            try:
+                data = _match_request(profile, provider, [pts[k] for k in sub], mode)
+            except RoadProviderError:
+                info['errors'] += len(sub) - 1
+                continue
+            _apply_matching(data, sub, positions, legs)
+    legs.sort(key=lambda x: x[0])
+    return positions, legs, info
+
+
+# ---------------------------------------------------------------------------
 # Shared HTTP
 # ---------------------------------------------------------------------------
 
-def _get_json(url, params):
+def _get_json(url, params, ok_codes=()):
     """GET returning parsed JSON, with errors translated for the user.
 
     Mirrors ai_tasks._provider_chat's error handling: the message ends up in a
     Settings status line or an audit row, so it has to read as English rather
-    than as a stack trace.
+    than as a stack trace. A 4xx whose JSON body carries a `code` in
+    `ok_codes` is an answer, not a failure (OSRM reports "no match here" as a
+    400 with code NoMatch), and is returned as-is.
     """
     # Re-checked immediately before connecting (DNS rebinding), and redirects
     # are refused so an allowed host cannot bounce us onto a private one.
@@ -1184,6 +1314,13 @@ def _get_json(url, params):
                                 '(check your Mapbox token or URL restrictions).')
     if resp.status_code == 429:
         raise RoadProviderError('The road service is rate-limiting requests. Try again later.')
+    if resp.status_code >= 400 and ok_codes:
+        try:
+            body = resp.json()
+        except ValueError:
+            body = None
+        if isinstance(body, dict) and body.get('code') in ok_codes:
+            return body
     if resp.status_code >= 400:
         raise RoadProviderError(f'The road service returned HTTP {resp.status_code}.')
 

@@ -21,6 +21,17 @@ CORNER = [(-69.00004, 44.4003), (-69.00004, 44.4008), (-69.0006, 44.40104), (-69
 ACROSS = [(-69.0005, 44.40104), (-69.0015, 44.40104), (-69.0025, 44.40046), (-69.0035, 44.40046)]
 
 LOCAL = SimpleNamespace(snap_to_roads=True, road_provider_resolved='local')
+REMOTE = SimpleNamespace(snap_to_roads=True, road_provider_resolved='osrm', osrm_url='http://osrm.test',
+                         mapbox_token='')
+
+
+@pytest.fixture(autouse=True)
+def _fresh_cache():
+    # Matched runs are cached by content, so one test's run would answer the next's.
+    from django.core.cache import cache
+    cache.clear()
+    yield
+    cache.clear()
 
 
 def run(fixes, mode='', start_id=1):
@@ -101,21 +112,93 @@ def test_snap_off_draws_the_recorded_line(corridor):
     assert not seg['routed']
 
 
-def test_remote_provider_routes_under_the_budget(monkeypatch):
-    """Mapbox/OSRM say nothing about which road, so legs are routed, budgeted."""
-    monkeypatch.setattr(roads, 'snap_points_matched',
-                        lambda profile, ps, **k: {p['id']: (p['lng'], p['lat'], None) for p in ps})
+def _osrm_reply(chunk):
+    """A Map Matching answer: every fix matched on the road, one matching, and
+    each leg's step geometry passing through a bend no fix is on."""
+    tps, legs = [], []
+    for w, p in enumerate(chunk):
+        tps.append({'location': [p[0], 44.401], 'matchings_index': 0, 'waypoint_index': w})
+    for a, b in zip(chunk, chunk[1:]):
+        mid = [(a[0] + b[0]) / 2, 44.4011]
+        legs.append({'steps': [{'geometry': {'type': 'LineString',
+                                             'coordinates': [[a[0], 44.401], mid]}},
+                               {'geometry': {'type': 'LineString',
+                                             'coordinates': [mid, [b[0], 44.401]]}}]})
+    return {'code': 'Ok', 'tracepoints': tps, 'matchings': [{'legs': legs}]}
+
+
+def test_remote_provider_draws_the_matched_road_geometry(monkeypatch):
     calls = []
 
-    def route(profile, a, b, mode=''):
-        calls.append((a, b))
-        return None
-    monkeypatch.setattr(roads, 'route_between', route)
-    monkeypatch.setattr(views.cache, 'get_many', lambda keys: {})
-    monkeypatch.setattr(views.cache, 'set_many', lambda d, t=None: None)
-    remote = SimpleNamespace(snap_to_roads=True, road_provider_resolved='osrm')
-    views._build_line_segments(run(CORNER), [], remote, 3600, [1])
-    assert len(calls) == 1      # the budget, not one per leg
+    def fake(profile, provider, chunk, mode):
+        calls.append(len(chunk))
+        return _osrm_reply(chunk)
+    monkeypatch.setattr(roads, '_match_request', fake)
+    stats = {}
+    fixes = [(-69.0005, 44.40104), (-69.0015, 44.40104), (-69.0025, 44.40104)]
+    [seg] = views._build_line_segments(run(fixes), [], REMOTE, 3600, [5], stats=stats)
+    assert calls == [3]
+    assert on(seg['coords'], (-69.001, 44.4011)) and on(seg['coords'], (-69.002, 44.4011))
+    assert stats['graph'] == 2 and 'chord' not in stats
+    assert len(seg['vi']) == 3 and seg['routed']
+
+
+def test_remote_requests_share_their_boundary_fix(monkeypatch):
+    sizes = []
+
+    def fake(profile, provider, chunk, mode):
+        sizes.append(len(chunk))
+        return _osrm_reply(chunk)
+    monkeypatch.setattr(roads, '_match_request', fake)
+    stats = {}
+    fixes = [(-69.0 - 0.0002 * i, 44.40104) for i in range(150)]
+    views._build_line_segments(run(fixes), [], REMOTE, 36000, [5], stats=stats)
+    assert sizes == [100, 51]                      # 100 + 51 - 1 shared = 150
+    assert stats['graph'] == 149 and 'chord' not in stats
+
+
+def test_remote_budget_runs_out_and_the_run_is_not_cached(monkeypatch):
+    monkeypatch.setattr(roads, '_match_request', lambda *a, **k: pytest.fail('budget is spent'))
+    stats = {}
+    [seg] = views._build_line_segments(run(CORNER), [], REMOTE, 3600, [0], stats=stats)
+    assert seg['coords'] == seg['raw']
+    assert stats['chord_budget'] == 3 and stats['incomplete_runs'] == 1
+    # Next load, with budget, matches it: nothing stale was cached.
+    monkeypatch.setattr(roads, '_match_request', lambda p, pr, chunk, m: _osrm_reply(chunk))
+    stats = {}
+    views._build_line_segments(run(CORNER), [], REMOTE, 3600, [5], stats=stats)
+    assert stats['graph'] == 3
+
+
+def test_remote_no_match_and_gaps_become_chords(monkeypatch):
+    def fake(profile, provider, chunk, mode):
+        reply = _osrm_reply(chunk)
+        reply['tracepoints'][1] = None             # fix 1 matched nowhere
+        return reply
+    monkeypatch.setattr(roads, '_match_request', fake)
+    stats = {}
+    fixes = [(-69.0005, 44.40104), (-69.0015, 44.40104), (-69.0025, 44.40104)]
+    views._build_line_segments(run(fixes), [], REMOTE, 3600, [5], stats=stats)
+    assert stats['chord'] == 2 and stats['chord_no_candidate'] == 2
+
+
+def test_matched_runs_are_cached(corridor, monkeypatch):
+    stats = {}
+    [first] = views._build_line_segments(run(CORNER), [], LOCAL, 3600, [5], stats=stats)
+    monkeypatch.setattr(roads, 'ways_near', lambda *a, **k: pytest.fail('should come from the cache'))
+    stats = {}
+    [again] = views._build_line_segments(run(CORNER), [], LOCAL, 3600, [5], stats=stats)
+    assert again == first
+    assert stats['cached_runs'] == 1 and stats['graph'] == 3
+
+
+def test_an_edited_point_misses_the_cache(corridor):
+    views._build_line_segments(run(CORNER), [], LOCAL, 3600, [5])
+    moved = run(CORNER)
+    moved[2]['lat'] += 0.00001
+    stats = {}
+    views._build_line_segments(moved, [], LOCAL, 3600, [5], stats=stats)
+    assert 'cached_runs' not in stats
 
 
 @pytest.mark.django_db

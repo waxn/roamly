@@ -3708,20 +3708,13 @@ _DWELL_MIN_DURATION_S = 300         # visit_tasks.MIN_DURATION_S — 5 minutes
 _DWELL_MAX_GAP_S = 3600             # a >1h hole ends the stay — unless bridges_gap says tracking just resumed here
 _DWELL_WINDOW_MAX_S = 7 * 24 * 3600  # ceiling on an expand request's window
 
-# Road-geometry densification. Snapping alone moves each fix onto the nearest
-# road but inserts nothing *between* consecutive fixes — so a car sampled every
-# 30s (~400m apart at speed) still draws a straight chord across every bend, on
-# the road but not following it. Splicing in the actual road geometry between
-# each pair of snapped vertices (roads.route_between, the same A*/Directions
-# call the map editor's "connect via roads" uses) is what makes the line hug
-# real curvature. Only pairs where BOTH ends snapped are routed: that proves
-# both anchors sit on the road network, so the route is a real road path rather
-# than an invented one from a fix that was never near a road.
-_LINE_DENSIFY_MIN_M = 40.0       # routed fallback only: below this a chord is visually indistinguishable
-_LINE_DENSIFY_MAX_M = 3000.0     # above this it's a recording gap — don't invent a path across it
-_LINE_MAX_ROUTE_CALLS = 40       # per-request budget for the routed fallback only (see _follow_roads)
-_LINE_ROUTE_CACHE_TTL = 2592000  # 30 days — a pair of fixes and the road between them are both immutable
-_LINE_ROUTE_CACHE_VERSION = 'v2'   # v2: acceptance gained road_match's 40m slack
+# Road matching (see _matched_segment). A run's matched line is cached by its
+# content: 30 days once the run is over, an hour while it may still be growing.
+_LINE_MAX_ROUTE_CALLS = 40       # per-request Mapbox/OSRM map-matching calls (100 fixes each)
+_LINE_RUN_CACHE_VERSION = 'v1'
+_LINE_RUN_CACHE_TTL = 2592000    # 30 days
+_LINE_RUN_LIVE_TTL = 3600
+_LINE_RUN_LIVE_S = 2 * 3600      # a run that ended this recently may still be growing
 
 
 def _new_cluster(lat, lon, epoch, label):
@@ -3859,7 +3852,7 @@ def _line_gate_points(points, snapped_coords):
     Returns ``{'lng', 'lat', 'rlng', 'rlat', 'id', 'ts', 'speed', 'snapped',
     'way'}`` vertices: the drawn (snapped where it snapped) and recorded
     positions both, so the client can switch between them without a refetch, and
-    the matched way, which [_follow_roads] follows to the next vertex.
+    the matched way.
     """
     kept = []
     anchor = None  # (lat, lon, epoch)
@@ -3915,134 +3908,32 @@ def _leg_speeds(verts):
     return out
 
 
-def _follow_roads(profile, verts, mode, budget, stats=None):
-    """Road geometry between snapped vertices, for the Mapbox/OSRM providers.
+def _run_mode(verts):
+    """The run's dominant transport label ('' when unlabelled)."""
+    modes = Counter(v['mode'] for v in verts if v['mode'])
+    return modes.most_common(1)[0][0] if modes else ''
 
-    The local provider doesn't come here: [_match_run_segment] map-matches the
-    whole run against the local road graph. Mapbox and OSRM snap each fix but
-    don't report which road, so each leg between two snapped vertices is
-    routed with `roads.route_between`, for legs of `_LINE_DENSIFY_MIN_M` or
-    more, under `budget` (a shared per-request countdown) and cached per
-    (provider, id_a, id_b) for 30 days. A path much longer than the straight
-    line between its ends is a bad match and loses to the chord.
 
-    Returns (coords, vertex_index, routed_legs): `vertex_index[k]` is where
-    verts[k] sits in `coords`.
+def _run_eligible(verts):
+    """Which vertices may be put on a road: roads.road_eligible over the run."""
+    from . import roads as roads_mod
+    return roads_mod.road_eligible(
+        [{'transport_mode': v['mode'], 'lat': v['rlat'], 'lng': v['rlng'], 'speed': v['speed'],
+          'timestamp': datetime.fromtimestamp(v['ts'], dt_timezone.utc)} for v in verts])
+
+
+def _segment_from_match(verts, positions, legs, reason, stats):
+    """Assemble a Trip Lines segment from a matcher's (positions, legs).
+
+    `legs` are (i, j, road path from fix i to fix j); fixes strictly between i
+    and j were stepped over and are pinned in `vi` to the nearest point of the
+    leg. A step no leg covers is drawn as the recorded chord, and `reason(k)`
+    says why (counted in `stats` as chord_<reason>).
     """
-    from . import road_match, roads as roads_mod
+    from . import road_match
 
-    if stats is None:
-        stats = {}
-    provider = profile.road_provider_resolved
     n = len(verts)
-    mids = [None] * max(0, n - 1)
-    fallback = []
-    for k, (a, b) in enumerate(zip(verts, verts[1:])):
-        d_m = _haversine_km(a['lat'], a['lng'], b['lat'], b['lng']) * 1000.0
-        if a['snapped'] and b['snapped'] and _LINE_DENSIFY_MIN_M <= d_m <= _LINE_DENSIFY_MAX_M:
-            fallback.append(k)
-        else:
-            stats['chord'] = stats.get('chord', 0) + 1
-
-    if fallback:
-        keys = {k: f"lineroute:{_LINE_ROUTE_CACHE_VERSION}:{provider}:{verts[k]['id']}:{verts[k + 1]['id']}"
-                for k in fallback}
-        cached = cache.get_many(list(keys.values()))
-        fresh = {}
-        for k in fallback:
-            hit = cached.get(keys[k])
-            if hit is None:
-                if budget[0] <= 0:
-                    stats['chord'] = stats.get('chord', 0) + 1
-                    continue
-                budget[0] -= 1
-                a, b = verts[k], verts[k + 1]
-                try:
-                    path = roads_mod.route_between(profile, (a['lng'], a['lat']), (b['lng'], b['lat']), mode)
-                except roads_mod.RoadProviderError:
-                    path = None
-                except Exception:
-                    logger.exception('Trip-lines road routing failed')
-                    path = None
-                hit = []
-                if path and len(path) > 2 and road_match.acceptable(path, (a['lng'], a['lat']), (b['lng'], b['lat'])):
-                    hit = [[round(c[0], 6), round(c[1], 6)] for c in path[1:-1]]
-                fresh[keys[k]] = hit
-            if hit:
-                mids[k] = hit
-                stats['routed'] = stats.get('routed', 0) + 1
-            else:
-                stats['chord'] = stats.get('chord', 0) + 1
-        if fresh:
-            cache.set_many(fresh, _LINE_ROUTE_CACHE_TTL)
-
-    coords = [(verts[0]['lng'], verts[0]['lat'])]
-    vertex_index = [0]
-    routed = 0
-    for k, b in enumerate(verts[1:]):
-        if mids[k]:
-            coords.extend((c[0], c[1]) for c in mids[k])
-            routed += 1
-        coords.append((b['lng'], b['lat']))
-        vertex_index.append(len(coords) - 1)
-    return coords, vertex_index, routed
-
-
-def _match_run_segment(run, stats=None):
-    """One run's Trip Lines segment, map-matched onto the local road network.
-
-    Every road within a corridor of the run is loaded once (`roads.ways_near`)
-    into a junction graph, and `road_match.match` (a hidden Markov model over
-    candidate road positions, the standard map-matching method) picks which
-    road each fix was on *and* the road path between consecutive fixes, so a
-    turn at an intersection follows the corner. Fixes with no road near them
-    are stepped over while the chain holds; where no road path explains two
-    fixes (a car park, a recording hole) the line draws the recorded chord.
-
-    Fixes labelled walk/still/plane/boat and sustained train-speed stretches
-    stay off the roads (`roads.road_eligible`).
-    """
-    from . import road_match, roads as roads_mod
-
-    if stats is None:
-        stats = {}
-    verts = _line_gate_points(run, {})
-    n = len(verts)
-    if n < 2:
-        return None
     raw = [(v['rlng'], v['rlat']) for v in verts]
-
-    t0 = time.monotonic()
-    positions, legs = [None] * n, []
-    eligible = [True] * n
-    have_roads = False
-    try:
-        ways = roads_mod.ways_near(raw)
-        have_roads = bool(ways)
-        stats['corridor_ways'] = stats.get('corridor_ways', 0) + len(ways or ())
-        if ways:
-            honour = not all(v['mode'] in ('walk', 'cycle') for v in verts if v['mode'])
-            graph = road_match.RoadGraph(ways, honour_oneway=honour)
-            free = road_match.RoadGraph(ways, honour_oneway=False) if honour else None
-            eligible = roads_mod.road_eligible(
-                [{'transport_mode': v['mode'], 'lat': v['rlat'], 'lng': v['rlng'], 'speed': v['speed'],
-                  'timestamp': datetime.fromtimestamp(v['ts'], dt_timezone.utc)} for v in verts])
-            positions, legs = road_match.match(
-                graph, [(v['rlng'], v['rlat'], v['acc']) for v in verts], eligible, free_graph=free)
-    except Exception:
-        logger.exception('Trip-lines map matching failed')
-        positions, legs = [None] * n, []
-    stats['match_ms'] = stats.get('match_ms', 0) + int((time.monotonic() - t0) * 1000)
-
-    def chord_reason(a, b):
-        if not have_roads:
-            return 'no_roads'            # nothing downloaded here, or the corridor cap
-        if not (eligible[a] and eligible[b]):
-            return 'ineligible'          # walk/plane/boat label, or train speed
-        if positions[a] is None or positions[b] is None:
-            return 'no_candidate'        # no road within the search radius
-        return 'no_path'                 # no road path explains the step
-
     at = [(round(p[0], 6), round(p[1], 6)) if p else raw[k] for k, p in enumerate(positions)]
     by_start = {i: (j, c) for i, j, c in legs}
     coords = [at[0]]
@@ -4053,11 +3944,10 @@ def _match_run_segment(run, stats=None):
             j, path = by_start[k]
             start = len(coords) - 1
             for c in path[1:-1]:
-                _pt = (round(c[0], 6), round(c[1], 6))
-                if _pt != coords[-1]:
-                    coords.append(_pt)
+                pt = (round(c[0], 6), round(c[1], 6))
+                if pt != coords[-1]:
+                    coords.append(pt)
             coords.append(at[j])
-            # Fixes the leg stepped over: pinned to the nearest point of it, in order.
             lo = start
             for s_ in range(k + 1, j):
                 best = min(range(lo, len(coords)),
@@ -4071,7 +3961,7 @@ def _match_run_segment(run, stats=None):
             coords.append(at[k + 1])
             vi.append(len(coords) - 1)
             stats['chord'] = stats.get('chord', 0) + 1
-            why = 'chord_' + chord_reason(k, k + 1)
+            why = 'chord_' + reason(k)
             stats[why] = stats.get(why, 0) + 1
             k += 1
 
@@ -4086,6 +3976,158 @@ def _match_run_segment(run, stats=None):
     }
 
 
+def _raw_segment(verts):
+    """The recorded line: no road matching (snapping off, or no provider)."""
+    return {
+        'coords': [(v['rlng'], v['rlat']) for v in verts],
+        'raw': [(v['rlng'], v['rlat']) for v in verts],
+        'vi': list(range(len(verts))),
+        'sp': _leg_speeds(verts),
+        'snapped': False,
+        'routed': False,
+    }
+
+
+def _local_match_segment(verts, stats):
+    """Map-match one run onto the local road network.
+
+    Every road within a corridor of the run is loaded once (`roads.ways_near`)
+    and `road_match.match_track` (a hidden Markov model over candidate road
+    positions, the standard map-matching method; the Rust extension when it is
+    installed, else the identical Python) picks which road each fix was on
+    *and* the road path between consecutive fixes, so a turn at an
+    intersection follows the corner. Fixes with no road near them are stepped
+    over while the chain holds; where no road path explains two fixes (a car
+    park, a recording hole) the line draws the recorded chord.
+    """
+    from . import road_match, roads as roads_mod
+
+    n = len(verts)
+    raw = [(v['rlng'], v['rlat']) for v in verts]
+    t0 = time.monotonic()
+    positions, legs = [None] * n, []
+    eligible = [True] * n
+    have_roads = False
+    try:
+        ways = roads_mod.ways_near(raw)
+        have_roads = bool(ways)
+        stats['corridor_ways'] = stats.get('corridor_ways', 0) + len(ways or ())
+        if ways:
+            honour = not all(v['mode'] in ('walk', 'cycle') for v in verts if v['mode'])
+            eligible = _run_eligible(verts)
+            positions, legs = road_match.match_track(
+                ways, [(v['rlng'], v['rlat'], v['acc']) for v in verts], eligible, honour)
+    except Exception:
+        logger.exception('Trip-lines map matching failed')
+        positions, legs = [None] * n, []
+    stats['match_ms'] = stats.get('match_ms', 0) + int((time.monotonic() - t0) * 1000)
+
+    def reason(k):
+        if not have_roads:
+            return 'no_roads'            # nothing downloaded here, or the corridor cap
+        if not (eligible[k] and eligible[k + 1]):
+            return 'ineligible'          # walk/plane/boat label, or train speed
+        if positions[k] is None or positions[k + 1] is None:
+            return 'no_candidate'        # no road within the search radius
+        return 'no_path'                 # no road path explains the step
+
+    return _segment_from_match(verts, positions, legs, reason, stats), True
+
+
+def _remote_match_segment(profile, provider, verts, budget, stats):
+    """Map-match one run through Mapbox or OSRM (roads.match_line).
+
+    Returns (segment, complete): `complete` is False when the per-request call
+    budget ran out or the provider failed, so the caller doesn't cache a
+    half-matched run and the next load finishes it.
+    """
+    from . import roads as roads_mod
+
+    n = len(verts)
+    t0 = time.monotonic()
+    eligible = _run_eligible(verts)
+    try:
+        positions, legs, info = roads_mod.match_line(
+            profile, provider, [(v['rlng'], v['rlat'], v['acc'], v['ts']) for v in verts],
+            eligible, _run_mode(verts), budget)
+    except Exception:
+        logger.exception('Trip-lines remote map matching failed')
+        positions, legs, info = [None] * n, [], {'calls': 0, 'budget': 0, 'errors': n - 1}
+    stats['match_ms'] = stats.get('match_ms', 0) + int((time.monotonic() - t0) * 1000)
+    stats['provider_calls'] = stats.get('provider_calls', 0) + info['calls']
+    incomplete = bool(info['budget'] or info['errors'])
+
+    def reason(k):
+        if not (eligible[k] and eligible[k + 1]):
+            return 'ineligible'
+        if incomplete and (positions[k] is None or positions[k + 1] is None):
+            return 'budget' if info['budget'] else 'provider_error'
+        if positions[k] is None or positions[k + 1] is None:
+            return 'no_candidate'
+        return 'no_path'
+
+    return _segment_from_match(verts, positions, legs, reason, stats), not incomplete
+
+
+def _run_cache_key(profile, provider, verts):
+    """Cache key for one run's matched segment.
+
+    Built from everything the result depends on: each fix's id, position,
+    accuracy, label, time and speed (so an edited point, a relabelled journey
+    or a new upload makes a new key), the provider and its road data, and the
+    matcher's version.
+    """
+    from . import road_match
+    from .models import road_data_gen
+
+    h = hashlib.sha1()
+    for v in verts:
+        h.update(f"{v['id']}|{v['rlat']!r}|{v['rlng']!r}|{v['acc']!r}|{v['mode']}|{v['ts']!r}|{v['speed']!r};"
+                 .encode())
+    if provider == 'local':
+        source = f'roads{road_data_gen()}'
+    elif provider == 'osrm':
+        source = hashlib.sha1((profile.osrm_url or '').encode()).hexdigest()[:12]
+    else:
+        source = 'mapbox'
+    return (f'tripline-run:{_LINE_RUN_CACHE_VERSION}:{road_match.MATCHER_VERSION}:'
+            f'{provider}:{source}:{h.hexdigest()}')
+
+
+def _matched_segment(profile, provider, verts, budget, stats):
+    """One run's segment on the roads, from the run cache or freshly matched.
+
+    A finished run's fixes never change, so its matched line is cached for
+    `_LINE_RUN_CACHE_TTL` (30 days) and every later load of it is a cache read.
+    A run that ended within `_LINE_RUN_LIVE_S` is still growing with uploads,
+    so its entry lives only `_LINE_RUN_LIVE_TTL`; the next upload changes its
+    key anyway.
+    """
+    key = _run_cache_key(profile, provider, verts)
+    hit = cache.get(key)
+    if hit is not None:
+        for k_, v_ in hit['stats'].items():
+            stats[k_] = stats.get(k_, 0) + v_
+        stats['cached_runs'] = stats.get('cached_runs', 0) + 1
+        return hit['seg']
+
+    run_stats = {}
+    if provider == 'local':
+        seg, complete = _local_match_segment(verts, run_stats)
+    else:
+        seg, complete = _remote_match_segment(profile, provider, verts, budget, run_stats)
+    for k_, v_ in run_stats.items():
+        stats[k_] = stats.get(k_, 0) + v_
+    if complete:
+        live = time.time() - verts[-1]['ts'] < _LINE_RUN_LIVE_S
+        cached_stats = {k_: v_ for k_, v_ in run_stats.items() if k_ not in ('match_ms', 'provider_calls')}
+        cache.set(key, {'seg': seg, 'stats': cached_stats},
+                  _LINE_RUN_LIVE_TTL if live else _LINE_RUN_CACHE_TTL)
+    else:
+        stats['incomplete_runs'] = stats.get('incomplete_runs', 0) + 1
+    return seg
+
+
 def _build_line_segments(points, dwells, profile, gap_break_s, budget, keep_modes=None, snap=True, stats=None):
     """Split one device's points into gated, road-snapped transit LineStrings.
 
@@ -4096,14 +4138,14 @@ def _build_line_segments(points, dwells, profile, gap_break_s, budget, keep_mode
     track stayed put there) or a gap exceeds `gap_break_s` (nothing was recorded
     in between, so nothing should be drawn across it).
 
-    `budget` is the shared per-request routing countdown handed to
-    [_follow_roads]; see there for how the line follows road curvature rather
-    than cutting straight between snapped fixes. `snap=False` (the map's
-    snapped view switched off) skips snapping entirely.
+    Each run is put on the roads by [_matched_segment] (local road graph or
+    Mapbox/OSRM map matching, cached per run); `budget` is the shared
+    per-request countdown of Mapbox/OSRM calls. `snap=False` (the map's
+    snapped view switched off) draws the recorded line.
 
-    `stats`, if given, is a dict counting how each leg was drawn (`graph`,
-    `routed`, `chord`); the response carries it so a "still cutting corners"
-    report says which bucket the problem is in.
+    `stats`, if given, is a dict counting how each leg was drawn (`graph`, or
+    `chord` with a `chord_<reason>`); the response carries it so a "still
+    cutting corners" report says which bucket the problem is in.
 
     `keep_modes` is the map's transport filter (see [_mode_filter]); a point
     whose mode it excludes breaks the run like a stop does. Dropping those
@@ -4115,8 +4157,8 @@ def _build_line_segments(points, dwells, profile, gap_break_s, budget, keep_mode
     their recorded positions, `vi[k]` the index of vertex k in `coords`, and
     `sp[k]` the speed (m/s) of the leg from vertex k to k+1.
     """
-    from . import roads as roads_mod
-
+    if stats is None:
+        stats = {}
     dwell_windows = sorted((d['start_epoch'], d['end_epoch']) for d in dwells)
 
     def in_visit(epoch):
@@ -4161,55 +4203,13 @@ def _build_line_segments(points, dwells, profile, gap_break_s, budget, keep_mode
     for run in runs:
         if len(run) < 2:
             continue
-        if provider == 'local':
-            seg = _match_run_segment(run, stats)
-            if seg:
-                segments.append(seg)
-            continue
-        snapped_coords = {}
-        if provider:
-            snap_pts = [
-                {'id': p['id'], 'lat': p['lat'], 'lng': p['lng'], 'accuracy': p['accuracy'],
-                 'speed': p['speed'], 'transport_mode': p['transport_mode'], 'timestamp': p['dt']}
-                for p in run
-            ]
-            # Decided for the whole run: if most of it is road travel, every fix
-            # in it may snap, so a car slowing for a corner isn't left behind
-            # by the per-point speed fallback (which is what cut corners).
-            elig = roads_mod.snappable(snap_pts)
-            road_run = sum(elig) * 2 >= len(elig)
-            try:
-                snapped_coords = roads_mod.snap_points_matched(profile, snap_pts, road_run=road_run)
-            except roads_mod.RoadProviderError:
-                snapped_coords = {}
-            except Exception:
-                logger.exception('Trip-lines road snap failed')
-                snapped_coords = {}
-
-        verts = _line_gate_points(run, snapped_coords)
+        verts = _line_gate_points(run, {})
         if len(verts) < 2:
             continue
-
-        routed_legs = 0
-        if snapped_coords:
-            # Route with the run's dominant transport mode so a cycle leg isn't
-            # sent down a motorway; '' falls back to the provider's driving profile.
-            modes = Counter(
-                (p['transport_mode'] or '').strip() for p in run if (p['transport_mode'] or '').strip())
-            mode = modes.most_common(1)[0][0] if modes else ''
-            coords, vi, routed_legs = _follow_roads(profile, verts, mode, budget, stats)
+        if provider:
+            segments.append(_matched_segment(profile, provider, verts, budget, stats))
         else:
-            coords = [(v['lng'], v['lat']) for v in verts]
-            vi = list(range(len(verts)))
-
-        segments.append({
-            'coords': coords,
-            'raw': [(v['rlng'], v['rlat']) for v in verts],
-            'vi': vi,
-            'sp': _leg_speeds(verts),
-            'snapped': bool(snapped_coords) and (len(snapped_coords) * 2 >= len(run)),
-            'routed': routed_legs > 0,
-        })
+            segments.append(_raw_segment(verts))
     return segments
 
 
@@ -4223,6 +4223,8 @@ def trip_lines_api(request):
     from the Visit table, which is only populated by a background job that may
     never have run), and [_build_line_segments] draws everything between them.
     """
+    from . import road_match
+
     device_id = request.GET.get('device_id')
     all_time = request.GET.get('all')
     hours_param = request.GET.get('hours', '24')
@@ -4252,9 +4254,13 @@ def trip_lines_api(request):
         dwell_radius_m = _DWELL_CLUSTER_RADIUS_M
 
     gen = cache.get(f"cache_gen:{request.user.id}", 0)
-    # v3: HMM map matching. Versioned so a deploy doesn't serve old lines
-    # for the hour a past range stays cached.
-    cache_key = f"tripline:v3:{request.user.id}:{gen}:{request.GET.urlencode()}"
+    profile, _ = UserProfile.objects.get_or_create(user=request.user)
+    # Versioned so a deploy doesn't serve old lines for the hour a past range
+    # stays cached; the provider is in it so switching provider (Settings ->
+    # Road Snapping) redraws at once instead of after that hour.
+    snap_source = (f'{profile.road_provider_resolved}-{int(bool(profile.snap_to_roads))}'
+                   f'-{road_match.MATCHER_VERSION}')
+    cache_key = f"tripline:v4:{request.user.id}:{gen}:{snap_source}:{request.GET.urlencode()}"
     cached = cache.get(cache_key)
     if cached is not None:
         return JsonResponse(cached)
@@ -4306,8 +4312,6 @@ def trip_lines_api(request):
     # the raw line, so switching off from it needs no request at all.
     want_snap = request.GET.get('snap') != '0'
 
-    profile, _ = UserProfile.objects.get_or_create(user=request.user)
-
     points_by_device = {}
     device_meta = {}
     for loc in qs.values(
@@ -4336,7 +4340,7 @@ def trip_lines_api(request):
 
     # One routing budget shared across every device/segment in this request.
     budget = [_LINE_MAX_ROUTE_CALLS]
-    stats = {'graph': 0, 'routed': 0, 'chord': 0}
+    stats = {'graph': 0, 'chord': 0}
 
     result_devices = []
     for did, pts in points_by_device.items():
@@ -4371,7 +4375,12 @@ def trip_lines_api(request):
         # chord_no_candidate / chord_no_path), plus the corridor size and the
         # matching time, so a "lines still cut corners" report explains itself.
         'leg_stats': stats,
+        'matcher': 'native' if road_match.native_available() else 'python',
     }
+    if stats.get('incomplete_runs'):
+        # Some runs hit the Mapbox/OSRM call budget or a provider error; their
+        # matched lines weren't cached, and the next load should finish them.
+        cache_ttl = min(cache_ttl, 30)
     cache.set(cache_key, payload, timeout=cache_ttl)
     return JsonResponse(payload)
 
@@ -14871,6 +14880,8 @@ def road_data_delete_api(request):
     DownloadedRegion.objects.filter(kind='road').delete()
     # The local provider advertises itself on an EXISTS check that is cached.
     cache.delete(ROADS_AVAILABLE_CACHE_KEY)
+    from .models import bump_road_data_gen
+    bump_road_data_gen()
     return JsonResponse({'status': 'ok', 'deleted': deleted})
 
 

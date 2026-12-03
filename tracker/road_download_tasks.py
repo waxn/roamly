@@ -554,8 +554,9 @@ def _road_download_worker(token):
         # that check is cached — bust it so the new roads are usable immediately.
         try:
             from django.core.cache import cache
-            from .models import ROADS_AVAILABLE_CACHE_KEY
+            from .models import ROADS_AVAILABLE_CACHE_KEY, bump_road_data_gen
             cache.delete(ROADS_AVAILABLE_CACHE_KEY)
+            bump_road_data_gen()
         except Exception:
             pass
         global _running_thread

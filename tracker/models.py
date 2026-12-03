@@ -698,6 +698,21 @@ def _subway_data_available():
 
 
 ROADS_AVAILABLE_CACHE_KEY = 'roads_available'
+# Changes whenever the stored road network does (a download finishes, roads are
+# deleted). Part of the Trip Lines run-cache key, so lines matched against the
+# old roads aren't served after the roads change.
+ROAD_DATA_GEN_CACHE_KEY = 'road_data_gen'
+
+
+def road_data_gen():
+    from django.core.cache import cache
+    return cache.get(ROAD_DATA_GEN_CACHE_KEY) or 0
+
+
+def bump_road_data_gen():
+    import time
+    from django.core.cache import cache
+    cache.set(ROAD_DATA_GEN_CACHE_KEY, int(time.time() * 1000), None)
 
 
 def _local_roads_available():
