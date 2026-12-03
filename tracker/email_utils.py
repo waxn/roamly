@@ -185,6 +185,21 @@ def _link(label, url):
     )
 
 
+def _wrapped_banner(url):
+    """A bold gradient block linking to the animated year story. Email clients
+    drop CSS gradients unevenly, so a solid bgcolor sits under the gradient."""
+    return (
+        '<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="margin:0 0 22px 0;">'
+        '<tr><td bgcolor="#7c5cff" style="background:#7c5cff;background-image:linear-gradient(120deg,#ff5a36,#7c5cff 55%,#1ec8a5);'
+        'border-radius:14px;padding:26px 24px;">'
+        f'<p style="margin:0 0 6px 0;font-family:{_SANS};font-size:12px;font-weight:700;letter-spacing:2px;text-transform:uppercase;color:#ffffff;opacity:.85;">Roamly Wrapped</p>'
+        f'<p style="margin:0 0 16px 0;font-family:{_SANS};font-size:26px;line-height:1.1;font-weight:800;color:#ffffff;">Your year, told as a story.</p>'
+        f'<a href="{escape(url)}" target="_blank" style="display:inline-block;padding:12px 22px;border-radius:999px;background:#ffffff;'
+        f'font-family:{_SANS};font-size:15px;font-weight:700;color:#0b0b12;text-decoration:none;">Watch your year &rarr;</a>'
+        '</td></tr></table>'
+    )
+
+
 def _stat_grid(rows):
     """A responsive-ish 2-column grid of headline stat tiles.
 
@@ -324,7 +339,8 @@ def send_summary_email(to_email, **kwargs):
 
 def build_summary_email(*, period_label, heading, narrative_paras,
                         stat_rows, top_cities=None, top_places=None,
-                        map_url=None, stats_url=None, unsubscribe_url=None):
+                        map_url=None, stats_url=None, unsubscribe_url=None,
+                        wrapped_url=None):
     """Build an AI-generated travel recap for a period: ``(subject, text, html)``.
 
     Split from the send so the scheduler can keep a copy of exactly what went
@@ -337,13 +353,16 @@ def build_summary_email(*, period_label, heading, narrative_paras,
     ``top_places`` are ``(label, detail)`` lists rendered as ranked sections.
     ``map_url``/``stats_url``, when given, deep-link into the app pre-filtered to
     this period (map gets the boxed primary button, stats a lighter text link).
+    ``wrapped_url`` (the yearly recap) adds a banner at the top that opens the
+    animated Roamly Wrapped story for that year (``tracker/wrapped.py``).
     ``unsubscribe_url``, when given, renders a muted "manage email preferences"
     line — deliberately scoped to this recap email rather than the shared
     _shell() footer, since verification/reset/invite emails aren't opt-out mail.
     """
     subject = f'Your Roamly {period_label} recap'
     paras = [p for p in (narrative_paras or []) if p and p.strip()]
-    body = ''.join(_p(escape(p.strip())) for p in paras)
+    body = _wrapped_banner(wrapped_url) if wrapped_url else ''
+    body += ''.join(_p(escape(p.strip())) for p in paras)
     body += _stat_grid(stat_rows)
     body += _ranked_list('Top cities', top_cities or [])
     body += _ranked_list('Top places', top_places or [])
@@ -362,6 +381,8 @@ def build_summary_email(*, period_label, heading, narrative_paras,
         )
     preheader = paras[0][:120] if paras else f'Your Roamly {period_label} recap'
     text_lines = [f'Your Roamly {period_label} recap', '']
+    if wrapped_url:
+        text_lines += [f'Watch your year as a story: {wrapped_url}', '']
     text_lines += paras
     if stat_rows:
         text_lines.append('')

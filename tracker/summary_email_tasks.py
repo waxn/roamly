@@ -515,6 +515,7 @@ def _send_period(profile, period, allow_empty=False, is_test=False):
         map_url=map_url,
         stats_url=stats_url,
         unsubscribe_url=unsubscribe_url,
+        wrapped_url=(f"{settings.SITE_URL}/wrapped/{win_start.year}/" if period == 'yearly' else None),
     )
     ok = email_utils._send(subject, text, html, user.email)
     _record_sent(user, period, win_start.date(), (win_end - timedelta(days=1)).date(),
