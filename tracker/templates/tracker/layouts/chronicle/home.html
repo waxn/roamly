@@ -323,6 +323,21 @@ html[data-layout="chronicle"] .lx-ch-hm-figu { margin-left: 4px; font-size: 0.5e
 html[data-layout="chronicle"] .lx-ch-hm-figl { font-size: 13px; line-height: 1.3; color: var(--text-muted); }
 html[data-layout="chronicle"] .lx-ch-hm-figs { display: flex; flex-wrap: wrap; gap: 12px 28px; }
 html[data-layout="chronicle"] .lx-ch-hm-stack { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+/* Journal tiles */
+html[data-layout="chronicle"] .lx-ch-hm-jhead { display: flex; align-items: center; gap: 10px; min-width: 0; }
+html[data-layout="chronicle"] .lx-ch-hm-jmood { flex: none; width: 28px; text-align: center; font-size: 20px; line-height: 1; color: var(--text-muted); }
+html[data-layout="chronicle"] .lx-ch-hm-jscroll {
+    flex: 1 1 auto; min-height: 0; max-height: 320px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; padding-right: 4px;
+}
+html[data-layout="chronicle"] .lx-ch-hm-grid.is-fixed .lx-ch-hm-body > .lx-ch-hm-jscroll { flex: 1 1 auto; min-height: 0; max-height: none; }
+html[data-layout="chronicle"] .lx-ch-hm-jscroll:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+html[data-layout="chronicle"] .lx-ch-hm-jpara { margin: 0 0 10px; font-family: var(--font-display); font-size: 15px; line-height: 1.65; color: var(--text); white-space: pre-wrap; }
+html[data-layout="chronicle"] .lx-ch-hm-jquick { margin: 0 0 12px; padding: 8px 10px; border-left: 2px solid var(--primary); background: var(--lx-ch-tint, transparent); }
+html[data-layout="chronicle"] .lx-ch-hm-jquick p { margin: 2px 0 0; font-size: 14px; line-height: 1.5; color: var(--text); white-space: pre-wrap; }
+html[data-layout="chronicle"] .lx-ch-hm-jlabel { font-family: var(--font-mono); font-size: 11px; letter-spacing: 0.04em; text-transform: uppercase; color: var(--text-muted); }
+html[data-layout="chronicle"] .lx-ch-hm-jphotos { display: flex; gap: 8px; align-items: center; }
+html[data-layout="chronicle"] .lx-ch-hm-jphotos img { width: 56px; height: 56px; object-fit: cover; border-radius: var(--r-1, 0px); border: 1px solid var(--border); }
+html[data-layout="chronicle"] .lx-ch-hm-flink { margin-left: auto; color: var(--link, var(--primary)); text-decoration: none; }
 /* On this day: the recap text is never clamped; the column scrolls when it is long. */
 html[data-layout="chronicle"] .lx-ch-hm-otd { flex: 1 1 auto; min-height: 0; }
 html[data-layout="chronicle"] .lx-ch-hm-otdscroll {
@@ -573,7 +588,11 @@ html[data-motion="calm"][data-layout="chronicle"] .lx-ch-hm *, html[data-motion=
         { id: 'achievements', title: 'Achievements', span: 4, md: 1, x: 4, w: 4, h: 11, minW: 3, minH: 4, keys: ['stats'], href: URLS.achievements },
         { id: 'devices', title: 'Devices', span: 4, md: 1, x: 8, w: 4, h: 11, minW: 3, minH: 4, keys: ['devices'], href: URLS.devices },
         { id: 'family', title: 'Family', span: 6, md: 1, x: 0, w: 6, h: 8, minW: 3, minH: 4, keys: ['family'], href: URLS.settings },
-        { id: 'note', title: 'Today’s note', span: 6, md: 1, x: 6, w: 6, h: 8, minW: 3, minH: 5, own: true, href: URLS.journals }
+        { id: 'note', title: 'Today’s note', span: 6, md: 1, x: 6, w: 6, h: 8, minW: 3, minH: 5, own: true, href: URLS.journals },
+        // Today's whole journal page: mood, weather, title, the text (scrolls), photos and the day's quick note.
+        { id: 'journal', title: 'Journal', span: 6, md: 2, x: 0, w: 6, h: 13, minW: 3, minH: 6, own: true, href: URLS.journals },
+        // The last few entries. New, so it starts in the Hidden tray: Edit, then show it.
+        { id: 'entries', title: 'Recent entries', span: 6, md: 1, x: 6, w: 6, h: 11, minW: 3, minH: 5, own: true, href: URLS.journals, hiddenByDefault: true }
     ];
     var BY_ID = {};
     TILES.forEach(function (t) { BY_ID[t.id] = t; });
@@ -997,6 +1016,9 @@ html[data-motion="calm"][data-layout="chronicle"] .lx-ch-hm *, html[data-motion=
             seen[t.id] = 1;
         });
         var hidden = saved && Array.isArray(saved.hidden) ? saved.hidden.filter(function (id) { return BY_ID[id]; }) : [];
+        // A tile that starts hidden goes to the tray the first time this browser sees it.
+        var known = saved && Array.isArray(saved.order) ? saved.order : [];
+        TILES.forEach(function (t) { if (t.hiddenByDefault && known.indexOf(t.id) === -1 && hidden.indexOf(t.id) === -1) hidden.push(t.id); });
         state = { order: order, hidden: hidden, lg: saved ? cleanPos(saved.lg, 'lg') : null, sm: saved ? cleanPos(saved.sm, 'sm') : null };
     }
     function saveState() {
@@ -1510,7 +1532,7 @@ html[data-motion="calm"][data-layout="chronicle"] .lx-ch-hm *, html[data-motion=
     function retry(tile) {
         var s = shells[tile.id];
         if (!s) return;
-        if (tile.own) { if (tile.id === 'note') loadNote(); return; }
+        if (tile.own) { if (tile.id === 'note') loadNote(); else if (tile.id === 'journal') loadJournal(); else if (tile.id === 'entries') loadEntries(); return; }
         s.sec.setAttribute('aria-busy', 'true');
         destroyMapsIn(s.sec);
         fill(s.body, [skel(tile.id)]);
@@ -1611,6 +1633,91 @@ html[data-motion="calm"][data-layout="chronicle"] .lx-ch-hm *, html[data-motion=
         add(form, lab, ta, add(el('div', 'lx-ch-hm-noteactions'), status, btn));
         sync();
         return { body: [form], href: URLS.journals };
+    }
+
+    /* ── Journal tiles: the journals API, the browser's local day ───────── */
+    var TZ = 0;
+    try { TZ = new Date().getTimezoneOffset(); } catch (e) {}   // the same value Journals sends
+    function journalLink(day) { return URLS.journals + '?date=' + encodeURIComponent(day); }
+    function loadJournal() {
+        var s = shells.journal;
+        if (!s) return;
+        var day = localDay(new Date());
+        s.sec.setAttribute('aria-busy', 'true');
+        fill(s.body, [skel('journal')]);
+        fetch('/api/journals/' + day + '/?tz=' + TZ, { credentials: 'same-origin', headers: { Accept: 'application/json' } })
+            .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+            .then(function (j) { paint('journal', function () { return journalBody(day, (j && j.entry) || {}, j && j.track); }); })
+            .catch(function () { paint('journal', function (sh) { return { body: [errorState(sh.tile, 'Today’s journal didn’t load.')] }; }); });
+    }
+    function journalBody(day, en, track) {
+        var href = journalLink(day);
+        var text = (en.body || '').trim(), quick = (en.quick_note || '').trim();
+        if (!text && !quick && !en.title) {
+            return { body: [empty('Nothing written today yet',
+                'Write a line about the day. Times you mention, like 3pm, light up your track on the journal’s map.',
+                btnLink(href, 'Start today’s page'))], href: href };
+        }
+        var kids = [];
+        var head = el('div', 'lx-ch-hm-jhead');
+        if (en.mood) head.appendChild(el('span', 'lx-ch-hm-jmood', en.mood));
+        add(head, el('span', 'lx-ch-hm-rowtitle', en.title || 'Today'));
+        kids.push(head);
+        var meta = [];
+        if (en.weather) meta.push(en.weather);
+        if (track && isNum(track.distance_km) && track.distance_km > 0) meta.push(distText(track.distance_km));
+        if (track && Array.isArray(track.places) && track.places.length) meta.push(track.places.slice(0, 3).map(function (p) { return p.name; }).join(', '));
+        if (meta.length) kids.push(el('div', 'lx-ch-hm-rowmeta', meta.join(' · ')));
+        var scroll = el('div', 'lx-ch-hm-jscroll');
+        scroll.tabIndex = 0;
+        scroll.setAttribute('aria-label', 'Today’s entry');
+        if (quick) {
+            var q = el('div', 'lx-ch-hm-jquick');
+            add(q, el('span', 'lx-ch-hm-jlabel', 'Quick note'), el('p', '', quick));
+            scroll.appendChild(q);
+        }
+        text.split(/\n{2,}/).forEach(function (para) { if (para.trim()) scroll.appendChild(el('p', 'lx-ch-hm-jpara', para.trim())); });
+        kids.push(scroll);
+        var photos = Array.isArray(en.photos) ? en.photos.filter(function (p) { return p && p.thumbnail; }) : [];
+        if (photos.length) {
+            var strip = el('div', 'lx-ch-hm-jphotos');
+            photos.slice(0, 4).forEach(function (p) {
+                var img = el('img');
+                img.src = p.thumbnail; img.alt = p.caption || 'Photo'; img.loading = 'lazy';
+                strip.appendChild(img);
+            });
+            if (photos.length > 4) strip.appendChild(el('span', 'lx-ch-hm-chip', '+' + (photos.length - 4)));
+            kids.push(strip);
+        }
+        var words = text ? text.split(/\s+/).filter(Boolean).length : 0;
+        return { body: kids, href: href,
+            foot: foot(el('span', '', words ? fmtNum(words) + (words === 1 ? ' word' : ' words') : 'Quick note only'), link(href, 'lx-ch-hm-flink', 'Keep writing')) };
+    }
+    function loadEntries() {
+        var s = shells.entries;
+        if (!s) return;
+        s.sec.setAttribute('aria-busy', 'true');
+        fill(s.body, [skel('entries')]);
+        fetch('/api/journals/?tz=' + TZ, { credentials: 'same-origin', headers: { Accept: 'application/json' } })
+            .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+            .then(function (j) {
+                var list = j && Array.isArray(j.entries) ? j.entries : [];
+                paint('entries', function () {
+                    if (!list.length) return { body: [empty('No entries yet', 'Your journal pages show here once you have written a few.', btnLink(URLS.journals, 'Open Journals'))], href: URLS.journals };
+                    var rows = el('div', 'lx-ch-hm-rows lx-ch-hm-jscroll');
+                    list.slice(0, 12).forEach(function (e) {
+                        var r = link(journalLink(e.date), 'lx-ch-hm-row');
+                        var badge = el('span', 'lx-ch-hm-jmood', e.mood || '·');
+                        badge.setAttribute('aria-hidden', 'true');
+                        add(r, badge, add(el('span', 'lx-ch-hm-rowmain'),
+                            el('span', 'lx-ch-hm-rowtitle', e.title || e.snippet || e.quick_note || 'Untitled'),
+                            el('span', 'lx-ch-hm-rowmeta', [dayLabel(e.date + 'T12:00:00', true), e.word_count ? fmtNum(e.word_count) + ' words' : ''].filter(Boolean).join(', '))));
+                        rows.appendChild(r);
+                    });
+                    return { body: [rows], href: URLS.journals };
+                });
+            })
+            .catch(function () { paint('entries', function (sh) { return { body: [errorState(sh.tile, 'Your entries didn’t load.')] }; }); });
     }
 
     /* ── Customise: edit mode, free move and resize ─────────────────────── */
@@ -1767,6 +1874,8 @@ html[data-motion="calm"][data-layout="chronicle"] .lx-ch-hm *, html[data-motion=
             applyAnimated(applied, res, key);
             commitLayout(res, key);
         } else { dirty = true; saveState(); }
+        // Tiles that fetch for themselves load the first time they are shown.
+        if (!hiding && (id === 'journal' || id === 'entries') && shells[id] && shells[id].sec.getAttribute('aria-busy') === 'true') retry(BY_ID[id]);
         announce(BY_ID[id].title + (hiding ? ' hidden. It is listed under Hidden in the edit bar.' : ' shown.'));
         var target = hiding ? document.querySelector('#lx-ch-hm-tray-list [data-show="' + id + '"]') : shells[id].sec;
         if (target && target.focus) target.focus();
@@ -2125,6 +2234,8 @@ html[data-motion="calm"][data-layout="chronicle"] .lx-ch-hm *, html[data-motion=
     applyEditing();
     loadAll();
     loadNote();
+    if (!isHidden('journal')) loadJournal();
+    if (!isHidden('entries')) loadEntries();
     // Relative times ("4 min ago") stay honest while the page sits open.
     setInterval(paintSync, 60000);
 })();
