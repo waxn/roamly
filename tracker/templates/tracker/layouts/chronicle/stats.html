@@ -14,7 +14,14 @@
 html[data-layout="chronicle"] .lx-ch-st-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; margin: 20px 0 0; }
 html[data-layout="chronicle"] .lx-ch-st-range { max-width: 100%; flex-wrap: wrap; }
 html[data-layout="chronicle"] .lx-ch-st-range > button { white-space: nowrap; }
-html[data-layout="chronicle"] .lx-ch-st-dates { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text-muted); }
+/* One grouped field, drawn like the range segments beside it: calendar glyph, start, arrow, end. */
+html[data-layout="chronicle"] .lx-ch-st-dates {
+    display: inline-flex; align-items: center; gap: 2px; padding: 2px 2px 2px 10px; font-size: 13px; color: var(--text-muted);
+    border: 1px solid var(--border); border-radius: var(--r-2, 0px);
+}
+html[data-layout="chronicle"] .lx-ch-st-dates.is-set { border-color: var(--primary); }
+html[data-layout="chronicle"] .lx-ch-st-dates > svg { flex: none; width: 15px; height: 15px; margin-right: 4px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+html[data-layout="chronicle"] .lx-ch-st-dates > .lx-ch-st-arrow { padding: 0 2px; }
 html[data-layout="chronicle"] .lx-ch-st-input {
     height: 34px; padding: 0 10px; min-width: 0;
     background: var(--bg-input); color: var(--text);
@@ -29,17 +36,18 @@ html[data-layout="chronicle"] .lx-ch-st-input.is-set { border-color: var(--prima
 html[data-layout="chronicle"] .lx-ch-st-input[hidden], html[data-layout="chronicle"] .lx-ch-st-datebtn[hidden] { display: none; }
 /* The themed picker's trigger: the same field as the native input it stands in for. */
 html[data-layout="chronicle"] .lx-ch-st-datebtn {
-    display: inline-flex; align-items: center; min-height: 34px; padding: 0 12px; min-width: 7.5rem;
-    background: var(--bg-input); color: var(--text-muted);
-    border: 1px solid var(--border); border-radius: var(--r-2, 0px);
+    display: inline-flex; align-items: center; justify-content: center; min-height: 30px; padding: 0 10px;
+    background: none; color: var(--text-muted);
+    border: 0; border-radius: calc(var(--r-2, 0px) * 0.8);
     font-family: var(--font-mono); font-size: 13px; font-variant-numeric: tabular-nums; cursor: pointer;
     transition: border-color 120ms ease-out, color 120ms ease-out;
 }
-html[data-layout="chronicle"] .lx-ch-st-datebtn:hover { border-color: var(--border-strong); color: var(--text); }
+html[data-layout="chronicle"] .lx-ch-st-datebtn:hover, html[data-layout="chronicle"] .lx-ch-st-datebtn[aria-expanded="true"] { background: var(--lx-ch-tint-strong); color: var(--text); }
 html[data-layout="chronicle"] .lx-ch-st-datebtn:focus-visible { outline: 2px solid var(--lx-ch-ring); outline-offset: 1px; }
-html[data-layout="chronicle"] .lx-ch-st-datebtn.is-set { border-color: var(--primary); color: var(--text); }
+html[data-layout="chronicle"] .lx-ch-st-datebtn.is-set { color: var(--text); }
 @media (max-width: 768px) {
-    html[data-layout="chronicle"] .lx-ch-st-datebtn, html[data-layout="chronicle"] .lx-ch-st-input { min-height: 44px; }
+    html[data-layout="chronicle"] .lx-ch-st-datebtn { min-height: 40px; }
+    html[data-layout="chronicle"] .lx-ch-st-input { min-height: 44px; }
 }
 html[data-layout="chronicle"] .lx-ch-st-snap { display: inline-flex; align-items: center; gap: 10px; margin-left: auto; }
 html[data-layout="chronicle"] .lx-ch-st-snap .lx-ch-kicker { white-space: nowrap; }
@@ -93,6 +101,22 @@ html[data-layout="chronicle"] .lx-ch-st-bar {
     border-radius: var(--r-1, 0px) var(--r-1, 0px) 0 0;
     transition: opacity 120ms ease-out;
 }
+/* "How far you went" is a smooth line: an SVG area under a monotone curve (it never
+   overshoots below zero on rest days), with invisible columns on top as hover/link targets. */
+html[data-layout="chronicle"] .lx-ch-st-chart--line .lx-ch-st-bars { gap: 0; }
+html[data-layout="chronicle"] .lx-ch-st-line { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+html[data-layout="chronicle"] .lx-ch-st-line-area { fill: url(#lx-st-area-grad); stroke: none; }
+html[data-layout="chronicle"] .lx-ch-st-line-path { fill: none; stroke: var(--primary); stroke-width: 2.25; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+html[data-layout="chronicle"] .lx-ch-st-line-stop { stop-color: var(--primary); }
+html[data-layout="chronicle"] .lx-ch-st-pt {
+    position: absolute; left: 50%; width: 9px; height: 9px; margin: 0 0 -4.5px -4.5px; border-radius: 50%;
+    background: var(--bg); border: 2px solid var(--primary); opacity: 0; transition: opacity 120ms ease-out;
+}
+html[data-layout="chronicle"] .lx-ch-st-chart--line .lx-ch-st-col::before {
+    content: ''; position: absolute; top: 0; bottom: 0; left: 50%; width: 1px; background: var(--border-strong); opacity: 0;
+}
+html[data-layout="chronicle"] .lx-ch-st-col:hover .lx-ch-st-pt, html[data-layout="chronicle"] .lx-ch-st-col:focus-visible .lx-ch-st-pt,
+html[data-layout="chronicle"] .lx-ch-st-chart--line .lx-ch-st-col:hover::before, html[data-layout="chronicle"] .lx-ch-st-chart--line .lx-ch-st-col:focus-visible::before { opacity: 1; }
 html[data-layout="chronicle"] .lx-ch-st-col:hover .lx-ch-st-bar,
 html[data-layout="chronicle"] .lx-ch-st-col:focus-visible .lx-ch-st-bar { opacity: 1; }
 html[data-layout="chronicle"] .lx-ch-st-col:focus-visible { outline: 2px solid var(--lx-ch-ring); outline-offset: 1px; }
@@ -224,10 +248,11 @@ html[data-layout="chronicle"][data-motion="calm"] .lx-ch-st-bar { transition: no
             <button type="button" data-range="8760" aria-pressed="false">Year</button>
             <button type="button" data-range="all" aria-pressed="false">All time</button>
         </div>
-        <div class="lx-ch-st-dates">
+        <div class="lx-ch-st-dates" id="lx-st-dates">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>
             <button type="button" class="lx-ch-st-datebtn" id="stats-start-btn" aria-haspopup="dialog" aria-expanded="false" aria-label="Start date" hidden>Start date</button>
             <input type="date" class="lx-ch-st-input" id="stats-start" aria-label="Start date" title="Start date">
-            <span aria-hidden="true">to</span>
+            <span class="lx-ch-st-arrow" aria-hidden="true">→</span>
             <button type="button" class="lx-ch-st-datebtn" id="stats-end-btn" aria-haspopup="dialog" aria-expanded="false" aria-label="End date" hidden>End date</button>
             <input type="date" class="lx-ch-st-input" id="stats-end" aria-label="End date" title="End date">
         </div>
@@ -433,7 +458,7 @@ html[data-layout="chronicle"][data-motion="calm"] .lx-ch-st-bar { transition: no
         function over(e) {
             const t = e.target.closest ? e.target.closest('[data-tip]') : null;
             if (!t || !host.contains(t)) return;
-            const anchor = t.querySelector('.lx-ch-st-bar') || t;
+            const anchor = t.querySelector('.lx-ch-st-bar, .lx-ch-st-pt') || t;
             showTip(anchor, t.getAttribute('data-tip') || '');
         }
         host.addEventListener('mouseover', over);
@@ -467,13 +492,26 @@ html[data-layout="chronicle"][data-motion="calm"] .lx-ch-st-bar { transition: no
     const PICKERS = [['stats-start', 'stats-start-btn', 'Start date'], ['stats-end', 'stats-end-btn', 'End date']];
     let pickerBroken = false;
     function hasPicker() { return !pickerBroken && !!(window.RoamlyChronicle && typeof window.RoamlyChronicle.pickDate === 'function'); }
+    // With no custom range the fields still show the preset's real span
+    // (e.g. Week = seven days back to today), muted, so they never read as blank.
+    function presetSpan() {
+        const today = localDateStr(new Date());
+        if (range === 'all') return ['First day', today];
+        const hrs = Number(range) || 168;
+        return [localDateStr(new Date(Date.now() - hrs * 3600 * 1000)), today];
+    }
     function syncDateControls() {
         const fancy = hasPicker();
-        PICKERS.forEach(p => {
+        const span = presetSpan();
+        const wrap = $('lx-st-dates');
+        if (wrap) wrap.classList.toggle('is-set', !!custom);
+        PICKERS.forEach((p, i) => {
             const input = $(p[0]), btn = $(p[1]);
             input.hidden = fancy;
             btn.hidden = !fancy;
-            btn.textContent = input.value ? fmtDay(input.value, { day: 'numeric', month: 'short', year: 'numeric' }) : p[2];
+            const v = input.value || span[i];
+            btn.textContent = /^\d{4}-\d{2}-\d{2}$/.test(v) ? fmtDay(v, { day: 'numeric', month: 'short', year: 'numeric' }) : v;
+            btn.setAttribute('aria-label', p[2] + ': ' + btn.textContent);
             btn.classList.toggle('is-set', !!custom);
         });
     }
@@ -492,6 +530,8 @@ html[data-layout="chronicle"][data-motion="calm"] .lx-ch-st-bar { transition: no
                         input.value = v;
                         input.dispatchEvent(new Event('change'));
                         syncDateControls();
+                        // Picking a start opens the end straight away until both are set.
+                        if (p[0] === 'stats-start' && !$('stats-end').value) setTimeout(() => $('stats-end-btn').click(), 60);
                     },
                     onClose: done,
                 });
@@ -806,6 +846,39 @@ html[data-layout="chronicle"][data-motion="calm"] .lx-ch-st-bar { transition: no
     }
     function gridLabel(v) { return v % 1 === 0 ? v.toLocaleString() : v.toFixed(1); }
 
+    // Monotone cubic (Fritsch-Carlson) through each period's value, centred in its
+    // column: smooth, but it never swings below zero or above a peak between points.
+    function smoothLine(values, max) {
+        const n = values.length;
+        if (!n) return '';
+        const W = n * 10, X = i => i * 10 + 5, Y = v => 100 - Math.max(0, Math.min(1, v / max)) * 100;
+        const pts = values.map((v, i) => [X(i), Y(v)]);
+        let d;
+        if (n === 1) d = 'M0,' + pts[0][1].toFixed(2) + 'L' + W + ',' + pts[0][1].toFixed(2);
+        else {
+            const dx = [], m = [], t = new Array(n);
+            for (let i = 0; i < n - 1; i++) { dx.push(pts[i + 1][0] - pts[i][0]); m.push((pts[i + 1][1] - pts[i][1]) / dx[i]); }
+            t[0] = m[0]; t[n - 1] = m[n - 2];
+            for (let i = 1; i < n - 1; i++) t[i] = m[i - 1] * m[i] <= 0 ? 0 : (m[i - 1] + m[i]) / 2;
+            for (let i = 0; i < n - 1; i++) {
+                if (m[i] === 0) { t[i] = 0; t[i + 1] = 0; continue; }
+                const a = t[i] / m[i], b = t[i + 1] / m[i], h = a * a + b * b;
+                if (h > 9) { const k = 3 / Math.sqrt(h); t[i] = k * a * m[i]; t[i + 1] = k * b * m[i]; }
+            }
+            d = 'M' + pts[0][0] + ',' + pts[0][1].toFixed(2);
+            for (let i = 0; i < n - 1; i++) {
+                const h = dx[i] / 3;
+                d += 'C' + (pts[i][0] + h) + ',' + (pts[i][1] + t[i] * h).toFixed(2) + ' ' + (pts[i + 1][0] - h) + ',' + (pts[i + 1][1] - t[i + 1] * h).toFixed(2) + ' ' + pts[i + 1][0] + ',' + pts[i + 1][1].toFixed(2);
+            }
+        }
+        const first = n === 1 ? 0 : pts[0][0], last = n === 1 ? W : pts[n - 1][0];
+        const area = d + 'L' + last + ',100L' + first + ',100Z';
+        return '<svg class="lx-ch-st-line" viewBox="0 0 ' + W + ' 100" preserveAspectRatio="none" aria-hidden="true">'
+            + '<defs><linearGradient id="lx-st-area-grad" x1="0" y1="0" x2="0" y2="1">'
+            + '<stop class="lx-ch-st-line-stop" offset="0" stop-opacity="0.32"/><stop class="lx-ch-st-line-stop" offset="1" stop-opacity="0.02"/></linearGradient></defs>'
+            + '<path class="lx-ch-st-line-area" d="' + area + '"/><path class="lx-ch-st-line-path" d="' + d + '"/></svg>';
+    }
+
     function drawDistance() {
         const host = $('distance-chart');
         if (!host || !lastDist) return;
@@ -853,15 +926,15 @@ html[data-layout="chronicle"][data-motion="calm"] .lx-ch-st-bar { transition: no
                 label = p[1] + '/' + p[2];
                 a = b = g.labels[i];
             }
-            const h = values[i] > 0 ? Math.max(1.5, values[i] / niceMax * 100) : 0;
+            const h = values[i] > 0 ? values[i] / niceMax * 100 : 0;
             cols += '<a class="lx-ch-st-col" href="/map/?start=' + esc(a) + '&amp;end=' + esc(b) + '" data-tip="' + esc(text) + '"'
                 + ' aria-label="' + esc(text.replace('\n', ', ')) + '"' + (focusable ? '' : ' tabindex="-1"') + '>'
-                + '<span class="lx-ch-st-bar" style="height:' + h.toFixed(2) + '%;"></span>'
+                + '<span class="lx-ch-st-pt" style="bottom:' + h.toFixed(2) + '%;"></span>'
                 + (i % step === 0 ? '<span class="lx-ch-st-lbl" aria-hidden="true">' + esc(label) + '</span>' : '')
                 + '</a>';
         }
-        host.innerHTML = '<div class="lx-ch-st-chart" role="group" aria-label="Distance travelled in ' + esc(unit) + ', by period. Each bar opens the map for that period.">'
-            + '<div class="lx-ch-st-plot">' + grid + '<div class="lx-ch-st-bars">' + cols + '</div></div></div>';
+        host.innerHTML = '<div class="lx-ch-st-chart lx-ch-st-chart--line" role="group" aria-label="Distance travelled in ' + esc(unit) + ', by period. Each point opens the map for that period.">'
+            + '<div class="lx-ch-st-plot">' + grid + smoothLine(values, niceMax) + '<div class="lx-ch-st-bars">' + cols + '</div></div></div>';
         bindTips(host.firstChild);
     }
 
