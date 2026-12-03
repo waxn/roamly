@@ -115,28 +115,31 @@ html[data-layout="chronicle"] main#main-content #loc-card .table-responsive, htm
     max-height: calc(100dvh - var(--nav-h) - 230px); min-height: 280px; overflow: auto; overscroll-behavior: contain;
 }
 html[data-layout="chronicle"] main#main-content #loc-card[hidden], html[data-layout="chronicle"] main#main-content #raw-card[hidden] { display: none; }
-/* The tables always fit: text columns share what is left and truncate (full text is the cell's title),
-   figure columns shrink to their content, and the secondary columns fold away as the card narrows. */
-html[data-layout="chronicle"] main#main-content #loc-card, html[data-layout="chronicle"] main#main-content #raw-card { container-type: inline-size; container-name: lx-ch-dt; min-width: 0; }
-html[data-layout="chronicle"] main#main-content #loc-card .table-responsive { overflow-x: hidden; }
-html[data-layout="chronicle"] main#main-content table { table-layout: auto; width: 100%; min-width: 0; }
-html[data-layout="chronicle"] main#main-content #data-table-body tr[id^="loc-"] td { max-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
+/* The tables scroll sideways rather than squeeze: every column keeps its content width (the timestamp is never
+   cut), cells stay on one line, and each header has a drag handle on its right edge to resize the column.
+   Once a column is resized the table switches to fixed layout, so the widths hold; they are saved per column
+   (roamly_ch_dt_cols) and double-clicking a handle puts that column back to its content width. */
+html[data-layout="chronicle"] main#main-content #loc-card, html[data-layout="chronicle"] main#main-content #raw-card { min-width: 0; }
+html[data-layout="chronicle"] main#main-content #loc-card .table-responsive, html[data-layout="chronicle"] main#main-content #raw-scroll { overflow: auto; }
+html[data-layout="chronicle"] main#main-content #loc-card table, html[data-layout="chronicle"] main#main-content #raw-scroll table { table-layout: auto; width: max-content; min-width: 100%; }
+html[data-layout="chronicle"] main#main-content table.lx-ch-dt-fixed { table-layout: fixed; min-width: 0; }
+html[data-layout="chronicle"] main#main-content :is(#loc-card, #raw-card) :is(th, td) { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+html[data-layout="chronicle"] main#main-content :is(#loc-card, #raw-card) table:not(.lx-ch-dt-fixed) :is(th, td) { max-width: 40ch; }
+html[data-layout="chronicle"] main#main-content #data-table-body tr[id^="loc-"] td, html[data-layout="chronicle"] main#main-content #raw-body tr[data-id] td { font-size: 13px; }
 html[data-layout="chronicle"] main#main-content #data-table-body td:first-child { font-size: 14px; }
-html[data-layout="chronicle"] main#main-content #loc-card :is(th, td):is(:nth-child(2), :nth-child(3), :nth-child(8), :nth-child(9), :nth-child(10), :nth-child(11)) { width: 1%; max-width: none; overflow: visible; padding-left: 16px; }
-html[data-layout="chronicle"] main#main-content #loc-card th { overflow: hidden; text-overflow: ellipsis; }
-html[data-layout="chronicle"] main#main-content #loc-card :is(th, td):is(:nth-child(2), :nth-child(3), :nth-child(8), :nth-child(9), :nth-child(10), :nth-child(11)) { overflow: visible; }
+html[data-layout="chronicle"] main#main-content #loc-card :is(th, td):is(:nth-child(2), :nth-child(3), :nth-child(8), :nth-child(9), :nth-child(10), :nth-child(11)) { padding-left: 16px; }
+html[data-layout="chronicle"] main#main-content #loc-card :is(th, td):nth-child(10) { min-width: 19ch; }
 html[data-layout="chronicle"] main#main-content #data-table-body td:nth-child(7) > span { display: block; overflow: hidden; text-overflow: ellipsis; }
-/* Other sources have their own columns. Cells truncate; a source with many columns scrolls inside the card instead of being cut. */
-html[data-layout="chronicle"] main#main-content #raw-scroll table { min-width: min(100%, 560px); }
-html[data-layout="chronicle"] main#main-content #raw-body tr[data-id] td { max-width: 36ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
-html[data-layout="chronicle"] main#main-content #raw-head th { max-width: 36ch; overflow: hidden; text-overflow: ellipsis; }
-@container lx-ch-dt (max-width: 1100px) { html[data-layout="chronicle"] main#main-content #loc-card :is(th, td):nth-child(9) { display: none; } }
-@container lx-ch-dt (max-width: 980px)  { html[data-layout="chronicle"] main#main-content #loc-card :is(th, td):nth-child(7) { display: none; } }
-@container lx-ch-dt (max-width: 860px)  { html[data-layout="chronicle"] main#main-content #loc-card :is(th, td):nth-child(6) { display: none; } }
-@container lx-ch-dt (max-width: 740px)  { html[data-layout="chronicle"] main#main-content #loc-card :is(th, td):nth-child(8) { display: none; } }
-@container lx-ch-dt (max-width: 640px)  { html[data-layout="chronicle"] main#main-content #loc-card :is(th, td):nth-child(5) { display: none; } }
-@container lx-ch-dt (max-width: 540px)  { html[data-layout="chronicle"] main#main-content #loc-card :is(th, td):nth-child(1) { display: none; } }
-@container lx-ch-dt (max-width: 440px)  { html[data-layout="chronicle"] main#main-content #loc-card :is(th, td):is(:nth-child(2), :nth-child(3)) { display: none; } }
+html[data-layout="chronicle"] main#main-content :is(#loc-card, #raw-card) thead th { position: sticky; }
+html[data-layout="chronicle"] main#main-content .lx-ch-colgrip {
+    position: absolute; top: 0; right: -4px; bottom: 0; width: 9px; z-index: 3; cursor: col-resize; touch-action: none;
+}
+html[data-layout="chronicle"] main#main-content .lx-ch-colgrip::after {
+    content: ''; position: absolute; top: 25%; bottom: 25%; left: 4px; width: 1px; background: var(--border-strong); opacity: 0; transition: opacity 120ms ease-out;
+}
+html[data-layout="chronicle"] main#main-content thead th:hover .lx-ch-colgrip::after, html[data-layout="chronicle"] main#main-content .lx-ch-colgrip.is-active::after { opacity: 1; background: var(--primary); }
+html[data-layout="chronicle"] main#main-content thead th:last-child .lx-ch-colgrip { right: 0; }
+html.lx-ch-colresizing, html.lx-ch-colresizing * { cursor: col-resize !important; user-select: none !important; }
 /* Recorded points: figures in mono, right-aligned. Device, city, state, country, place stay left. */
 html[data-layout="chronicle"] main#main-content #loc-card :is(th, td):is(:nth-child(2), :nth-child(3), :nth-child(8), :nth-child(9)) { text-align: right; }
 html[data-layout="chronicle"] main#main-content #loc-card td:is(:nth-child(2), :nth-child(3), :nth-child(8), :nth-child(9), :nth-child(10)) { font-family: var(--font-mono); font-size: 12.5px; }
@@ -211,6 +214,91 @@ html[data-layout="chronicle"] main#main-content table tbody tr:hover td { backgr
         tb.querySelectorAll('td').forEach(tip);
         new MutationObserver(function (muts) { muts.forEach(function (m) { m.addedNodes.forEach(tipRow); }); }).observe(tb, { childList: true });
     });
+    // Resizable columns (see the CSS above): a grip on each header's right edge.
+    var KEY = 'roamly_ch_dt_cols';
+    function store() { try { return JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch (e) { return {}; } }
+    function save(o) { try { localStorage.setItem(KEY, JSON.stringify(o)); } catch (e) {} }
+    function colId(table, th) {
+        var scope = table.closest('#raw-card') ? 'raw' : 'loc';
+        return scope + ':' + (th.getAttribute('data-key') || (th.textContent || '').trim().toLowerCase() || String(th.cellIndex));
+    }
+    function freeze(table) {
+        if (table.classList.contains('lx-ch-dt-fixed')) return;
+        var ths = table.tHead ? table.tHead.rows[0].cells : [];
+        var total = 0, widths = [];
+        for (var i = 0; i < ths.length; i++) { widths.push(ths[i].getBoundingClientRect().width); }
+        for (var j = 0; j < ths.length; j++) { ths[j].style.width = widths[j] + 'px'; total += widths[j]; }
+        table.style.width = total + 'px';
+        table.classList.add('lx-ch-dt-fixed');
+    }
+    function sumWidths(table) {
+        var ths = table.tHead.rows[0].cells, t = 0;
+        for (var i = 0; i < ths.length; i++) t += parseFloat(ths[i].style.width) || ths[i].getBoundingClientRect().width;
+        table.style.width = t + 'px';
+    }
+    function applySaved(table) {
+        if (!table.tHead || !table.tHead.rows.length) return;
+        var saved = store(), ths = table.tHead.rows[0].cells, any = false;
+        for (var i = 0; i < ths.length; i++) if (saved[colId(table, ths[i])]) any = true;
+        if (!any) return;
+        table.classList.remove('lx-ch-dt-fixed'); table.style.width = '';
+        for (var k = 0; k < ths.length; k++) ths[k].style.width = '';
+        freeze(table);
+        for (var j = 0; j < ths.length; j++) { var w = saved[colId(table, ths[j])]; if (w) ths[j].style.width = w + 'px'; }
+        sumWidths(table);
+    }
+    function addGrips(table) {
+        if (!table.tHead || !table.tHead.rows.length) return;
+        var ths = table.tHead.rows[0].cells;
+        for (var i = 0; i < ths.length; i++) {
+            var th = ths[i];
+            if (th.querySelector(':scope > .lx-ch-colgrip')) continue;
+            var g = document.createElement('span');
+            g.className = 'lx-ch-colgrip';
+            g.setAttribute('aria-hidden', 'true');
+            g.title = 'Drag to resize, double-click to reset';
+            th.appendChild(g);
+        }
+        applySaved(table);
+    }
+    document.addEventListener('click', function (e) { if (e.target.classList && e.target.classList.contains('lx-ch-colgrip')) { e.stopPropagation(); e.preventDefault(); } }, true);
+    document.addEventListener('pointerdown', function (e) {
+        var g = e.target;
+        if (!g.classList || !g.classList.contains('lx-ch-colgrip')) return;
+        e.preventDefault(); e.stopPropagation();
+        var th = g.parentNode, table = th.closest('table');
+        freeze(table);
+        var x0 = e.clientX, w0 = parseFloat(th.style.width) || th.getBoundingClientRect().width;
+        g.classList.add('is-active');
+        document.documentElement.classList.add('lx-ch-colresizing');
+        function move(ev) { th.style.width = Math.max(40, Math.round(w0 + ev.clientX - x0)) + 'px'; sumWidths(table); }
+        function up() {
+            document.removeEventListener('pointermove', move); document.removeEventListener('pointerup', up); document.removeEventListener('pointercancel', up);
+            g.classList.remove('is-active');
+            document.documentElement.classList.remove('lx-ch-colresizing');
+            var o = store(); o[colId(table, th)] = parseFloat(th.style.width); save(o);
+        }
+        document.addEventListener('pointermove', move); document.addEventListener('pointerup', up); document.addEventListener('pointercancel', up);
+    }, true);
+    document.addEventListener('dblclick', function (e) {
+        var g = e.target;
+        if (!g.classList || !g.classList.contains('lx-ch-colgrip')) return;
+        e.preventDefault(); e.stopPropagation();
+        var th = g.parentNode, table = th.closest('table');
+        var o = store(); delete o[colId(table, th)]; save(o);
+        // Back to auto layout, then re-apply what is still saved.
+        table.classList.remove('lx-ch-dt-fixed'); table.style.width = '';
+        var ths = table.tHead.rows[0].cells;
+        for (var i = 0; i < ths.length; i++) ths[i].style.width = '';
+        applySaved(table);
+    }, true);
+    document.querySelectorAll('#loc-card table, #raw-scroll table').forEach(function (table) {
+        addGrips(table);
+        if (table.tHead) new MutationObserver(function () { table.classList.remove('lx-ch-dt-fixed'); table.style.width = ''; addGrips(table); }).observe(table.tHead, { childList: true, subtree: false });
+    });
+    var rh = document.getElementById('raw-head');
+    if (rh) new MutationObserver(function () { var t = rh.closest('table'); t.classList.remove('lx-ch-dt-fixed'); t.style.width = ''; addGrips(t); }).observe(rh, { childList: true });
+
     document.querySelectorAll('main#main-content .table-responsive').forEach(function (sc) {
         sc.addEventListener('scroll', function () { sc.classList.toggle('lx-ch-scrolled', sc.scrollTop > 2); }, { passive: true });
     });
