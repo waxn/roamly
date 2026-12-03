@@ -8,6 +8,7 @@ from . import layout_views
 from . import layout_timeline
 from . import layout_home
 from . import layout_calendar
+from . import wrapped
 
 app_name = 'tracker'
 
@@ -32,6 +33,9 @@ urlpatterns = [
     path('map/', views.map_view, name='map'),
     # UI layouts: pages that exist only inside one (tracker/layouts.py)
     path('home/', layout_views.home_view, name='layout_home'),
+    path('wrapped/', wrapped.wrapped_view, name='wrapped'),
+    path('wrapped/<int:year>/', wrapped.wrapped_view, name='wrapped_year'),
+    path('api/wrapped/<int:year>/', wrapped.wrapped_api, name='wrapped_api'),
     path('timeline/', layout_views.timeline_view, name='layout_timeline'),
     path('api/layout/timeline/', layout_timeline.timeline_api, name='layout_timeline_api'),
     path('api/layout/home/', layout_home.home_api, name='layout_home_api'),

@@ -1,0 +1,478 @@
+{% load static %}<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b0b12">
+<meta name="robots" content="noindex">
+<title>Your {{ year }} in Roamly</title>
+<link rel="icon" type="image/x-icon" href="{% static 'tracker/roamlymark.ico' %}">
+{% comment %}
+  Roamly Wrapped: a story of one year, slide by slide (tracker/wrapped.py).
+  Standalone page, no app shell. Numbers come from /api/wrapped/<year>/.
+  Tap the right side or press → for the next slide, the left side or ← to go
+  back, hold or press Space to pause, Esc to leave. Calm motion (the OS
+  setting) drops the movement and keeps the fades.
+{% endcomment %}
+<style>
+:root {
+    --ink: #0b0b12; --paper: #fbf7ef;
+    --a: #ff5a36; --b: #ffd23f; --c: #1ec8a5; --d: #7c5cff; --e: #ff7ac6; --f: #2b7fff;
+    --dur: 7000ms;
+    color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: var(--ink); color: var(--paper); overflow: hidden; }
+body { font-family: "Inter Tight", "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; -webkit-font-smoothing: antialiased; }
+button { font: inherit; color: inherit; }
+
+.wr { position: fixed; inset: 0; display: grid; place-items: center; }
+.wr-stage { position: relative; width: min(100vw, calc(100dvh * 0.5625)); height: min(100dvh, calc(100vw * 1.7778)); overflow: hidden; border-radius: 0; background: var(--bg, #15121f); transition: background 700ms ease; isolation: isolate; }
+@media (min-width: 700px) { .wr-stage { height: min(94dvh, 900px); width: calc(min(94dvh, 900px) * 0.5625); border-radius: 22px; box-shadow: 0 40px 120px rgba(0,0,0,.6); } }
+
+/* Moving blobs and grain behind every slide. */
+.wr-blob { position: absolute; width: 70%; aspect-ratio: 1; border-radius: 50%; filter: blur(48px); opacity: .85; z-index: -1; transition: background 900ms ease, transform 1400ms cubic-bezier(.2,.8,.2,1); }
+.wr-blob.b1 { top: -18%; left: -22%; background: var(--b1, var(--a)); animation: wr-drift1 16s ease-in-out infinite alternate; }
+.wr-blob.b2 { bottom: -20%; right: -25%; background: var(--b2, var(--d)); animation: wr-drift2 19s ease-in-out infinite alternate; }
+.wr-blob.b3 { top: 40%; left: 30%; width: 45%; background: var(--b3, var(--c)); opacity: .55; animation: wr-drift3 13s ease-in-out infinite alternate; }
+@keyframes wr-drift1 { to { transform: translate(18%, 22%) scale(1.15); } }
+@keyframes wr-drift2 { to { transform: translate(-20%, -16%) scale(1.2); } }
+@keyframes wr-drift3 { to { transform: translate(-30%, 20%) scale(.8); } }
+.wr-grain { position: absolute; inset: -50%; z-index: 5; pointer-events: none; opacity: .09; mix-blend-mode: overlay;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+    animation: wr-grain 1s steps(4) infinite; }
+@keyframes wr-grain { 25% { transform: translate(-4%, 3%); } 50% { transform: translate(3%, -5%); } 75% { transform: translate(-2%, -2%); } }
+
+/* Story chrome */
+.wr-bars { position: absolute; top: 12px; left: 12px; right: 12px; display: flex; gap: 4px; z-index: 20; }
+.wr-bars i { flex: 1; height: 3px; border-radius: 3px; background: rgba(255,255,255,.28); overflow: hidden; }
+.wr-bars i b { display: block; height: 100%; width: 0; background: #fff; }
+.wr-bars i.done b { width: 100%; }
+.wr-top { position: absolute; top: 24px; left: 16px; right: 12px; display: flex; align-items: center; gap: 8px; z-index: 20; font-size: 13px; font-weight: 600; letter-spacing: .02em; }
+.wr-top .wr-brand { display: flex; align-items: center; gap: 8px; opacity: .9; }
+.wr-top .wr-brand i { width: 22px; height: 22px; border-radius: 50%; background: conic-gradient(var(--a), var(--b), var(--c), var(--d), var(--a)); animation: wr-spin 6s linear infinite; }
+@keyframes wr-spin { to { transform: rotate(1turn); } }
+.wr-icon { margin-left: auto; width: 36px; height: 36px; border-radius: 50%; border: 0; background: rgba(0,0,0,.25); display: grid; place-items: center; cursor: pointer; }
+.wr-icon + .wr-icon { margin-left: 0; }
+.wr-icon:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.wr-tap { position: absolute; top: 70px; bottom: 0; z-index: 10; background: none; border: 0; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.wr-tap.prev { left: 0; width: 32%; } .wr-tap.next { right: 0; width: 68%; }
+.wr-tap:focus-visible { outline: none; }
+
+/* Slides */
+.wr-slide { position: absolute; inset: 0; padding: 92px 28px 40px; display: flex; flex-direction: column; justify-content: center; opacity: 0; visibility: hidden; transition: opacity 500ms ease, visibility 0s 500ms; z-index: 6; pointer-events: none; }
+/* The shown slide sits above the tap zones but lets clicks through, except on its buttons. */
+.wr-slide.on { opacity: 1; visibility: visible; transition: opacity 500ms ease; z-index: 11; }
+.wr-slide.on .wr-act { pointer-events: auto; }
+.wr-k { font-size: 14px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; opacity: .85; margin: 0 0 14px; }
+.wr-h { font-size: clamp(30px, 8.6cqw, 46px); line-height: 1.02; font-weight: 800; letter-spacing: -.035em; margin: 0 0 14px; }
+.wr-huge { font-size: clamp(64px, 24cqw, 132px); line-height: .9; font-weight: 900; letter-spacing: -.06em; margin: 0; font-variant-numeric: tabular-nums; }
+.wr-unit { font-size: .32em; letter-spacing: -.02em; font-weight: 800; margin-left: .15em; }
+.wr-p { font-size: 18px; line-height: 1.4; font-weight: 500; margin: 14px 0 0; max-width: 30ch; opacity: .92; }
+.wr-stage { container-type: inline-size; }
+
+/* Entrances: each [data-in] element waits for its slide, then lands in turn. */
+.wr-slide [data-in] { opacity: 0; transform: translateY(28px); }
+.wr-slide.on [data-in] { animation: wr-in 760ms cubic-bezier(.2,.9,.2,1.15) forwards; animation-delay: calc(var(--i, 0) * 140ms + 120ms); }
+.wr-slide.on [data-in="pop"] { animation-name: wr-pop; }
+.wr-slide.on [data-in="left"] { animation-name: wr-left; }
+.wr-slide.on [data-in="spin"] { animation-name: wr-spinin; }
+@keyframes wr-in { to { opacity: 1; transform: none; } }
+@keyframes wr-pop { 0% { opacity: 0; transform: scale(.4) rotate(-6deg); } 70% { opacity: 1; transform: scale(1.06) rotate(1deg); } 100% { opacity: 1; transform: none; } }
+@keyframes wr-left { from { opacity: 0; transform: translateX(-60px); } to { opacity: 1; transform: none; } }
+@keyframes wr-spinin { from { opacity: 0; transform: rotate(-200deg) scale(.3); } to { opacity: 1; transform: none; } }
+
+/* Intro */
+.wr-intro-year { font-size: clamp(96px, 38cqw, 210px); font-weight: 900; letter-spacing: -.07em; line-height: .82; margin: 0;
+    background: linear-gradient(100deg, var(--b), var(--e), var(--c), var(--b)); background-size: 300% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; animation: wr-sheen 5s linear infinite; }
+@keyframes wr-sheen { to { background-position: -300% 0; } }
+.wr-loading { font-size: 15px; margin-top: 22px; display: flex; align-items: center; gap: 10px; opacity: .85; }
+.wr-loading i { width: 8px; height: 8px; border-radius: 50%; background: currentColor; animation: wr-bounce 900ms ease-in-out infinite; }
+.wr-loading i:nth-child(2) { animation-delay: 120ms; } .wr-loading i:nth-child(3) { animation-delay: 240ms; }
+@keyframes wr-bounce { 50% { transform: translateY(-8px); opacity: .4; } }
+
+/* Earth orbit */
+.wr-orbit { position: relative; width: 62%; aspect-ratio: 1; margin: 26px auto 0; }
+.wr-orbit .earth { position: absolute; inset: 22%; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #7fe7ff, #1f6fd1 55%, #0b2f6e); box-shadow: inset -14px -10px 30px rgba(0,0,0,.45), 0 0 40px rgba(127,231,255,.35); }
+.wr-orbit svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; transform: rotate(-90deg); }
+.wr-orbit circle.track { fill: none; stroke: rgba(255,255,255,.18); stroke-width: 2; }
+.wr-orbit circle.run { fill: none; stroke: var(--b); stroke-width: 5; stroke-linecap: round; stroke-dasharray: 0 1000; }
+.wr-orbit .laps { position: absolute; bottom: -6px; right: -4px; font-weight: 900; font-size: 26px; background: var(--b); color: var(--ink); padding: 4px 12px; border-radius: 999px; transform: rotate(-6deg); }
+
+/* Month bars */
+.wr-months { display: grid; grid-template-columns: repeat(12, 1fr); align-items: end; gap: 6px; height: 46%; margin-top: 18px; }
+.wr-months div { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 100%; gap: 6px; }
+.wr-months b { width: 100%; border-radius: 6px 6px 3px 3px; background: rgba(255,255,255,.55); height: 0; transition: height 900ms cubic-bezier(.2,.9,.2,1.1); }
+.wr-months .best b { background: var(--b); box-shadow: 0 0 24px color-mix(in srgb, var(--b) 60%, transparent); }
+.wr-months span { font-size: 11px; font-weight: 700; opacity: .8; }
+
+/* Day grid */
+.wr-days { display: grid; grid-template-columns: repeat(21, 1fr); gap: 3px; margin-top: 22px; }
+.wr-days i { aspect-ratio: 1; border-radius: 2px; background: rgba(255,255,255,.14); transition: background 200ms, transform 300ms; }
+.wr-days i.on { background: var(--b); }
+
+/* Lists */
+.wr-list { list-style: none; margin: 18px 0 0; padding: 0; display: grid; gap: 12px; }
+.wr-list li { display: grid; grid-template-columns: 44px 1fr; align-items: center; gap: 12px; }
+.wr-list .n { font-size: 34px; font-weight: 900; letter-spacing: -.05em; line-height: 1; }
+.wr-list .t { font-size: 20px; font-weight: 800; letter-spacing: -.02em; line-height: 1.1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wr-list .s { font-size: 13px; font-weight: 600; opacity: .75; display: block; margin-top: 2px; }
+.wr-list li:first-child .t { font-size: 26px; }
+.wr-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 18px; }
+.wr-chips span { padding: 7px 13px; border-radius: 999px; background: rgba(255,255,255,.16); font-weight: 700; font-size: 15px; }
+.wr-chips span.new { background: var(--b); color: var(--ink); }
+.wr-chips span.new::after { content: ' new'; font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: .08em; vertical-align: 2px; }
+.wr-trio { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 22px; }
+.wr-trio div { background: rgba(0,0,0,.2); border-radius: 16px; padding: 14px 12px; }
+.wr-trio b { display: block; font-size: 34px; font-weight: 900; letter-spacing: -.05em; line-height: 1; }
+.wr-trio span { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; opacity: .8; }
+
+/* Modes */
+.wr-modes { display: grid; gap: 12px; margin-top: 20px; }
+.wr-mode { display: grid; grid-template-columns: 84px 1fr auto; align-items: center; gap: 10px; font-weight: 700; }
+.wr-mode .bar { height: 14px; border-radius: 8px; background: rgba(0,0,0,.25); overflow: hidden; }
+.wr-mode .bar b { display: block; height: 100%; width: 0; border-radius: 8px; background: var(--paper); transition: width 1100ms cubic-bezier(.2,.9,.2,1); }
+.wr-mode:first-child .bar b { background: var(--b); }
+.wr-mode em { font-style: normal; font-size: 13px; opacity: .85; font-variant-numeric: tabular-nums; }
+.wr-persona { margin-top: 26px; padding: 16px 18px; border-radius: 18px; background: var(--paper); color: var(--ink); }
+.wr-persona small { font-size: 11px; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; opacity: .6; }
+.wr-persona strong { display: block; font-size: 28px; font-weight: 900; letter-spacing: -.04em; line-height: 1.05; margin: 4px 0; }
+
+/* Plane */
+.wr-arc { width: 100%; height: 130px; margin-top: 18px; overflow: visible; }
+.wr-arc path { fill: none; stroke: rgba(255,255,255,.4); stroke-width: 2; stroke-dasharray: 6 8; }
+.wr-arc .plane { offset-path: path("M 10 110 Q 160 -40 310 110"); offset-distance: 0%; offset-rotate: auto; }
+.wr-slide.on .wr-arc .plane { animation: wr-fly 3.2s cubic-bezier(.45,.05,.3,1) 400ms forwards; }
+@keyframes wr-fly { to { offset-distance: 100%; } }
+
+/* Summary card */
+.wr-card { background: var(--paper); color: var(--ink); border-radius: 22px; padding: 20px; box-shadow: 0 20px 60px rgba(0,0,0,.35); }
+.wr-card h3 { margin: 0 0 12px; font-size: 26px; font-weight: 900; letter-spacing: -.04em; line-height: 1; }
+.wr-card h3 span { background: linear-gradient(90deg, var(--a), var(--d)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.wr-card dl { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 14px; margin: 0; }
+.wr-card dt { font-size: 11px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; opacity: .55; }
+.wr-card dd { margin: 2px 0 0; font-size: 22px; font-weight: 900; letter-spacing: -.04em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wr-actions { display: flex; gap: 10px; margin-top: 18px; flex-wrap: wrap; position: relative; z-index: 12; }
+.wr-btn { padding: 12px 18px; border-radius: 999px; border: 0; font-weight: 800; font-size: 15px; cursor: pointer; text-decoration: none; background: var(--paper); color: var(--ink); }
+.wr-btn.ghost { background: rgba(0,0,0,.28); color: var(--paper); }
+.wr-btn:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+
+.wr-paused .wr-bars i.now b { animation-play-state: paused !important; }
+.wr-bars i.now b { animation: wr-fill var(--dur) linear forwards; }
+@keyframes wr-fill { to { width: 100%; } }
+.wr-hint { position: absolute; bottom: 14px; left: 0; right: 0; text-align: center; font-size: 12px; opacity: .6; z-index: 20; pointer-events: none; }
+
+@media (prefers-reduced-motion: reduce) {
+    .wr-blob, .wr-grain, .wr-top .wr-brand i, .wr-intro-year { animation: none !important; }
+    .wr-slide.on [data-in] { animation: wr-fade 400ms ease forwards !important; transform: none; }
+    @keyframes wr-fade { from { opacity: 0; } to { opacity: 1; } }
+    .wr-slide.on .wr-arc .plane { animation: none; offset-distance: 100%; }
+}
+</style>
+</head>
+<body>
+<div class="wr" id="wr" data-year="{{ year }}" data-api="{% url 'tracker:wrapped_api' year %}" data-home="{% url 'tracker:map' %}" data-stats="{% url 'tracker:stats' %}">
+    <div class="wr-stage" id="wr-stage" role="region" aria-roledescription="story" aria-label="Your {{ year }} in Roamly">
+        <i class="wr-blob b1"></i><i class="wr-blob b2"></i><i class="wr-blob b3"></i>
+        <div class="wr-grain" aria-hidden="true"></div>
+        <div class="wr-bars" id="wr-bars" aria-hidden="true"></div>
+        <div class="wr-top">
+            <span class="wr-brand"><i aria-hidden="true"></i>Roamly Wrapped</span>
+            <button type="button" class="wr-icon" id="wr-pause" aria-label="Pause" title="Pause (Space)">
+                <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path id="wr-pause-ico" d="M3 1h3v12H3zM8 1h3v12H8z" fill="currentColor"/></svg>
+            </button>
+            <a class="wr-icon" id="wr-close" href="{% url 'tracker:map' %}" aria-label="Close" title="Close (Esc)">
+                <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M2 2l10 10M12 2 2 12" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+            </a>
+        </div>
+        <button type="button" class="wr-tap prev" id="wr-prev" aria-label="Previous slide"></button>
+        <button type="button" class="wr-tap next" id="wr-next" aria-label="Next slide"></button>
+        <div id="wr-slides" aria-live="polite">
+            <section class="wr-slide on" data-bg="#1a1033" data-blobs="#ff5a36,#7c5cff,#1ec8a5">
+                <p class="wr-k" data-in style="--i:0">Your year in places</p>
+                <p class="wr-intro-year" data-in="pop" style="--i:1">{{ year }}</p>
+                <h1 class="wr-h" data-in style="--i:2">Let's look back at everywhere you went.</h1>
+                <div class="wr-loading" id="wr-loading" data-in style="--i:3"><i></i><i></i><i></i><span>Counting your year</span></div>
+            </section>
+        </div>
+        <div class="wr-hint" id="wr-hint">Tap to continue</div>
+    </div>
+</div>
+<script>
+(function () {
+    'use strict';
+    const root = document.getElementById('wr');
+    const stage = document.getElementById('wr-stage');
+    const slidesEl = document.getElementById('wr-slides');
+    const barsEl = document.getElementById('wr-bars');
+    const calm = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const YEAR = root.dataset.year;
+    const MONTHS = ['J', 'F', 'M', 'A', 'M', 'J', 'J', 'A', 'S', 'O', 'N', 'D'];
+    const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+    const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    const fmt = (n, d) => Number(n || 0).toLocaleString(undefined, { maximumFractionDigits: d || 0 });
+
+    let slides = [], idx = 0, timer = 0, paused = false, data = null, started = 0, remain = 0;
+    const DUR = 7000;
+
+    function slide(bg, blobs, html, onShow) {
+        const s = document.createElement('section');
+        s.className = 'wr-slide';
+        s.dataset.bg = bg; s.dataset.blobs = blobs;
+        s.innerHTML = html;
+        s._onShow = onShow || null;
+        slidesEl.appendChild(s);
+        return s;
+    }
+    // Count a number up from zero (data-count on the element, data-dec decimals).
+    function countUp(scope) {
+        scope.querySelectorAll('[data-count]').forEach((el) => {
+            const to = parseFloat(el.dataset.count) || 0, dec = parseInt(el.dataset.dec || '0', 10);
+            if (calm) { el.textContent = fmt(to, dec); return; }
+            const t0 = performance.now(), len = 1600;
+            const step = (t) => {
+                const p = Math.min(1, (t - t0) / len), e = 1 - Math.pow(1 - p, 4);
+                el.textContent = fmt(to * e, dec);
+                if (p < 1) requestAnimationFrame(step);
+            };
+            el.textContent = fmt(0, dec);
+            setTimeout(() => requestAnimationFrame(step), 300);
+        });
+    }
+
+    function build(d) {
+        const u = d.unit || 'km';
+        const add = [];
+        if (d.empty) {
+            add.push(slide('#1b1b2b', '#7c5cff,#2b7fff,#ff7ac6',
+                '<p class="wr-k" data-in>' + esc(YEAR) + '</p><h2 class="wr-h" data-in style="--i:1">No tracks this year yet.</h2><p class="wr-p" data-in style="--i:2">Once your phone or logger sends points in ' + esc(YEAR) + ', your recap will fill up here.</p>'
+                + '<div class="wr-actions wr-act" data-in style="--i:3"><a class="wr-btn" href="' + esc(root.dataset.home) + '">Open Roamly</a></div>'));
+            return add;
+        }
+        // 1. Distance
+        add.push(slide('#ff5a36', '#ffd23f,#ff7ac6,#7c5cff',
+            '<p class="wr-k" data-in>' + (d.name ? esc(d.name) + ', you' : 'You') + ' covered</p>'
+            + '<p class="wr-huge" data-in="pop" style="--i:1"><span data-count="' + d.distance + '">0</span><span class="wr-unit">' + esc(u) + '</span></p>'
+            + '<div class="wr-orbit" data-in style="--i:2"><div class="earth"></div><svg viewBox="0 0 100 100"><circle class="track" cx="50" cy="50" r="46"/><circle class="run" id="wr-run" cx="50" cy="50" r="46"/></svg>'
+            + (d.earth_laps >= 0.01 ? '<span class="laps">' + (d.earth_laps >= 1 ? fmt(d.earth_laps, 1) + '×' : fmt(d.earth_laps * 100) + '%') + '</span>' : '') + '</div>'
+            + '<p class="wr-p" data-in style="--i:3">' + (d.earth_laps >= 1 ? 'That is ' + fmt(d.earth_laps, 1) + ' times around the Earth.' : 'That is ' + fmt(d.earth_laps * 100) + '% of the way around the Earth.') + '</p>',
+            (s) => {
+                countUp(s);
+                const run = s.querySelector('#wr-run'); if (!run) return;
+                const c = 2 * Math.PI * 46, frac = Math.max(0.02, Math.min(1, d.earth_laps));
+                run.style.transition = 'none'; run.style.strokeDasharray = '0 ' + c;
+                requestAnimationFrame(() => requestAnimationFrame(() => {
+                    run.style.transition = calm ? 'none' : 'stroke-dasharray 2200ms cubic-bezier(.3,.8,.2,1) 500ms';
+                    run.style.strokeDasharray = (c * frac) + ' ' + c;
+                }));
+            }));
+        // 2. Months
+        if (d.best_month != null) {
+            const max = Math.max.apply(null, d.months) || 1;
+            let bars = '';
+            d.months.forEach((v, i) => { bars += '<div class="' + (i === d.best_month ? 'best' : '') + '"><b data-h="' + Math.max(2, (v / max) * 100) + '"></b><span>' + MONTHS[i] + '</span></div>'; });
+            add.push(slide('#1ec8a5', '#2b7fff,#ffd23f,#1a8f73',
+                '<p class="wr-k" data-in>Your biggest month</p><h2 class="wr-h" data-in style="--i:1">' + MONTH_NAMES[d.best_month] + ' had you moving.</h2>'
+                + '<p class="wr-p" data-in style="--i:2"><b>' + fmt(d.months[d.best_month]) + ' ' + esc(u) + '</b> in a single month.</p>'
+                + '<div class="wr-months" data-in style="--i:3">' + bars + '</div>',
+                (s) => {
+                    const bs = s.querySelectorAll('.wr-months b');
+                    bs.forEach((b) => { b.style.transition = 'none'; b.style.height = '0'; });
+                    requestAnimationFrame(() => requestAnimationFrame(() => bs.forEach((b, i) => {
+                        b.style.transition = calm ? 'none' : 'height 900ms cubic-bezier(.2,.9,.2,1.1) ' + (600 + i * 70) + 'ms';
+                        b.style.height = b.dataset.h + '%';
+                    })));
+                }));
+        }
+        // 3. Days out
+        {
+            let cells = '';
+            const marks = new Set(d.day_marks || []);
+            for (let i = 0; i < d.days_in_year; i++) cells += '<i data-d="' + i + '"' + '></i>';
+            const big = d.biggest_day;
+            const bigDate = big ? new Date(big.date + 'T12:00:00').toLocaleDateString(undefined, { month: 'long', day: 'numeric' }) : '';
+            add.push(slide('#7c5cff', '#ff7ac6,#2b7fff,#ffd23f',
+                '<p class="wr-k" data-in>Days on the move</p><p class="wr-huge" data-in="pop" style="--i:1"><span data-count="' + d.active_days + '">0</span><span class="wr-unit">/ ' + d.days_in_year + '</span></p>'
+                + '<div class="wr-days" data-in style="--i:2">' + cells + '</div>'
+                + (big ? '<p class="wr-p" data-in style="--i:3">Your biggest day was <b>' + esc(bigDate) + '</b>: ' + fmt(big.distance) + ' ' + esc(u) + ' in one go.</p>' : ''),
+                (s) => {
+                    countUp(s);
+                    const cs = s.querySelectorAll('.wr-days i');
+                    cs.forEach((c) => c.classList.remove('on'));
+                    const list = Array.from(marks).sort((a, b) => a - b);
+                    if (calm) { list.forEach((i) => cs[i] && cs[i].classList.add('on')); return; }
+                    const per = Math.max(1, Math.ceil(list.length / 60));
+                    let k = 0;
+                    const tick = () => {
+                        if (!s.classList.contains('on')) return;
+                        for (let j = 0; j < per && k < list.length; j++, k++) { const c = cs[list[k]]; if (c) c.classList.add('on'); }
+                        if (k < list.length) setTimeout(tick, 28);
+                    };
+                    setTimeout(tick, 700);
+                }));
+        }
+        // 4. Countries
+        if (d.country_count) {
+            const isNew = new Set(d.new_countries || []);
+            const chips = (d.countries || []).map((c, i) => '<span data-in="pop" style="--i:' + (3 + Math.min(i, 12) * 0.5) + '" class="' + (isNew.has(c) ? 'new' : '') + '">' + esc(c) + '</span>').join('');
+            add.push(slide('#2b7fff', '#1ec8a5,#7c5cff,#ffd23f',
+                '<p class="wr-k" data-in>Passport check</p><p class="wr-huge" data-in="pop" style="--i:1"><span data-count="' + d.country_count + '">0</span></p>'
+                + '<h2 class="wr-h" data-in style="--i:2">' + (d.country_count === 1 ? 'country' : 'countries') + (d.new_countries && d.new_countries.length ? ', ' + d.new_countries.length + ' of them new to you' : '') + '.</h2>'
+                + '<div class="wr-chips">' + chips + '</div>', countUp));
+        }
+        // 5. Towns
+        add.push(slide('#ffd23f', '#ff5a36,#ff7ac6,#fff1b8',
+            '<div style="color:#0b0b12"><p class="wr-k" data-in>Dots on the map</p><h2 class="wr-h" data-in style="--i:1">You turned up in a lot of places.</h2>'
+            + '<div class="wr-trio"><div data-in="pop" style="--i:2;background:rgba(0,0,0,.08)"><b data-count="' + d.cities + '">0</b><span>towns</span></div>'
+            + '<div data-in="pop" style="--i:3;background:rgba(0,0,0,.08)"><b data-count="' + d.states + '">0</b><span>regions</span></div>'
+            + '<div data-in="pop" style="--i:4;background:rgba(0,0,0,.08)"><b data-count="' + d.country_count + '">0</b><span>countries</span></div></div>'
+            + '<p class="wr-p" data-in style="--i:5">From <b data-count="' + d.points + '">0</b> location fixes.</p></div>', countUp));
+        // 6. Top towns
+        if (d.top_cities && d.top_cities.length) {
+            add.push(slide('#ff7ac6', '#7c5cff,#ff5a36,#ffd23f',
+                '<p class="wr-k" data-in>Your top towns</p><h2 class="wr-h" data-in style="--i:1">Where your time went.</h2><ol class="wr-list">'
+                + d.top_cities.map((c, i) => '<li data-in="left" style="--i:' + (2 + i) + '"><span class="n">' + (i + 1) + '</span><span class="t">' + esc(c.name) + '<span class="s">' + esc(c.time) + '</span></span></li>').join('') + '</ol>'));
+        }
+        // 7. Top places
+        if (d.top_places && d.top_places.length) {
+            add.push(slide('#16151f', '#ff5a36,#1ec8a5,#7c5cff',
+                '<p class="wr-k" data-in>Your spots</p><h2 class="wr-h" data-in style="--i:1">The places you kept coming back to.</h2><ol class="wr-list">'
+                + d.top_places.map((c, i) => '<li data-in="left" style="--i:' + (2 + i) + '"><span class="n">' + (i + 1) + '</span><span class="t">' + esc(c.name) + '<span class="s">' + esc(c.time) + '</span></span></li>').join('') + '</ol>'));
+        }
+        // 8. Getting around
+        if (d.modes && d.modes.length) {
+            const max = d.modes[0].distance || 1;
+            add.push(slide('#1a8f73', '#1ec8a5,#ffd23f,#2b7fff',
+                '<p class="wr-k" data-in>How you got around</p><h2 class="wr-h" data-in style="--i:1">' + esc(d.modes[0].mode) + ' took you furthest.</h2><div class="wr-modes">'
+                + d.modes.map((m, i) => '<div class="wr-mode" data-in style="--i:' + (2 + i) + '"><span>' + esc(m.mode) + '</span><span class="bar"><b data-w="' + Math.max(3, m.distance / max * 100) + '"></b></span><em>' + fmt(m.distance) + ' ' + esc(u) + '</em></div>').join('') + '</div>'
+                + (d.persona ? '<div class="wr-persona" data-in="spin" style="--i:' + (3 + d.modes.length) + '"><small>Your travel type</small><strong>' + esc(d.persona.title) + '</strong>' + esc(d.persona.line) + '</div>' : ''),
+                (s) => {
+                    const bs = s.querySelectorAll('.wr-mode .bar b');
+                    bs.forEach((b) => { b.style.transition = 'none'; b.style.width = '0'; });
+                    requestAnimationFrame(() => requestAnimationFrame(() => bs.forEach((b, i) => {
+                        b.style.transition = calm ? 'none' : 'width 1100ms cubic-bezier(.2,.9,.2,1) ' + (500 + i * 150) + 'ms';
+                        b.style.width = b.dataset.w + '%';
+                    })));
+                }));
+        }
+        // 9. Flights
+        if (d.flights && d.flights.count) {
+            const f = d.flights;
+            add.push(slide('#0f2a5c', '#2b7fff,#7fe7ff,#7c5cff',
+                '<p class="wr-k" data-in>Up in the air</p><p class="wr-huge" data-in="pop" style="--i:1"><span data-count="' + f.count + '">0</span><span class="wr-unit">' + (f.count === 1 ? 'flight' : 'flights') + '</span></p>'
+                + '<svg class="wr-arc" viewBox="0 0 320 120" data-in style="--i:2"><path d="M 10 110 Q 160 -40 310 110"/><g class="plane"><path d="M-10 0 L10 0 M2 -7 L6 0 L2 7 M-8 -4 L-6 0 L-8 4" stroke="#fff" stroke-width="3" stroke-linecap="round" fill="none"/></g></svg>'
+                + '<p class="wr-p" data-in style="--i:3"><b>' + fmt(f.distance) + ' ' + esc(u) + '</b> flown through ' + f.airports + ' airports.'
+                + (f.longest ? ' The longest: ' + esc(f.longest.from) + ' to ' + esc(f.longest.to) + '.' : '') + '</p>', countUp));
+        }
+        // 10. Journal
+        if (d.journal && d.journal.entries) {
+            const j = d.journal;
+            add.push(slide('#fbf7ef', '#ffd23f,#ff7ac6,#1ec8a5',
+                '<div style="color:#0b0b12"><p class="wr-k" data-in>Dear diary</p><p class="wr-huge" data-in="pop" style="--i:1"><span data-count="' + j.words + '">0</span><span class="wr-unit">words</span></p>'
+                + '<h2 class="wr-h" data-in style="--i:2">across ' + fmt(j.entries) + ' journal ' + (j.entries === 1 ? 'entry' : 'entries') + '.</h2>'
+                + (j.mood ? '<p class="wr-p" data-in style="--i:3">Your most common mood: <b style="font-size:1.6em;vertical-align:-.15em">' + esc(j.mood) + '</b></p>' : '')
+                + (j.favorites ? '<p class="wr-p" data-in style="--i:4">' + j.favorites + ' ' + (j.favorites === 1 ? 'day' : 'days') + ' starred as favourites.</p>' : '') + '</div>', countUp));
+        }
+        // 11. Summary
+        const top = d.top_cities && d.top_cities[0];
+        add.push(slide('#1a1033', '#ff5a36,#7c5cff,#ffd23f',
+            '<div class="wr-card" data-in="pop"><h3>My <span>' + esc(YEAR) + '</span> in Roamly</h3><dl>'
+            + '<div><dt>Distance</dt><dd>' + fmt(d.distance) + ' ' + esc(u) + '</dd></div>'
+            + '<div><dt>Days out</dt><dd>' + fmt(d.active_days) + '</dd></div>'
+            + '<div><dt>Countries</dt><dd>' + fmt(d.country_count) + '</dd></div>'
+            + '<div><dt>Towns</dt><dd>' + fmt(d.cities) + '</dd></div>'
+            + (top ? '<div style="grid-column:1/-1"><dt>Top town</dt><dd>' + esc(top.name) + '</dd></div>' : '')
+            + (d.persona ? '<div style="grid-column:1/-1"><dt>Travel type</dt><dd>' + esc(d.persona.title) + '</dd></div>' : '')
+            + '</dl></div>'
+            + '<div class="wr-actions wr-act" data-in style="--i:2"><button type="button" class="wr-btn" data-act="replay">Watch again</button>'
+            + '<a class="wr-btn ghost" href="' + esc(root.dataset.stats) + '?start=' + YEAR + '-01-01&end=' + YEAR + '-12-31">See it in Stats</a></div>'));
+        return add;
+    }
+
+    function paintBars() {
+        barsEl.innerHTML = slides.map((_, i) => '<i class="' + (i < idx ? 'done' : i === idx ? 'now' : '') + '"><b></b></i>').join('');
+    }
+    function show(i) {
+        idx = Math.max(0, Math.min(slides.length - 1, i));
+        slides.forEach((s, k) => s.classList.toggle('on', k === idx));
+        const s = slides[idx];
+        stage.style.setProperty('--bg', s.dataset.bg);
+        const blobs = (s.dataset.blobs || '').split(',');
+        ['--b1', '--b2', '--b3'].forEach((v, k) => blobs[k] && stage.style.setProperty(v, blobs[k]));
+        // Restart this slide's entrances.
+        s.querySelectorAll('[data-in]').forEach((el) => { el.style.animation = 'none'; el.offsetWidth; el.style.animation = ''; });
+        if (s._onShow) s._onShow(s);
+        paintBars();
+        document.getElementById('wr-hint').style.display = idx === 0 && data ? '' : 'none';
+        schedule(DUR);
+    }
+    function schedule(ms) {
+        clearTimeout(timer);
+        remain = ms; started = performance.now();
+        if (paused || !data || idx >= slides.length - 1) return;
+        timer = setTimeout(() => show(idx + 1), ms);
+    }
+    function setPaused(p) {
+        if (p === paused) return;
+        paused = p;
+        root.classList.toggle('wr-paused', p);
+        const ico = document.getElementById('wr-pause-ico'), btn = document.getElementById('wr-pause');
+        ico.setAttribute('d', p ? 'M3 1l10 6-10 6z' : 'M3 1h3v12H3zM8 1h3v12H8z');
+        btn.setAttribute('aria-label', p ? 'Play' : 'Pause');
+        if (p) { clearTimeout(timer); remain = Math.max(0, remain - (performance.now() - started)); }
+        else schedule(remain || DUR);
+    }
+
+    document.documentElement.style.setProperty('--dur', DUR + 'ms');
+    slides = Array.from(slidesEl.children);
+    paintBars();
+    stage.style.setProperty('--bg', slides[0].dataset.bg);
+
+    document.getElementById('wr-next').addEventListener('click', () => { if (data) show(idx + 1); });
+    document.getElementById('wr-prev').addEventListener('click', () => show(idx - 1));
+    document.getElementById('wr-pause').addEventListener('click', () => setPaused(!paused));
+    // Press and hold anywhere on the story to pause, like a story reel.
+    let holdT = 0, held = false;
+    stage.addEventListener('pointerdown', (e) => {
+        if (e.target.closest('.wr-icon, .wr-btn')) return;
+        held = false;
+        holdT = setTimeout(() => { held = true; setPaused(true); }, 260);
+    });
+    const release = () => {
+        clearTimeout(holdT);
+        if (held) setPaused(false);
+    };
+    stage.addEventListener('pointerup', release);
+    stage.addEventListener('pointercancel', release);
+    // The click that ends a hold must not also change the slide.
+    stage.addEventListener('click', (e) => { if (held) { held = false; e.stopPropagation(); } }, true);
+    slidesEl.addEventListener('click', (e) => {
+        const b = e.target.closest('[data-act="replay"]');
+        if (b) { e.stopPropagation(); setPaused(false); show(1); }
+    });
+    document.addEventListener('keydown', (e) => {
+        if (e.key === 'ArrowRight') { if (data) show(idx + 1); }
+        else if (e.key === 'ArrowLeft') show(idx - 1);
+        else if (e.key === ' ') { e.preventDefault(); setPaused(!paused); }
+        else if (e.key === 'Escape') window.location.href = document.getElementById('wr-close').href;
+    });
+    document.addEventListener('visibilitychange', () => { if (document.hidden) setPaused(true); });
+
+    fetch(root.dataset.api, { credentials: 'same-origin', headers: { Accept: 'application/json' } })
+        .then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); })
+        .then((d) => {
+            data = d;
+            build(d);
+            slides = Array.from(slidesEl.children);
+            const l = document.getElementById('wr-loading');
+            if (l) l.innerHTML = '<span>Tap to begin, or wait a moment.</span>';
+            show(0);
+        })
+        .catch(() => {
+            const l = document.getElementById('wr-loading');
+            if (l) l.innerHTML = '<span>Your year could not be counted just now.</span> <button type="button" class="wr-btn ghost wr-act" style="pointer-events:auto;position:relative;z-index:12" onclick="location.reload()">Try again</button>';
+        });
+})();
+</script>
+</body>
+</html>
