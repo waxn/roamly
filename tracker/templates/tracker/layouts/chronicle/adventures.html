@@ -530,9 +530,9 @@ html[data-layout="chronicle"] .lx-ch-adv-photopreview img { width: 44px; height:
         <div class="lx-ch-adv-vp-sec">
             <div class="lx-ch-adv-vp-h">Track</div>
             <label class="lx-ch-adv-sw">Route line<input type="checkbox" class="lx-ch-adv-switch" data-pref="roamly_connect_lines"></label>
-            <label class="lx-ch-adv-sw">Heatmap<input type="checkbox" class="lx-ch-adv-switch" data-pref="roamly_show_heatmap"></label>
+            <label class="lx-ch-adv-sw">Heatmap<input type="checkbox" class="lx-ch-adv-switch" data-pref="roamly_ch_adv_heat"></label>
             <label class="lx-ch-adv-sw">Location dots<input type="checkbox" class="lx-ch-adv-switch" data-pref="roamly_ch_adv_dots"></label>
-            <label class="lx-ch-adv-sw">Colour points by speed<input type="checkbox" class="lx-ch-adv-switch" data-pref="roamly_speed_gradient"></label>
+            <label class="lx-ch-adv-sw">Colour track by speed<input type="checkbox" class="lx-ch-adv-switch" data-pref="roamly_speed_gradient"></label>
             <div class="lx-ch-adv-vp-h" style="margin-top:12px">Point size</div>
             <div class="lx-ch-seg" role="group" aria-label="Point size">
                 <button type="button" data-act="vp-size" data-v="small" aria-pressed="false">Small</button>
@@ -1538,14 +1538,15 @@ html[data-layout="chronicle"] .lx-ch-adv-photopreview img { width: 44px; height:
     function mapPrefs() {
         return {
             speed: storeGet('roamly_speed_gradient', 'on') === 'on',
-            heat: storeGet('roamly_show_heatmap', 'on') === 'on',
+            // Drawn like the Timeline by default: the route line coloured by speed, no heatmap, no dots.
+            heat: storeGet('roamly_ch_adv_heat', 'off') === 'on',
             line: storeGet('roamly_connect_lines', 'on') === 'on',
             dots: DOT_SIZES[storeGet('roamly_dot_size', 'medium')] || DOT_SIZES.medium,
             heatArgs: HEAT_INTENSITY[storeGet('roamly_heatmap_intensity', 'medium')] || HEAT_INTENSITY.medium,
             lineGapMs: (parseInt(storeGet('roamly_line_gap_minutes', '20'), 10) || 20) * 60 * 1000,
             detailZoom: parseInt(storeGet('roamly_detail_zoom', '8'), 10) || 8,
             globe: storeGet('roamly_globe', 'off') === 'on',
-            dotsOn: storeGet('roamly_ch_adv_dots', 'on') === 'on',
+            dotsOn: storeGet('roamly_ch_adv_dots', 'off') === 'on',
             pins: storeGet('roamly_ch_adv_pins', 'on') === 'on',
             members: storeGet('roamly_ch_adv_members', 'on') === 'on'
         };
@@ -1585,7 +1586,7 @@ html[data-layout="chronicle"] .lx-ch-adv-photopreview img { width: 44px; height:
         const p = mapPrefs();
         document.querySelectorAll('#adv-viewpop [data-pref]').forEach((el) => {
             const key = el.dataset.pref;
-            el.checked = key === 'roamly_connect_lines' ? p.line : key === 'roamly_show_heatmap' ? p.heat : key === 'roamly_ch_adv_dots' ? p.dotsOn : key === 'roamly_ch_adv_pins' ? p.pins : key === 'roamly_ch_adv_members' ? p.members : p.speed;
+            el.checked = key === 'roamly_connect_lines' ? p.line : key === 'roamly_ch_adv_heat' ? p.heat : key === 'roamly_ch_adv_dots' ? p.dotsOn : key === 'roamly_ch_adv_pins' ? p.pins : key === 'roamly_ch_adv_members' ? p.members : p.speed;
         });
         document.querySelectorAll('#adv-viewpop [data-act="vp-proj"]').forEach((b) => b.setAttribute('aria-pressed', (b.dataset.v === 'on') === p.globe ? 'true' : 'false'));
         const size = storeGet('roamly_dot_size', 'medium');
@@ -1767,6 +1768,39 @@ html[data-layout="chronicle"] .lx-ch-adv-photopreview img { width: 44px; height:
         st.layers.filter((l) => l.id.indexOf('member-') === 0 || TRIP_LAYERS.indexOf(l.id) >= 0).forEach((l) => { if (tripMap.getLayer(l.id)) tripMap.removeLayer(l.id); });
         Object.keys(st.sources || {}).filter((id) => id.indexOf('member-') === 0 || ['adv-pts', 'adv-line', 'adv-ends', 'place-circles', 'place-markers'].indexOf(id) >= 0).forEach((id) => { if (tripMap.getSource(id)) tripMap.removeSource(id); });
     }
+    // The Timeline's speed ramp (m/s): the primary colour when still, then blue, green, amber, red.
+    function speedColor(v, primary) {
+        const stops = [[1, [59, 130, 246]], [5, [34, 197, 94]], [15, [245, 158, 11]], [30, [239, 68, 68]]];
+        if (!(v > 1)) return primary;
+        if (v >= 30) return 'rgb(239,68,68)';
+        for (let i = 1; i < stops.length; i++) {
+            if (v <= stops[i][0]) {
+                const lo = stops[i - 1], hi = stops[i], t = (v - lo[0]) / (hi[0] - lo[0]);
+                const m = (k) => Math.round(lo[1][k] + (hi[1][k] - lo[1][k]) * t);
+                return 'rgb(' + m(0) + ',' + m(1) + ',' + m(2) + ')';
+            }
+        }
+        return primary;
+    }
+    function metresBetween(a, b) {
+        const R = 6371000, rad = Math.PI / 180;
+        const dLat = (b.lat - a.lat) * rad, dLon = (b.lng - a.lng) * rad;
+        const h = Math.sin(dLat / 2) ** 2 + Math.cos(a.lat * rad) * Math.cos(b.lat * rad) * Math.sin(dLon / 2) ** 2;
+        return 2 * R * Math.asin(Math.min(1, Math.sqrt(h)));
+    }
+    // One two-point segment per pair of fixes, each carrying its speed colour (gaps are skipped).
+    function speedSegments(locs, gapMs, primary) {
+        const feats = [];
+        for (let i = 1; i < locs.length; i++) {
+            const a = locs[i - 1], b = locs[i];
+            const dt = (new Date(b.timestamp) - new Date(a.timestamp)) / 1000;
+            if (dt * 1000 > gapMs) continue;
+            let sp = typeof b.speed === 'number' && b.speed > 0 ? b.speed : 0;
+            if (!sp && dt > 0) sp = metresBetween(a, b) / dt;
+            feats.push({ type: 'Feature', properties: { color: speedColor(sp, primary) }, geometry: { type: 'LineString', coordinates: [[a.lng, a.lat], [b.lng, b.lat]] } });
+        }
+        return feats;
+    }
     function lineSegments(locs, gapMs) {
         const feats = []; let seg = [[locs[0].lng, locs[0].lat]];
         for (let i = 1; i < locs.length; i++) {
@@ -1790,11 +1824,12 @@ html[data-layout="chronicle"] .lx-ch-adv-photopreview img { width: 44px; height:
                 paint: { 'heatmap-intensity': ['interpolate', ['linear'], ['zoom']].concat(p.heatArgs), 'heatmap-radius': ['interpolate', ['linear'], ['zoom'], 0, 6, 13, 26], 'heatmap-opacity': ['interpolate', ['linear'], ['zoom'], 0, 0.75, 11, 0.6, 13, 0.1], 'heatmap-color': HEAT_COLOR } });
         }
         if (p.line && locs.length > 1) {
-            const lf = lineSegments(locs, p.lineGapMs);
+            // The Timeline's line: a page-coloured casing under a 3.5px line, coloured by speed when that is on.
+            const lf = p.speed ? speedSegments(locs, p.lineGapMs, c.primary) : lineSegments(locs, p.lineGapMs);
             if (lf.length) {
                 tripMap.addSource('adv-line', { type: 'geojson', data: { type: 'FeatureCollection', features: lf } });
-                tripMap.addLayer({ id: 'adv-line-case', type: 'line', source: 'adv-line', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#000000', 'line-opacity': 0.35, 'line-width': 6 } });
-                tripMap.addLayer({ id: 'adv-line', type: 'line', source: 'adv-line', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': c.primary, 'line-width': 3, 'line-opacity': 0.95 } });
+                tripMap.addLayer({ id: 'adv-line-case', type: 'line', source: 'adv-line', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': tokenColor('--bg', '#14160f'), 'line-opacity': 0.85, 'line-width': 6.5 } });
+                tripMap.addLayer({ id: 'adv-line', type: 'line', source: 'adv-line', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': ['coalesce', ['get', 'color'], c.primary], 'line-width': 3.5 } });
             }
         }
         tripMap.addLayer({ id: 'adv-dots', type: 'circle', source: 'adv-pts', minzoom: p.detailZoom, layout: { visibility: p.dotsOn ? 'visible' : 'none' },
@@ -1802,7 +1837,7 @@ html[data-layout="chronicle"] .lx-ch-adv-photopreview img { width: 44px; height:
         tripMap.addSource('adv-ends', { type: 'geojson', data: { type: 'FeatureCollection', features: [
             { type: 'Feature', geometry: { type: 'Point', coordinates: [locs[0].lng, locs[0].lat] }, properties: { k: 'start' } },
             { type: 'Feature', geometry: { type: 'Point', coordinates: [locs[locs.length - 1].lng, locs[locs.length - 1].lat] }, properties: { k: 'end' } }] } });
-        tripMap.addLayer({ id: 'adv-ends', type: 'circle', source: 'adv-ends', paint: { 'circle-radius': 6, 'circle-color': ['case', ['==', ['get', 'k'], 'start'], tokenColor('--bg', '#1a1a1a'), c.primary], 'circle-stroke-width': 2, 'circle-stroke-color': ['case', ['==', ['get', 'k'], 'start'], c.primary, '#ffffff'] } });
+        tripMap.addLayer({ id: 'adv-ends', type: 'circle', source: 'adv-ends', paint: { 'circle-radius': 5, 'circle-color': ['case', ['==', ['get', 'k'], 'start'], tokenColor('--bg', '#1a1a1a'), c.primary], 'circle-stroke-width': 2, 'circle-stroke-color': ['case', ['==', ['get', 'k'], 'start'], c.primary, tokenColor('--bg', '#1a1a1a')] } });
         renderPlaceMarkers(data.places || []);
         let all = locs.map((l) => [l.lng, l.lat]);
         Object.keys(p.members ? (data.member_locations || {}) : {}).forEach((username, i) => {

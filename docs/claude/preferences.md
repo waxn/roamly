@@ -49,12 +49,13 @@ All stored in `localStorage` with `roamly_` prefix:
 | `roamly_atlas_panel_w` | 360–720 (px) | 440 (Atlas layout: width of the map side panel; saved when you drag or key-resize its edge) |
 | `roamly_hearth_collapsed` | 1 / 0 | 0 (Hearth layout: sidebar collapsed to the 64px icon rail) |
 | `roamly_ch_map_hidden` | 1 / 0 | 0 (Chronicle layout, phone: the map strip above the feed is collapsed) |
-| `roamly_ch_tm_dots` | on / off | off (Chronicle `/timeline/` map: draw every recorded fix of the selected day as a dot, coloured by transport mode; sized by the classic `roamly_dot_size`) |
+| `roamly_ch_tm_dots` | on / off | off (Chronicle `/timeline/` and Journals maps, via the shared `day-map.js`: draw every recorded fix of the selected day as a dot, coloured by transport mode; sized by the classic `roamly_dot_size`) |
 | `roamly_ch_tm_feedw` | px | unset (Chronicle `/timeline/`: width of the day feed, set by dragging the divider; double-click resets) |
 | `roamly_ch_side` | 1 / 0 | 0 (Chronicle layout: sidebar collapsed to the 64px rail) |
 | `roamly_ch_more` | 1 / 0 | 0 (Chronicle sidebar: the More group is open) |
 | `roamly_ch_home_v1` | JSON `{v:2, order, hidden, lg, sm}` (`lg`/`sm` = `{tileId:{x,y,w,h}}` in grid cells; v1 `{order, hidden}` still reads) | default = auto layout (Chronicle Overview) |
 | `roamly_ch_j_info` | 1 / 0 | auto (Chronicle Journals: entry column open) |
 | `roamly_ch_pl_*` | JSON | Chronicle Places caches (detail, sort) |
-| `roamly_ch_adv_*` | string | Chronicle Adventures: `_panel` (`1` = panel folded), `_dots` / `_pins` / `_members` (`on`/`off`, default on) |
+| `roamly_ch_adv_*` | string | Chronicle Adventures: `_panel` (`1` = panel folded), `_pins` / `_members` (`on`/`off`, default on), `_dots` / `_heat` (`on`/`off`, default off: the route is drawn like the Timeline, a speed-coloured line, unless these are switched on; `_heat` replaced the shared `roamly_show_heatmap` here) |
+| `roamly_ch_dt_cols` | JSON | Chronicle Raw data: resized column widths in px, `{"loc:<data-key>": w, "raw:<label>": w}`; double-clicking a header grip removes one |
 | `roamly_ch_date` | YYYY-MM-DD (**sessionStorage**) | unset (Chronicle: the day last selected, so switching sections keeps it; `?d=` wins) |
