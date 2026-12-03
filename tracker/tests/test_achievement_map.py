@@ -147,6 +147,30 @@ def test_towns_outline_the_places_the_snapshot_knows(client, django_user_model):
     assert d['count'] == 2 and d['outlined'] == 1 and d['unmatched'] == 1   # Nowhere has no outline; Sarnia is not US
 
 
+def test_parse_set_reads_one_town_by_name_and_state():
+    from tracker.achievement_map import parse_set, set_label
+    assert parse_set('town:Waldo|Maine') == ('town', 'Waldo|Maine')
+    assert parse_set('town: Waldo | Maine ') == ('town', 'Waldo|Maine')
+    assert parse_set('town:Waldo') is None and parse_set('town:|Maine') is None
+    assert set_label('town', 'Waldo|Maine') == 'Waldo'
+
+
+def test_a_town_set_outlines_just_that_town(client, django_user_model):
+    from tracker.models import Boundary
+    user = _user(django_user_model, 'tw5')
+    Boundary.objects.create(name='Waldo', state='Maine', country_code='US', kind='place',
+                            geom=_square(44.42, -69.18, 44.48, -69.02))
+    Boundary.objects.create(name='Belfast', state='Maine', country_code='US', kind='place',
+                            geom=_square(44.40, -69.00, 44.45, -68.95))
+    _snapshot(user, [_city('Waldo', 'Maine', 120), _city('Belfast', 'Maine', 40)])
+    client.force_login(user)
+    d = client.get('/api/achievements/highlight/towns/?set=' + 'town:Waldo%7CMaine').json()
+    assert d['status'] == 'ready' and d['label'] == 'Waldo'
+    assert [f['properties']['name'] for f in d['towns']['features']] == ['Waldo']
+    page = client.get('/achievements/map/towns/?set=town:Waldo%7CMaine')
+    assert page.status_code == 200 and b'/visits/' in page.content
+
+
 def test_a_town_track_is_only_the_callers_own_points_inside_the_outline(client, django_user_model):
     from tracker.models import Boundary, Device, Location
     user = _user(django_user_model, 'tw2')

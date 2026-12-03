@@ -82,7 +82,7 @@ and Adventures pages (#roamly-basemaps). Layout-agnostic: classes are lx-am-, co
     <div class="lx-am-map" id="am-map" role="application" aria-label="{{ kind_label }} map"></div>
 
     <header class="lx-am-head">
-        <a class="lx-am-back" href="{% url 'tracker:achievements' %}">&lsaquo; Achievements</a>{% if stat_slug %} <a class="lx-am-back" href="{% url 'tracker:achievement_stat' stat_slug %}">What does this mean?</a>{% endif %}
+        {% if from_visits %}<a class="lx-am-back" href="{% url 'tracker:visits' %}">&lsaquo; Visits</a>{% else %}<a class="lx-am-back" href="{% url 'tracker:achievements' %}">&lsaquo; Achievements</a>{% endif %}{% if stat_slug %} <a class="lx-am-back" href="{% url 'tracker:achievement_stat' stat_slug %}">What does this mean?</a>{% endif %}
         <h1>{{ kind_label }}</h1>
         <p class="lx-am-sub" id="am-sub" aria-live="polite">Loading&hellip;</p>
         <ul class="lx-am-legend" id="am-legend" hidden></ul>

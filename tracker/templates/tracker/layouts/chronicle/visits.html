@@ -223,10 +223,30 @@ html[data-layout="chronicle"] main#main-content table tbody tr:hover td { backgr
             });
         } catch (e) { /* the count is garnish */ }
     }
+    // A US town opens the Achievements town map for just that town: its outline lit
+    // on the dark map with your own track inside it. Towns abroad have no outline
+    // there, so they keep the main map link.
+    var US = /^(us|usa|united states( of america)?)$/i;
+    function townLinks(t) {
+        if (t !== 'cities') return;
+        try {
+            document.querySelectorAll('#cities-table tr.vrow').forEach(function (tr) {
+                var td = tr.cells;
+                if (!td || td.length < 3) return;
+                var city = (td[0].textContent || '').trim(), state = (td[1].textContent || '').trim(), cc = (td[2].textContent || '').trim();
+                if (!city || !state || !US.test(cc)) return;
+                var href = '/achievements/map/towns/?set=' + encodeURIComponent('town:' + city + '|' + state);
+                tr.setAttribute('data-href', href);
+                var a = td[0].querySelector('a');
+                if (a) { a.href = href; a.title = 'Show ' + city + ' on the town map'; }
+            });
+        } catch (e) { /* the old map link still works */ }
+    }
     if (typeof window.renderTable === 'function') {
         var orig = window.renderTable;
-        window.renderTable = function (t) { orig(t); paint(); };
+        window.renderTable = function (t) { orig(t); paint(); townLinks(t); };
     }
+    document.addEventListener('DOMContentLoaded', function () { townLinks('cities'); });
 })();
 </script>
 {% endblock %}

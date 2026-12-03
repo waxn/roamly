@@ -175,7 +175,7 @@ def _collector(user):
 
 def parse_set(raw):
     """``'once'`` / ``'top'`` / ``'comeback'`` / ``'letter:A'`` / ``'namesake:Name'`` /
-    ``'boundary:<id>'`` as ``(name, arg)``; ``('', '')`` (every visited town) for
+    ``'boundary:<id>'`` / ``'town:<City>|<State>'`` as ``(name, arg)``; ``('', '')`` (every visited town) for
     nothing, and None for anything unrecognised."""
     raw = (raw or '').strip()[:80]
     if not raw:
@@ -189,6 +189,11 @@ def parse_set(raw):
         return (name, arg.strip())
     if name == 'boundary' and arg.isascii() and arg.isdigit() and len(arg) <= 18:
         return (name, arg)
+    if name == 'town':
+        city, sep, state = arg.partition('|')
+        if sep and city.strip() and state.strip():
+            return (name, f'{city.strip()}|{state.strip()}')
+        return None
     if name in AREA_KINDS and (not arg or (name == 'regions' and len(arg) == 2 and arg.isalpha())):
         return (name, arg.upper())
     if name == 'state' and arg.strip():
@@ -201,7 +206,7 @@ def parse_set(raw):
 def set_label(name, arg):
     return {'': 'Towns visited', 'once': 'Towns visited once', 'top': 'Most-visited towns',
             'comeback': 'Longest comeback', 'letter': f'Towns starting with {arg}',
-            'namesake': f'Towns named {arg}', 'boundary': 'Town',
+            'namesake': f'Towns named {arg}', 'boundary': 'Town', 'town': arg.partition('|')[0],
             'state': arg, 'country': arg}.get(name) or _AREA_LABELS[name]
 
 
@@ -437,6 +442,13 @@ def _town_payload(user, sel=''):
         towns = {key: labelled.get(key, blank)}
         total = 1
         label = b['name']
+    elif name == 'town':
+        # One town by its geocoded name and state (Visits' Cities rows link here).
+        city, _sep, state = arg.partition('|')
+        key = (city, state)
+        towns = {key: labelled.get(key, blank)}
+        total = 1
+        label = city
     elif name:
         picked = select_towns(user, name, arg)
         if picked is None:
@@ -714,6 +726,7 @@ def achievements_map_view(request, kind):
     return render(request, 'tracker/achievements_map.html', {
         'kind': 'towns' if kind in AREA_KINDS else kind, 'kind_label': label,
         'is_towns': kind == 'towns' or kind in AREA_KINDS, 'town_set': sel,
-        'stat_slug': slug_for_map(kind, sel),
+        'stat_slug': '' if sel.startswith('town:') else slug_for_map(kind, sel),
+        'from_visits': sel.startswith('town:'),
         'basemaps': _user_basemaps(request), 'tile_qs': basemaps.carto_qs(),
     })
