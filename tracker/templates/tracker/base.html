@@ -1505,6 +1505,7 @@
         // main nav grouping (content pages, then the Data menu, then Settings last).
         window.__RLY_INTRO__ = {
             pending: {{ INTRO_PENDING|yesno:"true,false" }},
+            csrf: "{{ csrf_token }}",
             steps: [
                 {% if LAYOUT == 'chronicle' %}
                 { url: "{% url 'tracker:layout_timeline' %}", title: "Welcome to Roamly", body: "Everywhere you go, kept as a diary that writes itself. This short tour hops across the pages that matter; use the arrow keys or the buttons, and Esc to leave.",

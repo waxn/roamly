@@ -42,7 +42,10 @@
         } catch (e) { return false; }
     }
     function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+    // The page's token (base.html puts it in the config), else the cookie.
     function csrf() {
+        const c = cfg();
+        if (c && c.csrf) return c.csrf;
         const m = document.cookie.match(/(?:^|;\s*)csrftoken=([^;]+)/);
         return m ? decodeURIComponent(m[1]) : '';
     }
@@ -314,6 +317,9 @@
             active = true;
             ls(K_ACTIVE, '1'); ls(K_STEP, '0'); ls(K_SPOT, '0');
             markSeen();   // once: never auto-starts again, even if this tour is abandoned
+            // A new account lands on /map/ (or its ?next=): begin at the welcome page instead.
+            const first = steps()[0];
+            if (first && first.url !== window.location.pathname) { window.location.href = first.url; return; }
         }
         if (!active) return;
         const all = steps();
