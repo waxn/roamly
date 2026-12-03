@@ -152,15 +152,12 @@
             color: var(--text-muted);
             line-height: 1.45;
         }
-        .road-advanced { margin-top: 1rem; }
-        .road-advanced > summary {
-            cursor: pointer;
-            font-size: 0.8125rem;
-            font-weight: 600;
-            color: var(--text-muted);
-            list-style: none;
-        }
-        .road-advanced > summary::-webkit-details-marker { display: none; }
+        .road-provider-block { margin-top: 1rem; }
+        .road-provider-availability { list-style: none; margin: 0.5rem 0 0; padding: 0; font-size: 0.8125rem; }
+        .road-provider-availability li { padding: 0.15rem 0; color: var(--text-muted); }
+        .road-provider-availability li.ok::before { content: '● '; color: var(--success); }
+        .road-provider-availability li.no::before { content: '○ '; color: var(--text-muted); }
+        .road-provider-availability li.selected { color: var(--text); font-weight: 600; }
         .rg-summary { margin-top: 0.9rem; border: 1px solid var(--border); padding: 0.6rem 0.75rem; }
         .rg-title { font-size: 0.8125rem; font-weight: 600; color: var(--text); margin-bottom: 0.35rem; }
         .rg-section { border-top: 1px solid var(--border); padding: 0.35rem 0; }
@@ -174,9 +171,6 @@
         .rg-count { font-family: var(--font-mono); font-size: 0.75rem; color: var(--text-muted); white-space: nowrap; }
         .rg-arrow { color: var(--primary); }
         .rg-more, .rg-empty { font-size: 0.8125rem; color: var(--text-muted); padding-top: 0.25rem; }
-        .road-advanced > summary::before { content: '▸ '; }
-        .road-advanced[open] > summary::before { content: '▾ '; }
-        .road-advanced > summary:hover { color: var(--text); }
         .profile-row {
             display: flex;
             align-items: center;
@@ -1048,41 +1042,38 @@
                 speed, with it each journey is classified as a whole.
             </p>
 
-            <details class="road-advanced">
-                <summary>Advanced — road data provider</summary>
-                <p class="settings-section-desc" style="margin-top:0.6rem;">
-                    <strong>Auto</strong> handles this for almost everyone: it uses the road data
-                    downloaded onto this server if there is any, and falls back to Mapbox if you
-                    have a token. Only change this if you run your own routing engine.
+            <div class="road-provider-block">
+                <label class="pref-label" for="road-provider">
+                    Snapping provider
+                    <div class="info-icon" data-tooltip="Which road data snapping and Trip Lines use. Separate from the map's basemap: any basemap works with any provider.">?</div>
+                </label>
+                <select id="road-provider" class="form-control" onchange="onRoadProviderChange()">
+                    <option value="">Auto: local roads if downloaded, else Mapbox, else OSRM</option>
+                    {% if has_postgis %}<option value="local">Local OSM roads on this server</option>{% endif %}
+                    <option value="mapbox">Mapbox</option>
+                    <option value="osrm">OSRM (your own routing server)</option>
+                </select>
+                <ul id="road-provider-availability" class="road-provider-availability"></ul>
+                <p class="settings-section-desc" style="margin:0.5rem 0 0;">
+                    <strong>Local</strong> matches every trip against the OSM roads downloaded onto this
+                    server (no outside calls). <strong>Mapbox</strong> and <strong>OSRM</strong> send the
+                    trip's points to that service's map matching; Mapbox counts against your token's
+                    usage. Saves as soon as you change it.
                 </p>
-                <div class="pref-grid">
-                    <div class="pref-form-group">
-                        <label class="pref-label">
-                            Road Data Provider
-                            <div class="info-icon" data-tooltip="Auto prefers your own downloaded roads, then Mapbox if you have a token, then OSRM.">?</div>
-                        </label>
-                        <select id="road-provider" class="form-control">
-                            <option value="">Auto (recommended)</option>
-                            {% if has_postgis %}<option value="local">Local OSM roads</option>{% endif %}
-                            <option value="mapbox">Mapbox</option>
-                            <option value="osrm">OSRM</option>
-                        </select>
-                    </div>
-
-                    <div class="pref-form-group">
-                        <label class="pref-label">
-                            OSRM URL
-                            <div class="info-icon" data-tooltip="Base URL of an OSRM instance, e.g. http://host.docker.internal:5000 for one running on this host. Only needed if you picked OSRM above.">?</div>
-                        </label>
-                        <input type="text" id="osrm-url" class="form-control" placeholder="http://host.docker.internal:5000">
+                <div id="osrm-url-row" class="pref-form-group" style="margin-top:0.75rem;display:none;">
+                    <label class="pref-label" for="osrm-url">
+                        OSRM URL
+                        <div class="info-icon" data-tooltip="Base URL of an OSRM instance, e.g. http://host.docker.internal:5000 for one running on this host.">?</div>
+                    </label>
+                    <div style="display:flex;gap:0.5rem;flex-wrap:wrap;">
+                        <input type="text" id="osrm-url" class="form-control" style="flex:1;min-width:14rem;" placeholder="http://host.docker.internal:5000">
+                        <button class="btn btn-primary btn-sm" onclick="saveRoadsConfig()">Save URL</button>
                     </div>
                 </div>
-
                 <div class="settings-actions" style="margin-top:0.75rem;">
-                    <button class="btn btn-primary btn-sm" onclick="saveRoadsConfig()">Save provider</button>
                     <a href="{% url 'tracker:editor' %}" class="btn btn-outline btn-sm">Open map editor</a>
                 </div>
-            </details>
+            </div>
         </div>
 
         <!-- Health (Zepp + file import) -->
@@ -2298,15 +2289,15 @@ fetch('/api/transport/detect/status/')
 
 // --- Roads config card ---
 const ROAD_PROVIDER_LABELS = {
-    local: 'your downloaded OSM roads',
+    local: 'the local OSM roads on this server',
     mapbox: 'Mapbox',
-    osrm: 'your OSRM instance',
+    osrm: 'your OSRM server',
 };
 
 // The roads-config endpoint saves the whole card at once, so nothing may POST
-// before the initial GET has filled the provider fields — an early click on the
-// autosaving master switch would otherwise write back empty strings and wipe a
-// configured OSRM URL. The switch is disabled until the load lands.
+// before the initial GET has filled the provider fields — an early change on the
+// autosaving controls would otherwise write back empty strings and wipe a
+// configured OSRM URL. The controls are disabled until the load lands.
 let _roadsConfigLoaded = false;
 
 function _roadsConfigPayload() {
@@ -2317,62 +2308,84 @@ function _roadsConfigPayload() {
     };
 }
 
-// The one line under the master switch that says what will actually happen.
-// Snapping being ON is not the same as snapping WORKING — road_provider_resolved
-// is the real gate — so this reports the switch and the provider together rather
-// than letting a user conclude from a ticked box that curves should be appearing.
-function _roadsResolvedNote(resolved, totalWays) {
+// The line under the master switch that says what will actually happen. A
+// ticked box is not the same as snapping working: road_provider_resolved is the
+// real gate, so this names the provider in use, or exactly why there is none.
+function _roadsResolvedNote(d) {
     const status = document.getElementById('roads-config-status');
     const on = document.getElementById('snap-to-roads').checked;
+    const chosen = d.road_provider || '';
     if (!on) {
         status.textContent = 'Off — points and Trip Lines draw at their raw recorded positions.';
         status.style.color = 'var(--text-muted)';
         return;
     }
-    if (resolved) {
-        let msg = `On, using ${ROAD_PROVIDER_LABELS[resolved] || resolved}`;
-        if (resolved === 'local' && totalWays !== undefined) {
-            // Both snapping and the editor's road routing need roads near the points in
-            // question, so the stored count is the first thing to check when
-            // either looks like it isn't working.
-            msg += ` — ${(totalWays || 0).toLocaleString()} roads stored`;
-        }
+    if (d.resolved) {
+        let msg = `On, using ${ROAD_PROVIDER_LABELS[d.resolved] || d.resolved}`;
+        if (!chosen) msg += ' (Auto)';
+        if (d.resolved === 'local') msg += ` — ${(d.total_ways || 0).toLocaleString()} roads stored`;
         status.textContent = msg + '.';
         status.style.color = 'var(--success)';
-    } else {
-        status.textContent = 'On, but no road data is available yet — snapping starts by itself once '
-            + 'an admin downloads road data, or you add a Mapbox token below.';
-        status.style.color = 'var(--text-muted)';
+        return;
     }
+    // Nothing usable: say what the chosen provider is missing.
+    const missing = {
+        local: 'Local is selected, but no road data has been downloaded onto this server yet '
+            + '(an admin downloads it in Admin panel → Downloads).',
+        mapbox: 'Mapbox is selected, but there is no Mapbox token (add one in Main Map Settings above).',
+        osrm: 'OSRM is selected, but no OSRM URL is set.',
+    }[chosen] || 'On, but no road data is available yet — download road data (admin), add a Mapbox token, or set an OSRM URL.';
+    status.textContent = missing;
+    status.style.color = 'var(--danger)';
 }
 
-// The master switch autosaves. A checkbox that needs a separate Save press is
-// most of why this feature went unnoticed: it looked set once ticked.
-function onSnapMasterChange() {
-    if (!_roadsConfigLoaded) return;
-    const status = document.getElementById('roads-config-status');
-    status.textContent = 'saving…';
-    status.style.color = 'var(--text-muted)';
-    fetch('/api/profile/roads-config/', {
-        method: 'POST',
-        headers: { 'X-CSRFToken': '{{ csrf_token }}', 'Content-Type': 'application/json' },
-        body: JSON.stringify(_roadsConfigPayload()),
-    })
-    .then(r => r.json())
-    .then(d => {
-        _roadsResolvedNote(d && d.resolved, undefined);
-        if (window.roamlyToast) {
-            window.roamlyToast(
-                document.getElementById('snap-to-roads').checked
-                    ? 'Road snapping on — reload the map to see it.'
-                    : 'Road snapping off.',
-                { type: 'success' });
-        }
-    })
-    .catch(() => { status.textContent = 'save failed.'; status.style.color = 'var(--danger)'; });
+// One line per provider: whether it can work right now.
+function _renderRoadProviders(d) {
+    const chosen = document.getElementById('road-provider').value;
+    const active = d.snap_to_roads ? (d.resolved || '') : '';
+    const rows = [];
+    if (d.has_postgis) {
+        rows.push(['local', d.has_local_roads, d.has_local_roads
+            ? `Local: ${(d.total_ways || 0).toLocaleString()} roads downloaded on this server`
+            : 'Local: no road data downloaded on this server yet (Admin panel → Downloads)']);
+    }
+    rows.push(['mapbox', d.has_mapbox_token, d.has_mapbox_token
+        ? 'Mapbox: token set'
+        : 'Mapbox: no token (Main Map Settings above)']);
+    rows.push(['osrm', !!d.osrm_url, d.osrm_url ? `OSRM: ${d.osrm_url}` : 'OSRM: no URL set']);
+    const ul = document.getElementById('road-provider-availability');
+    ul.replaceChildren(...rows.map(([key, ok, text]) => {
+        const li = document.createElement('li');
+        li.className = (ok ? 'ok' : 'no') + (key === active ? ' selected' : '');
+        li.textContent = text + (key === active ? ' — in use' : '');
+        return li;
+    }));
+    document.getElementById('osrm-url-row').style.display = chosen === 'osrm' ? '' : 'none';
 }
 
-function saveRoadsConfig() {
+function _applyRoadsConfig(d) {
+    document.getElementById('road-provider').value = d.road_provider || '';
+    document.getElementById('osrm-url').value = d.osrm_url || '';
+    document.getElementById('snap-to-roads').checked = !!d.snap_to_roads;
+    _renderRoadProviders(d);
+    _roadsResolvedNote(d);
+}
+
+function _loadRoadsConfig() {
+    return fetch('/api/profile/roads-config/')
+        .then(r => { if (r.ok) return r.json(); })
+        .then(d => {
+            if (!d) return;
+            _applyRoadsConfig(d);
+            document.getElementById('snap-to-roads').disabled = false;
+            document.getElementById('road-provider').disabled = false;
+            _roadsConfigLoaded = true;
+        });
+}
+
+// Every control on this card saves immediately: a setting that needs a
+// separate Save press is most of why this feature went unnoticed.
+function _saveRoadsConfig(successToast) {
     if (!_roadsConfigLoaded) return;
     const status = document.getElementById('roads-config-status');
     status.textContent = 'saving…';
@@ -2385,29 +2398,36 @@ function saveRoadsConfig() {
     .then(r => r.json().then(d => ({ ok: r.ok, d })))
     .then(({ ok, d }) => {
         if (ok && d.ok) {
-            _roadsResolvedNote(d.resolved, undefined);
-            if (window.roamlyToast) window.roamlyToast('Saved — reload the map to see the change.', { type: 'success' });
-        } else {
-            status.textContent = d.error || 'save failed.';
-            status.style.color = 'var(--danger)';
+            // Re-read so the availability list and the note reflect the saved state.
+            return _loadRoadsConfig().then(() => {
+                if (window.roamlyToast) window.roamlyToast(successToast(), { type: 'success' });
+            });
         }
+        status.textContent = d.error || 'save failed.';
+        status.style.color = 'var(--danger)';
     })
     .catch(() => { status.textContent = 'save failed.'; status.style.color = 'var(--danger)'; });
 }
 
+function onSnapMasterChange() {
+    _saveRoadsConfig(() => document.getElementById('snap-to-roads').checked
+        ? 'Road snapping on — reload the map to see it.'
+        : 'Road snapping off.');
+}
+
+function onRoadProviderChange() {
+    document.getElementById('osrm-url-row').style.display =
+        document.getElementById('road-provider').value === 'osrm' ? '' : 'none';
+    _saveRoadsConfig(() => 'Snapping provider saved — reload the map to see it.');
+}
+
+function saveRoadsConfig() {
+    _saveRoadsConfig(() => 'Saved — reload the map to see the change.');
+}
+
 document.getElementById('snap-to-roads').disabled = true;
-fetch('/api/profile/roads-config/')
-    .then(r => { if (r.ok) return r.json(); })
-    .then(d => {
-        if (!d) return;
-        document.getElementById('road-provider').value = d.road_provider || '';
-        document.getElementById('osrm-url').value = d.osrm_url || '';
-        document.getElementById('snap-to-roads').checked = !!d.snap_to_roads;
-        document.getElementById('snap-to-roads').disabled = false;
-        _roadsConfigLoaded = true;
-        _roadsResolvedNote(d.resolved, d.total_ways);
-    })
-    .catch(() => {});
+document.getElementById('road-provider').disabled = true;
+_loadRoadsConfig().catch(() => {});
 
 // ── Trip Lines Mode prerequisite check ───────────────────────────────────────
 // Turning Trip Lines on doesn't require road snapping — lines draw fine
@@ -2494,8 +2514,8 @@ function tripLinesFixEnableSnap() {
         body: JSON.stringify(_roadsConfigPayload()),
     })
         .then(r => r.json())
-        .then(d => {
-            _roadsResolvedNote(d.resolved, undefined);
+        .then(() => _loadRoadsConfig())
+        .then(() => {
             if (window.roamlyToast) window.roamlyToast('Road snapping enabled.', { type: 'success' });
             _refreshTripLinesPrereqList();
         })
