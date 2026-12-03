@@ -6,6 +6,15 @@ import pytest
 from tracker import roads
 
 
+@pytest.fixture(autouse=True)
+def _fresh_cache():
+    # match_line remembers a server's TooBig size in the cache.
+    from django.core.cache import cache
+    cache.clear()
+    yield
+    cache.clear()
+
+
 def tp(lng, m, w):
     return {'location': [lng, 44.401], 'matchings_index': m, 'waypoint_index': w}
 
@@ -102,3 +111,27 @@ def test_match_line_skips_ineligible_fixes_and_respects_the_budget(monkeypatch):
     chunks.clear()
     _p, legs, info = roads.match_line(None, 'osrm', pts, eligible, '', [1])
     assert chunks == [3] and info['budget'] == 1 and len(legs) == 2
+
+
+def test_too_big_shrinks_requests_and_remembers_the_size(monkeypatch):
+    """An OSRM server smaller than 100 answers TooBig; later requests use the smaller size."""
+    sizes = []
+
+    def fake(profile, provider, chunk, mode):
+        sizes.append(len(chunk))
+        if len(chunk) > 30:
+            return {'code': 'TooBig'}
+        return {'code': 'Ok',
+                'tracepoints': [tp(p[0], 0, w) for w, p in enumerate(chunk)],
+                'matchings': [{'legs': [leg((a[0], 44.401), (b[0], 44.401)) for a, b in zip(chunk, chunk[1:])]}]}
+    monkeypatch.setattr(roads, '_match_request', fake)
+    profile = SimpleNamespace(osrm_url='http://small.osrm', mapbox_token='')
+    pts = [(-69.0 - 0.0002 * i, 44.4, 5, 1000.0 + 10 * i) for i in range(120)]
+    positions, legs, info = roads.match_line(profile, 'osrm', pts, [True] * 120, '', [40])
+    assert sizes[:3] == [100, 50, 25]
+    assert all(n <= 25 for n in sizes[2:])
+    assert len(legs) == 119 and info['errors'] == 0          # every step covered, none lost at a seam
+    # The next load starts at the learned size: no TooBig round trip.
+    sizes.clear()
+    roads.match_line(profile, 'osrm', pts, [True] * 120, '', [40])
+    assert sizes[0] == 25 and max(sizes) == 25

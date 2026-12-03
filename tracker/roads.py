@@ -1158,7 +1158,10 @@ def _osrm_route(profile, a, b, mode=''):
 # Mapbox rejects a radius above 50m ("radiuses must be between 0 and 50").
 _MATCH_RADIUS_MIN_M = 5
 _MATCH_RADIUS_MAX_M = 50
-_MATCH_NO_MATCH_CODES = ('NoMatch', 'NoSegment', 'NoRoute')
+_MATCH_NO_MATCH_CODES = ('NoMatch', 'NoSegment', 'NoRoute', 'TooBig')
+
+
+_MATCH_SIZE_TTL = 7 * 86400     # how long a server's learned TooBig size is remembered
 
 
 def _match_radius(acc):
@@ -1251,6 +1254,9 @@ def match_line(profile, provider, pts, eligible, mode, budget):
     positions = [None] * n
     legs = []
     info = {'calls': 0, 'budget': 0, 'errors': 0}
+    size_key = _match_size_key(profile, provider)
+    size = [cache.get(size_key) or _MAPBOX_MATCH_MAX]
+    learned = size[0]
     i = 0
     while i < n:
         if not eligible[i]:
@@ -1265,21 +1271,54 @@ def match_line(profile, provider, pts, eligible, mode, budget):
         while start < len(idx) - 1:
             # Consecutive requests share their boundary fix, so the leg across
             # it isn't lost between them.
-            sub = idx[start:start + _MAPBOX_MATCH_MAX]
+            sub = idx[start:start + size[0]]
             start += len(sub) - 1
-            if budget[0] <= 0:
-                info['budget'] += len(sub) - 1
-                continue
-            budget[0] -= 1
-            info['calls'] += 1
-            try:
-                data = _match_request(profile, provider, [pts[k] for k in sub], mode)
-            except RoadProviderError:
-                info['errors'] += len(sub) - 1
-                continue
-            _apply_matching(data, sub, positions, legs)
+            _match_sub(profile, provider, pts, sub, mode, budget, positions, legs, info, size)
+    if size[0] != learned:
+        cache.set(size_key, size[0], _MATCH_SIZE_TTL)
     legs.sort(key=lambda x: x[0])
     return positions, legs, info
+
+
+def _match_size_key(profile, provider):
+    import hashlib
+    server = 'mapbox' if provider == 'mapbox' else hashlib.sha1(
+        (getattr(profile, 'osrm_url', '') or '').encode()).hexdigest()[:12]
+    return f'roadmatch:maxsize:{server}'
+
+
+def _match_sub(profile, provider, pts, sub, mode, budget, positions, legs, info, size):
+    """Match the fixes `sub` (indices into pts), shrinking on a TooBig answer.
+
+    Mapbox takes 100 coordinates; an OSRM server takes whatever its
+    --max-matching-size says (the public demo server takes fewer than 100), and
+    answers more with code TooBig. Then `size[0]` is halved, the rest of the
+    run is requested at that size, and match_line remembers it per server
+    (`_MATCH_SIZE_TTL`), so only the first request to a small server is wasted.
+    Pieces share their boundary fix.
+    """
+    if budget[0] <= 0:
+        info['budget'] += len(sub) - 1
+        return
+    budget[0] -= 1
+    info['calls'] += 1
+    try:
+        data = _match_request(profile, provider, [pts[k] for k in sub], mode)
+    except RoadProviderError:
+        info['errors'] += len(sub) - 1
+        return
+    if data.get('code') == 'TooBig':
+        if len(sub) <= 2:
+            info['errors'] += len(sub) - 1
+            return
+        size[0] = max(2, min(size[0], (len(sub) + 1) // 2))
+        start = 0
+        while start < len(sub) - 1:
+            piece = sub[start:start + size[0]]
+            start += len(piece) - 1
+            _match_sub(profile, provider, pts, piece, mode, budget, positions, legs, info, size)
+        return
+    _apply_matching(data, sub, positions, legs)
 
 
 # ---------------------------------------------------------------------------
