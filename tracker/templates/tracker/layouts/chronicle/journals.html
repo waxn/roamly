@@ -327,6 +327,8 @@ html[data-layout="chronicle"] .lx-ch-j-view {
 }
 html[data-layout="chronicle"] .lx-ch-j-vs-h { margin: 16px 0 8px; font-size: 12px; font-weight: 500; color: var(--text-muted); }
 html[data-layout="chronicle"] .lx-ch-j-vs-h:first-child { margin-top: 12px; }
+html[data-layout="chronicle"] .lx-ch-j-vs-hint { margin: 4px 0 0; min-height: 0; font-size: 12px; line-height: 1.4; color: var(--text-muted); }
+html[data-layout="chronicle"] .lx-ch-j-vs-hint:empty { display: none; }
 html[data-layout="chronicle"] .lx-ch-j-vs-sub { margin: 10px 0 6px; font-size: 11.5px; color: var(--text-dim); }
 html[data-layout="chronicle"] .lx-ch-j-bms { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
 html[data-layout="chronicle"] .lx-ch-j-bm {
@@ -650,6 +652,7 @@ html[data-layout="chronicle"][data-motion="calm"] .lx-ch-j *::after { transition
 {% endblock %}
 
 {% block content %}
+{% load static %}<script src="{% static 'tracker/day-map.js' %}"></script>
 {% if basemaps %}{{ basemaps|json_script:"roamly-basemaps" }}{% endif %}
 <div class="lx-ch-j" id="lx-ch-j" data-mode="split" data-info="open" data-sheet="list" data-tile-qs="{{ CARTO_TILE_QS }}">
 
@@ -733,7 +736,12 @@ html[data-layout="chronicle"][data-motion="calm"] .lx-ch-j *::after { transition
                 <div id="lx-ch-j-bases" role="radiogroup" aria-label="Basemap"></div>
                 <div class="lx-ch-j-vs-h">View</div>
                 <button type="button" class="lx-ch-j-sw" role="switch" aria-checked="false" data-opt="globe"><span>3D globe</span><i></i></button>
-                <button type="button" class="lx-ch-j-sw" role="switch" aria-checked="true" data-opt="ends"><span>Show start and end</span><i></i></button>
+                <button type="button" class="lx-ch-j-sw" role="switch" aria-checked="true" data-opt="gradient"><span>Colour track by speed</span><i></i></button>
+                <button type="button" class="lx-ch-j-sw" role="switch" aria-checked="true" data-opt="suspect"><span>Hide outlier points</span><i></i></button>
+                <button type="button" class="lx-ch-j-sw" role="switch" aria-checked="true" data-opt="ctx"><span>Show neighbouring days</span><i></i></button>
+                <button type="button" class="lx-ch-j-sw" role="switch" aria-checked="true" data-opt="pins"><span>Show stops</span><i></i></button>
+                <button type="button" class="lx-ch-j-sw" role="switch" aria-checked="false" data-opt="dots" aria-describedby="lx-ch-j-vs-dothint"><span>Location dots</span><i></i></button>
+                <p class="lx-ch-j-vs-hint" id="lx-ch-j-vs-dothint" aria-live="polite"></p>
             </div>
         </div>
 
@@ -1913,17 +1921,19 @@ html[data-layout="chronicle"][data-motion="calm"] .lx-ch-j *::after { transition
         }
 
         // ══ The map ═══════════════════════════════════════════════════
-        // Basemaps: the catalog the map page uses when the page carries it
-        // (#roamly-basemaps), otherwise the three built-ins. The saved choice
-        // (roamly_map_tile_style) is shared with the main map.
+        // The same map as the Timeline: the shared Chronicle day map
+        // (static/tracker/day-map.js) draws the open day from /api/track/,
+        // coloured by speed, with neighbouring days, stops and Location dots,
+        // on the basemap saved in roamly_map_tile_style. This page keeps its
+        // own chrome: zoom/fit buttons, the settings popover and the states.
         const mapEl = $('lx-ch-j-map'), mapState = $('lx-ch-j-mapstate'), msgEl = $('lx-ch-j-msg');
         const tileQs = root.getAttribute('data-tile-qs') || '';
-        const GLYPHS = 'https://demotiles.maplibre.org/font/{fontstack}/{range}.pbf';
         function builtinBases() {
+            const raster = (id, tiles, attribution, extra) => ({ id: id, name: id, group: 'built-in', style: { version: 8, sources: { base: Object.assign({ type: 'raster', tiles: tiles, tileSize: 256, attribution: attribution }, extra || {}) }, layers: [{ id: 'base', type: 'raster', source: 'base' }] } });
             return [
-                { id: 'Streets', name: 'Streets', group: 'built-in', style: { version: 8, glyphs: GLYPHS, sources: { osm: { type: 'raster', tiles: ['https://basemaps.cartocdn.com/light_all/{z}/{x}/{y}.png' + tileQs], tileSize: 256, attribution: '© OpenStreetMap contributors © CARTO' } }, layers: [{ id: 'osm', type: 'raster', source: 'osm' }] } },
-                { id: 'Dark', name: 'Dark', group: 'built-in', style: { version: 8, glyphs: GLYPHS, sources: { carto: { type: 'raster', tiles: ['https://basemaps.cartocdn.com/dark_all/{z}/{x}/{y}.png' + tileQs], tileSize: 256, attribution: '© OpenStreetMap contributors © CARTO' } }, layers: [{ id: 'carto', type: 'raster', source: 'carto' }] } },
-                { id: 'Satellite', name: 'Satellite', group: 'built-in', style: { version: 8, glyphs: GLYPHS, sources: { esri: { type: 'raster', tiles: ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'], tileSize: 256, maxzoom: 19, attribution: 'Imagery © Esri' } }, layers: [{ id: 'esri', type: 'raster', source: 'esri' }] } },
+                raster('Streets', ['https://basemaps.cartocdn.com/light_all/{z}/{x}/{y}.png' + tileQs], '© OpenStreetMap contributors © CARTO'),
+                raster('Dark', ['https://basemaps.cartocdn.com/dark_all/{z}/{x}/{y}.png' + tileQs], '© OpenStreetMap contributors © CARTO'),
+                raster('Satellite', ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'], 'Imagery © Esri', { maxzoom: 19 }),
             ];
         }
         function loadBases() {
@@ -1936,19 +1946,24 @@ html[data-layout="chronicle"][data-motion="calm"] .lx-ch-j *::after { transition
         }
         const BASES = loadBases();
         if (!BASES.length) BASES.push.apply(BASES, builtinBases());
-        const baseById = {};
-        BASES.forEach(b => { baseById[b.id] = b; });
-        let baseId = lsGet('roamly_map_tile_style') || '';
-        if (!baseById[baseId]) {
-            baseId = document.documentElement.getAttribute('data-theme') === 'light' ? 'Streets' : 'Dark';
-            if (!baseById[baseId]) baseId = BASES[0].id;
-        }
-        let globeOn = lsGet('roamly_globe') === 'on';
+        let dm = null, jmap = null, mapReady = false, mapFailed = false;
+        let trackNow = null;               // the open day's journal track (stats), kept so it can be redrawn
+        let dayPins = [];                  // the open day's stops ([lon, lat]), from the Timeline's day card
+        let dayStops = [];                 // the same stops with their names (journal time links)
+        let onDayTrack = null;             // called when the open day's /api/track/ payload is in
+        const mapOpts = window.RoamlyDayMap ? window.RoamlyDayMap.loadOpts() : { globe: false, gradient: true, suspect: true, ctx: true, pins: true, dots: false };
 
         const GROUPS = { 'built-in': '', free: 'Free', mapbox: 'Mapbox', maptiler: 'MapTiler', thunderforest: 'Thunderforest', stadia: 'Stadia', custom: 'Custom' };
-        let endsOn = lsGet('roamly_ch_j_ends') !== 'off';
+        function curBaseId() {
+            if (dm) return dm.appliedId() || dm.chosenId();
+            const saved = lsGet('roamly_map_tile_style') || '';
+            if (BASES.some(b => b.id === saved)) return saved;
+            const want = document.documentElement.getAttribute('data-theme') === 'light' ? 'Streets' : 'Dark';
+            return BASES.some(b => b.id === want) ? want : (BASES[0] && BASES[0].id);
+        }
         function renderBases() {
             const wrap = $('lx-ch-j-bases');
+            const baseId = curBaseId();
             let html = '', group = null;
             BASES.forEach((b, i) => {
                 if (b.group !== group) {
@@ -1965,46 +1980,27 @@ html[data-layout="chronicle"][data-motion="calm"] .lx-ch-j *::after { transition
         }
         function paintSwitches() {
             $('lx-ch-j-view').querySelectorAll('[data-opt]').forEach(b => {
-                const k = b.getAttribute('data-opt');
-                b.setAttribute('aria-checked', (k === 'globe' ? globeOn : endsOn) ? 'true' : 'false');
+                b.setAttribute('aria-checked', mapOpts[b.getAttribute('data-opt')] ? 'true' : 'false');
             });
+            paintDotsHint();
+        }
+        function paintDotsHint() {
+            const el = $('lx-ch-j-vs-dothint');
+            if (el) el.textContent = dm ? dm.dotsInfo() : '';
         }
         $('lx-ch-j-view').addEventListener('click', e => {
             const b = e.target.closest ? e.target.closest('[data-base]') : null;
             if (b) { setBase(b.getAttribute('data-base')); return; }
             const sw = e.target.closest ? e.target.closest('[data-opt]') : null;
             if (!sw) return;
-            if (sw.getAttribute('data-opt') === 'globe') {
-                globeOn = !globeOn;
-                lsSet('roamly_globe', globeOn ? 'on' : 'off');
-                applyProjection();
-            } else {
-                endsOn = !endsOn;
-                lsSet('roamly_ch_j_ends', endsOn ? 'on' : 'off');
-                applyEnds();
-            }
+            const k = sw.getAttribute('data-opt');
+            mapOpts[k] = !mapOpts[k];
+            if (dm) dm.optionChanged(k);
+            else if (window.RoamlyDayMap) lsSet(window.RoamlyDayMap.OPT_KEY[k], mapOpts[k] ? 'on' : 'off');
             paintSwitches();
         });
         paintSwitches();
 
-        let jmap = null, mapReady = false, mapFailed = false, drawSeq = 0;
-        let trackNow = null;               // the open day's track, kept so it can be redrawn
-        let tileErrors = 0, tileBarTimer = 0;
-        const probe = document.createElement('canvas');
-        probe.width = probe.height = 1;
-        const pctx = probe.getContext ? probe.getContext('2d', { willReadFrequently: true }) : null;
-        function token(name, fb) {
-            const v = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
-            if (!v || !pctx) return fb;
-            try {
-                pctx.clearRect(0, 0, 1, 1);
-                pctx.fillStyle = fb; pctx.fillStyle = v;
-                pctx.fillRect(0, 0, 1, 1);
-                const p = pctx.getImageData(0, 0, 1, 1).data;
-                return 'rgb(' + p[0] + ',' + p[1] + ',' + p[2] + ')';
-            } catch (e) { return fb; }
-        }
-        const EMPTY = { type: 'FeatureCollection', features: [] };
 
         function showState(kind, title, text, btn) {
             mapState.hidden = false;
@@ -2016,92 +2012,30 @@ html[data-layout="chronicle"][data-motion="calm"] .lx-ch-j *::after { transition
         function hideState() { mapState.hidden = true; }
         function setBusy(on) { const b = $('lx-ch-j-busy'); b.hidden = !on; }
 
-        function addLayers() {
-            if (!jmap) return;
-            const C = { primary: token('--primary', '#e8763d'), bg: token('--bg', '#14160f'), start: token('--clay-sky', '#7ba3b8') };
-            try {
-                if (!jmap.getSource('day')) jmap.addSource('day', { type: 'geojson', data: EMPTY });
-                if (!jmap.getSource('ends')) jmap.addSource('ends', { type: 'geojson', data: EMPTY });
-                if (!jmap.getLayer('day-casing')) jmap.addLayer({ id: 'day-casing', type: 'line', source: 'day', layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': C.bg, 'line-width': 7, 'line-opacity': 0.85 } });
-                if (!jmap.getLayer('day-line')) jmap.addLayer({ id: 'day-line', type: 'line', source: 'day', layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': C.primary, 'line-width': 4 } });
-                if (!jmap.getLayer('ends-start')) jmap.addLayer({ id: 'ends-start', type: 'circle', source: 'ends', filter: ['==', ['get', 'kind'], 'start'], paint: { 'circle-radius': 7, 'circle-color': C.start, 'circle-stroke-width': 2.5, 'circle-stroke-color': C.bg } });
-                if (!jmap.getLayer('ends-end')) jmap.addLayer({ id: 'ends-end', type: 'circle', source: 'ends', filter: ['==', ['get', 'kind'], 'end'], paint: { 'circle-radius': 7, 'circle-color': C.primary, 'circle-stroke-width': 2.5, 'circle-stroke-color': C.bg } });
-            } catch (e) {}
-            applyEnds();
-        }
-        function applyEnds() {
-            if (!jmap) return;
-            ['ends-start', 'ends-end'].forEach(id => {
-                try { if (jmap.getLayer(id)) jmap.setLayoutProperty(id, 'visibility', endsOn ? 'visible' : 'none'); } catch (e) {}
-            });
-        }
-        function applyProjection() {
-            if (!jmap) return;
-            try { jmap.setProjection({ type: globeOn ? 'globe' : 'mercator' }); } catch (e) {}
-        }
-        // setStyle may diff in place (styledata only) or reload (style.load too); run fn once the new style is usable.
-        function afterStyle(fn) {
-            let done = false, timer = 0;
-            const m = jmap;
-            const run = force => {
-                if (done) return;
-                let ok = false;
-                try { ok = m.isStyleLoaded(); } catch (e) { ok = false; }
-                if (!ok && force !== true) return;
-                done = true; clearTimeout(timer);
-                try { m.off('styledata', run); m.off('style.load', run); } catch (e) {}
-                if (m === jmap) { try { fn(); } catch (e) {} }
-            };
-            m.on('styledata', run); m.on('style.load', run);
-            timer = setTimeout(() => run(true), 1500);
-        }
         function setBase(id) {
-            if (!baseById[id]) return;
-            baseId = id;
+            if (!BASES.some(b => b.id === id)) return;
             lsSet('roamly_map_tile_style', id);
+            if (dm) dm.chooseBasemap(id);
             renderBases();
-            restyle();
         }
-        function restyle() {
-            if (!jmap) return;
-            tileErrors = 0; $('lx-ch-j-tilebar').hidden = true;
-            try {
-                afterStyle(() => { addLayers(); applyProjection(); if (trackNow) drawTrack(trackNow, true); });
-                jmap.setStyle(baseById[baseId].style, { diff: false });
-            } catch (e) {}
-        }
-        function tileFailed() {
-            tileErrors++;
-            clearTimeout(tileBarTimer);
-            tileBarTimer = setTimeout(() => { if (tileErrors >= 3) $('lx-ch-j-tilebar').hidden = false; }, 1200);
-        }
-        $('lx-ch-j-tileretry').addEventListener('click', restyle);
+        $('lx-ch-j-tileretry').addEventListener('click', () => { $('lx-ch-j-tilebar').hidden = true; if (dm) dm.chooseBasemap(curBaseId()); });
 
         function ensureMap() {
-            if (jmap || mapFailed) return !!jmap;
-            if (!window.maplibregl) { mapFailed = true; return false; }
-            try {
-                jmap = new maplibregl.Map({
-                    container: mapEl, style: baseById[baseId].style, center: [0, 20], zoom: 1,
-                    attributionControl: false, dragRotate: false, pitchWithRotate: false,
-                });
-                jmap.addControl(new maplibregl.AttributionControl({ compact: true }), 'bottom-right');
-                if (jmap.touchZoomRotate && jmap.touchZoomRotate.disableRotation) jmap.touchZoomRotate.disableRotation();
-            } catch (e) { jmap = null; mapFailed = true; return false; }
-            jmap.on('load', () => {
-                mapReady = true;
-                addLayers();
-                applyProjection();
-                if (trackNow) drawTrack(trackNow, false);
+            if (dm || mapFailed) return !!dm;
+            if (!window.maplibregl || !window.RoamlyDayMap) { mapFailed = true; return false; }
+            let fell = false;
+            const made = window.RoamlyDayMap.create(mapEl, {
+                sizeEl: stageEl, basemaps: BASES, tileQs: tileQs, opts: mapOpts, nav: false,
+                padding: () => mapPad(),
+                onFallback: () => { fell = true; },
+                onDotsState: paintDotsHint,
+                // The page draws its own empty and error states; only a failing basemap needs the bar.
+                onNote: msg => { $('lx-ch-j-tilebar').hidden = !(msg && /basemap/.test(msg)); },
+                onTrack: () => { if (typeof onDayTrack === 'function') onDayTrack(); },
             });
-            jmap.on('sourcedata', e => {
-                if (e && e.tile && e.isSourceLoaded) { tileErrors = 0; $('lx-ch-j-tilebar').hidden = true; }
-            });
-            jmap.on('error', e => {
-                // A failed tile must not reach the page's error toast; three in a row show the retry bar.
-                const m = e && e.error && (e.error.message || '');
-                if (e && (e.tile || e.sourceId || /tile|fetch|Failed|404|403|401|network/i.test(m || ''))) tileFailed();
-            });
+            if (fell || made.failed) { mapFailed = true; return false; }
+            dm = made; jmap = dm.map; mapReady = true;
+            renderBases();
             return true;
         }
         function mapPad() {
@@ -2113,65 +2047,59 @@ html[data-layout="chronicle"][data-motion="calm"] .lx-ch-j *::after { transition
             const right = infoOpen ? Math.min(w * 0.6, 408) + 32 : 40;
             return { top: 56, left: 72, right: Math.round(right), bottom: 64 };
         }
-        function trackBounds(track) {
-            if (!window.maplibregl) return null;
-            const b = new maplibregl.LngLatBounds();
-            (track.points || []).forEach(c => { if (Array.isArray(c) && isFinite(c[0]) && isFinite(c[1])) b.extend(c); });
-            return b.isEmpty() ? null : b;
-        }
         function fitTrack(animate) {
-            if (!jmap || !mapReady || !trackNow) return;
-            const b = trackBounds(trackNow);
-            if (!b) return;
-            const o = { maxZoom: 15, duration: animate && !reduced() ? 400 : 0 };
+            if (!dm || !trackNow) return;
             try { jmap.resize(); } catch (e) {}
-            try { jmap.fitBounds(b, Object.assign({ padding: mapPad() }, o)); }
-            catch (e) { try { jmap.fitBounds(b, Object.assign({ padding: 24 }, o)); } catch (er) {} }
+            dm.fit(animate !== false);
         }
         let refitT = 0;
         function scheduleRefit(delay) {
             clearTimeout(refitT);
             refitT = setTimeout(() => { if (jmap) { try { jmap.resize(); } catch (e) {} } fitTrack(true); }, delay || 0);
         }
+        // Neighbouring days for the faint context lines, as on the Timeline (never past today).
+        function ctxDays(date) {
+            const d = parse(date);
+            if (!d) return [];
+            const prev = new Date(d); prev.setDate(d.getDate() - 1);
+            const next = new Date(d); next.setDate(d.getDate() + 1);
+            const out = [isoOf(prev)];
+            if (isoOf(next) <= todayStr()) out.push(isoOf(next));
+            return out;
+        }
+        // The day's stops come from the Timeline's own day card, so the rings match it.
+        const stopsCache = new Map();
+        function loadStops(date) {
+            if (stopsCache.has(date)) return Promise.resolve(stopsCache.get(date));
+            const next = new Date(parse(date)); next.setDate(next.getDate() + 1);
+            return fetch('/api/layout/timeline/?before=' + encodeURIComponent(isoOf(next)) + '&limit=1', { credentials: 'same-origin', headers: { Accept: 'application/json' } })
+                .then(r => r.ok ? r.json() : null)
+                .then(j => {
+                    const day = j && Array.isArray(j.days) ? j.days.find(x => x && x.date === date) : null;
+                    const stops = day && Array.isArray(day.places) ? day.places.filter(p => typeof p.lat === 'number' && typeof p.lon === 'number') : [];
+                    stopsCache.set(date, stops);
+                    return stops;
+                })
+                .catch(() => []);
+        }
         function drawTrack(track, noFit) {
-            if (!jmap || !mapReady) return;
-            ++drawSeq;
-            try { jmap.resize(); } catch (e) {}
-            const segs = track.segments && track.segments.length ? track.segments : null;
-            // Only chronological segments are drawn: a flat point list would join
-            // points across tracking gaps and read as spaghetti.
-            const lines = segs ? { type: 'Feature', properties: {}, geometry: { type: 'MultiLineString', coordinates: segs } } : null;
-            const startPt = track.start || (track.points && track.points[0]);
-            const endPt = track.end || (track.points && track.points[track.points.length - 1]);
-            const ends = { type: 'FeatureCollection', features: (startPt && endPt) ? [
-                { type: 'Feature', properties: { kind: 'start' }, geometry: { type: 'Point', coordinates: startPt } },
-                { type: 'Feature', properties: { kind: 'end' }, geometry: { type: 'Point', coordinates: endPt } },
-            ] : [] };
-            try {
-                if (!jmap.getSource('day')) addLayers();
-                jmap.getSource('day').setData(lines ? { type: 'FeatureCollection', features: [lines] } : EMPTY);
-                jmap.getSource('ends').setData(ends);
-            } catch (e) {}
-            if (!noFit) fitTrack(true);
+            if (!dm || !currentDate) return;
+            const date = currentDate;
+            dm.showDay(date, ctxDays(date), dayPins);
+            loadStops(date).then(stops => {
+                if (date !== currentDate || !dm) return;
+                dayStops = stops;
+                dayPins = stops.map(p => [p.lon, p.lat]);
+                dm.showDay(date, ctxDays(date), dayPins);
+            });
         }
         function clearTrack() {
-            if (!jmap || !mapReady) return;
-            try {
-                if (jmap.getSource('day')) jmap.getSource('day').setData(EMPTY);
-                if (jmap.getSource('ends')) jmap.getSource('ends').setData(EMPTY);
-            } catch (e) {}
+            dayPins = []; dayStops = [];
+            if (dm && currentDate) dm.showDay(currentDate, [], []);   // an empty day draws nothing
         }
         $('lx-ch-j-zin').addEventListener('click', () => { if (jmap) { try { jmap.zoomIn({ duration: reduced() ? 0 : 200 }); } catch (e) {} } });
         $('lx-ch-j-zout').addEventListener('click', () => { if (jmap) { try { jmap.zoomOut({ duration: reduced() ? 0 : 200 }); } catch (e) {} } });
         $('lx-ch-j-fit').addEventListener('click', () => fitTrack(true));
-        if (window.ResizeObserver) {
-            let roT = 0;
-            new ResizeObserver(() => {
-                cancelAnimationFrame(roT);
-                roT = requestAnimationFrame(() => { if (jmap) { try { jmap.resize(); } catch (e) {} } });
-            }).observe(stageEl);
-        }
-
         // The map and the "Where you were" block follow the open day.
         function setWhere(track, loading, failed) {
             const none = $('lx-ch-j-wherenone'), data = $('lx-ch-j-wheredata'), cap = $('lx-ch-j-cap');
