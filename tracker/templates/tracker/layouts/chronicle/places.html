@@ -26,7 +26,12 @@ html[data-layout="chronicle"] .lx-ch-page.lx-ch-pl-page { max-width: 1240px; }
 html[data-layout="chronicle"] .lx-ch-pl-page[inert] { pointer-events: none; }
 
 /* ── Toolbar ──────────────────────────────────────────────────────── */
-html[data-layout="chronicle"] .lx-ch-pl-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; margin: 24px 0 0; }
+/* A compact header: title and one line side by side, so the grid starts high. */
+html[data-layout="chronicle"] .lx-ch-page.lx-ch-pl-page { padding-top: 20px; }
+html[data-layout="chronicle"] .lx-ch-pl-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 16px; }
+html[data-layout="chronicle"] .lx-ch-pl-head .lx-ch-title { margin: 0; font-size: 28px; }
+html[data-layout="chronicle"] .lx-ch-pl-head .lx-ch-lede { margin: 0; font-size: 14px; }
+html[data-layout="chronicle"] .lx-ch-pl-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; margin: 14px 0 0; }
 html[data-layout="chronicle"] .lx-ch-pl-search { position: relative; flex: 1 1 14rem; max-width: 22rem; }
 html[data-layout="chronicle"] .lx-ch-pl-search > svg {
     position: absolute; left: 12px; top: 50%; transform: translateY(-50%); pointer-events: none;
@@ -57,7 +62,7 @@ html[data-layout="chronicle"] .lx-ch-pl-clear:focus-visible { outline: 2px solid
 html[data-layout="chronicle"] .lx-ch-pl-clear svg { fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; }
 html[data-layout="chronicle"] .lx-ch-pl-snap { display: inline-flex; align-items: center; gap: 10px; margin-left: auto; }
 html[data-layout="chronicle"] .lx-ch-pl-snap .lx-ch-kicker { white-space: nowrap; }
-html[data-layout="chronicle"] .lx-ch-pl-count { margin-top: 12px; min-height: 18px; font-family: var(--font-mono); font-size: 12px; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+html[data-layout="chronicle"] .lx-ch-pl-count { margin-top: 8px; min-height: 16px; font-family: var(--font-mono); font-size: 12px; color: var(--text-muted); font-variant-numeric: tabular-nums; }
 
 /* ── Suggestions ──────────────────────────────────────────────────── */
 html[data-layout="chronicle"] .lx-ch-pl-suggest[hidden] { display: none; }
@@ -357,10 +362,9 @@ html[data-layout="chronicle"][data-motion="calm"] .lx-ch-pl-view .maplibregl-ctr
 {% block content %}
 <div class="lx-ch-page lx-ch-pl-page" id="lx-pl-page">
     {% csrf_token %}
-    <header>
-        <span class="lx-ch-kicker">Places</span>
+    <header class="lx-ch-pl-head">
         <h1 class="lx-ch-title">Places</h1>
-        <p class="lx-ch-lede">The spots you have named, and the days you spent in them. Open one to see its map and history.</p>
+        <p class="lx-ch-lede">The spots you have named, and the days you spent in them.</p>
     </header>
 
     <div class="lx-ch-pl-toolbar">
