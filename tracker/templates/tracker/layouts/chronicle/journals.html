@@ -491,6 +491,39 @@ html[data-layout="chronicle"] .lx-ch-j-body {
     font-family: var(--font-display); font-size: 17px; line-height: 1.75; font-weight: 400; color: var(--text); text-transform: none;
 }
 html[data-layout="chronicle"] .lx-ch-j-body::placeholder { color: var(--text-dim); }
+/* Times in the entry ("3pm", "9:30", "2-4pm", "noon"): a mirror of the text sits under the
+   transparent textarea and paints a quiet underline under each one; hovering one lights that
+   stretch of the day's track on the map and says where you were. */
+html[data-layout="chronicle"] .lx-ch-j-bodywrap { position: relative; }
+html[data-layout="chronicle"] .lx-ch-j-body { position: relative; z-index: 1; }
+html[data-layout="chronicle"] .lx-ch-j-tmirror {
+    position: absolute; z-index: 0; top: 0; right: 0; left: 14px; padding: 0; pointer-events: none;
+    font-family: var(--font-display); font-size: 17px; line-height: 1.75; font-weight: 400;
+    white-space: pre-wrap; overflow-wrap: break-word; word-wrap: break-word; color: transparent;
+}
+html[data-layout="chronicle"] .lx-ch-j-tmirror mark {
+    color: transparent; background: none; border-radius: 2px;
+    box-shadow: inset 0 -2px 0 color-mix(in srgb, var(--clay-amber, var(--primary)) 70%, transparent);
+    transition: background-color 120ms ease-out;
+}
+html[data-layout="chronicle"] .lx-ch-j-tmirror mark.is-on { background: color-mix(in srgb, var(--clay-amber, var(--primary)) 28%, transparent); }
+html[data-layout="chronicle"] .lx-ch-j-body.is-overtime { cursor: help; }
+html[data-layout="chronicle"] .lx-ch-j-ttip {
+    position: fixed; z-index: 60; max-width: 280px; padding: 8px 10px; pointer-events: none;
+    background: var(--bg-elevated); border: 1px solid var(--border-strong); border-radius: var(--r-2, 0px);
+    font-size: 13px; line-height: 1.4; color: var(--text); box-shadow: 0 6px 20px rgba(0, 0, 0, 0.25);
+}
+html[data-layout="chronicle"] .lx-ch-j-ttip b { font-family: var(--font-mono); font-weight: 500; font-variant-numeric: tabular-nums; }
+html[data-layout="chronicle"] .lx-ch-j-ttip small { display: block; margin-top: 2px; color: var(--text-muted); }
+/* Clicking the track on the map: a small card with the time and place, and "Add to entry". */
+html[data-layout="chronicle"] .lx-ch-j-mpop .maplibregl-popup-content {
+    padding: 10px 12px; background: var(--bg-elevated); color: var(--text); border: 1px solid var(--border-strong);
+    border-radius: var(--r-2, 0px); box-shadow: 0 6px 20px rgba(0, 0, 0, 0.25); font-size: 13px; line-height: 1.4;
+}
+html[data-layout="chronicle"] .lx-ch-j-mpop .maplibregl-popup-tip { display: none; }
+html[data-layout="chronicle"] .lx-ch-j-mpop b { font-family: var(--font-mono); font-weight: 500; }
+html[data-layout="chronicle"] .lx-ch-j-mpop small { display: block; color: var(--text-muted); }
+html[data-layout="chronicle"] .lx-ch-j-mpop button { margin-top: 8px; padding: 4px 10px; font: inherit; font-size: 12px; color: var(--on-primary, #fff); background: var(--primary); border: 0; border-radius: var(--r-2, 0px); cursor: pointer; }
 html[data-layout="chronicle"] .lx-ch-j-foot { margin-top: 10px; font-family: var(--font-mono); font-size: 12px; color: var(--text-dim); font-variant-numeric: tabular-nums; min-height: 16px; }
 html[data-layout="chronicle"] .lx-ch-j-fresh { margin-top: 14px; font-size: 13px; line-height: 1.5; color: var(--text-muted); }
 html[data-layout="chronicle"] .lx-ch-j-photos { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 22px; }
@@ -819,8 +852,10 @@ html[data-layout="chronicle"][data-motion="calm"] .lx-ch-j *::after { transition
                             </div>
 
                             <div class="lx-ch-j-bodywrap">
-                                <textarea class="lx-ch-j-body" id="lx-ch-j-body" placeholder="What happened today?" aria-label="Entry"></textarea>
+                                <div class="lx-ch-j-tmirror" id="lx-ch-j-tmirror" aria-hidden="true"></div>
+                                <textarea class="lx-ch-j-body" id="lx-ch-j-body" placeholder="What happened today? Times like 3pm light up your track." aria-label="Entry"></textarea>
                             </div>
+                            <div class="lx-ch-j-ttip" id="lx-ch-j-ttip" role="status" hidden></div>
                             <div class="lx-ch-j-foot" id="lx-ch-j-wordcount" aria-live="off"></div>
                             <p class="lx-ch-j-fresh" id="lx-ch-j-fresh" hidden>Nothing is written for this day yet. Start typing and it saves as you go.</p>
 
@@ -1753,6 +1788,7 @@ html[data-layout="chronicle"][data-motion="calm"] .lx-ch-j *::after { transition
             currentMood = ''; renderMoods(); setFav(false);
             $('lx-ch-j-photos').innerHTML = '';
             $('lx-ch-j-wordcount').textContent = '';
+            try { paintTimes(); setTime(-1); } catch (e) {}
             $('lx-ch-j-fresh').hidden = true;
             setPill('');
             sizeText(bodyEl); sizeText(quickEl);
@@ -1782,6 +1818,7 @@ html[data-layout="chronicle"][data-motion="calm"] .lx-ch-j *::after { transition
                 setFav(en.is_favorite);
                 renderPhotos(en.photos || []);
                 updateWordCount();
+                try { paintTimes(); } catch (e) {}
                 loaded = true;
                 updateFresh();
                 fieldsEl.disabled = false;
@@ -2036,6 +2073,7 @@ html[data-layout="chronicle"][data-motion="calm"] .lx-ch-j *::after { transition
             if (fell || made.failed) { mapFailed = true; return false; }
             dm = made; jmap = dm.map; mapReady = true;
             renderBases();
+            bindMapClicks();
             return true;
         }
         function mapPad() {
@@ -2100,6 +2138,225 @@ html[data-layout="chronicle"][data-motion="calm"] .lx-ch-j *::after { transition
         $('lx-ch-j-zin').addEventListener('click', () => { if (jmap) { try { jmap.zoomIn({ duration: reduced() ? 0 : 200 }); } catch (e) {} } });
         $('lx-ch-j-zout').addEventListener('click', () => { if (jmap) { try { jmap.zoomOut({ duration: reduced() ? 0 : 200 }); } catch (e) {} } });
         $('lx-ch-j-fit').addEventListener('click', () => fitTrack(true));
+
+        // ══ Times in the entry ═════════════════════════════════════════
+        // "3pm", "3:15 pm", "15:30", "noon", "2-4pm", "from 9 to 11am". A single time means
+        // the half hour either side of it ("around 3"); a range is itself. Times are read
+        // in this browser's time zone on the open day.
+        const tMirror = $('lx-ch-j-tmirror'), tTip = $('lx-ch-j-ttip');
+        const T_AROUND = 30 * 60;
+        const T_RE = new RegExp([
+            // ranges: 2-4pm, 2pm - 4pm, 9:30 to 11, from 9 until 11am
+            '\\b(?:from\\s+)?(\\d{1,2})(?::(\\d{2}))?\\s*(am|pm|a\\.m\\.|p\\.m\\.)?\\s*(?:-|–|—|to|until|till)\\s*(\\d{1,2})(?::(\\d{2}))?\\s*(am|pm|a\\.m\\.|p\\.m\\.)',
+            // 3pm, 3:15 pm, 3 p.m.
+            '\\b(\\d{1,2})(?::(\\d{2}))?\\s*(am|pm|a\\.m\\.|p\\.m\\.)',
+            // 15:30, 9:05 (24-hour, needs the minutes)
+            '\\b([01]?\\d|2[0-3]):([0-5]\\d)\\b',
+            // noon, midday, midnight
+            '\\b(noon|midday|midnight)\\b',
+        ].join('|'), 'gi');
+        function hm(h, m, ap) {
+            h = +h; m = +(m || 0);
+            if (m > 59) return null;
+            if (ap) {
+                if (h < 1 || h > 12) return null;
+                const pm = /^p/i.test(ap);
+                if (h === 12) h = pm ? 12 : 0; else if (pm) h += 12;
+            } else if (h > 23) return null;
+            return h * 60 + m;
+        }
+        // [{start, end, t0, t1}] in character offsets and minutes after midnight.
+        function findTimes(text) {
+            const out = [];
+            T_RE.lastIndex = 0;
+            let mt;
+            while ((mt = T_RE.exec(text))) {
+                let a = null, b = null;
+                if (mt[4] != null) {          // range; the end's am/pm carries to a bare start ("2-4pm")
+                    const apEnd = mt[6], apStart = mt[3] || apEnd;
+                    b = hm(mt[4], mt[5], apEnd);
+                    a = hm(mt[1], mt[2], apStart);
+                    if (a != null && b != null && a > b && !mt[3]) a = hm(mt[1], mt[2], /^p/i.test(apEnd) ? 'am' : 'pm');
+                    if (a == null || b == null || a > b) continue;
+                } else if (mt[9] != null) {
+                    const c = hm(mt[7], mt[8], mt[9]);
+                    if (c == null) continue;
+                    a = c; b = c;
+                } else if (mt[10] != null) {
+                    const c = hm(mt[10], mt[11]);
+                    if (c == null) continue;
+                    a = c; b = c;
+                } else if (mt[12] != null) {
+                    const c = /night/i.test(mt[12]) ? 0 : 12 * 60;
+                    a = c; b = c;
+                }
+                if (a == null) continue;
+                out.push({ start: mt.index, end: mt.index + mt[0].length, a: a, b: b });
+            }
+            return out;
+        }
+        function dayEpoch(min) {
+            const d = parse(currentDate);
+            if (!d) return null;
+            return Math.round(new Date(d.getFullYear(), d.getMonth(), d.getDate(), Math.floor(min / 60), min % 60).getTime() / 1000);
+        }
+        function windowOf(t) {
+            const s0 = dayEpoch(t.a), s1 = dayEpoch(t.b);
+            if (s0 == null || s1 == null) return null;
+            return t.a === t.b ? [s0 - T_AROUND, s1 + T_AROUND] : [s0, s1];
+        }
+        let tList = [];
+        function paintTimes() {
+            const text = bodyEl.value || '';
+            tList = findTimes(text);
+            let html = '', at = 0;
+            tList.forEach((t, i) => {
+                html += esc(text.slice(at, t.start)) + '<mark data-t="' + i + '">' + esc(text.slice(t.start, t.end)) + '</mark>';
+                at = t.end;
+            });
+            // A trailing newline needs a character after it to take up its line.
+            tMirror.innerHTML = html + esc(text.slice(at)) + '​';
+        }
+        bodyEl.addEventListener('input', paintTimes);
+        // Values set by code (opening a day, autofill) do not fire input; repaint after them too.
+        new MutationObserver(paintTimes).observe(bodyEl, { attributes: true, attributeFilter: ['style'] });
+
+        function fmtClock(sec) {
+            try { return new Date(sec * 1000).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }); } catch (e) { return ''; }
+        }
+        // Where you were between two times: the named stops near the fixes in that window,
+        // else the towns the fixes were geocoded to.
+        function whereDuring(w) {
+            if (!dm) return null;
+            const pts = dm.dayPoints();
+            if (!pts.length) return { text: 'No track recorded on this day.' };
+            let inside = pts.filter(p => p.ts >= w[0] && p.ts <= w[1]);
+            let approx = false;
+            if (!inside.length) {
+                const mid = (w[0] + w[1]) / 2;
+                let best = null;
+                pts.forEach(p => { if (!best || Math.abs(p.ts - mid) < Math.abs(best.ts - mid)) best = p; });
+                if (!best || Math.abs(best.ts - mid) > 3 * 3600) return { text: 'Nothing recorded around then.' };
+                inside = [best]; approx = true;
+            }
+            const near = (stop, p) => {
+                const dLat = (stop.lat - p.c[1]) * 111320, dLon = (stop.lon - p.c[0]) * 111320 * Math.cos(p.c[1] * Math.PI / 180);
+                return dLat * dLat + dLon * dLon < 250 * 250;
+            };
+            const names = [];
+            dayStops.forEach(st => { if (st.name && inside.some(p => near(st, p)) && names.indexOf(st.name) === -1) names.push(st.name); });
+            if (!names.length) inside.forEach(p => { if (p.city && names.indexOf(p.city) === -1) names.push(p.city); });
+            const first = inside[0].ts, last = inside[inside.length - 1].ts;
+            const span = approx ? 'Closest fix ' + fmtClock(first) : (first === last ? fmtClock(first) : fmtClock(first) + ' to ' + fmtClock(last));
+            return { text: names.length ? names.slice(0, 3).join(', ') : 'On the move', sub: span };
+        }
+        let tOn = -1;
+        function markEl(i) { return tMirror.querySelector('mark[data-t="' + i + '"]'); }
+        function hitTime(x, y) {
+            const marks = tMirror.querySelectorAll('mark');
+            for (let i = 0; i < marks.length; i++) {
+                const rects = marks[i].getClientRects();
+                for (let r = 0; r < rects.length; r++) {
+                    const b = rects[r];
+                    if (x >= b.left - 2 && x <= b.right + 2 && y >= b.top - 2 && y <= b.bottom + 2) return +marks[i].getAttribute('data-t');
+                }
+            }
+            return -1;
+        }
+        function setTime(i, x, y) {
+            if (i === tOn) { if (i >= 0) placeTip(x, y); return; }
+            const old = tOn >= 0 && markEl(tOn);
+            if (old) old.classList.remove('is-on');
+            tOn = i;
+            bodyEl.classList.toggle('is-overtime', i >= 0);
+            if (i < 0 || !tList[i]) {
+                tTip.hidden = true;
+                if (dm) dm.highlight(null, null, { restore: true });
+                return;
+            }
+            const m = markEl(i);
+            if (m) m.classList.add('is-on');
+            const w = windowOf(tList[i]);
+            if (!w) return;
+            if (dm) dm.highlight(w[0], w[1], { reveal: true });
+            const where = whereDuring(w);
+            const label = tList[i].a === tList[i].b ? 'Around ' + fmtClock(dayEpoch(tList[i].a)) : fmtClock(w[0]) + ' to ' + fmtClock(w[1]);
+            tTip.innerHTML = '<b>' + esc(label) + '</b><br>' + esc(where ? where.text : '') + (where && where.sub ? '<small>' + esc(where.sub) + '</small>' : '');
+            tTip.hidden = false;
+            placeTip(x, y);
+        }
+        function placeTip(x, y) {
+            const w = tTip.offsetWidth || 220, h = tTip.offsetHeight || 60;
+            let left = Math.min(window.innerWidth - w - 8, Math.max(8, x + 14));
+            let top = y + 18;
+            if (top + h > window.innerHeight - 8) top = y - h - 12;
+            tTip.style.left = left + 'px'; tTip.style.top = top + 'px';
+        }
+        bodyEl.addEventListener('mousemove', e => { if (tList.length) setTime(hitTime(e.clientX, e.clientY), e.clientX, e.clientY); });
+        bodyEl.addEventListener('mouseleave', () => setTime(-1));
+        // Keyboard / touch: the caret inside a time does the same.
+        function caretTime() {
+            if (document.activeElement !== bodyEl || bodyEl.selectionStart !== bodyEl.selectionEnd) return;
+            const c = bodyEl.selectionStart;
+            const i = tList.findIndex(t => c >= t.start && c <= t.end);
+            if (i < 0) { if (tOn >= 0) setTime(-1); return; }
+            const m = markEl(i);
+            const r = m && m.getClientRects()[0];
+            if (r) setTime(i, r.left, r.bottom - 14);
+        }
+        bodyEl.addEventListener('keyup', caretTime);
+        bodyEl.addEventListener('click', caretTime);
+        bodyEl.addEventListener('blur', () => { if (tOn >= 0) setTime(-1); });
+        onDayTrack = () => { if (tOn >= 0) { const i = tOn; tOn = -1; setTime(i, parseFloat(tTip.style.left) || 0, parseFloat(tTip.style.top) || 0); } };
+
+        // ══ Map → entry ════════════════════════════════════════════════
+        // Click the track or a stop: a card with the time and the place, and "Add to entry",
+        // which types "3:12 pm at Place" at the caret (and so becomes a time link itself).
+        let mPop = null;
+        function insertAtCaret(text) {
+            const v = bodyEl.value;
+            const atEnd = document.activeElement !== bodyEl && bodyEl.selectionStart === 0 && bodyEl.selectionEnd === 0;
+            const a = atEnd ? v.length : bodyEl.selectionStart, b = atEnd ? v.length : bodyEl.selectionEnd;
+            const before = v.slice(0, a), after = v.slice(b);
+            const pre = before && !/\s$/.test(before) ? ' ' : '';
+            const post = after && !/^\s/.test(after) ? ' ' : '';
+            const ins = pre + text + post;
+            bodyEl.focus();
+            bodyEl.setSelectionRange(a, b);
+            let ok = false;
+            try { ok = document.execCommand && document.execCommand('insertText', false, ins); } catch (e) { ok = false; }
+            if (!ok) { bodyEl.value = before + ins + after; bodyEl.setSelectionRange(a + ins.length, a + ins.length); bodyEl.dispatchEvent(new Event('input', { bubbles: true })); }
+        }
+        function bindMapClicks() {
+            if (!jmap || jmap.__lxJClicks) return;
+            jmap.__lxJClicks = true;
+            jmap.on('click', e => {
+                if (!dm || !window.maplibregl) return;
+                const p = dm.nearest(e.lngLat, 18);
+                if (mPop) { try { mPop.remove(); } catch (er) {} mPop = null; }
+                if (!p) return;
+                const where = whereDuring([p.ts - 60, p.ts + 60]);
+                const place = where && where.text && !/^(No |Nothing|On the move)/.test(where.text) ? where.text.split(', ')[0] : (p.city || '');
+                const clock = fmtClock(p.ts);
+                const box = document.createElement('div');
+                box.innerHTML = '<b>' + esc(clock) + '</b>' + (place ? '<small>' + esc(place) + '</small>' : '');
+                const btn = document.createElement('button');
+                btn.type = 'button'; btn.textContent = 'Add to entry';
+                btn.addEventListener('click', () => {
+                    insertAtCaret(clock.replace(/\s+/g, ' ').toLowerCase().replace(' ', '') + (place ? ' at ' + place : ''));
+                    if (mPop) { try { mPop.remove(); } catch (er) {} mPop = null; }
+                });
+                box.appendChild(btn);
+                mPop = new maplibregl.Popup({ closeButton: false, className: 'lx-ch-j-mpop', offset: 10, maxWidth: '240px' })
+                    .setLngLat(p.c).setDOMContent(box).addTo(jmap);
+                dm.highlight(p.ts - 5 * 60, p.ts + 5 * 60);
+                mPop.on('close', () => { if (tOn < 0 && dm) dm.highlight(null, null); });
+            });
+            jmap.on('mousemove', e => {
+                if (!dm) return;
+                jmap.getCanvas().style.cursor = dm.nearest(e.lngLat, 14) ? 'pointer' : '';
+            });
+        }
         // The map and the "Where you were" block follow the open day.
         function setWhere(track, loading, failed) {
             const none = $('lx-ch-j-wherenone'), data = $('lx-ch-j-wheredata'), cap = $('lx-ch-j-cap');
