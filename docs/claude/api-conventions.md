@@ -15,3 +15,5 @@ Adventure CMS editor: `/adventures/<id>/edit/` (login + membership required). En
 - `POST /api/trips/<id>/blurbs/<id>/update/` — edit blurb (text, lat/lng, location_name)
 
 Inline pin refs: `[^pin:42]` references a located `AdventureBlurb` (POI) by id. Number computed from document order, not stored. POIs render as coral star markers on editor + public maps; clicking opens a themed popup (author + title + notes + photos). Create/edit via the map "add POI" flow (uses the repurposed `/places/` endpoints).
+
+**Location push contract (`/api/push/`, `/api/push/batch/`).** The uploader may only set a point aside when the server says that point can never be stored: a **400 with a JSON `{"error": …}`** on the single endpoint, or the `rejected` count in the batch's 200. Bad values (unreadable timestamp, non-object entry, impossible coordinates, `device_id` over 100 characters) are rejected; a missing timestamp still means "now", an unreadable one never does. A point the server *failed to write* returns **503**, so the phone keeps the whole batch (duplicates make the retry harmless). Never answer 200 for something that was not stored.

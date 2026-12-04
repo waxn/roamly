@@ -1,0 +1,77 @@
+"""Location uploads: what is refused, what is kept for a retry.
+
+The phone drops a point only when the server says that point can never be
+stored (400 with a JSON error, or the batch's ``rejected`` count). Anything the
+server failed to write must come back as an error so it stays queued.
+"""
+import json
+
+import pytest
+from django.core.cache import cache
+from django.db import OperationalError
+
+from tracker.models import APIKey, Location
+
+pytestmark = pytest.mark.django_db
+
+
+@pytest.fixture(autouse=True)
+def _quiet(monkeypatch):
+    cache.clear()
+    monkeypatch.setattr('tracker.views.ensure_auto_geocode', lambda *a, **k: None)
+    monkeypatch.setattr('tracker.views.ensure_family_geofence_check', lambda *a, **k: None)
+    yield
+    cache.clear()
+
+
+@pytest.fixture
+def auth(django_user_model):
+    user = django_user_model.objects.create_user('pusher', password='pw-123456')
+    key = APIKey.objects.create(user=user, name='phone', key='k' * 40)
+    return {'HTTP_AUTHORIZATION': f'Bearer {key.key}'}
+
+
+def _point(**over):
+    return {'device_id': 'p1', 'latitude': 51.5, 'longitude': -0.1,
+            'timestamp': '2026-11-20T10:00:00Z', **over}
+
+
+def _post(client, url, body, auth):
+    return client.post(url, data=json.dumps(body), content_type='application/json', **auth)
+
+
+@pytest.mark.parametrize('body', [
+    _point(timestamp='yesterday'),
+    {'_type': 'location', 'tid': 'p1', 'lat': 51.5, 'lon': -0.1, 'tst': 'soon'},
+    _point(device_id='x' * 101),
+    _point(latitude=123),
+    [1, 2],
+])
+def test_unstorable_point_is_a_400_with_json_error(client, auth, body):
+    r = _post(client, '/api/push/', body, auth)
+    assert r.status_code == 400
+    assert r.json()['error']
+    assert not Location.objects.exists()
+
+
+def test_duplicate_single_push_succeeds(client, auth):
+    for _ in range(2):
+        assert _post(client, '/api/push/', _point(), auth).status_code == 200
+    assert Location.objects.count() == 1
+
+
+def test_batch_skips_and_counts_bad_points(client, auth):
+    body = [_point(), 'junk', _point(timestamp='never'), _point(latitude='north')]
+    r = _post(client, '/api/push/batch/', body, auth)
+    assert r.status_code == 200
+    assert r.json()['rejected'] == 3
+    assert Location.objects.count() == 1
+
+
+def test_batch_that_cannot_be_written_is_not_a_success(client, auth, monkeypatch):
+    def boom(*a, **k):
+        raise OperationalError('disk full')
+    monkeypatch.setattr(Location.objects, 'bulk_create', boom)
+    monkeypatch.setattr(Location, 'save', boom)
+    r = _post(client, '/api/push/batch/', [_point()], auth)
+    assert r.status_code == 503

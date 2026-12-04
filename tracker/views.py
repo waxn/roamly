@@ -46,7 +46,7 @@ from django.views.decorators.http import require_http_methods, require_POST
 
 from django.core.cache import cache
 from django.core.serializers.json import DjangoJSONEncoder
-from django.db import IntegrityError, connection, transaction
+from django.db import DataError, IntegrityError, connection, transaction
 from django.contrib.staticfiles import finders
 
 from .forms import SignUpForm, APIKeyForm
@@ -3106,6 +3106,29 @@ def ask_api(request):
 # Location API
 # ---------------------------------------------------------------------------
 
+_DEVICE_ID_MAX = 100  # Device.device_id; longer is a DataError on Postgres
+
+
+def _parse_push_timestamp(value):
+    """A pushed timestamp as a datetime: epoch seconds or ISO 8601.
+
+    A missing value means "now" (clients that send no time). Anything present
+    but unreadable raises ValueError: storing it as "now" would put the point
+    at the wrong moment of the user's history for good.
+    """
+    if value in (None, '', 0):
+        return timezone.now()
+    try:
+        if isinstance(value, str):
+            try:
+                return datetime.fromisoformat(value.replace("Z", "+00:00"))
+            except ValueError:
+                pass
+        return datetime.fromtimestamp(int(value), tz=dt_timezone.utc)
+    except (TypeError, ValueError, OverflowError, OSError) as e:
+        raise ValueError('unreadable timestamp') from e
+
+
 @csrf_exempt
 @require_http_methods(["POST", "GET"])
 def push_location(request):
@@ -3130,14 +3153,18 @@ def push_location(request):
             else:
                 return JsonResponse({"error": "Invalid JSON"}, status=400)
 
+    # A 400 with a JSON "error" is the contract with the uploaders: it means
+    # *this point* can never be stored, so they may set it aside. Everything
+    # else (5xx, 404, a proxy's page) means "keep it and try again".
+    if not isinstance(data, dict):
+        return JsonResponse({"error": "Expected a JSON object"}, status=400)
+
     # Detect format
     if data.get("_type") == "location":
         device_id = data.get("tid") or data.get("device_id", "unknown")
         latitude = data.get("lat")
         longitude = data.get("lon")
         timestamp = data.get("tst")
-        if timestamp:
-            timestamp = datetime.fromtimestamp(int(timestamp), tz=dt_timezone.utc)
         altitude = data.get("alt")
         accuracy = data.get("acc")
         speed = data.get("vel")
@@ -3147,14 +3174,6 @@ def push_location(request):
         latitude = data.get("latitude")
         longitude = data.get("longitude")
         timestamp = data.get("timestamp")
-        if timestamp:
-            if isinstance(timestamp, (int, float)):
-                timestamp = datetime.fromtimestamp(int(timestamp), tz=dt_timezone.utc)
-            elif isinstance(timestamp, str):
-                try:
-                    timestamp = datetime.fromisoformat(timestamp.replace("Z", "+00:00"))
-                except ValueError:
-                    timestamp = datetime.fromtimestamp(int(timestamp), tz=dt_timezone.utc)
         altitude = data.get("altitude")
         accuracy = data.get("accuracy")
         speed = data.get("speed")
@@ -3177,8 +3196,12 @@ def push_location(request):
     if not (-90.0 <= latitude <= 90.0 and -180.0 <= longitude <= 180.0):
         return JsonResponse({"error": "latitude/longitude out of range"}, status=400)
 
-    if not timestamp:
-        timestamp = timezone.now()
+    try:
+        timestamp = _parse_push_timestamp(timestamp)
+    except ValueError:
+        return JsonResponse({"error": "Invalid timestamp"}, status=400)
+    if len(str(device_id)) > _DEVICE_ID_MAX:
+        return JsonResponse({"error": "device_id too long"}, status=400)
 
     device, _ = Device.objects.get_or_create(
         user=user, device_id=str(device_id),
@@ -3192,25 +3215,26 @@ def push_location(request):
         'battery': _safe_float(battery),
     }
 
-    from django.db import IntegrityError
     try:
-        location = Location.objects.create(
-            device=device,
-            latitude=latitude,
-            longitude=longitude,
-            timestamp=timestamp,
-            **loc_defaults,
-        )
+        with transaction.atomic():
+            location = Location.objects.create(
+                device=device,
+                latitude=latitude,
+                longitude=longitude,
+                timestamp=timestamp,
+                **loc_defaults,
+            )
         created = True
     except IntegrityError:
         # Duplicate location (same device+lat+lng+timestamp) — return existing
-        try:
-            location = Location.objects.get(
-                device=device, latitude=latitude,
-                longitude=longitude, timestamp=timestamp,
-            )
-        except Location.DoesNotExist:
-            location = None
+        location = Location.objects.filter(
+            device=device, latitude=latitude,
+            longitude=longitude, timestamp=timestamp,
+        ).first()
+        if location is None:
+            # Not a duplicate, so nothing was stored: the phone must keep it.
+            logger.exception('push_location: point was not stored')
+            return JsonResponse({"error": "Could not store the point"}, status=503)
         created = False
 
     if created and location:
@@ -3256,18 +3280,26 @@ def push_location_batch(request):
 
     devices = {}
     to_create = []
+    rejected = 0  # points that can never be stored, reported back to the uploader
 
     for raw in points_data:
-        device_id = str(raw.get("device_id", "")).strip()
-        if not device_id:
+        if not isinstance(raw, dict):
+            rejected += 1
+            continue
+        device_id = str(raw.get("device_id") or "").strip()
+        if not device_id or len(device_id) > _DEVICE_ID_MAX:
+            rejected += 1
             continue
         try:
             lat = float(raw["latitude"])
             lng = float(raw["longitude"])
-        except (KeyError, TypeError, ValueError):
+            ts = _parse_push_timestamp(raw.get("timestamp"))
+        except (KeyError, TypeError, ValueError, OverflowError):
+            rejected += 1
             continue
         # Impossible coordinates only — see push_location.
         if not (-90.0 <= lat <= 90.0 and -180.0 <= lng <= 180.0):
+            rejected += 1
             continue
 
         if device_id not in devices:
@@ -3275,17 +3307,6 @@ def push_location_batch(request):
                 user=user, device_id=device_id, defaults={'name': device_id}
             )
             devices[device_id] = device
-
-        ts_raw = raw.get("timestamp")
-        ts = timezone.now()
-        if ts_raw:
-            try:
-                if isinstance(ts_raw, str):
-                    ts = datetime.fromisoformat(ts_raw.replace("Z", "+00:00"))
-                elif isinstance(ts_raw, (int, float)):
-                    ts = datetime.fromtimestamp(int(ts_raw), tz=dt_timezone.utc)
-            except (ValueError, OSError):
-                pass
 
         loc_obj = Location(
             device=devices[device_id],
@@ -3313,12 +3334,15 @@ def push_location_batch(request):
             created = Location.objects.bulk_create(to_create, ignore_conflicts=True)
             accepted = len(created)
         except Exception:
-            for loc in to_create:
-                try:
-                    loc.save()
-                    accepted += 1
-                except Exception:
-                    pass
+            logger.exception('push_location_batch: bulk insert failed, saving point by point')
+            stored, bad, failed = _save_points_one_by_one(to_create)
+            accepted = stored
+            rejected += bad
+            if failed:
+                # Answering 200 would make the phone drop points that were never
+                # written. Duplicates make the retry of the stored ones harmless.
+                _bust_user_cache(user.id)
+                return JsonResponse({"error": "Could not store every point"}, status=503)
         ensure_auto_geocode(user.id)
         # Only the newest point per device — a reconnecting phone draining a
         # day's offline backlog must not replay a day of enter/exit events.
@@ -3332,7 +3356,35 @@ def push_location_batch(request):
         ensure_family_geofence_check(user.id, newest_per_device.values())
         _bust_user_cache(user.id)
 
-    return JsonResponse({"status": "ok", "accepted": accepted, "submitted": len(to_create)})
+    return JsonResponse({"status": "ok", "accepted": accepted, "submitted": len(to_create),
+                         "rejected": rejected})
+
+
+def _save_points_one_by_one(points):
+    """Save points individually after a failed bulk insert: (stored, bad, failed).
+
+    ``bad`` points hold a value the database will never take; ``failed`` ones
+    might succeed later (database down, disk full), so the caller must say so.
+    A duplicate counts as stored.
+    """
+    stored = bad = failed = 0
+    for loc in points:
+        try:
+            with transaction.atomic():
+                loc.save()
+            stored += 1
+        except IntegrityError:
+            if Location.objects.filter(device=loc.device, latitude=loc.latitude,
+                                       longitude=loc.longitude, timestamp=loc.timestamp).exists():
+                stored += 1
+            else:
+                failed += 1
+        except (DataError, ValueError, OverflowError):
+            bad += 1
+        except Exception:
+            logger.exception('push_location_batch: point was not stored')
+            failed += 1
+    return stored, bad, failed
 
 
 # Map place filter: ?city=&state=&country= narrows every map data endpoint to
