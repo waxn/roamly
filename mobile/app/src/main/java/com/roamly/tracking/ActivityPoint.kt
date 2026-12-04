@@ -53,6 +53,9 @@ interface ActivityPointDao {
     @Query("SELECT COUNT(*) FROM activity_points WHERE activityId = :activityId")
     suspend fun count(activityId: String): Int
 
+    @Query("DELETE FROM activity_points")
+    suspend fun deleteAll()
+
     @Query("DELETE FROM activity_points WHERE activityId = :activityId")
     suspend fun deleteActivity(activityId: String)
 

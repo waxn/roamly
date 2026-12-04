@@ -70,6 +70,7 @@ class SettingsViewModel @Inject constructor(
     private val locationRepository: LocationRepository,
     private val db: com.roamly.tracking.TrackingDatabase,
     private val statsCache: com.roamly.ui.stats.StatsCache,
+    private val accountData: com.roamly.data.AccountData,
     @ApplicationContext private val context: Context,
 ) : ViewModel() {
 
@@ -316,6 +317,9 @@ class SettingsViewModel @Inject constructor(
     fun logout(onLoggedOut: () -> Unit) {
         viewModelScope.launch {
             LocationTrackingService.stop(context)
+            // Let the service write out its buffer first, so the wipe catches it.
+            kotlinx.coroutines.delay(1_500L)
+            accountData.discardQueued()
             disk.clearAll()
             store.clear()
             // Process-lived and therefore NOT covered by disk.clearAll() — without

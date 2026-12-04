@@ -32,6 +32,7 @@ class AuthRepository @Inject constructor(
     private val api: RoamlyApi,
     private val prefs: UserPreferences,
     private val okHttpClient: OkHttpClient,
+    private val accountData: com.roamly.data.AccountData,
 ) {
     // Held between a NeedsVerification login and the follow-up verifyCode() call.
     // Kept in memory (not prefs.sessionId) so "logged in" doesn't flip true early.
@@ -41,6 +42,7 @@ class AuthRepository @Inject constructor(
     suspend fun login(serverUrl: String, username: String, password: String): LoginResult {
         return try {
             val base = serverUrl.trimEnd('/')
+            rememberQueueOwner()  // before the stored account is overwritten
             prefs.save(base, "", "", username)  // save URL so interceptors target the right host
 
             val noRedirect = okHttpClient.newBuilder().followRedirects(false).build()
@@ -249,9 +251,24 @@ class AuthRepository @Inject constructor(
         }
     }
 
+    /** Installs from before the queue had an owner: it is whoever is stored now. */
+    private suspend fun rememberQueueOwner() {
+        if (prefs.queueOwner.first() != null) return
+        val base = prefs.serverUrl.first()?.takeIf { it.isNotBlank() } ?: return
+        val user = prefs.username.first()?.takeIf { it.isNotBlank() } ?: return
+        prefs.setQueueOwner("$base|${user.lowercase()}")
+    }
+
     private suspend fun finishLogin(base: String, username: String, sessionId: String) {
-        val existingKey = prefs.apiKey.first() ?: ""
+        // A session that expired leaves the queue in place for the same account
+        // to deliver. Anyone else signing in must not receive it, or its key.
+        val owner = "$base|${username.lowercase()}"
+        val previous = prefs.queueOwner.first()
+        val switched = previous != null && previous != owner
+        if (switched) accountData.discardQueued()
+        val existingKey = if (switched) "" else prefs.apiKey.first() ?: ""
         prefs.save(base, sessionId, existingKey, username)
+        prefs.setQueueOwner(owner)
         prefs.setDeviceIdIfUnset(defaultDeviceId())
     }
 

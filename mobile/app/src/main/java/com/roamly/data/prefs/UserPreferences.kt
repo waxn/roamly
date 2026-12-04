@@ -33,6 +33,7 @@ class UserPreferences @Inject constructor(
         private val KEY_SESSION_ID = stringPreferencesKey("session_id")
         private val KEY_API_KEY    = stringPreferencesKey("api_key")
         private val KEY_USERNAME   = stringPreferencesKey("username")
+        private val KEY_QUEUE_OWNER = stringPreferencesKey("queue_owner")  // server|user the upload queue belongs to
         private val KEY_DEVICE_ID  = stringPreferencesKey("device_id")
         private val KEY_DEVICE_COOKIE = stringPreferencesKey("device_cookie")  // roamly_device trust token
         private val KEY_DARK_MODE  = booleanPreferencesKey("dark_mode")
@@ -132,6 +133,7 @@ class UserPreferences @Inject constructor(
     val sessionId:  Flow<String?>  = context.dataStore.data.map { it[KEY_SESSION_ID] }
     val apiKey:     Flow<String?>  = context.dataStore.data.map { it[KEY_API_KEY] }
     val username:   Flow<String?>  = context.dataStore.data.map { it[KEY_USERNAME] }
+    val queueOwner: Flow<String?>  = context.dataStore.data.map { it[KEY_QUEUE_OWNER] }
     val deviceId:   Flow<String?>  = context.dataStore.data.map { it[KEY_DEVICE_ID] }
     val deviceCookie: Flow<String?> = context.dataStore.data.map { it[KEY_DEVICE_COOKIE] }
     val darkMode:   Flow<Boolean?> = context.dataStore.data.map { it[KEY_DARK_MODE] }
@@ -242,6 +244,10 @@ class UserPreferences @Inject constructor(
             prefs[KEY_API_KEY]    = apiKey
             prefs[KEY_USERNAME]   = username
         }
+    }
+
+    suspend fun setQueueOwner(owner: String) {
+        context.dataStore.edit { it[KEY_QUEUE_OWNER] = owner }
     }
 
     suspend fun setDeviceId(deviceId: String) {
@@ -461,6 +467,7 @@ class UserPreferences @Inject constructor(
             prefs.remove(KEY_SESSION_ID)
             prefs.remove(KEY_API_KEY)
             prefs.remove(KEY_USERNAME)
+            prefs.remove(KEY_QUEUE_OWNER)
             prefs.remove(KEY_MAPBOX_TOKEN)
             prefs.remove(KEY_ASK_ENABLED)
             // Health state is account-scoped — the changes token in particular is

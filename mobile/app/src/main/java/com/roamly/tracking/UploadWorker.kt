@@ -282,6 +282,12 @@ class UploadWorker @AssistedInject constructor(
             schedulePeriodic(context, syncOnMobileData)
         }
 
+        /** Stop both the periodic drain and any one-time run. */
+        fun cancelAll(context: Context) {
+            cancelPeriodic(context)
+            WorkManager.getInstance(context).cancelUniqueWork(ONETIME_TAG)
+        }
+
         fun cancelPeriodic(context: Context) {
             WorkManager.getInstance(context).cancelUniqueWork(PERIODIC_TAG)
         }

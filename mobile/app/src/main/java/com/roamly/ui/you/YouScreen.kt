@@ -28,6 +28,7 @@ import androidx.compose.material.icons.rounded.Watch
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -154,7 +155,23 @@ fun YouScreen(
             onConfirm = { confirmSignOut = false; viewModel.logout(onLoggedOut) },
             destructive = true,
             icon = Icons.Rounded.Logout,
-            body = { Text("Tracking stops on this phone and its cached map history is cleared. Your data on the server stays.") },
+            body = {
+                Column {
+                    Text("Tracking stops on this phone and its cached map history is cleared. Your data on the server stays.")
+                    if (state.cachedPointCount > 0) {
+                        Spacer(Modifier.height(10.dp))
+                        Text(
+                            "${state.cachedPointCount} location points haven't uploaded yet. Signing out deletes them, " +
+                                "along with any unsent recordings, trip posts and journal drafts.",
+                            color = c.danger,
+                        )
+                        TextButton(onClick = viewModel::syncNow) { Text("Upload now") }
+                    } else {
+                        Spacer(Modifier.height(10.dp))
+                        Text("Anything still waiting to upload from this phone is deleted.")
+                    }
+                }
+            },
         )
     }
 }

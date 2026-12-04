@@ -60,6 +60,11 @@ object TripPostOutbox {
         tmp.renameTo(File(d, "post.json"))
     }
 
+    /** Drop every waiting post and its copied media (sign-out). */
+    fun clear(context: Context) {
+        root(context).deleteRecursively()
+    }
+
     fun remove(context: Context, clientId: String) {
         dir(context, clientId).deleteRecursively()
     }

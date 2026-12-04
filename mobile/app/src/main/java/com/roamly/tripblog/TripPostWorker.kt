@@ -148,6 +148,10 @@ class TripPostWorker @AssistedInject constructor(
         private const val CHUNK = 8 * 1024 * 1024
         private const val MAX_ATTEMPTS = 40
 
+        fun cancel(context: Context) {
+            WorkManager.getInstance(context).cancelUniqueWork(UNIQUE)
+        }
+
         fun schedule(context: Context) {
             WorkManager.getInstance(context).enqueueUniqueWork(
                 UNIQUE,

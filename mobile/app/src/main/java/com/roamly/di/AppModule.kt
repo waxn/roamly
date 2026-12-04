@@ -158,8 +158,11 @@ object AppModule {
 
     @Provides
     @Singleton
-    fun provideAuthRepository(api: RoamlyApi, prefs: com.roamly.data.prefs.UserPreferences, okHttpClient: OkHttpClient): com.roamly.data.repository.AuthRepository =
-        com.roamly.data.repository.AuthRepository(api, prefs, okHttpClient)
+    fun provideAuthRepository(
+        api: RoamlyApi, prefs: com.roamly.data.prefs.UserPreferences, okHttpClient: OkHttpClient,
+        accountData: com.roamly.data.AccountData,
+    ): com.roamly.data.repository.AuthRepository =
+        com.roamly.data.repository.AuthRepository(api, prefs, okHttpClient, accountData)
 
     @Provides
     @Singleton
