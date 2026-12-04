@@ -641,6 +641,21 @@ def run_backup_now(user_id):
     return 'started'
 
 
+def _claim_scheduled_backup(config_pk, now):
+    """Take the run slot for a due backup, across workers. True if we got it.
+
+    A 'running' row only blocks while its heartbeat is fresh. A run killed by a
+    restart or a worker recycle never clears its own status, and used to stop
+    the schedule for good unless somebody opened Settings.
+    """
+    from .models import BackupConfig
+
+    fresh = now - timedelta(seconds=STALE_AFTER_S)
+    return bool(BackupConfig.objects.filter(pk=config_pk).exclude(
+        last_backup_status='running', last_backup_heartbeat_at__gte=fresh,
+    ).update(last_backup_status='running', last_backup_error='', last_backup_heartbeat_at=now))
+
+
 def _backup_scheduler_loop():
     """Periodically check all backup configs and run due backups."""
     from .models import BackupConfig
@@ -678,10 +693,7 @@ def _backup_scheduler_loop():
                 # Check if backup is due
                 if config.last_backup_at is None or (now - config.last_backup_at) >= delta:
                     # Atomically claim the backup slot to prevent duplicate runs across workers
-                    claimed = BackupConfig.objects.filter(pk=config.pk).exclude(
-                        last_backup_status='running'
-                    ).update(last_backup_status='running', last_backup_error='')
-                    if claimed:
+                    if _claim_scheduled_backup(config.pk, now):
                         logger.info(f"Scheduled backup starting for {config.user.username}")
                         run_backup_now(config.user_id)
 
