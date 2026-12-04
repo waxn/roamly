@@ -32,6 +32,8 @@ html[data-layout="chronicle"] .lx-ch-adv-input {
     font-family: var(--font-body); font-size: 14px; line-height: 1.35;
     transition: border-color 120ms ease-out;
 }
+html[data-layout="chronicle"] button.lx-ch-adv-date { text-align: left; font-family: var(--font-mono); font-variant-numeric: tabular-nums; cursor: pointer; }
+html[data-layout="chronicle"] button.lx-ch-adv-date.is-empty { color: var(--text-dim); }
 html[data-layout="chronicle"] textarea.lx-ch-adv-input { resize: vertical; min-height: 84px; line-height: 1.55; }
 html[data-layout="chronicle"] .lx-ch-adv-input::placeholder { color: var(--text-dim); }
 html[data-layout="chronicle"] .lx-ch-adv-input:hover { border-color: var(--border-strong); }
@@ -442,8 +444,8 @@ html[data-layout="chronicle"] .lx-ch-adv-photopreview img { width: 44px; height:
         <form class="lx-ch-adv-blogform" id="tbl-form" hidden novalidate>
             <div class="lx-ch-adv-grid3">
                 <label class="lx-ch-adv-field">Name<input class="lx-ch-adv-input" name="name" maxlength="200" required placeholder="Around the world 2027"></label>
-                <label class="lx-ch-adv-field">Starts<input class="lx-ch-adv-input" type="date" name="start_date" required></label>
-                <label class="lx-ch-adv-field">Ends <span class="lx-ch-adv-opt">(optional)</span><input class="lx-ch-adv-input" type="date" name="end_date"></label>
+                <label class="lx-ch-adv-field">Starts<input class="lx-ch-adv-input rly-native" type="date" name="start_date" required></label>
+                <label class="lx-ch-adv-field">Ends <span class="lx-ch-adv-opt">(optional)</span><input class="lx-ch-adv-input rly-native" type="date" name="end_date"></label>
             </div>
             <label class="lx-ch-adv-check"><input type="checkbox" name="share_location" checked> Show my city and a rough spot (about 1 km) to followers</label>
             <div class="lx-ch-adv-formactions">
@@ -486,8 +488,8 @@ html[data-layout="chronicle"] .lx-ch-adv-photopreview img { width: 44px; height:
                 </label>
             </div>
             <div class="lx-ch-adv-grid2">
-                <label class="lx-ch-adv-field">Start date<input type="date" id="trip-start" class="lx-ch-adv-input" required></label>
-                <label class="lx-ch-adv-field">End date <span class="lx-ch-adv-opt">(optional)</span><input type="date" id="trip-end" class="lx-ch-adv-input"></label>
+                <label class="lx-ch-adv-field">Start date<input type="date" id="trip-start" class="lx-ch-adv-input rly-native" required></label>
+                <label class="lx-ch-adv-field">End date <span class="lx-ch-adv-opt">(optional)</span><input type="date" id="trip-end" class="lx-ch-adv-input rly-native"></label>
             </div>
             <label class="lx-ch-adv-field">Description <span class="lx-ch-adv-opt">(optional)</span><input type="text" id="trip-description" class="lx-ch-adv-input" placeholder="A few words about this adventure"></label>
             {% if not devices %}<p class="lx-ch-adv-note">An adventure is built from a device's recorded points. Add a device in <a href="{% url 'tracker:settings' %}">Settings</a> first.</p>{% endif %}
@@ -693,8 +695,8 @@ html[data-layout="chronicle"] .lx-ch-adv-photopreview img { width: 44px; height:
         <div class="lx-ch-adv-stack">
             <label class="lx-ch-adv-field">Name<input type="text" id="settings-name" class="lx-ch-adv-input" placeholder="Adventure name" maxlength="200"></label>
             <div class="lx-ch-adv-grid2">
-                <label class="lx-ch-adv-field">Start date<input type="date" id="settings-start" class="lx-ch-adv-input"></label>
-                <label class="lx-ch-adv-field">End date <span class="lx-ch-adv-opt">(optional)</span><input type="date" id="settings-end" class="lx-ch-adv-input"></label>
+                <label class="lx-ch-adv-field">Start date<input type="date" id="settings-start" class="lx-ch-adv-input rly-native"></label>
+                <label class="lx-ch-adv-field">End date <span class="lx-ch-adv-opt">(optional)</span><input type="date" id="settings-end" class="lx-ch-adv-input rly-native"></label>
             </div>
         </div>
 
@@ -761,6 +763,58 @@ html[data-layout="chronicle"] .lx-ch-adv-photopreview img { width: 44px; height:
     function storeGet(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : v; } catch (e) { return d; } }
     function storeSet(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* private mode */ } }
     function toDateInput(d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+    // The themed calendar (RoamlyChronicle.pickDate) in front of a native date input,
+    // which keeps holding the value; the input shows only if the picker is missing.
+    function themeDate(input, startInput) {
+        if (!input) return;
+        const btn = document.createElement('button');
+        const field = input.closest('label');
+        const name = field ? field.textContent.trim().replace(/\s+/g, ' ') : 'Date';
+        btn.type = 'button';
+        btn.className = 'lx-ch-adv-input lx-ch-adv-date';
+        btn.setAttribute('aria-haspopup', 'dialog');
+        btn.setAttribute('aria-expanded', 'false');
+        input.before(btn);
+        const sync = () => {
+            const fancy = !!(window.RoamlyChronicle && window.RoamlyChronicle.pickDate);
+            input.hidden = fancy;
+            btn.hidden = !fancy;
+            const v = input.value;
+            btn.textContent = v ? new Date(v + 'T12:00').toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : 'Select date';
+            btn.classList.toggle('is-empty', !v);
+            btn.setAttribute('aria-label', name + ': ' + btn.textContent);
+        };
+        // Page code assigns .value directly (presets, settings, resets): keep the label in step.
+        const native = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value');
+        Object.defineProperty(input, 'value', {
+            configurable: true,
+            get() { return native.get.call(this); },
+            set(v) { native.set.call(this, v); sync(); },
+        });
+        btn.addEventListener('click', () => {
+            const done = () => btn.setAttribute('aria-expanded', 'false');
+            btn.setAttribute('aria-expanded', 'true');
+            const opened = window.RoamlyChronicle.pickDate(btn, {
+                value: input.value || undefined,
+                min: startInput ? startInput.value || undefined : undefined,
+                clearable: !!startInput,   // only end dates are optional
+                onPick: (v) => { input.value = v; input.dispatchEvent(new Event('change', { bubbles: true })); },
+                onClose: done,
+            });
+            if (!opened) done();
+        });
+        sync();
+        document.addEventListener('DOMContentLoaded', sync);
+    }
+    [['trip-start', 'trip-end'], ['settings-start', 'settings-end']].forEach(([a, b]) => {
+        themeDate($(a));
+        themeDate($(b), $(a));
+    });
+    const blogDates = $('tbl-form');
+    if (blogDates) {
+        themeDate(blogDates.start_date);
+        themeDate(blogDates.end_date, blogDates.start_date);
+    }
     function localDateToUTC(dateStr, endOfDay) {
         const p = dateStr.split('-').map(Number);
         return (endOfDay ? new Date(p[0], p[1] - 1, p[2], 23, 59, 59) : new Date(p[0], p[1] - 1, p[2], 0, 0, 0)).toISOString();
