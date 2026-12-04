@@ -55,6 +55,9 @@ MIDDLEWARE = [
     'django.middleware.csrf.CsrfViewMiddleware',
     'django.contrib.auth.middleware.AuthenticationMiddleware',
     'tracker.middleware.ApiKeyAuthMiddleware',
+    # HA: refuse writes on a standby (uploads only once it is active) or a fenced
+    # primary. A no-op unless ROAMLY_HA_ROLE is set. See docs/claude/ha.md.
+    'tracker.middleware.HAReadOnlyMiddleware',
     # After ApiKeyAuthMiddleware so request.user is resolved before we log it.
     'tracker.middleware.RequestLoggingMiddleware',
     # Also after ApiKeyAuthMiddleware: activates the user's local timezone,

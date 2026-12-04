@@ -228,3 +228,35 @@ class SecurityHeadersMiddleware:
                             'geolocation=(self), camera=(), microphone=(), payment=()')
         response.setdefault('X-Content-Type-Options', 'nosniff')
         return response
+
+
+class HAReadOnlyMiddleware:
+    """Refuse writes on an HA node that must not take them right now.
+
+    * standby, following the primary: read-only (map and stats viewable)
+    * standby, active after a failover: point uploads only (/api/push/*)
+    * primary, fenced (the public record points at the standby): read-only
+
+    Always allowed: safe methods, the signed node-to-node API (/api/ha/), the
+    admin HA tab's own API, and logging in or out (sessions are local to each
+    node and are not replicated, so everyone has to sign in again after a
+    switch). With HA off this is a single string compare per request.
+    """
+
+    ALWAYS = ('/api/ha/', '/api/site/ha/', '/login/', '/logout/', '/totp/', '/verify/totp/')
+    PUSH = ('/api/push/',)
+
+    def __init__(self, get_response):
+        self.get_response = get_response
+
+    def __call__(self, request):
+        if request.method not in ('GET', 'HEAD', 'OPTIONS', 'TRACE'):
+            from .ha.config import read_only_reason
+            reason = read_only_reason()
+            if reason:
+                path = request.path
+                allowed = path.startswith(self.ALWAYS) or (reason == 'active' and path.startswith(self.PUSH))
+                if not allowed:
+                    from .ha.views import read_only_response
+                    return read_only_response(request, reason)
+        return self.get_response(request)

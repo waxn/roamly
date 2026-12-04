@@ -9,6 +9,7 @@ from . import layout_timeline
 from . import layout_home
 from . import layout_calendar
 from . import wrapped
+from .ha import views as ha_views
 
 app_name = 'tracker'
 
@@ -387,6 +388,16 @@ urlpatterns = [
     path('api/poi/stop/', views.poi_stop_api, name='poi_stop'),
     path('api/poi/delete/', views.poi_delete_api, name='poi_delete'),
     path('api/site/custom-js/', views.site_custom_js_api, name='site_custom_js'),
+    path('api/site/ha/', ha_views.admin_status, name='site_ha'),
+    path('api/site/ha/action/', ha_views.admin_action, name='site_ha_action'),
+    # Node-to-node HA API (HMAC-signed; see tracker/ha/auth.py)
+    path('api/ha/ping/', ha_views.ping, name='ha_ping'),
+    path('api/ha/manifest/', ha_views.manifest, name='ha_manifest'),
+    path('api/ha/table/<str:name>/', ha_views.table, name='ha_table'),
+    path('api/ha/locations/', ha_views.locations, name='ha_locations'),
+    path('api/ha/location-buckets/', ha_views.location_buckets, name='ha_location_buckets'),
+    path('api/ha/control/', ha_views.control, name='ha_control'),
+    path('api/ha/outage/', ha_views.outage, name='ha_outage'),
     path('api/site/contact-email/', views.site_contact_email_api, name='site_contact_email'),
     path('api/site/turnstile/', views.site_turnstile_api, name='site_turnstile'),
     path('api/site/carto/', views.site_carto_api, name='site_carto'),

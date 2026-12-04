@@ -167,8 +167,13 @@ def custom_js_snippet(request):
     cfg = _site_config_public()
     carto = cfg['carto_api_key']
     from roamly import __version__ as app_version
+    # HA: a banner on the backup server (and on a fenced primary), so a forced
+    # sign-in and refused edits make sense. '' with HA off.
+    from .ha.config import read_only_reason
+    ha_mode = read_only_reason()
     return {
         'APP_VERSION': app_version,
+        'HA_BANNER': ha_mode,
         'CUSTOM_JS_SNIPPET': cfg['custom_js'],
         'IS_ADMIN': is_admin,
         'AI_ASK_ENABLED': ai_ask_enabled,

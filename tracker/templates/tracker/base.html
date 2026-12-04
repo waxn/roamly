@@ -1373,6 +1373,18 @@
     <!-- Skip link. There was none, so a keyboard or screen-reader user had to
          tab through the whole navbar on every page to reach the content. -->
     <a href="#main-content" class="rly-skip-link">Skip to main content</a>
+    {% if HA_BANNER %}
+    <div class="rly-ha-banner" role="status">
+        {% if HA_BANNER == 'standby' %}Backup server, read-only. The main server is live; this copy can't save changes.
+        {% elif HA_BANNER == 'active' %}You're on the backup server while the main server is offline. Your map is viewable and phones keep uploading; other changes are paused until it's back.
+        {% else %}The backup server is live right now, so this server is read-only until it takes over again.{% endif %}
+    </div>
+    <style>
+        .rly-ha-banner { background: color-mix(in srgb, var(--warning) 16%, transparent); color: var(--text);
+            border-bottom: 1px solid color-mix(in srgb, var(--warning) 45%, transparent);
+            padding: 0.5rem 1rem; font-size: 0.875rem; text-align: center; }
+    </style>
+    {% endif %}
     {% if user.is_authenticated and not standalone %}
     {% if LAYOUT_SHELL %}{% include LAYOUT_SHELL %}{% else %}
     <nav class="navbar">
