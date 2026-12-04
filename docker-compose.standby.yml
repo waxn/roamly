@@ -1,0 +1,33 @@
+# Backup-server (HA standby) override for a small VPS (1 vCPU, 512 MB RAM).
+#
+#   sudo docker compose -f docker-compose.yml -f docker-compose.standby.yml up -d --build
+#
+# Set ROAMLY_HA_ROLE=standby in .env as well (this file sets it too, as a
+# safety net). Setup walkthrough: Admin Panel -> Backup server.
+#
+# Add swap first, or the image build and the bootstrap can run out of memory:
+#
+#   sudo fallocate -l 2G /swapfile && sudo chmod 600 /swapfile
+#   sudo mkswap /swapfile && sudo swapon /swapfile
+#   echo '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab
+#
+# The standby runs no background jobs (no geocoding downloads, emails, nightly
+# stats); it only follows the primary and, during an outage, takes point
+# uploads. Map queries over swap are slower than on the main server — fine for
+# an emergency fallback.
+services:
+  redis:
+    command: ["redis-server", "--maxmemory", "32mb", "--maxmemory-policy", "allkeys-lru"]
+
+  db:
+    command: ["postgres", "-c", "shared_buffers=96MB", "-c", "work_mem=4MB",
+              "-c", "maintenance_work_mem=64MB", "-c", "effective_cache_size=256MB",
+              "-c", "max_connections=40"]
+
+  web:
+    command: >
+      sh -c "python manage.py migrate --noinput &&
+             python manage.py collectstatic --noinput &&
+             gunicorn roamly.wsgi:application --bind 0.0.0.0:8000 --worker-class gthread --workers 1 --threads 4 --timeout 120 --graceful-timeout 30 --max-requests 10000 --max-requests-jitter 500"
+    environment:
+      - ROAMLY_HA_ROLE=standby

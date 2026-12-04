@@ -159,4 +159,14 @@ services:
       # local Ollama or LM Studio. Off by default: on an instance with other
       # accounts it lets any of them point the server at internal services.
       - ALLOW_PRIVATE_OUTBOUND=${ALLOW_PRIVATE_OUTBOUND:-false}
+      # Active-passive HA: a backup server that takes over when this one is
+      # unreachable (Admin Panel -> Backup server; see .env.example). Unset = off.
+      - ROAMLY_HA_ROLE=${ROAMLY_HA_ROLE:-}
+      - HA_SYNC_SECRET=${HA_SYNC_SECRET:-}
+      - CLOUDFLARE_API_TOKEN=${CLOUDFLARE_API_TOKEN:-}
+      - CLOUDFLARE_ZONE_ID=${CLOUDFLARE_ZONE_ID:-}
+      - CLOUDFLARE_RECORD_ID=${CLOUDFLARE_RECORD_ID:-}
+      # "off" stops every background scheduler on this node (a standby has them
+      # off regardless).
+      - ROAMLY_SCHEDULERS=${ROAMLY_SCHEDULERS:-}
 
