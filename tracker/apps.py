@@ -9,6 +9,12 @@ class TrackerConfig(AppConfig):
     def ready(self):
         # Only start the scheduler in the main process (avoid double-start with dev reloader)
         if os.environ.get('RUN_MAIN') == 'true' or not os.environ.get('RUN_MAIN'):
+            # One switch for every scheduler below: ROAMLY_SCHEDULERS=off, or an
+            # HA standby (their advisory locks live on each node's own DB, so
+            # they could not stop a second node repeating the nightly jobs).
+            from .ha.config import schedulers_enabled
+            if not schedulers_enabled():
+                return
             try:
                 from .backup_tasks import start_backup_scheduler
                 start_backup_scheduler()
