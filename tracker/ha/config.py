@@ -92,7 +92,10 @@ def current_state():
 
 def set_state(state, **fields):
     from ..models import HANodeConfig
-    HANodeConfig.objects.filter(pk=1).update(state=state, **fields)
+    from django.utils import timezone
+    # .update() skips auto_now, so the change time is stamped explicitly: the
+    # standby times a stalled drain from it.
+    HANodeConfig.objects.filter(pk=1).update(state=state, state_changed_at=timezone.now(), **fields)
     cache.delete(_STATE_CACHE_KEY)
 
 

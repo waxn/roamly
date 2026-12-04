@@ -1938,6 +1938,7 @@ class HANodeConfig(models.Model):
 
     # Live state (written by the HA loop)
     state = models.CharField(max_length=12, default='normal')
+    state_changed_at = models.DateTimeField(null=True, blank=True)
     consecutive_failures = models.PositiveIntegerField(default=0)
     last_health = models.JSONField(default=dict, blank=True)
     last_health_at = models.DateTimeField(null=True, blank=True)

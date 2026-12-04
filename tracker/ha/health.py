@@ -135,7 +135,7 @@ def _resolve_stale_drain(cfg):
         return
     if cloudflare.same_target(target, cfg.primary_tunnel_target):
         resume_following(cfg)
-    elif cfg.updated_at and timezone.now() - cfg.updated_at > DRAINING_TIMEOUT:
+    elif cfg.state_changed_at and timezone.now() - cfg.state_changed_at > DRAINING_TIMEOUT:
         set_state(ACTIVE)
         log_event("Failback did not complete; active again")
 

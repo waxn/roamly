@@ -25,6 +25,7 @@ class Migration(migrations.Migration):
                 ('auto_failback', models.BooleanField(default=True)),
                 ('failover_checks', models.PositiveSmallIntegerField(default=5)),
                 ('state', models.CharField(default='normal', max_length=12)),
+                ('state_changed_at', models.DateTimeField(blank=True, null=True)),
                 ('consecutive_failures', models.PositiveIntegerField(default=0)),
                 ('last_health', models.JSONField(blank=True, default=dict)),
                 ('last_health_at', models.DateTimeField(blank=True, null=True)),
