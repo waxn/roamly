@@ -3526,6 +3526,7 @@ def track_api(request):
     ).select_related('device').order_by('device_id', 'timestamp')
 
     cache_ttl = 60
+    range_start = range_end = range_hours = None
 
     if start_date and end_date:
         try:
@@ -3535,6 +3536,7 @@ def track_api(request):
                 start = aware_local(start)
             if timezone.is_naive(end_dt):
                 end_dt = aware_local(end_dt, end_of_day=True)
+            range_start, range_end = start, end_dt
             qs = qs.filter(timestamp__gte=start, timestamp__lte=end_dt)
             if end_dt < timezone.now() - timedelta(hours=1):
                 cache_ttl = 3600  # historical range, cache 1 hour
@@ -3542,6 +3544,7 @@ def track_api(request):
             pass
     elif not all_time:
         h = int(hours_param)
+        range_hours, range_start = h, timezone.now() - timedelta(hours=h)
         qs = qs.filter(timestamp__gte=timezone.now() - timedelta(hours=h))
         if h >= 720:
             cache_ttl = 600
@@ -3552,6 +3555,21 @@ def track_api(request):
 
     if device_id:
         qs = qs.filter(device__device_id=device_id)
+
+    # Wide unfiltered ranges (all time, over a month) come from the nightly
+    # precompute's month chunks plus the points received since — same shape,
+    # no whole-range scan. Place and mode filters keep the live path.
+    if not _place_filter(request.GET) and _mode_filter(request.GET) is None:
+        from . import map_precompute
+        whole = bool(all_time) and range_start is None and range_hours is None
+        if map_precompute.is_wide_range(range_start, range_end, whole, range_hours):
+            devices = map_precompute.read_track(request.user, range_start, range_end, device_id,
+                                                MAX_POINTS, _stable_thin)
+            if devices is not None:
+                payload = {'devices': devices}
+                cache.set(cache_key, payload, timeout=cache_ttl)
+                return JsonResponse(payload)
+
     qs = _apply_place_filter(qs, request.GET)
     qs = _apply_mode_filter(qs, request.GET)
 
@@ -5204,6 +5222,16 @@ def _visited_cells(user, device_id=None, place=None, modes=None):
     cached = cache.get(cache_key)
     if cached is not None:
         return cached
+
+    # The everyday unfiltered view reads the nightly precompute (stored cells
+    # plus the points received since), so it never scans the whole history.
+    # Shorter TTL than the live scan: the merge is cheap and the tail moves.
+    if not place and modes is None:
+        from . import map_precompute
+        stored = map_precompute.read_cells(user, device_id)
+        if stored is not None:
+            cache.set(cache_key, stored, timeout=300)
+            return stored
 
     # A mode filter that names plane means "show me my flights": the mode filter
     # below is then what narrows, not the flown-points exclusion.
