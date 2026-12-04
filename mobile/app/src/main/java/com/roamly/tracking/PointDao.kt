@@ -33,7 +33,7 @@ interface PointDao {
     @Query("SELECT COUNT(*) FROM cached_points")
     fun totalCountFlow(): Flow<Int>
 
-    @Query("DELETE FROM cached_points WHERE synced = 1 AND timestamp < :cutoffMs")
+    @Query("DELETE FROM cached_points WHERE synced != 0 AND timestamp < :cutoffMs")
     suspend fun pruneOldSynced(cutoffMs: Long)
 
     @Query("DELETE FROM cached_points")
