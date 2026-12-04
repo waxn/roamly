@@ -72,36 +72,45 @@ def secrets_present():
     }
 
 
-def current_state():
-    """This node's HA state, cached for a few seconds (the middleware reads it
-    on every request)."""
-    if not enabled():
-        return NORMAL
+def _cached():
+    """(state, bootstrapped) for this node, cached for a few seconds: the
+    middleware reads it on every non-GET request."""
     st = cache.get(_STATE_CACHE_KEY)
     if st is None:
         from ..models import HANodeConfig
-        st = HANodeConfig.load().state or NORMAL
+        cfg = HANodeConfig.load()
+        st = (cfg.state or NORMAL, cfg.last_bootstrap_at is not None)
         cache.set(_STATE_CACHE_KEY, st, 5)
     return st
+
+
+def current_state():
+    if not enabled():
+        return NORMAL
+    return _cached()[0]
 
 
 def set_state(state, **fields):
     from ..models import HANodeConfig
     HANodeConfig.objects.filter(pk=1).update(state=state, **fields)
-    cache.set(_STATE_CACHE_KEY, state, 5)
+    cache.delete(_STATE_CACHE_KEY)
 
 
 def read_only_reason():
     """Why this node refuses ordinary writes right now, or '' if it doesn't.
 
     A standby is read-only except for its own sync ingestion; once ACTIVE it
-    also takes point uploads. A FENCED primary is read-only."""
+    also takes point uploads. A standby that has never been bootstrapped is an
+    empty, ordinary instance (so its first admin account can be signed up).
+    A FENCED primary is read-only."""
     r = role()
     if r == OFF:
         return ''
-    st = current_state()
+    st, bootstrapped = _cached()
     if r == STANDBY:
-        return 'active' if st == ACTIVE else 'standby'
+        if st == ACTIVE:
+            return 'active'
+        return 'standby' if bootstrapped else ''
     if st == FENCED:
         return 'fenced'
     return ''

@@ -30,6 +30,7 @@
         <button class="btn btn-outline btn-sm tab-btn" onclick="showTab('downloads',this)">Downloads</button>
         <button class="btn btn-outline btn-sm tab-btn" onclick="showTab('push-notifications',this)">Push Notifications</button>
         <button class="btn btn-outline btn-sm tab-btn" onclick="showTab('flight-data',this)">Flight data</button>
+        <button class="btn btn-outline btn-sm tab-btn" onclick="showTab('ha',this)">Backup server</button>
     </div>
 
     <!-- ── Monitoring tab ── -->
@@ -749,6 +750,103 @@
             </div>
         </div>
     </div>
+    <div id="tab-ha" style="display:none;">
+        <div class="card" style="transition:none;">
+            <div class="card-header">Backup server (active-passive HA)</div>
+            <p class="settings-section-desc">
+                A second Roamly server, for example a small VPS, keeps a copy of everything and takes over automatically if this server loses power or internet. While it's in charge, phones keep uploading and the map stays viewable; other changes wait until this server is back, and then it takes over again by itself. Setup is below.
+            </p>
+            <div class="ha-status" id="ha-status"><span class="ha-muted">Loading…</span></div>
+        </div>
+
+        <div class="card" style="transition:none;" id="ha-config-card">
+            <div class="card-header">This node's settings</div>
+            <p class="settings-section-desc">The role (<code>ROAMLY_HA_ROLE</code>) and the secrets come from the server's <code>.env</code> file, not from here. The fields below are for this node only and are never copied to the other one.</p>
+            <div class="form-group">
+                <label for="ha-peer">Other node's private address</label>
+                <input type="text" id="ha-peer" class="form-control ha-mono" placeholder="http://100.64.0.2:8001">
+                <small class="ha-muted">Over Tailscale (or another private network). On the backup server, this is the main server; on the main server, the backup server.</small>
+            </div>
+            <div class="form-group ha-standby-only">
+                <label for="ha-check">Main server's own public hostname (backup server only)</label>
+                <input type="text" id="ha-check" class="form-control ha-mono" placeholder="https://primary.example.com">
+                <small class="ha-muted">A second way to reach the main server, through its own tunnel. Not your site's public name: after a switch that name points at the backup server.</small>
+            </div>
+            <div class="form-group">
+                <label for="ha-primary-target">Main server's tunnel target</label>
+                <input type="text" id="ha-primary-target" class="form-control ha-mono" placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx.cfargotunnel.com">
+            </div>
+            <div class="form-group">
+                <label for="ha-standby-target">Backup server's tunnel target</label>
+                <input type="text" id="ha-standby-target" class="form-control ha-mono" placeholder="yyyyyyyy-yyyy-yyyy-yyyy-yyyyyyyyyyyy.cfargotunnel.com">
+            </div>
+            <div class="form-group ha-standby-only">
+                <label><input type="checkbox" id="ha-auto-failover"> Take over automatically when the main server is unreachable</label>
+            </div>
+            <div class="form-group ha-standby-only">
+                <label for="ha-checks">Failed checks before taking over (one a minute)</label>
+                <input type="number" id="ha-checks" class="form-control" min="2" max="30" style="max-width:120px;">
+            </div>
+            <div class="form-group ha-primary-only">
+                <label><input type="checkbox" id="ha-auto-failback"> Take the site back automatically when this server is healthy again</label>
+            </div>
+            <div class="settings-actions" style="margin-top:0.75rem;">
+                <button class="btn btn-primary btn-sm" onclick="haSave()">Save</button>
+                <button class="btn btn-outline btn-sm" onclick="haAction('test')">Test connection</button>
+                <button class="btn btn-outline btn-sm ha-standby-only" onclick="haAction('bootstrap')">Bootstrap now</button>
+                <button class="btn btn-outline btn-sm ha-standby-only" onclick="haAction('sync')">Sync now</button>
+                <button class="btn btn-outline btn-sm ha-standby-only" onclick="haAction('promote')">Take over now</button>
+                <button class="btn btn-outline btn-sm ha-primary-only" onclick="haAction('check_dns')">Check DNS now</button>
+                <button class="btn btn-outline btn-sm ha-primary-only" onclick="haAction('failback')">Take the site back now</button>
+                <span id="ha-msg" class="ha-muted" style="align-self:center;"></span>
+            </div>
+            <pre id="ha-test" class="ha-test" style="display:none;"></pre>
+        </div>
+
+        <div class="card" style="transition:none;">
+            <div class="card-header">Recent HA events</div>
+            <div id="ha-events" class="ha-events"><span class="ha-muted">None yet.</span></div>
+        </div>
+
+        <div class="card ha-guide" style="transition:none;">
+            <div class="card-header">Set up a backup server</div>
+            <p class="settings-section-desc">You need: your main Roamly server reached through a Cloudflare Tunnel with the DNS record proxied (orange cloud), a second machine (a 1 vCPU / 512 MB VPS is enough), and a Tailscale account (free). Allow about 30 minutes.</p>
+            <ol>
+                <li><strong>Install Docker and Tailscale on both machines.</strong> Run <code>tailscale up</code> on each and note each machine's Tailscale address (<code>tailscale ip -4</code>, starts with <code>100.</code>). Make sure each machine can reach the other's Roamly port: <code>curl http://&lt;other-100.x-address&gt;:8001/</code>. If it doesn't answer, publish the web port on the Tailscale address in <code>docker-compose.yml</code> or the standby override.</li>
+                <li><strong>Create a second Cloudflare Tunnel for the VPS.</strong> In Cloudflare Zero Trust → Networks → Tunnels, create a tunnel, install its connector on the VPS, and give it a public hostname such as <code>backup.example.com</code> → <code>http://localhost:8001</code>. Note its target, <code>&lt;tunnel-id&gt;.cfargotunnel.com</code> (the tunnel's ID plus that suffix).</li>
+                <li><strong>Give the main server its own hostname too.</strong> On the main server's existing tunnel, add a second public hostname such as <code>primary.example.com</code> → the same service. The backup server checks this name, because your site's public name will point at the backup server during an outage. Note the main tunnel's target (<code>&lt;tunnel-id&gt;.cfargotunnel.com</code>), which is what your site's CNAME points at today.</li>
+                <li><strong>Create the Cloudflare API token and find the IDs.</strong> Cloudflare dashboard → My Profile → API Tokens → Create Token → "Edit zone DNS", limited to <em>your zone only</em> (tokens can't be limited to one record). The Zone ID is on the zone's Overview page. For the record ID, run:<br>
+                    <code>curl -s -H "Authorization: Bearer &lt;token&gt;" "https://api.cloudflare.com/client/v4/zones/&lt;zone-id&gt;/dns_records?name=example.com"</code><br>
+                    and copy <code>result[0].id</code>. Both servers need the token: the backup server switches the record during an outage, and the main server reads it every 30 seconds (and switches it back on failback).</li>
+                <li><strong>Make a shared secret</strong> with <code>openssl rand -hex 32</code>. Then add these lines to the <code>.env</code> file of <em>both</em> servers:
+<pre class="ha-pre">ROAMLY_HA_ROLE=primary        # "standby" on the VPS
+HA_SYNC_SECRET=&lt;the same secret on both&gt;
+CLOUDFLARE_API_TOKEN=&lt;token&gt;
+CLOUDFLARE_ZONE_ID=&lt;zone id&gt;
+CLOUDFLARE_RECORD_ID=&lt;record id&gt;</pre>
+                    On the main server, restart to pick them up: <code>sudo docker compose up -d</code>.</li>
+                <li><strong>Start Roamly on the VPS</strong>, on the <em>same Roamly version</em> as the main server (the sync refuses to run between different versions). Add 2 GB of swap first (see the comment at the top of <code>docker-compose.standby.yml</code>), then:
+<pre class="ha-pre">git clone &lt;your roamly repo&gt; &amp;&amp; cd roamly
+git checkout &lt;the main server's version tag&gt;
+cp /path/to/your/.env .env          # with ROAMLY_HA_ROLE=standby
+sudo docker compose -f docker-compose.yml -f docker-compose.standby.yml up -d --build</pre>
+                    Until it's bootstrapped it's an ordinary empty Roamly: sign up there (the first account is the admin) and open <strong>Admin Panel → Backup server</strong>. The bootstrap replaces its accounts with the main server's, so afterwards you sign in with your usual account.</li>
+                <li><strong>Fill in the settings on both servers</strong> (the form above): the other node's Tailscale address (<code>http://100.x.x.x:8001</code>), both tunnel targets, and on the backup server the main server's own hostname (<code>https://primary.example.com</code>). Press <strong>Test connection</strong> on each: you want <code>ok</code> for each path and the current DNS target.</li>
+                <li><strong>On the backup server, press Bootstrap now.</strong> It copies everything (accounts, settings, every point), then keeps up by itself: new points every minute, everything else every 15 minutes, and a full check of older points every 6 hours. The status above shows the last sync.</li>
+                <li><strong>Optional: copy photos and other media.</strong> The database is replicated but uploaded files are not. To have photos on the backup server too, add a cron job on the VPS (needs SSH from the VPS to the main server over Tailscale):
+<pre class="ha-pre">*/30 * * * * rsync -a --delete &lt;user&gt;@&lt;main-100.x-address&gt;:/path/to/roamly/media/ /path/to/roamly/media/</pre>
+                    Without it, the backup server shows the map, stats and journals, but photos are missing.</li>
+            </ol>
+            <div class="card-header" style="margin-top:1rem;">What happens during an outage</div>
+            <ul>
+                <li>The backup server checks the main server once a minute over both paths. When <em>both</em> fail the set number of times in a row (5 by default), it checks once more, points your site's DNS record at its own tunnel (proxied records switch in seconds), and confirms the change.</li>
+                <li>While it's in charge it <strong>only accepts location uploads</strong> from phones. Everything else (editing, settings, new journals, sign-ups) is paused, and pages say so. Phones that can't upload keep their points and retry, so nothing is lost either way.</li>
+                <li><strong>Everyone is signed out when it switches</strong> (sign-ins aren't copied between servers) and can sign in again on the backup server with the same account. The phone app isn't affected: its API key works on both.</li>
+                <li>When the main server comes back, it sees the record no longer points at it and stays read-only, so the two can never both take changes. It then tells the backup server to stop taking uploads, pulls in the points it received, points the record back at itself, and resumes. That takes about a minute. Turn off automatic take-back above to do it yourself with <strong>Take the site back now</strong>.</li>
+                <li>A switch only happens when the main server is unreachable on <em>both</em> paths. If only Tailscale between the two drops, nothing changes.</li>
+            </ul>
+        </div>
+    </div>
 </div>
 {% endblock %}
 
@@ -758,6 +856,17 @@
 .fd-usage { display:flex; flex-wrap:wrap; align-items:baseline; gap:0.4rem 0.75rem; padding:0.75rem 1rem; margin-bottom:1rem; border:1px solid var(--border); border-radius:var(--radius, 8px); background:var(--bg-card); }
 .fd-usage-label { font-family:var(--font-mono); font-size:0.7rem; letter-spacing:0.06em; text-transform:uppercase; color:var(--text-muted); }
 .fd-usage b { font-family:var(--font-mono); font-size:1.15rem; }
+.ha-muted { color:var(--text-muted); font-size:0.8125rem; }
+.ha-mono { max-width:520px; font-family:var(--font-mono); font-size:0.8125rem; }
+.ha-status { display:grid; grid-template-columns:repeat(auto-fill, minmax(220px, 1fr)); gap:0.6rem 1rem; }
+.ha-status .ha-k { font-family:var(--font-mono); font-size:0.7rem; letter-spacing:0.06em; text-transform:uppercase; color:var(--text-muted); }
+.ha-status .ha-v { font-size:0.875rem; word-break:break-word; }
+.ha-ok { color:var(--success, #2e7d32); } .ha-bad { color:var(--danger, #c62828); }
+.ha-test, .ha-pre { background:var(--bg); border:1px solid var(--border); border-radius:6px; padding:0.6rem 0.8rem; font-family:var(--font-mono); font-size:0.75rem; white-space:pre-wrap; overflow-x:auto; }
+.ha-events { font-size:0.8125rem; display:flex; flex-direction:column; gap:0.3rem; }
+.ha-events .ha-when { font-family:var(--font-mono); color:var(--text-muted); margin-right:0.5rem; }
+.ha-guide ol, .ha-guide ul { padding-left:1.25rem; display:flex; flex-direction:column; gap:0.6rem; font-size:0.875rem; line-height:1.5; }
+.ha-guide code { font-size:0.8rem; }
 .fd-usage-at { font-size:0.78rem; color:var(--text-muted); }
 /* Edit-user dialog */
 .ue-overlay { position:fixed; inset:0; z-index:2000; background:rgba(4,8,18,0.72); display:none; align-items:center; justify-content:center; padding:1rem; }
@@ -897,7 +1006,7 @@
 {% block extra_js %}
 <script>
 // ── Tab switching ──────────────────────────────────────────────────────────
-const TABS = ['monitoring','access-log','events','retention','users','custom-js','contact','captcha','basemaps','downloads','push-notifications','flight-data'];
+const TABS = ['monitoring','access-log','events','retention','users','custom-js','contact','captcha','basemaps','downloads','push-notifications','flight-data','ha'];
 const _loaded = {};
 function showTab(name, btn) {
     TABS.forEach(t => {
@@ -914,6 +1023,120 @@ function showTab(name, btn) {
     else if (name === 'users' && !_loaded['users']) { _loaded['users']=1; loadUsers(); }
     else if (name === 'basemaps') { initMaps(); }
     else if (name === 'downloads' && !_loaded['downloads']) { _loaded['downloads']=1; loadDownloads(); }
+    else if (name === 'ha') { haLoad(); }
+}
+
+// ── Backup server (HA) ─────────────────────────────────────────────────────
+let _haTimer = null;
+const HA_STATE_TEXT = {
+    primary: {normal: 'Live', fenced: 'Read-only: the backup server is live'},
+    standby: {normal: 'Following the main server', active: 'Live: taking point uploads',
+              draining: 'Handing back to the main server'},
+};
+function haRow(k, v, cls) {
+    return `<div><div class="ha-k">${esc(k)}</div><div class="ha-v ${cls||''}">${v}</div></div>`;
+}
+function haRender(d) {
+    const st = document.getElementById('ha-status');
+    const isStandby = d.role === 'standby', isPrimary = d.role === 'primary';
+    document.querySelectorAll('#tab-ha .ha-standby-only').forEach(e => e.style.display = isStandby ? '' : 'none');
+    document.querySelectorAll('#tab-ha .ha-primary-only').forEach(e => e.style.display = isPrimary ? '' : 'none');
+    const secrets = Object.entries(d.secrets).map(([k, ok]) =>
+        `<span class="${ok ? 'ha-ok' : 'ha-bad'}">${ok ? '✓' : '✗'} ${esc(k)}</span>`).join('<br>');
+    let html = '';
+    if (d.role === 'off') {
+        html += haRow('Role', 'Off. Set <code>ROAMLY_HA_ROLE</code> in .env to turn it on (setup below)');
+    } else {
+        html += haRow('Role', isPrimary ? 'Main server (primary)' : 'Backup server (standby)');
+        html += haRow('State', esc((HA_STATE_TEXT[d.role] || {})[d.state] || d.state),
+                      d.state === 'normal' ? 'ha-ok' : 'ha-bad');
+    }
+    html += haRow('Secrets in .env', secrets);
+    if (isStandby) {
+        const h = d.health || {};
+        const path = v => v ? `<span class="${v === 'ok' ? 'ha-ok' : 'ha-bad'}">${esc(v)}</span>` : '—';
+        html += haRow('Main server, private path', path(h.private));
+        html += haRow('Main server, public path', path(h.public));
+        html += haRow('Last check', fmtTime(d.last_health_at) + (d.consecutive_failures ? ` (${d.consecutive_failures} failed in a row)` : ''));
+        html += haRow('Bootstrapped', d.last_bootstrap_at ? fmtTime(d.last_bootstrap_at) : '<span class="ha-bad">Not yet. Press Bootstrap now</span>');
+        html += haRow('Points synced', fmtTime(d.last_sync_at) + ` · up to #${fmtNum(d.last_location_id)}`);
+        html += haRow('Other data synced', fmtTime(d.last_tables_sync_at));
+        html += haRow('Full point check', fmtTime(d.last_bucket_check_at));
+        if (d.promoted_at) html += haRow('Took over at', fmtTime(d.promoted_at), 'ha-bad');
+    }
+    if (isPrimary) {
+        html += haRow('DNS record points at', esc(d.last_dns_target || '—'));
+        html += haRow('Last DNS check', fmtTime(d.last_dns_check_at));
+        if (d.last_failback_at) html += haRow('Last take-back', fmtTime(d.last_failback_at));
+    }
+    if (!d.schedulers_enabled) html += haRow('Background jobs', 'Off on this node');
+    if (d.last_error) html += haRow('Last error', `${esc(d.last_error)}<br><span class="ha-muted">${fmtTime(d.last_error_at)}</span>`, 'ha-bad');
+    st.innerHTML = html;
+
+    const ev = document.getElementById('ha-events');
+    ev.innerHTML = (d.events && d.events.length)
+        ? d.events.map(([when, msg]) => `<div><span class="ha-when">${esc(fmtTime(when))}</span>${esc(msg)}</div>`).join('')
+        : '<span class="ha-muted">None yet.</span>';
+}
+function haFillForm(c) {
+    document.getElementById('ha-peer').value = c.peer_url || '';
+    document.getElementById('ha-check').value = c.primary_check_url || '';
+    document.getElementById('ha-primary-target').value = c.primary_tunnel_target || '';
+    document.getElementById('ha-standby-target').value = c.standby_tunnel_target || '';
+    document.getElementById('ha-auto-failover').checked = !!c.auto_failover;
+    document.getElementById('ha-auto-failback').checked = !!c.auto_failback;
+    document.getElementById('ha-checks').value = c.failover_checks || 5;
+}
+async function haLoad(fillForm = true) {
+    try {
+        const r = await fetch('/api/site/ha/');
+        const d = await r.json();
+        if (!r.ok) throw new Error(d.error || r.status);
+        haRender(d);
+        if (fillForm) haFillForm(d.config);
+    } catch (e) {
+        document.getElementById('ha-status').innerHTML = `<span class="ha-bad">Could not load: ${esc(String(e.message || e))}</span>`;
+    }
+    clearTimeout(_haTimer);
+    if (document.getElementById('tab-ha').style.display !== 'none') _haTimer = setTimeout(() => haLoad(false), 10000);
+}
+async function haSave() {
+    const msg = document.getElementById('ha-msg');
+    const body = {
+        peer_url: document.getElementById('ha-peer').value,
+        primary_check_url: document.getElementById('ha-check').value,
+        primary_tunnel_target: document.getElementById('ha-primary-target').value,
+        standby_tunnel_target: document.getElementById('ha-standby-target').value,
+        auto_failover: document.getElementById('ha-auto-failover').checked,
+        auto_failback: document.getElementById('ha-auto-failback').checked,
+        failover_checks: document.getElementById('ha-checks').value,
+    };
+    const r = await fetch('/api/site/ha/', {method:'POST',
+        headers:{'Content-Type':'application/json','X-CSRFToken':getCookie('csrftoken')}, body: JSON.stringify(body)});
+    const d = await r.json();
+    msg.textContent = r.ok ? 'Saved.' : (d.error || 'Save failed');
+    msg.className = r.ok ? 'ha-ok' : 'ha-bad';
+    if (r.ok) { haRender(d); haFillForm(d.config); }
+}
+const HA_CONFIRM = {
+    bootstrap: 'Replace everything on this backup server with a fresh copy of the main server? Its accounts are replaced too, so you sign in with your main account afterwards.',
+    promote: 'Make this backup server live now? It points your site at itself and the main server goes read-only. Only do this if the main server is really down.',
+    failback: 'Take the site back now? This pulls in the points the backup server received and points your site at this server again.',
+};
+async function haAction(action) {
+    if (HA_CONFIRM[action] && !await roamlyConfirm(HA_CONFIRM[action], {danger: action === 'promote'})) return;
+    const msg = document.getElementById('ha-msg');
+    msg.textContent = 'Working…'; msg.className = 'ha-muted';
+    const r = await fetch('/api/site/ha/action/', {method:'POST',
+        headers:{'Content-Type':'application/json','X-CSRFToken':getCookie('csrftoken')}, body: JSON.stringify({action})});
+    let d = {};
+    try { d = await r.json(); } catch (_) {}
+    if (!r.ok || d.ok === false) { msg.textContent = d.error || 'Failed'; msg.className = 'ha-bad'; return; }
+    msg.textContent = d.started ? 'Started. Watch the events below.' : 'Done.';
+    msg.className = 'ha-ok';
+    const out = document.getElementById('ha-test');
+    if (d.result) { out.style.display = ''; out.textContent = JSON.stringify(d.result, null, 2); }
+    haLoad(false);
 }
 
 // ── Helpers ────────────────────────────────────────────────────────────────

@@ -358,6 +358,9 @@ def bootstrap():
     n = sync_locations()
     HANodeConfig.objects.filter(pk=1).update(last_bootstrap_at=timezone.now(),
                                              last_bucket_check_at=timezone.now())
+    from django.core.cache import cache
+    from .config import _STATE_CACHE_KEY
+    cache.delete(_STATE_CACHE_KEY)   # now read-only: drop the cached "not bootstrapped"
     return n
 
 
