@@ -824,7 +824,13 @@ HA_SYNC_SECRET=&lt;the same secret on both&gt;
 CLOUDFLARE_API_TOKEN=&lt;token&gt;
 CLOUDFLARE_ZONE_ID=&lt;zone id&gt;
 CLOUDFLARE_RECORD_ID=&lt;record id&gt;</pre>
-                    On the main server, restart to pick them up: <code>sudo docker compose up -d</code>.</li>
+                    Also add the addresses the servers reach each other and the public by to <code>ALLOWED_HOSTS</code> (and the https ones to <code>CSRF_TRUSTED_ORIGINS</code>), or Django refuses those requests:
+<pre class="ha-pre"># main server
+ALLOWED_HOSTS=example.com,primary.example.com,&lt;main-100.x-address&gt;,localhost
+# backup server: it answers for your public name during an outage
+ALLOWED_HOSTS=example.com,backup.example.com,&lt;backup-100.x-address&gt;,localhost
+CSRF_TRUSTED_ORIGINS=https://example.com,https://backup.example.com</pre>
+                    Keep <code>SECRET_KEY</code> the same on both (copying the main server's <code>.env</code> is easiest). On the main server, restart to pick the changes up: <code>sudo docker compose up -d</code>.</li>
                 <li><strong>Start Roamly on the VPS</strong>, on the <em>same Roamly version</em> as the main server (the sync refuses to run between different versions). Add 2 GB of swap first (see the comment at the top of <code>docker-compose.standby.yml</code>), then:
 <pre class="ha-pre">git clone &lt;your roamly repo&gt; &amp;&amp; cd roamly
 git checkout &lt;the main server's version tag&gt;
