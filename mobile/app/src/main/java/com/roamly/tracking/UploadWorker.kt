@@ -1,6 +1,7 @@
 package com.roamly.tracking
 
 import android.content.Context
+import android.os.Build
 import android.util.Log
 import androidx.hilt.work.HiltWorker
 import androidx.work.*
@@ -246,7 +247,13 @@ class UploadWorker @AssistedInject constructor(
                             )
                             .build()
                     )
-                    .setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
+                    // Below Android 12 expedited work runs as a foreground
+                    // service, which would need getForegroundInfo().
+                    .apply {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                            setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
+                        }
+                    }
                     .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
                     .addTag(ONETIME_TAG)
                     .build()
