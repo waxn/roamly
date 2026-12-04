@@ -8,7 +8,9 @@ import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import dagger.hilt.android.qualifiers.ApplicationContext
+import com.roamly.data.repository.QueueOwner
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -33,7 +35,10 @@ class UserPreferences @Inject constructor(
         private val KEY_SESSION_ID = stringPreferencesKey("session_id")
         private val KEY_API_KEY    = stringPreferencesKey("api_key")
         private val KEY_USERNAME   = stringPreferencesKey("username")
-        private val KEY_QUEUE_OWNER = stringPreferencesKey("queue_owner")  // server|user the upload queue belongs to
+        // The account the upload queue belongs to (see data/repository/QueueOwner.kt).
+        private val KEY_QUEUE_SERVER = stringPreferencesKey("queue_server")
+        private val KEY_QUEUE_USER   = stringPreferencesKey("queue_user")
+        private val KEY_QUEUE_KEY    = stringPreferencesKey("queue_key")
         private val KEY_DEVICE_ID  = stringPreferencesKey("device_id")
         private val KEY_DEVICE_COOKIE = stringPreferencesKey("device_cookie")  // roamly_device trust token
         private val KEY_DARK_MODE  = booleanPreferencesKey("dark_mode")
@@ -133,7 +138,6 @@ class UserPreferences @Inject constructor(
     val sessionId:  Flow<String?>  = context.dataStore.data.map { it[KEY_SESSION_ID] }
     val apiKey:     Flow<String?>  = context.dataStore.data.map { it[KEY_API_KEY] }
     val username:   Flow<String?>  = context.dataStore.data.map { it[KEY_USERNAME] }
-    val queueOwner: Flow<String?>  = context.dataStore.data.map { it[KEY_QUEUE_OWNER] }
     val deviceId:   Flow<String?>  = context.dataStore.data.map { it[KEY_DEVICE_ID] }
     val deviceCookie: Flow<String?> = context.dataStore.data.map { it[KEY_DEVICE_COOKIE] }
     val darkMode:   Flow<Boolean?> = context.dataStore.data.map { it[KEY_DARK_MODE] }
@@ -246,8 +250,21 @@ class UserPreferences @Inject constructor(
         }
     }
 
-    suspend fun setQueueOwner(owner: String) {
-        context.dataStore.edit { it[KEY_QUEUE_OWNER] = owner }
+    suspend fun queueOwner(): QueueOwner? {
+        val stored = context.dataStore.data.first()
+        return QueueOwner(
+            server = stored[KEY_QUEUE_SERVER] ?: return null,
+            username = stored[KEY_QUEUE_USER] ?: return null,
+            apiKey = stored[KEY_QUEUE_KEY],
+        )
+    }
+
+    suspend fun setQueueOwner(owner: QueueOwner) {
+        context.dataStore.edit {
+            it[KEY_QUEUE_SERVER] = owner.server
+            it[KEY_QUEUE_USER] = owner.username
+            if (owner.apiKey.isNullOrBlank()) it.remove(KEY_QUEUE_KEY) else it[KEY_QUEUE_KEY] = owner.apiKey
+        }
     }
 
     suspend fun setDeviceId(deviceId: String) {
@@ -467,7 +484,9 @@ class UserPreferences @Inject constructor(
             prefs.remove(KEY_SESSION_ID)
             prefs.remove(KEY_API_KEY)
             prefs.remove(KEY_USERNAME)
-            prefs.remove(KEY_QUEUE_OWNER)
+            prefs.remove(KEY_QUEUE_SERVER)
+            prefs.remove(KEY_QUEUE_USER)
+            prefs.remove(KEY_QUEUE_KEY)
             prefs.remove(KEY_MAPBOX_TOKEN)
             prefs.remove(KEY_ASK_ENABLED)
             // Health state is account-scoped — the changes token in particular is

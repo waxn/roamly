@@ -162,7 +162,8 @@ fun YouScreen(
                         Spacer(Modifier.height(10.dp))
                         Text(
                             "${state.cachedPointCount} location points haven't uploaded yet. Signing out deletes them, " +
-                                "along with any unsent recordings, trip posts and journal drafts.",
+                                "along with any unsent recordings, trip posts and journal drafts. " +
+                                "To keep them, upload now and wait for this warning to disappear.",
                             color = c.danger,
                         )
                         TextButton(onClick = viewModel::syncNow) { Text("Upload now") }

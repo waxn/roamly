@@ -251,26 +251,50 @@ class AuthRepository @Inject constructor(
         }
     }
 
-    /** Installs from before the queue had an owner: it is whoever is stored now. */
+    /**
+     * Record who the queue belongs to before a sign-in overwrites the stored
+     * account. Also covers installs from before the queue had an owner.
+     */
     private suspend fun rememberQueueOwner() {
-        if (prefs.queueOwner.first() != null) return
+        val key = prefs.apiKey.first()?.takeIf { it.isNotBlank() }
+        val stored = prefs.queueOwner()
+        if (stored != null) {
+            // A stored key belongs to the last successful sign-in.
+            if (key != null) prefs.setQueueOwner(stored.copy(apiKey = key))
+            return
+        }
         val base = prefs.serverUrl.first()?.takeIf { it.isNotBlank() } ?: return
         val user = prefs.username.first()?.takeIf { it.isNotBlank() } ?: return
-        prefs.setQueueOwner("$base|${user.lowercase()}")
+        prefs.setQueueOwner(QueueOwner(serverIdentity(base), user, key))
     }
 
     private suspend fun finishLogin(base: String, username: String, sessionId: String) {
         // A session that expired leaves the queue in place for the same account
-        // to deliver. Anyone else signing in must not receive it, or its key.
-        val owner = "$base|${username.lowercase()}"
-        val previous = prefs.queueOwner.first()
-        val switched = previous != null && previous != owner
-        if (switched) accountData.discardQueued()
-        val existingKey = if (switched) "" else prefs.apiKey.first() ?: ""
-        prefs.save(base, sessionId, existingKey, username)
+        // to deliver. Anyone else signing in must not receive it.
+        val key = fetchApiKey(base, sessionId)
+        val owner = QueueOwner(serverIdentity(base), username, key)
+        val previous = prefs.queueOwner()
+        if (previous != null && !isSameAccount(previous, owner)) accountData.discardQueued()
+        prefs.save(base, sessionId, key ?: "", username)
         prefs.setQueueOwner(owner)
         prefs.setDeviceIdIfUnset(defaultDeviceId())
     }
+
+    /**
+     * The account's tracking key, asked for with the new session before it is
+     * stored, so nothing can upload until the queue's owner has been checked.
+     */
+    private suspend fun fetchApiKey(base: String, sessionId: String): String? = runCatching {
+        withContext(Dispatchers.IO) {
+            val req = Request.Builder().url("$base/api/keys/app/").post(FormBody.Builder().build())
+                .header("X-Roamly-Client", "app")
+                .header("Cookie", "sessionid=$sessionId").build()
+            okHttpClient.newBuilder().followRedirects(false).build().newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) null
+                else JSONObject(resp.body?.string() ?: "{}").optString("key").takeIf { it.isNotBlank() }
+            }
+        }
+    }.getOrNull()
 
     private fun extractCookie(resp: Response, name: String): String? =
         resp.headers("Set-Cookie")
