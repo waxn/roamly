@@ -254,11 +254,11 @@ function showPointPopup(pt, coords) {
     // thing you want when zoomed in on somewhere you went.
     const place = pt.poi_name || pt.place_name;
     if (place) html += `<strong>${escHtml(place)}</strong><br>`;
-    html += `<strong>${pt.device_name || 'Unknown'}</strong><br>`;
+    html += `<strong>${escHtml(pt.device_name || 'Unknown')}</strong><br>`;
     html += `<span style="color:var(--text-muted)">${ts.toLocaleString()}</span>`;
-    if (pt.city)    html += `<br>${pt.city}`;
-    if (pt.state)   html += `, ${pt.state}`;
-    if (pt.country) html += `<br>${pt.country}`;
+    if (pt.city)    html += `<br>${escHtml(pt.city)}`;
+    if (pt.state)   html += `, ${escHtml(pt.state)}`;
+    if (pt.country) html += `<br>${escHtml(pt.country)}`;
     const spd = formatSpeed(pt.speed);
     if (spd) html += `<br><span style="color:var(--text-muted)">${spd}</span>`;
     openPointPopup(coords, html);
@@ -797,13 +797,13 @@ function initAccLayers() {
     map.on('click', ACC_DOTS_LAYER, e => {
         const p = e.features[0].properties;
         const ts = p.timestamp ? new Date(p.timestamp) : null;
-        let html = `<strong>${p.device_name || p.device_id || 'Unknown'}</strong>`;
+        let html = `<strong>${escHtml(p.device_name || p.device_id || 'Unknown')}</strong>`;
         if (ts && !isNaN(ts.getTime())) {
             html += `<br><span style="color:var(--text-muted)">${ts.toLocaleString()}</span>`;
         }
-        if (p.city) html += `<br>${p.city}`;
-        if (p.state) html += `, ${p.state}`;
-        if (p.country) html += `<br>${p.country}`;
+        if (p.city) html += `<br>${escHtml(p.city)}`;
+        if (p.state) html += `, ${escHtml(p.state)}`;
+        if (p.country) html += `<br>${escHtml(p.country)}`;
         const spd = formatSpeed(p.speed);
         if (spd) html += `<br><span style="color:var(--text-muted)">${spd}</span>`;
         // GeoJSON-source properties survive as real booleans, but be tolerant.
@@ -1908,7 +1908,7 @@ function formatDwellDuration(seconds) {
 
 function showDwellPopup(p, coords) {
     const expanded = String(expandedDwellId) === String(p.id);
-    let html = `<strong>${p.place_name || 'Stop'}</strong>`;
+    let html = `<strong>${escHtml(p.place_name || 'Stop')}</strong>`;
     html += `<br><span style="color:var(--text-muted)">${formatDwellDuration(p.duration_s)} · `
           + `${Number(p.point_count).toLocaleString()} points</span>`;
     if (p.start) html += `<br><span style="color:var(--text-muted)">${new Date(p.start).toLocaleString()}</span>`;

@@ -1414,7 +1414,7 @@ function loadMoreTimeline(){timelinePage++;loadTimeline(currentTripId,timelinePa
 function renderMilestoneInline(ev){
     const date=new Date(ev.date).toLocaleDateString();
     const delBtn=ev.can_delete?`<button class="adv-event-del" onclick="deleteMilestone(${ev.id})">&times;</button>`:'';
-    return `<div class="adv-milestone"><div class="adv-ms-emoji">${ev.emoji}</div><div style="flex:1;"><div class="adv-ms-title">${escHtml(ev.title)}</div>${ev.description?`<div class="adv-ms-desc">${escHtml(ev.description)}</div>`:''}<div class="adv-ms-date">${date}</div></div>${delBtn}</div>`;
+    return `<div class="adv-milestone"><div class="adv-ms-emoji">${escHtml(ev.emoji)}</div><div style="flex:1;"><div class="adv-ms-title">${escHtml(ev.title)}</div>${ev.description?`<div class="adv-ms-desc">${escHtml(ev.description)}</div>`:''}<div class="adv-ms-date">${date}</div></div>${delBtn}</div>`;
 }
 
 function renderPostCard(ev){

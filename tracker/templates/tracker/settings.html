@@ -446,7 +446,7 @@
                         <td>{{ device.name|default:device.device_id }}</td>
                         <td style="color: var(--text-muted);"><code style="font-family: var(--font-body);">{{ device.device_id }}</code></td>
                         <td style="color: var(--text-muted);">{{ device.created_at|date:"M d, Y" }}</td>
-                        <td><input type="color" class="device-color-picker" data-device-id="{{ device.device_id }}" onchange="saveDeviceColor('{{ device.device_id }}', this.value)" style="width: 32px; height: 24px; padding: 0; border: 1px solid var(--border); border-radius:var(--r-auto, 0); background: none; cursor: pointer;"></td>
+                        <td><input type="color" class="device-color-picker" data-device-id="{{ device.device_id }}" onchange="saveDeviceColor(this.dataset.deviceId, this.value)" style="width: 32px; height: 24px; padding: 0; border: 1px solid var(--border); border-radius:var(--r-auto, 0); background: none; cursor: pointer;"></td>
                     </tr>
                     {% empty %}
                     <tr><td colspan="4" style="color: var(--text-muted);">No devices yet</td></tr>
@@ -4095,7 +4095,7 @@ async function loadHwTrackers() {
                 <td style="color:var(--text-muted);font-family:var(--font-mono);">${st.stored != null ? st.stored : '—'}${st.quarantined ? ` <span style="color:var(--danger);" title="Points the server refused; kept on the tracker">(${st.quarantined} held)</span>` : ''}</td>
                 <td style="color:var(--text-muted);font-family:var(--font-mono);">${(t.points_uploaded || 0).toLocaleString()}</td>
                 <td style="white-space:nowrap;">
-                    <button class="btn btn-outline btn-sm" onclick="hwRename(${t.id}, '${escapeHtml(t.name).replace(/'/g, '&#39;')}')">Rename</button>
+                    <button class="btn btn-outline btn-sm" data-name="${escapeHtml(t.name)}" onclick="hwRename(${t.id}, this.dataset.name)">Rename</button>
                     <button class="btn btn-danger btn-sm" onclick="hwUnpair(${t.id})">Unpair</button>
                 </td></tr>`;
         }).join('') + '</tbody></table></div>';

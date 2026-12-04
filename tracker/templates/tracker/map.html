@@ -1849,12 +1849,12 @@ map.on('click', 'cellsig-layer', e => {
     const when = p.ts ? new Date(p.ts * 1000).toLocaleString() : '';
     const band = p.band ? `Band ${p.band}` : (p.earfcn ? `EARFCN ${p.earfcn}` : 'band unknown');
     cellPopup(e.features[0].geometry.coordinates.slice(), `
-        <strong style="color:${p.color}">${p.carrier}</strong>
-        · ${(p.rat || '').toUpperCase()} · ${p.role}<br>
+        <strong style="color:${escHtml(p.color)}">${escHtml(p.carrier)}</strong>
+        · ${escHtml((p.rat || '').toUpperCase())} · ${escHtml(p.role)}<br>
         <span style="font-family:var(--font-mono)">${p.dbm} dBm</span>${cellBars(p.level)}
         ${p.rsrq !== null && p.rsrq !== undefined ? ` · RSRQ ${p.rsrq}` : ''}<br>
         ${band} · ${cellSimLabel(p.sim)}<br>
-        <span style="font-family:var(--font-mono);font-size:11px">${p.cell || 'no cell id'}</span>
+        <span style="font-family:var(--font-mono);font-size:11px">${escHtml(p.cell || 'no cell id')}</span>
         ${p.pci !== null && p.pci !== undefined ? ` · PCI ${p.pci}` : ''}<br>
         <span style="color:var(--text-muted)">${when}</span>`);
 });
@@ -1864,7 +1864,7 @@ map.on('mouseleave', 'cellsig-layer', () => map.getCanvas().style.cursor = '');
 map.on('click', 'cellcov-layer', e => {
     const p = e.features[0].properties;
     cellPopup(e.lngLat, `
-        <strong style="color:${p.color}">${p.carrier}</strong><br>
+        <strong style="color:${escHtml(p.color)}">${escHtml(p.carrier)}</strong><br>
         best here: <span style="font-family:var(--font-mono)">${p.dbm} dBm</span><br>
         ${p.samples} reading${p.samples === 1 ? '' : 's'} in this square`);
 });
@@ -1895,8 +1895,8 @@ map.on('click', 'celltower-layer', e => {
         : `<em style="color:var(--text-muted)">Estimated from ${t.spread_m} m of readings
            taken from ${t.arcs} directions.</em>`;
     cellPopup(e.features[0].geometry.coordinates.slice(), `
-        <strong style="color:${t.color}">${t.carrierName}</strong> · ${rats}<br>
-        <span style="font-family:var(--font-mono);font-size:11px">${t.id}</span><br>
+        <strong style="color:${escHtml(t.color)}">${escHtml(t.carrierName)}</strong> · ${escHtml(rats)}<br>
+        <span style="font-family:var(--font-mono);font-size:11px">${escHtml(t.id)}</span><br>
         ${t.sectors} cell${t.sectors === 1 ? '' : 's'} · ${bands} · ${cellSimLabel(t.sim_slot)}<br>
         ${t.samples} reading${t.samples === 1 ? '' : 's'} ·
         ${t.best_dbm} to ${t.worst_dbm} dBm<br>

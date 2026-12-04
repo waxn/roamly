@@ -379,7 +379,7 @@ function loadData(append = false) {
         .catch(err => {
             console.error('Failed to load data:', err);
             document.getElementById('data-table-body').innerHTML =
-                `<tr><td colspan="11" style="text-align:center;color:var(--danger);padding:2rem;">Error loading data: ${err._serverMsg || err.message}. Check the server logs for details.</td></tr>`;
+                `<tr><td colspan="11" style="text-align:center;color:var(--danger);padding:2rem;">Error loading data: ${escHtml(err._serverMsg || err.message)}. Check the server logs for details.</td></tr>`;
             document.getElementById('data-info').textContent = '';
             loadMoreBtn.disabled = false;
             loadMoreBtn.textContent = 'Retry';
