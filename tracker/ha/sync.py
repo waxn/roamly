@@ -197,7 +197,7 @@ def peer_request(method, path, base=None, json_body=None, stream=False, timeout=
         headers['Content-Type'] = 'application/json'
     try:
         resp = requests.request(method, base + path, data=body or None, headers=headers,
-                                timeout=timeout, stream=stream)
+                                timeout=timeout, stream=stream, allow_redirects=False)
     except requests.RequestException as e:
         raise SyncError(f'{base}: {e.__class__.__name__}') from e
     if resp.status_code != 200:

@@ -33,7 +33,7 @@ def _call(method, json_body=None):
         raise CloudflareError('Cloudflare is not configured (CLOUDFLARE_API_TOKEN / _ZONE_ID / _RECORD_ID)')
     url = f"{API}/zones/{cf['zone']}/dns_records/{cf['record']}"
     try:
-        resp = requests.request(method, url, json=json_body, timeout=TIMEOUT,
+        resp = requests.request(method, url, json=json_body, timeout=TIMEOUT, allow_redirects=False,
                                 headers={'Authorization': f"Bearer {cf['token']}"})
         data = resp.json()
     except (requests.RequestException, ValueError) as e:
