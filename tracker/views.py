@@ -21,6 +21,7 @@ import requests
 from .scheduler_utils import db_thread
 from .track_thin import thin_points
 from collections import defaultdict, Counter
+from contextlib import contextmanager
 from datetime import datetime, date, time as dt_time, timedelta, timezone as dt_timezone
 from itertools import groupby
 
@@ -79,7 +80,9 @@ from . import geoip_utils
 from .geocoding_tasks import start_geocoding, get_status as get_geocoding_status, stop_geocoding, ensure_auto_geocode
 from .family_tasks import ensure_family_geofence_check
 from .poi_tasks import start_poi_download, get_poi_status, stop_poi_download
+from .appearance import sanitize as sanitize_appearance
 from .backup_tasks import (
+    PROFILE_BACKUP_FLAGS, _build_profile_data,
     test_s3_connection, run_backup_now, get_backup_status, stop_backup_now,
     build_backup_zip, _backup_tmp_dir,
     _build_adventures_data, _build_journals_data, _build_custom_places_data,
@@ -8516,7 +8519,7 @@ def _write_backup_json(user, f, progress=None):
     loc_total += hidden_qs.count()
 
     report('Collecting devices')
-    meta = {'version': 26, 'exported_at': timezone.now().isoformat(), 'username': user.username}
+    meta = {'version': 27, 'exported_at': timezone.now().isoformat(), 'username': user.username}
     devices = [{'device_id': d.device_id, 'name': d.name}
                for d in Device.objects.filter(user=user)]
     # The single backup builder: the scheduled S3 backup calls this too, so the
@@ -8562,6 +8565,7 @@ def _write_backup_json(user, f, progress=None):
     f.write(b'"flights":' + encoder.encode(flights).encode() + b',')
     f.write(b'"edit_batches":' + encoder.encode(edit_batches).encode() + b',')
     f.write(b'"trip_blogs":' + encoder.encode(trip_blogs).encode() + b',')
+    f.write(b'"profile":' + encoder.encode(_build_profile_data(user)).encode() + b',')
 
     # Recorded activity tracks (v17+), one at a time — a long ride is hundreds
     # of KB, so building them all into one list first is the OOM the
@@ -9093,6 +9097,78 @@ def restore_backup_status(request, job_id):
     return JsonResponse(out)
 
 
+@contextmanager
+def _restore_savepoint(counts):
+    """One restore row (or one record and its children) in its own savepoint.
+
+    Without it a single rejected row marks the whole restore transaction for
+    rollback: every later query fails, and the block then rolls back silently.
+    The counts are put back too, so they never include rolled-back rows.
+    """
+    before = dict(counts)
+    try:
+        with transaction.atomic():
+            yield
+    except Exception:
+        counts.update(before)
+        raise
+
+
+def _restore_bulk(model, rows, **kwargs):
+    """Insert a restore batch; returns how many rows could not be written.
+
+    The batch has one savepoint. Only if it fails is it retried row by row, so
+    one bad value does not cost its neighbours.
+    """
+    try:
+        with transaction.atomic():
+            model.objects.bulk_create(rows, **kwargs)
+        return 0
+    except Exception as e:
+        logger.warning(f"Backup restore {model.__name__} batch error: {e}")
+    failed = 0
+    for row in rows:
+        row.pk = None
+        try:
+            with transaction.atomic():
+                model.objects.bulk_create([row], **kwargs)
+        except Exception:
+            failed += 1
+    return failed
+
+
+def _restore_created_at(obj, record):
+    """Put back a row's original creation time (auto_now_add ignores it on create)."""
+    when = _parse_timestamp(record.get('created_at'))
+    if when:
+        type(obj).objects.filter(pk=obj.pk).update(created_at=when)
+
+
+def _restore_profile(user, record):
+    """Preferences and profile picture (v27+). Never credentials or admin rights."""
+    if not isinstance(record, dict):
+        return
+    profile, _ = UserProfile.objects.get_or_create(user=user)
+    for field in PROFILE_BACKUP_FLAGS:
+        if field in record:
+            setattr(profile, field, bool(record[field]))
+    if record.get('distance_unit') in ('', 'kmh', 'mph'):
+        profile.distance_unit = record['distance_unit']
+    if record.get('road_provider') in ('', 'local', 'mapbox', 'osrm'):
+        profile.road_provider = record['road_provider']
+    if isinstance(record.get('alert_no_data_hours'), int):
+        profile.alert_no_data_hours = min(max(record['alert_no_data_hours'], 1), 24 * 30)
+    if isinstance(record.get('health_preferred_source'), str):
+        profile.health_preferred_source = record['health_preferred_source'][:128]
+    if record.get('appearance'):
+        profile.appearance = sanitize_appearance(record['appearance'])
+    for field in ('profile_picture', 'profile_picture_thumbnail'):
+        name = _restored_media(UserProfile, field, record.get(field))
+        if name and not getattr(profile, field):
+            getattr(profile, field).name = name
+    profile.save()
+
+
 @login_required
 @require_http_methods(["POST"])
 def restore_backup(request):
@@ -9205,26 +9281,27 @@ def restore_backup(request):
             overlap_map = {}
             for ov in data.get('device_overlaps', []):
                 try:
-                    da = device_map.get(ov.get('device_a'))
-                    db = device_map.get(ov.get('device_b'))
-                    if not da or not db or da.id == db.id:
-                        continue
-                    if da.id > db.id:
-                        da, db = db, da
-                    hid = device_map.get(ov.get('hidden_device')) if ov.get('hidden_device') else None
-                    status = ov.get('status') if ov.get('status') in ('pending', 'hidden', 'dismissed') else 'pending'
-                    kind = ov.get('kind') if ov.get('kind') in ('same', 'apart') else 'same'   # pre-v19: 'same'
-                    obj, _ = DeviceOverlap.objects.get_or_create(
-                        user=user, device_a=da, device_b=db, kind=kind,
-                        start_time=_parse_timestamp(ov['start_time']),
-                        defaults={
-                            'end_time': _parse_timestamp(ov['end_time']),
-                            'status': status,
-                            'hidden_device': hid,
-                            'resolved_at': (_parse_timestamp(ov['resolved_at'])
-                                            if ov.get('resolved_at') else None),
-                        })
-                    overlap_map[ov.get('ref')] = obj
+                    with _restore_savepoint(counts):
+                        da = device_map.get(ov.get('device_a'))
+                        db = device_map.get(ov.get('device_b'))
+                        if not da or not db or da.id == db.id:
+                            continue
+                        if da.id > db.id:
+                            da, db = db, da
+                        hid = device_map.get(ov.get('hidden_device')) if ov.get('hidden_device') else None
+                        status = ov.get('status') if ov.get('status') in ('pending', 'hidden', 'dismissed') else 'pending'
+                        kind = ov.get('kind') if ov.get('kind') in ('same', 'apart') else 'same'   # pre-v19: 'same'
+                        obj, _ = DeviceOverlap.objects.get_or_create(
+                            user=user, device_a=da, device_b=db, kind=kind,
+                            start_time=_parse_timestamp(ov['start_time']),
+                            defaults={
+                                'end_time': _parse_timestamp(ov['end_time']),
+                                'status': status,
+                                'hidden_device': hid,
+                                'resolved_at': (_parse_timestamp(ov['resolved_at'])
+                                                if ov.get('resolved_at') else None),
+                            })
+                        overlap_map[ov.get('ref')] = obj
                 except Exception as e:
                     errors += 1
                     logger.warning(f"Backup restore device overlap error: {e}")
@@ -9239,9 +9316,12 @@ def restore_backup(request):
             # Restore locations using bulk_create with ignore_conflicts
             BATCH_SIZE = 1000
             loc_batch = []
-            loc_total = 0
             loc_seen = 0
             progress.stage('Restoring locations', 0, loc_end, n_loc, 'locations')
+            # Counted from the table, before and after: bulk_create with
+            # ignore_conflicts hands back every object it was given.
+            own_locations = Location.objects.filter(device__user=user)
+            loc_before = own_locations.count()
             for loc in locations_iter:
                 loc_seen += 1
                 progress.tick(loc_seen)
@@ -9277,8 +9357,9 @@ def restore_backup(request):
                                 reason='overlap',
                                 overlap=overlap_map.get(loc.get('overlap_ref'))))
                             if len(hidden_batch) >= BATCH_SIZE:
-                                TrashedLocation.objects.bulk_create(hidden_batch)
-                                hidden_total += len(hidden_batch)
+                                failed = _restore_bulk(TrashedLocation, hidden_batch)
+                                errors += failed
+                                hidden_total += len(hidden_batch) - failed
                                 hidden_batch = []
                         continue
                     loc_obj = Location(
@@ -9300,21 +9381,20 @@ def restore_backup(request):
                         loc_obj.location = Point(float(loc['longitude']), float(loc['latitude']), srid=4326)
                     loc_batch.append(loc_obj)
                     if len(loc_batch) >= BATCH_SIZE:
-                        created = Location.objects.bulk_create(loc_batch, ignore_conflicts=True)
-                        loc_total += len(created)
+                        errors += _restore_bulk(Location, loc_batch, ignore_conflicts=True)
                         loc_batch = []
                 except Exception as e:
                     errors += 1
                     logger.warning(f"Backup restore location error: {e}")
             if loc_batch:
-                created = Location.objects.bulk_create(loc_batch, ignore_conflicts=True)
-                loc_total += len(created)
+                errors += _restore_bulk(Location, loc_batch, ignore_conflicts=True)
             if hidden_batch:
-                TrashedLocation.objects.bulk_create(hidden_batch)
-                hidden_total += len(hidden_batch)
+                failed = _restore_bulk(TrashedLocation, hidden_batch)
+                errors += failed
+                hidden_total += len(hidden_batch) - failed
             # Hidden points are part of the exported `locations` count, so they
             # count here too or a clean restore would read as a shortfall.
-            counts['locations'] = loc_total + hidden_total
+            counts['locations'] = own_locations.count() - loc_before + hidden_total
 
             progress.stage('Restoring adventures, journals & health', loc_end, cell_lo)
 
@@ -9322,25 +9402,26 @@ def restore_backup(request):
             trip_map = {}
             for t in data.get('trips', []):
                 try:
-                    device = device_map.get(t.get('device_id'))
-                    if not device:
-                        errors += 1
-                        continue
-                    start = _parse_timestamp(t['start_time'])
-                    end = _parse_timestamp(t['end_time'])
-                    trip, created = Adventure.objects.get_or_create(
-                        device=device,
-                        name=t['name'],
-                        start_time=start,
-                        defaults={
-                            'description': t.get('description', ''),
-                            'end_time': end,
-                        }
-                    )
-                    trip_key = (t['device_id'], t['name'], str(start))
-                    trip_map[trip_key] = trip
-                    if created:
-                        counts['trips'] += 1
+                    with _restore_savepoint(counts):
+                        device = device_map.get(t.get('device_id'))
+                        if not device:
+                            errors += 1
+                            continue
+                        start = _parse_timestamp(t['start_time'])
+                        end = _parse_timestamp(t['end_time'])
+                        trip, created = Adventure.objects.get_or_create(
+                            device=device,
+                            name=t['name'],
+                            start_time=start,
+                            defaults={
+                                'description': t.get('description', ''),
+                                'end_time': end,
+                            }
+                        )
+                        trip_key = (t['device_id'], t['name'], str(start))
+                        trip_map[trip_key] = trip
+                        if created:
+                            counts['trips'] += 1
                 except Exception as e:
                     errors += 1
                     logger.warning(f"Backup restore trip error: {e}")
@@ -9348,23 +9429,24 @@ def restore_backup(request):
             # Restore trip places
             for tp in data.get('trip_places', []):
                 try:
-                    trip_key = (tp['trip_device_id'], tp['trip_name'], str(_parse_timestamp(tp['trip_start_time'])))
-                    trip = trip_map.get(trip_key)
-                    if not trip:
-                        errors += 1
-                        continue
-                    _, created = AdventureBlurb.objects.get_or_create(
-                        adventure=trip,
-                        title=(tp.get('name') or '')[:200],
-                        latitude=tp['latitude'],
-                        longitude=tp['longitude'],
-                        defaults={
-                            'author': trip.creator or user,
-                            'text': tp.get('notes', ''),
-                        }
-                    )
-                    if created:
-                        counts['trip_places'] += 1
+                    with _restore_savepoint(counts):
+                        trip_key = (tp['trip_device_id'], tp['trip_name'], str(_parse_timestamp(tp['trip_start_time'])))
+                        trip = trip_map.get(trip_key)
+                        if not trip:
+                            errors += 1
+                            continue
+                        _, created = AdventureBlurb.objects.get_or_create(
+                            adventure=trip,
+                            title=(tp.get('name') or '')[:200],
+                            latitude=tp['latitude'],
+                            longitude=tp['longitude'],
+                            defaults={
+                                'author': trip.creator or user,
+                                'text': tp.get('notes', ''),
+                            }
+                        )
+                        if created:
+                            counts['trip_places'] += 1
                 except Exception as e:
                     errors += 1
                     logger.warning(f"Backup restore trip place error: {e}")
@@ -9380,14 +9462,15 @@ def restore_backup(request):
             # *set* of keys and the user re-pairs their devices.
             for k in data.get('api_keys', []):
                 try:
-                    name = k.get('name', 'Restored Key')
-                    if APIKey.objects.filter(user=user, name=name).exists():
-                        continue
-                    APIKey.objects.create(
-                        user=user, name=name,
-                        is_active=k.get('is_active', True),
-                    )
-                    counts['api_keys'] += 1
+                    with _restore_savepoint(counts):
+                        name = k.get('name', 'Restored Key')
+                        if APIKey.objects.filter(user=user, name=name).exists():
+                            continue
+                        APIKey.objects.create(
+                            user=user, name=name,
+                            is_active=k.get('is_active', True),
+                        )
+                        counts['api_keys'] += 1
                 except Exception as e:
                     errors += 1
                     logger.warning(f"Backup restore API key error: {e}")
@@ -9404,196 +9487,217 @@ def restore_backup(request):
             # this block is a no-op for those.
             for a in data.get('adventures', []):
                 try:
-                    device = device_map.get(a.get('device_id'))
-                    if not device:
-                        errors += 1
-                        continue
-                    start = _parse_timestamp(a['start_time'])
-                    end = _parse_timestamp(a.get('end_time')) or start
-                    creator = user
-                    if a.get('creator_username'):
-                        creator = AuthUser.objects.filter(username=a['creator_username']).first() or user
-                    adv, adv_created = Adventure.objects.get_or_create(
-                        device=device, name=a['name'], start_time=start,
-                        defaults={
-                            'description': a.get('description', ''),
-                            'subtitle': a.get('subtitle', ''),
-                            'access_pin': a.get('access_pin', ''),
-                            'end_time': end,
-                            'creator': creator,
-                            'public_slug': a.get('public_slug') or None,
-                            'body': _clean_body(a.get('body')) if isinstance(a.get('body'), list) else [],
-                        }
-                    )
-                    if adv_created:
-                        counts['adventures'] += 1
-                    else:
-                        # Backfill the CMS body/subtitle onto a pre-existing adventure
-                        # so re-importing an enriched backup fills in blank fields.
-                        update_fields = []
-                        if not adv.body and isinstance(a.get('body'), list) and a['body']:
-                            adv.body = _clean_body(a['body'])
-                            update_fields.append('body')
-                        if not adv.subtitle and a.get('subtitle'):
-                            adv.subtitle = a['subtitle']
-                            update_fields.append('subtitle')
-                        if update_fields:
-                            adv.save(update_fields=update_fields)
+                    with _restore_savepoint(counts):
+                        device = device_map.get(a.get('device_id'))
+                        if not device:
+                            errors += 1
+                            continue
+                        start = _parse_timestamp(a['start_time'])
+                        end = _parse_timestamp(a.get('end_time')) or start
+                        creator = user
+                        if a.get('creator_username'):
+                            creator = AuthUser.objects.filter(username=a['creator_username']).first() or user
+                        adv, adv_created = Adventure.objects.get_or_create(
+                            device=device, name=a['name'], start_time=start,
+                            defaults={
+                                'description': a.get('description', ''),
+                                'subtitle': a.get('subtitle', ''),
+                                'access_pin': a.get('access_pin', ''),
+                                'end_time': end,
+                                'creator': creator,
+                                'public_slug': a.get('public_slug') or None,
+                                'body': _clean_body(a.get('body')) if isinstance(a.get('body'), list) else [],
+                            }
+                        )
+                        covers = {f: _restored_media(Adventure, f, a.get(f))
+                                  for f in ('cover_image', 'cover_image_thumbnail')}
+                        covers = {f: v for f, v in covers.items() if v and not getattr(adv, f)}
+                        if covers:
+                            Adventure.objects.filter(pk=adv.pk).update(**covers)
+                            for f, v in covers.items():
+                                getattr(adv, f).name = v
+                        if adv_created:
+                            counts['adventures'] += 1
+                            _restore_created_at(adv, a)
+                        else:
+                            # Backfill the CMS body/subtitle onto a pre-existing adventure
+                            # so re-importing an enriched backup fills in blank fields.
+                            update_fields = []
+                            if not adv.body and isinstance(a.get('body'), list) and a['body']:
+                                adv.body = _clean_body(a['body'])
+                                update_fields.append('body')
+                            if not adv.subtitle and a.get('subtitle'):
+                                adv.subtitle = a['subtitle']
+                                update_fields.append('subtitle')
+                            if update_fields:
+                                adv.save(update_fields=update_fields)
 
-                    # Places (legacy v4/v5 backups) restore as POIs (blurbs)
-                    for p in a.get('places', []):
-                        try:
-                            _, created = AdventureBlurb.objects.get_or_create(
-                                adventure=adv, title=(p.get('name') or '')[:200],
-                                latitude=p['latitude'], longitude=p['longitude'],
-                                defaults={
-                                    'author': adv.creator or user,
-                                    'text': p.get('notes', ''),
-                                }
-                            )
-                            if created:
-                                counts['trip_places'] += 1
-                        except Exception:
-                            pass
-
-                    # Members
-                    for m in a.get('members', []):
-                        member_user = AuthUser.objects.filter(username=m.get('username')).first()
-                        if member_user:
-                            is_self = member_user.id == user.id
-                            AdventureMember.objects.get_or_create(
-                                adventure=adv, user=member_user,
-                                defaults={
-                                    'role': m.get('role', 'member'),
-                                    'accepted_at': (_parse_timestamp(m['accepted_at'])
-                                                    if is_self and m.get('accepted_at') else None),
-                                    'share_track': bool(m.get('share_track')) if is_self else False,
-                                }
-                            )
-
-                    # Blurbs + milestones only on freshly-created adventures (avoid dupes)
-                    if adv_created:
-                        blurb_by_key = {}   # (title, lat, lng) → blurb, for day-note place relinking
-                        # Original id → newly-created row, for remapping the Story
-                        # body's [^pin:ID] / location_card / photo_grid references
-                        # below (only populated for v9+ backups that carry ids).
-                        blurb_id_map = {}
-                        photo_id_map = {}
-                        for b in a.get('blurbs', []):
+                        # Places (legacy v4/v5 backups) restore as POIs (blurbs)
+                        for p in a.get('places', []):
                             try:
-                                blurb_author = AuthUser.objects.filter(username=b.get('author_username')).first() or user
-                                blurb = AdventureBlurb.objects.create(
-                                    adventure=adv, author=blurb_author,
-                                    title=(b.get('title') or '')[:200],
-                                    text=b.get('text', ''),
-                                    latitude=b.get('latitude'), longitude=b.get('longitude'),
-                                    location_name=b.get('location_name', ''),
-                                    rating=_clean_rating(b.get('rating')),
-                                    category=_clean_category(b.get('category')),
-                                )
-                                blurb_by_key[(blurb.title, blurb.latitude, blurb.longitude)] = blurb
-                                if isinstance(b.get('id'), int):
-                                    blurb_id_map[b['id']] = blurb
-                                for ph in b.get('photos', []):
-                                    ph_image = _restored_media(AdventureBlurbPhoto, 'image', ph.get('image'))
-                                    ph_video = _restored_media(AdventureBlurbPhoto, 'video', ph.get('video'))
-                                    if ph_image or ph_video:
-                                        photo_obj = AdventureBlurbPhoto.objects.create(
-                                            blurb=blurb,
-                                            media_type=ph.get('media_type', 'image'),
-                                            image=ph_image,
-                                            thumbnail=_restored_media(AdventureBlurbPhoto, 'thumbnail', ph.get('thumbnail')),
-                                            video=ph_video,
-                                            order=ph.get('order', 0),
-                                        )
-                                        if isinstance(ph.get('id'), int):
-                                            photo_id_map[ph['id']] = photo_obj
-                                for c in b.get('comments', []):
-                                    comment_author = None
-                                    if c.get('author_username'):
-                                        comment_author = AuthUser.objects.filter(username=c['author_username']).first()
-                                    AdventureComment.objects.create(
-                                        blurb=blurb, author=comment_author,
-                                        guest_name=c.get('guest_name', ''),
-                                        text=c.get('text', ''),
+                                with _restore_savepoint(counts):
+                                    _, created = AdventureBlurb.objects.get_or_create(
+                                        adventure=adv, title=(p.get('name') or '')[:200],
+                                        latitude=p['latitude'], longitude=p['longitude'],
+                                        defaults={
+                                            'author': adv.creator or user,
+                                            'text': p.get('notes', ''),
+                                        }
                                     )
+                                    if created:
+                                        counts['trip_places'] += 1
                             except Exception as e:
                                 errors += 1
-                                logger.warning(f"Backup restore adventure blurb error: {e}")
-                        for m in a.get('milestones', []):
-                            try:
-                                milestone_author = AuthUser.objects.filter(username=m.get('author_username')).first() or user
-                                AdventureMilestone.objects.create(
-                                    adventure=adv, author=milestone_author,
-                                    title=m['title'], description=m.get('description', ''),
-                                    emoji=m.get('emoji', '🏁'),
-                                    date=_parse_timestamp(m['date']),
-                                )
-                            except Exception as e:
-                                errors += 1
-                                logger.warning(f"Backup restore adventure milestone error: {e}")
-                        # Planned stops (v7+ itinerary)
-                        for s in a.get('planned_stops', []):
-                            try:
-                                PlannedStop.objects.create(
-                                    adventure=adv,
-                                    name=(s.get('name') or '')[:200],
-                                    latitude=s.get('latitude'), longitude=s.get('longitude'),
-                                    location_name=(s.get('location_name') or '')[:300],
-                                    arrival_date=_parse_date_only(s.get('arrival_date')),
-                                    nights=s.get('nights') or 0,
-                                    transport=(s.get('transport') or '')[:30],
-                                    notes=s.get('notes', ''),
-                                    accommodation=(s.get('accommodation') or '')[:300],
-                                    order=s.get('order') or 0,
-                                )
-                            except Exception as e:
-                                errors += 1
-                                logger.warning(f"Backup restore planned stop error: {e}")
-                        # Day notes (v8+ Day Log): each member may have several
-                        # entries per day, so create each rather than upserting.
-                        for n in a.get('day_notes', []):
-                            try:
-                                note_date = _parse_date_only(n.get('date'))
-                                if not note_date:
-                                    continue
-                                note_author = AuthUser.objects.filter(username=n.get('author_username')).first() or user
-                                place = None
-                                pref = n.get('place_ref')
-                                if pref:
-                                    place = blurb_by_key.get((
-                                        (pref.get('title') or '')[:200],
-                                        pref.get('latitude'), pref.get('longitude')))
-                                note = AdventureDayNote.objects.create(
-                                    adventure=adv, author=note_author, date=note_date,
-                                    title=(n.get('title') or '')[:200],
-                                    body=n.get('body', ''),
-                                    place=place,
-                                )
-                                for ph in n.get('photos', []):
-                                    ph_image = _restored_media(AdventureDayPhoto, 'image', ph.get('image'))
-                                    ph_video = _restored_media(AdventureDayPhoto, 'video', ph.get('video'))
-                                    if ph_image or ph_video:
-                                        AdventureDayPhoto.objects.create(
-                                            day_note=note,
-                                            media_type=ph.get('media_type', 'image'),
-                                            image=ph_image,
-                                            thumbnail=_restored_media(AdventureDayPhoto, 'thumbnail', ph.get('thumbnail')),
-                                            video=ph_video,
-                                            order=ph.get('order', 0),
-                                        )
-                            except Exception as e:
-                                errors += 1
-                                logger.warning(f"Backup restore day note error: {e}")
+                                logger.warning(f"Backup restore adventure place error: {e}")
 
-                        # Now that every blurb/photo has its new id, rewrite the
-                        # Story body's references to match (see
-                        # _remap_story_body_ids) and persist the corrected copy —
-                        # it was saved verbatim (old ids) in the get_or_create above.
-                        if adv.body and (blurb_id_map or photo_id_map):
-                            # Mutates adv.body's blocks in place.
-                            _remap_story_body_ids(adv.body, blurb_id_map, photo_id_map)
-                            adv.save(update_fields=['body'])
+                        # Members
+                        for m in a.get('members', []):
+                            member_user = AuthUser.objects.filter(username=m.get('username')).first()
+                            if member_user:
+                                is_self = member_user.id == user.id
+                                AdventureMember.objects.get_or_create(
+                                    adventure=adv, user=member_user,
+                                    defaults={
+                                        'role': m.get('role', 'member'),
+                                        'accepted_at': (_parse_timestamp(m['accepted_at'])
+                                                        if is_self and m.get('accepted_at') else None),
+                                        'share_track': bool(m.get('share_track')) if is_self else False,
+                                    }
+                                )
+
+                        # Blurbs + milestones only on freshly-created adventures (avoid dupes)
+                        if adv_created:
+                            blurb_by_key = {}   # (title, lat, lng) → blurb, for day-note place relinking
+                            # Original id → newly-created row, for remapping the Story
+                            # body's [^pin:ID] / location_card / photo_grid references
+                            # below (only populated for v9+ backups that carry ids).
+                            blurb_id_map = {}
+                            photo_id_map = {}
+                            for b in a.get('blurbs', []):
+                                new_photo_ids = {}
+                                try:
+                                    with _restore_savepoint(counts):
+                                        blurb_author = AuthUser.objects.filter(username=b.get('author_username')).first() or user
+                                        blurb = AdventureBlurb.objects.create(
+                                            adventure=adv, author=blurb_author,
+                                            title=(b.get('title') or '')[:200],
+                                            text=b.get('text', ''),
+                                            latitude=b.get('latitude'), longitude=b.get('longitude'),
+                                            location_name=b.get('location_name', ''),
+                                            rating=_clean_rating(b.get('rating')),
+                                            category=_clean_category(b.get('category')),
+                                        )
+                                        _restore_created_at(blurb, b)
+                                        for ph in b.get('photos', []):
+                                            ph_image = _restored_media(AdventureBlurbPhoto, 'image', ph.get('image'))
+                                            ph_video = _restored_media(AdventureBlurbPhoto, 'video', ph.get('video'))
+                                            if ph_image or ph_video:
+                                                photo_obj = AdventureBlurbPhoto.objects.create(
+                                                    blurb=blurb,
+                                                    media_type=ph.get('media_type', 'image'),
+                                                    image=ph_image,
+                                                    thumbnail=_restored_media(AdventureBlurbPhoto, 'thumbnail', ph.get('thumbnail')),
+                                                    video=ph_video,
+                                                    order=ph.get('order', 0),
+                                                )
+                                                if isinstance(ph.get('id'), int):
+                                                    new_photo_ids[ph['id']] = photo_obj
+                                        for c in b.get('comments', []):
+                                            comment_author = None
+                                            if c.get('author_username'):
+                                                comment_author = AuthUser.objects.filter(username=c['author_username']).first()
+                                            comment = AdventureComment.objects.create(
+                                                blurb=blurb, author=comment_author,
+                                                guest_name=c.get('guest_name', ''),
+                                                text=c.get('text', ''),
+                                            )
+                                            _restore_created_at(comment, c)
+                                    blurb_by_key[(blurb.title, blurb.latitude, blurb.longitude)] = blurb
+                                    if isinstance(b.get('id'), int):
+                                        blurb_id_map[b['id']] = blurb
+                                    photo_id_map.update(new_photo_ids)
+                                except Exception as e:
+                                    errors += 1
+                                    logger.warning(f"Backup restore adventure blurb error: {e}")
+                            for m in a.get('milestones', []):
+                                try:
+                                    with _restore_savepoint(counts):
+                                        milestone_author = AuthUser.objects.filter(username=m.get('author_username')).first() or user
+                                        milestone = AdventureMilestone.objects.create(
+                                            adventure=adv, author=milestone_author,
+                                            title=m['title'], description=m.get('description', ''),
+                                            emoji=m.get('emoji', '🏁'),
+                                            date=_parse_timestamp(m['date']),
+                                        )
+                                        _restore_created_at(milestone, m)
+                                except Exception as e:
+                                    errors += 1
+                                    logger.warning(f"Backup restore adventure milestone error: {e}")
+                            # Planned stops (v7+ itinerary)
+                            for s in a.get('planned_stops', []):
+                                try:
+                                    with _restore_savepoint(counts):
+                                        PlannedStop.objects.create(
+                                            adventure=adv,
+                                            name=(s.get('name') or '')[:200],
+                                            latitude=s.get('latitude'), longitude=s.get('longitude'),
+                                            location_name=(s.get('location_name') or '')[:300],
+                                            arrival_date=_parse_date_only(s.get('arrival_date')),
+                                            nights=s.get('nights') or 0,
+                                            transport=(s.get('transport') or '')[:30],
+                                            notes=s.get('notes', ''),
+                                            accommodation=(s.get('accommodation') or '')[:300],
+                                            order=s.get('order') or 0,
+                                        )
+                                except Exception as e:
+                                    errors += 1
+                                    logger.warning(f"Backup restore planned stop error: {e}")
+                            # Day notes (v8+ Day Log): each member may have several
+                            # entries per day, so create each rather than upserting.
+                            for n in a.get('day_notes', []):
+                                try:
+                                    with _restore_savepoint(counts):
+                                        note_date = _parse_date_only(n.get('date'))
+                                        if not note_date:
+                                            continue
+                                        note_author = AuthUser.objects.filter(username=n.get('author_username')).first() or user
+                                        place = None
+                                        pref = n.get('place_ref')
+                                        if pref:
+                                            place = blurb_by_key.get((
+                                                (pref.get('title') or '')[:200],
+                                                pref.get('latitude'), pref.get('longitude')))
+                                        note = AdventureDayNote.objects.create(
+                                            adventure=adv, author=note_author, date=note_date,
+                                            title=(n.get('title') or '')[:200],
+                                            body=n.get('body', ''),
+                                            place=place,
+                                        )
+                                        _restore_created_at(note, n)
+                                        for ph in n.get('photos', []):
+                                            ph_image = _restored_media(AdventureDayPhoto, 'image', ph.get('image'))
+                                            ph_video = _restored_media(AdventureDayPhoto, 'video', ph.get('video'))
+                                            if ph_image or ph_video:
+                                                AdventureDayPhoto.objects.create(
+                                                    day_note=note,
+                                                    media_type=ph.get('media_type', 'image'),
+                                                    image=ph_image,
+                                                    thumbnail=_restored_media(AdventureDayPhoto, 'thumbnail', ph.get('thumbnail')),
+                                                    video=ph_video,
+                                                    order=ph.get('order', 0),
+                                                )
+                                except Exception as e:
+                                    errors += 1
+                                    logger.warning(f"Backup restore day note error: {e}")
+
+                            # Now that every blurb/photo has its new id, rewrite the
+                            # Story body's references to match (see
+                            # _remap_story_body_ids) and persist the corrected copy —
+                            # it was saved verbatim (old ids) in the get_or_create above.
+                            if adv.body and (blurb_id_map or photo_id_map):
+                                # Mutates adv.body's blocks in place.
+                                _remap_story_body_ids(adv.body, blurb_id_map, photo_id_map)
+                                adv.save(update_fields=['body'])
                 except Exception as e:
                     errors += 1
                     logger.warning(f"Backup restore adventure error: {e}")
@@ -9601,32 +9705,33 @@ def restore_backup(request):
             # Restore journals
             for j in data.get('journals', []):
                 try:
-                    jdate = datetime.date.fromisoformat(str(j['date'])[:10])
-                    entry, j_created = JournalEntry.objects.get_or_create(
-                        user=user, date=jdate,
-                        defaults={
-                            'title': j.get('title', ''),
-                            'body': j.get('body', ''),
-                            'quick_note': j.get('quick_note', ''),
-                            'mood': j.get('mood', ''),
-                            'weather': j.get('weather', ''),
-                            'is_favorite': j.get('is_favorite', False),
-                            'pin_latitude': j.get('pin_latitude'),
-                            'pin_longitude': j.get('pin_longitude'),
-                            'location_name': j.get('location_name', ''),
-                        }
-                    )
-                    if j_created:
-                        counts['journals'] += 1
-                        for ph in j.get('photos', []):
-                            ph_image = _restored_media(JournalPhoto, 'image', ph.get('image'))
-                            if ph_image:
-                                JournalPhoto.objects.create(
-                                    entry=entry, image=ph_image,
-                                    thumbnail=_restored_media(JournalPhoto, 'thumbnail', ph.get('thumbnail')),
-                                    caption=ph.get('caption', ''),
-                                    order=ph.get('order', 0),
-                                )
+                    with _restore_savepoint(counts):
+                        jdate = datetime.date.fromisoformat(str(j['date'])[:10])
+                        entry, j_created = JournalEntry.objects.get_or_create(
+                            user=user, date=jdate,
+                            defaults={
+                                'title': j.get('title', ''),
+                                'body': j.get('body', ''),
+                                'quick_note': j.get('quick_note', ''),
+                                'mood': j.get('mood', ''),
+                                'weather': j.get('weather', ''),
+                                'is_favorite': j.get('is_favorite', False),
+                                'pin_latitude': j.get('pin_latitude'),
+                                'pin_longitude': j.get('pin_longitude'),
+                                'location_name': j.get('location_name', ''),
+                            }
+                        )
+                        if j_created:
+                            counts['journals'] += 1
+                            for ph in j.get('photos', []):
+                                ph_image = _restored_media(JournalPhoto, 'image', ph.get('image'))
+                                if ph_image:
+                                    JournalPhoto.objects.create(
+                                        entry=entry, image=ph_image,
+                                        thumbnail=_restored_media(JournalPhoto, 'thumbnail', ph.get('thumbnail')),
+                                        caption=ph.get('caption', ''),
+                                        order=ph.get('order', 0),
+                                    )
                 except Exception as e:
                     errors += 1
                     logger.warning(f"Backup restore journal error: {e}")
@@ -9635,17 +9740,18 @@ def restore_backup(request):
             # (user, name, lat, lng); color falls back to the clay palette.
             for idx, cp in enumerate(data.get('custom_places', [])):
                 try:
-                    _, created = CustomPlace.objects.get_or_create(
-                        user=user, name=cp['name'],
-                        latitude=cp['latitude'], longitude=cp['longitude'],
-                        defaults={
-                            'radius_m': cp.get('radius_m', 150),
-                            'color': cp.get('color') or _PLACE_COLORS[idx % len(_PLACE_COLORS)],
-                            'notes': cp.get('notes', ''),
-                        }
-                    )
-                    if created:
-                        counts['custom_places'] += 1
+                    with _restore_savepoint(counts):
+                        _, created = CustomPlace.objects.get_or_create(
+                            user=user, name=cp['name'],
+                            latitude=cp['latitude'], longitude=cp['longitude'],
+                            defaults={
+                                'radius_m': cp.get('radius_m', 150),
+                                'color': cp.get('color') or _PLACE_COLORS[idx % len(_PLACE_COLORS)],
+                                'notes': cp.get('notes', ''),
+                            }
+                        )
+                        if created:
+                            counts['custom_places'] += 1
                 except Exception as e:
                     errors += 1
                     logger.warning(f"Backup restore custom place error: {e}")
@@ -9659,7 +9765,7 @@ def restore_backup(request):
             # Note there is no geometry here, so unlike the locations loop above
             # nothing needs a manual Point() before the bulk insert.
             health_batch = []
-            health_total = 0
+            health_before = HealthSample.objects.filter(user=user).count()
             for hs in data.get('health_samples', []):
                 try:
                     start = _parse_timestamp(hs.get('start_time'))
@@ -9681,16 +9787,14 @@ def restore_backup(request):
                         last_modified=_parse_timestamp(hs.get('last_modified')),
                     ))
                     if len(health_batch) >= BATCH_SIZE:
-                        created = HealthSample.objects.bulk_create(
-                            health_batch, ignore_conflicts=True)
-                        health_total += len(created)
+                        errors += _restore_bulk(HealthSample, health_batch, ignore_conflicts=True)
                         health_batch = []
                 except Exception as e:
                     errors += 1
                     logger.warning(f"Backup restore health sample error: {e}")
             if health_batch:
-                created = HealthSample.objects.bulk_create(health_batch, ignore_conflicts=True)
-                health_total += len(created)
+                errors += _restore_bulk(HealthSample, health_batch, ignore_conflicts=True)
+            health_total = HealthSample.objects.filter(user=user).count() - health_before
             counts['health_samples'] = health_total
 
             # Cell samples. Consumed from the streaming iterator, not from
@@ -9703,7 +9807,7 @@ def restore_backup(request):
             # Backups older than v16 simply lack the key and restore exactly as
             # before — no version branch needed.
             cell_batch = []
-            cell_total = 0
+            cell_before = CellSample.objects.filter(user=user).count()
             cell_seen = 0
             progress.stage('Restoring cell samples', cell_lo, cell_hi, n_cell, 'samples')
             for cs in cell_iter:
@@ -9734,16 +9838,14 @@ def restore_backup(request):
                         level=cs.get('level'), rsrq=cs.get('rsrq'),
                     ))
                     if len(cell_batch) >= BATCH_SIZE:
-                        created = CellSample.objects.bulk_create(
-                            cell_batch, ignore_conflicts=True)
-                        cell_total += len(created)
+                        errors += _restore_bulk(CellSample, cell_batch, ignore_conflicts=True)
                         cell_batch = []
                 except Exception as e:
                     errors += 1
                     logger.warning(f"Backup restore cell sample error: {e}")
             if cell_batch:
-                created = CellSample.objects.bulk_create(cell_batch, ignore_conflicts=True)
-                cell_total += len(created)
+                errors += _restore_bulk(CellSample, cell_batch, ignore_conflicts=True)
+            cell_total = CellSample.objects.filter(user=user).count() - cell_before
             counts['cell_samples'] = cell_total
             if cell_total:
                 _bust_cell_cache(user.id)
@@ -9752,32 +9854,33 @@ def restore_backup(request):
 
             for hw in data.get('health_workouts', []):
                 try:
-                    start = _parse_timestamp(hw.get('start_time'))
-                    ext_id = hw.get('external_id') or hw.get('hc_id')
-                    if not start or not ext_id:
-                        errors += 1
-                        continue
-                    _, created = HealthWorkout.objects.get_or_create(
-                        user=user, external_id=ext_id,
-                        defaults={
-                            'source': hw.get('source', '') or '',
-                            'device_id': hw.get('device_id', '') or '',
-                            'start_time': start,
-                            'end_time': _parse_timestamp(hw.get('end_time')) or start,
-                            'zone_offset_seconds': hw.get('zone_offset_seconds'),
-                            'exercise_type': hw.get('exercise_type') or 0,
-                            'exercise_slug': hw.get('exercise_slug', '') or '',
-                            'title': hw.get('title', '') or '',
-                            'notes': hw.get('notes', '') or '',
-                            'duration_s': hw.get('duration_s') or 0,
-                            'steps': hw.get('steps'),
-                            'distance_m': hw.get('distance_m'),
-                            'calories_kcal': hw.get('calories_kcal'),
-                            'avg_heart_rate': hw.get('avg_heart_rate'),
-                        }
-                    )
-                    if created:
-                        counts['health_workouts'] += 1
+                    with _restore_savepoint(counts):
+                        start = _parse_timestamp(hw.get('start_time'))
+                        ext_id = hw.get('external_id') or hw.get('hc_id')
+                        if not start or not ext_id:
+                            errors += 1
+                            continue
+                        _, created = HealthWorkout.objects.get_or_create(
+                            user=user, external_id=ext_id,
+                            defaults={
+                                'source': hw.get('source', '') or '',
+                                'device_id': hw.get('device_id', '') or '',
+                                'start_time': start,
+                                'end_time': _parse_timestamp(hw.get('end_time')) or start,
+                                'zone_offset_seconds': hw.get('zone_offset_seconds'),
+                                'exercise_type': hw.get('exercise_type') or 0,
+                                'exercise_slug': hw.get('exercise_slug', '') or '',
+                                'title': hw.get('title', '') or '',
+                                'notes': hw.get('notes', '') or '',
+                                'duration_s': hw.get('duration_s') or 0,
+                                'steps': hw.get('steps'),
+                                'distance_m': hw.get('distance_m'),
+                                'calories_kcal': hw.get('calories_kcal'),
+                                'avg_heart_rate': hw.get('avg_heart_rate'),
+                            }
+                        )
+                        if created:
+                            counts['health_workouts'] += 1
                 except Exception as e:
                     errors += 1
                     logger.warning(f"Backup restore health workout error: {e}")
@@ -9786,30 +9889,31 @@ def restore_backup(request):
             # exactly as before — no version branch needed, same as v10 -> v11.
             for a in data.get('activities', []):
                 try:
-                    device = device_map.get(a.get('device_id'))
-                    start = _parse_timestamp(a.get('start_time'))
-                    end = _parse_timestamp(a.get('end_time')) or start
-                    client_id = a.get('client_id')
-                    if not device or not start or not client_id:
-                        errors += 1
-                        continue
-                    _, created = Activity.objects.get_or_create(
-                        user=user, client_id=client_id,
-                        defaults={
-                            'device': device,
-                            'kind': a.get('kind') or 'other',
-                            'title': a.get('title', '') or '',
-                            'notes': a.get('notes', '') or '',
-                            'start_time': start,
-                            'end_time': end,
-                            # Left uncomputed on purpose: the first read derives
-                            # the stats from whatever locations actually restored,
-                            # rather than trusting figures from another database.
-                            'stats_computed_at': None,
-                        }
-                    )
-                    if created:
-                        counts['activities'] += 1
+                    with _restore_savepoint(counts):
+                        device = device_map.get(a.get('device_id'))
+                        start = _parse_timestamp(a.get('start_time'))
+                        end = _parse_timestamp(a.get('end_time')) or start
+                        client_id = a.get('client_id')
+                        if not device or not start or not client_id:
+                            errors += 1
+                            continue
+                        _, created = Activity.objects.get_or_create(
+                            user=user, client_id=client_id,
+                            defaults={
+                                'device': device,
+                                'kind': a.get('kind') or 'other',
+                                'title': a.get('title', '') or '',
+                                'notes': a.get('notes', '') or '',
+                                'start_time': start,
+                                'end_time': end,
+                                # Left uncomputed on purpose: the first read derives
+                                # the stats from whatever locations actually restored,
+                                # rather than trusting figures from another database.
+                                'stats_computed_at': None,
+                            }
+                        )
+                        if created:
+                            counts['activities'] += 1
                 except Exception as e:
                     errors += 1
                     logger.warning(f"Backup restore activity error: {e}")
@@ -9820,18 +9924,19 @@ def restore_backup(request):
             # again would be a no-op at best.
             for tr in tracks_iter:
                 try:
-                    act = Activity.objects.filter(
-                        user=user, client_id=tr.get('client_id')).first()
-                    if act is None or ActivityTrack.objects.filter(activity=act).exists():
-                        continue
-                    blob = base64.b64decode(tr.get('raw') or '')
-                    rows = activity_track.unpack(blob)  # validates the blob
-                    ActivityTrack.objects.create(
-                        activity=act, raw=blob, raw_count=len(rows),
-                        chunks_received=1, complete=bool(tr.get('complete', True)),
-                        mirrored=True)
-                    Activity.objects.filter(pk=act.pk).update(stats_computed_at=None)
-                    counts['activity_tracks'] += 1
+                    with _restore_savepoint(counts):
+                        act = Activity.objects.filter(
+                            user=user, client_id=tr.get('client_id')).first()
+                        if act is None or ActivityTrack.objects.filter(activity=act).exists():
+                            continue
+                        blob = base64.b64decode(tr.get('raw') or '')
+                        rows = activity_track.unpack(blob)  # validates the blob
+                        ActivityTrack.objects.create(
+                            activity=act, raw=blob, raw_count=len(rows),
+                            chunks_received=1, complete=bool(tr.get('complete', True)),
+                            mirrored=True)
+                        Activity.objects.filter(pk=act.pk).update(stats_computed_at=None)
+                        counts['activity_tracks'] += 1
                 except Exception as e:
                     errors += 1
                     logger.warning(f"Backup restore activity track error: {e}")
@@ -9850,55 +9955,56 @@ def restore_backup(request):
             # backup file claims.
             for fc in data.get('family_circles', []):
                 try:
-                    name = (fc.get('name') or '').strip()
-                    if not name:
-                        errors += 1
-                        continue
-                    circle, circle_created = FamilyCircle.objects.get_or_create(
-                        creator=user, name=name[:200],
-                    )
-                    if circle_created:
-                        counts['family_circles'] += 1
-
-                    for m in fc.get('members', []):
-                        member_user = AuthUser.objects.filter(username=m.get('username')).first()
-                        if not member_user:
+                    with _restore_savepoint(counts):
+                        name = (fc.get('name') or '').strip()
+                        if not name:
+                            errors += 1
                             continue
-                        is_self = member_user.id == user.id
-                        FamilyMembership.objects.get_or_create(
-                            circle=circle, user=member_user,
-                            defaults={
-                                'role': m.get('role', 'member'),
-                                'accepted_at': (_parse_timestamp(m['accepted_at'])
-                                                if is_self and m.get('accepted_at') else None),
-                                'share_location': bool(m.get('share_location')) if is_self else False,
-                            }
+                        circle, circle_created = FamilyCircle.objects.get_or_create(
+                            creator=user, name=name[:200],
                         )
+                        if circle_created:
+                            counts['family_circles'] += 1
 
-                    for p in fc.get('places', []):
-                        place_creator = (AuthUser.objects.filter(username=p.get('creator_username')).first()
-                                         or user)
-                        place, _ = FamilyPlace.objects.get_or_create(
-                            circle=circle, name=(p.get('name') or '')[:200],
-                            latitude=p['latitude'], longitude=p['longitude'],
-                            defaults={
-                                'creator': place_creator,
-                                'radius_m': p.get('radius_m', 150),
-                                'color': p.get('color') or _PLACE_COLORS[0],
-                                'notes': p.get('notes', ''),
-                            }
-                        )
-                        for al in p.get('alerts', []):
-                            alert_user = AuthUser.objects.filter(username=al.get('username')).first()
-                            if not alert_user:
+                        for m in fc.get('members', []):
+                            member_user = AuthUser.objects.filter(username=m.get('username')).first()
+                            if not member_user:
                                 continue
-                            FamilyPlaceAlert.objects.get_or_create(
-                                place=place, user=alert_user,
+                            is_self = member_user.id == user.id
+                            FamilyMembership.objects.get_or_create(
+                                circle=circle, user=member_user,
                                 defaults={
-                                    'on_enter': bool(al.get('on_enter', True)),
-                                    'on_exit': bool(al.get('on_exit', True)),
+                                    'role': m.get('role', 'member'),
+                                    'accepted_at': (_parse_timestamp(m['accepted_at'])
+                                                    if is_self and m.get('accepted_at') else None),
+                                    'share_location': bool(m.get('share_location')) if is_self else False,
                                 }
                             )
+
+                        for p in fc.get('places', []):
+                            place_creator = (AuthUser.objects.filter(username=p.get('creator_username')).first()
+                                             or user)
+                            place, _ = FamilyPlace.objects.get_or_create(
+                                circle=circle, name=(p.get('name') or '')[:200],
+                                latitude=p['latitude'], longitude=p['longitude'],
+                                defaults={
+                                    'creator': place_creator,
+                                    'radius_m': p.get('radius_m', 150),
+                                    'color': p.get('color') or _PLACE_COLORS[0],
+                                    'notes': p.get('notes', ''),
+                                }
+                            )
+                            for al in p.get('alerts', []):
+                                alert_user = AuthUser.objects.filter(username=al.get('username')).first()
+                                if not alert_user:
+                                    continue
+                                FamilyPlaceAlert.objects.get_or_create(
+                                    place=place, user=alert_user,
+                                    defaults={
+                                        'on_enter': bool(al.get('on_enter', True)),
+                                        'on_exit': bool(al.get('on_exit', True)),
+                                    }
+                                )
                 except Exception as e:
                     errors += 1
                     logger.warning(f"Backup restore family circle error: {e}")
@@ -9910,85 +10016,91 @@ def restore_backup(request):
             # unfinished video transcode is queued again.
             for tbd in data.get('trip_blogs', []):
                 try:
-                    from .models import (TripBlog, TripBlogMember, TripComment,
-                                         TripPost, TripPostMedia)
-                    name = (tbd.get('name') or '').strip()[:200]
-                    start = date.fromisoformat(str(tbd.get('start_date'))[:10])
-                    if not name:
-                        errors += 1
-                        continue
-                    blog, blog_created = TripBlog.objects.get_or_create(
-                        creator=user, name=name, start_date=start,
-                        defaults={'subtitle': (tbd.get('subtitle') or '')[:300],
-                                  'end_date': (date.fromisoformat(str(tbd['end_date'])[:10])
-                                               if tbd.get('end_date') else None),
-                                  'invite_token': secrets.token_hex(12)})
-                    if not blog_created:
-                        continue
-                    counts['trip_blogs'] += 1
-                    blog.cover_image = _restored_media(TripBlog, 'cover_image', tbd.get('cover_image'))
-                    blog.cover_thumbnail = _restored_media(TripBlog, 'cover_thumbnail', tbd.get('cover_thumbnail'))
-                    blog.save(update_fields=['cover_image', 'cover_thumbnail'])
-                    members = {}
-                    for m in tbd.get('members', []):
-                        mu = AuthUser.objects.filter(username=m.get('username')).first()
-                        if not mu:
+                    with _restore_savepoint(counts):
+                        from .models import (TripBlog, TripBlogMember, TripComment,
+                                             TripPost, TripPostMedia)
+                        name = (tbd.get('name') or '').strip()[:200]
+                        start = date.fromisoformat(str(tbd.get('start_date'))[:10])
+                        if not name:
+                            errors += 1
                             continue
-                        is_self = mu.id == user.id
-                        TripBlogMember.objects.get_or_create(blog=blog, user=mu, defaults={
-                            'role': 'owner' if is_self else 'member',
-                            'accepted_at': (_parse_timestamp(m['accepted_at'])
-                                            if is_self and m.get('accepted_at') else None),
-                            'share_location': bool(m.get('share_location')) if is_self else False,
-                        })
-                        members[mu.username] = mu
-                    if user.username not in members:
-                        TripBlogMember.objects.get_or_create(blog=blog, user=user, defaults={
-                            'role': 'owner', 'accepted_at': timezone.now()})
-                        members[user.username] = user
-                    for p in tbd.get('posts', []):
-                        author = members.get(p.get('author_username'))
-                        if not author:
+                        blog, blog_created = TripBlog.objects.get_or_create(
+                            creator=user, name=name, start_date=start,
+                            defaults={'subtitle': (tbd.get('subtitle') or '')[:300],
+                                      'end_date': (date.fromisoformat(str(tbd['end_date'])[:10])
+                                                   if tbd.get('end_date') else None),
+                                      'invite_token': secrets.token_hex(12)})
+                        if not blog_created:
                             continue
-                        ts = _parse_timestamp(p.get('taken_at')) or timezone.now()
-                        lat, lon = _safe_float(p.get('latitude')), _safe_float(p.get('longitude'))
-                        if lat is None or lon is None or not (-90 <= lat <= 90 and -180 <= lon <= 180):
-                            lat = lon = None
-                        post = TripPost.objects.create(
-                            blog=blog, author=author, text=str(p.get('text') or '')[:10000],
-                            taken_at=ts, latitude=lat, longitude=lon,
-                            place_name=str(p.get('place_name') or '')[:200],
-                            city=str(p.get('city') or '')[:200], state=str(p.get('state') or '')[:200],
-                            country=str(p.get('country') or '')[:200],
-                            country_code=str(p.get('country_code') or '')[:2],
-                            local_date=(date.fromisoformat(str(p['local_date'])[:10])
-                                        if p.get('local_date') else ts.date()),
-                            published=bool(p.get('published')),
-                            published_at=_parse_timestamp(p.get('published_at')) if p.get('published_at') else None)
-                        for m in p.get('media', [])[:30]:
-                            kind = 'video' if m.get('media_type') == 'video' else 'image'
-                            row = TripPostMedia(post=post, media_type=kind, order=int(m.get('order') or 0),
-                                                width=m.get('width'), height=m.get('height'),
-                                                duration_s=_safe_float(m.get('duration_s')))
-                            for fld in ('image', 'thumbnail', 'video', 'poster'):
-                                setattr(row, fld, _restored_media(TripPostMedia, fld, m.get(fld)))
-                            if kind == 'video':
-                                if not row.video:
-                                    continue
-                                row.status = m.get('status') if m.get('status') in ('ready', 'failed') else 'pending'
-                            elif not row.image:
+                        counts['trip_blogs'] += 1
+                        blog.cover_image = _restored_media(TripBlog, 'cover_image', tbd.get('cover_image'))
+                        blog.cover_thumbnail = _restored_media(TripBlog, 'cover_thumbnail', tbd.get('cover_thumbnail'))
+                        blog.save(update_fields=['cover_image', 'cover_thumbnail'])
+                        members = {}
+                        for m in tbd.get('members', []):
+                            mu = AuthUser.objects.filter(username=m.get('username')).first()
+                            if not mu:
                                 continue
-                            row.save()
-                        for c in p.get('comments', [])[:2000]:
-                            text = str(c.get('text') or '').strip()[:2000]
-                            if not text:
-                                continue
-                            cm = TripComment.objects.create(
-                                post=post, member=members.get(c.get('member_username')),
-                                guest_name=str(c.get('guest_name') or '')[:60], text=text)
-                            if c.get('created_at'):
-                                TripComment.objects.filter(pk=cm.pk).update(
-                                    created_at=_parse_timestamp(c['created_at']) or cm.created_at)
+                            is_self = mu.id == user.id
+                            TripBlogMember.objects.get_or_create(blog=blog, user=mu, defaults={
+                                'role': 'owner' if is_self else 'member',
+                                'accepted_at': (_parse_timestamp(m['accepted_at'])
+                                                if is_self and m.get('accepted_at') else None),
+                                'share_location': bool(m.get('share_location')) if is_self else False,
+                            })
+                            members[mu.username] = mu
+                        if user.username not in members:
+                            TripBlogMember.objects.get_or_create(blog=blog, user=user, defaults={
+                                'role': 'owner', 'accepted_at': timezone.now()})
+                            members[user.username] = user
+                        for p in tbd.get('posts', []):
+                            try:
+                                with _restore_savepoint(counts):
+                                    author = members.get(p.get('author_username'))
+                                    if not author:
+                                        continue
+                                    ts = _parse_timestamp(p.get('taken_at')) or timezone.now()
+                                    lat, lon = _safe_float(p.get('latitude')), _safe_float(p.get('longitude'))
+                                    if lat is None or lon is None or not (-90 <= lat <= 90 and -180 <= lon <= 180):
+                                        lat = lon = None
+                                    post = TripPost.objects.create(
+                                        blog=blog, author=author, text=str(p.get('text') or '')[:10000],
+                                        taken_at=ts, latitude=lat, longitude=lon,
+                                        place_name=str(p.get('place_name') or '')[:200],
+                                        city=str(p.get('city') or '')[:200], state=str(p.get('state') or '')[:200],
+                                        country=str(p.get('country') or '')[:200],
+                                        country_code=str(p.get('country_code') or '')[:2],
+                                        local_date=(date.fromisoformat(str(p['local_date'])[:10])
+                                                    if p.get('local_date') else ts.date()),
+                                        published=bool(p.get('published')),
+                                        published_at=_parse_timestamp(p.get('published_at')) if p.get('published_at') else None)
+                                    for m in p.get('media', [])[:30]:
+                                        kind = 'video' if m.get('media_type') == 'video' else 'image'
+                                        row = TripPostMedia(post=post, media_type=kind, order=int(m.get('order') or 0),
+                                                            width=m.get('width'), height=m.get('height'),
+                                                            duration_s=_safe_float(m.get('duration_s')))
+                                        for fld in ('image', 'thumbnail', 'video', 'poster'):
+                                            setattr(row, fld, _restored_media(TripPostMedia, fld, m.get(fld)))
+                                        if kind == 'video':
+                                            if not row.video:
+                                                continue
+                                            row.status = m.get('status') if m.get('status') in ('ready', 'failed') else 'pending'
+                                        elif not row.image:
+                                            continue
+                                        row.save()
+                                    for c in p.get('comments', [])[:2000]:
+                                        text = str(c.get('text') or '').strip()[:2000]
+                                        if not text:
+                                            continue
+                                        cm = TripComment.objects.create(
+                                            post=post, member=members.get(c.get('member_username')),
+                                            guest_name=str(c.get('guest_name') or '')[:60], text=text)
+                                        if c.get('created_at'):
+                                            TripComment.objects.filter(pk=cm.pk).update(
+                                                created_at=_parse_timestamp(c['created_at']) or cm.created_at)
+                            except Exception as e:
+                                errors += 1
+                                logger.warning(f"Backup restore trip post error: {e}")
                 except Exception as e:
                     errors += 1
                     logger.warning(f"Backup restore trip blog error: {e}")
@@ -9999,42 +10111,43 @@ def restore_backup(request):
             # person would recognise as "the same flight".
             for fl in data.get('flights', []):
                 try:
-                    row = {k: (v.isoformat() if hasattr(v, 'isoformat') else v)
-                           for k, v in fl.items()} if isinstance(fl, dict) else {}
-                    flight = Flight(user=user)
-                    if _apply_flight(flight, row):
-                        errors += 1
-                        continue
-                    if Flight.objects.filter(user=user, flight_number=flight.flight_number,
-                                             date=flight.date, dep_iata=flight.dep_iata,
-                                             arr_iata=flight.arr_iata).exists():
-                        continue
-                    # The pass photo's path is taken from the file, so accept
-                    # only the exact shape resize_photo writes: anything else
-                    # could point this flight at another account's media.
-                    img = row.get('boarding_pass_image') or ''
-                    if _BOARDING_PASS_PATH_RE.match(img):
-                        flight.boarding_pass_image.name = img
-                    # Track link (v23+), resolved through this restore's own
-                    # devices so it can only ever point at the user's points.
-                    tdev = device_map.get(row.get('track_device__device_id') or '')
-                    tstart = _parse_timestamp(row.get('track_start')) if row.get('track_start') else None
-                    tend = _parse_timestamp(row.get('track_end')) if row.get('track_end') else None
-                    if tdev and tstart and tend and tend > tstart:
-                        flight.track_device, flight.track_start, flight.track_end = tdev, tstart, tend
-                        flight.track_distance_km = _safe_float(row.get('track_distance_km'))
-                    if row.get('track_auto') is False:
-                        flight.track_auto = False
-                    # OpenSky track (v24+), through the same cleaner a fetch uses.
-                    if isinstance(row.get('opensky_track'), list):
-                        from .opensky import _clean_path
-                        track = _clean_path(row['opensky_track'])
-                        if len(track) >= 2:
-                            flight.opensky_track = track
-                            flight.opensky_status = 'ok'
-                            flight.opensky_message = (row.get('opensky_message') or '')[:200]
-                    flight.save()
-                    counts['flights'] += 1
+                    with _restore_savepoint(counts):
+                        row = {k: (v.isoformat() if hasattr(v, 'isoformat') else v)
+                               for k, v in fl.items()} if isinstance(fl, dict) else {}
+                        flight = Flight(user=user)
+                        if _apply_flight(flight, row):
+                            errors += 1
+                            continue
+                        if Flight.objects.filter(user=user, flight_number=flight.flight_number,
+                                                 date=flight.date, dep_iata=flight.dep_iata,
+                                                 arr_iata=flight.arr_iata).exists():
+                            continue
+                        # The pass photo's path is taken from the file, so accept
+                        # only the exact shape resize_photo writes: anything else
+                        # could point this flight at another account's media.
+                        img = row.get('boarding_pass_image') or ''
+                        if _BOARDING_PASS_PATH_RE.match(img):
+                            flight.boarding_pass_image.name = img
+                        # Track link (v23+), resolved through this restore's own
+                        # devices so it can only ever point at the user's points.
+                        tdev = device_map.get(row.get('track_device__device_id') or '')
+                        tstart = _parse_timestamp(row.get('track_start')) if row.get('track_start') else None
+                        tend = _parse_timestamp(row.get('track_end')) if row.get('track_end') else None
+                        if tdev and tstart and tend and tend > tstart:
+                            flight.track_device, flight.track_start, flight.track_end = tdev, tstart, tend
+                            flight.track_distance_km = _safe_float(row.get('track_distance_km'))
+                        if row.get('track_auto') is False:
+                            flight.track_auto = False
+                        # OpenSky track (v24+), through the same cleaner a fetch uses.
+                        if isinstance(row.get('opensky_track'), list):
+                            from .opensky import _clean_path
+                            track = _clean_path(row['opensky_track'])
+                            if len(track) >= 2:
+                                flight.opensky_track = track
+                                flight.opensky_status = 'ok'
+                                flight.opensky_message = (row.get('opensky_message') or '')[:200]
+                        flight.save()
+                        counts['flights'] += 1
                 except Exception as e:
                     errors += 1
                     logger.warning(f"Backup restore flight error: {e}")
@@ -10045,34 +10158,47 @@ def restore_backup(request):
             # instant in a batch of the same kind means this edit is already here.
             for eb in data.get('edit_batches', []):
                 try:
-                    device = device_map.get(eb.get('device_id'))
-                    kind = eb.get('kind')
-                    if not device or kind not in dict(EditBatch.KIND_CHOICES) or kind == 'delete':
-                        errors += 1
-                        continue
-                    rows = []
-                    for p in (eb.get('points') or [])[:5000]:
-                        ts = _parse_timestamp(p[0]) if p else None
-                        lat, lon = _safe_float(p[1]), _safe_float(p[2])
-                        if ts and lat is not None and lon is not None \
-                                and -90 <= lat <= 90 and -180 <= lon <= 180:
-                            rows.append((ts, lat, lon))
-                    if not rows:
-                        continue
-                    if InferredLocation.objects.filter(device=device, timestamp=rows[0][0],
-                                                       batch__kind=kind, batch__undone=False).exists():
-                        continue
-                    batch = EditBatch.objects.create(
-                        user=user, device=device, kind=kind, target='inferred',
-                        note=(eb.get('note') or '')[:200], point_count=len(rows))
-                    InferredLocation.objects.bulk_create([
-                        InferredLocation(batch=batch, device=device, timestamp=ts,
-                                         latitude=lat, longitude=lon)
-                        for ts, lat, lon in rows])
-                    counts['edit_batches'] += 1
+                    with _restore_savepoint(counts):
+                        device = device_map.get(eb.get('device_id'))
+                        kind = eb.get('kind')
+                        if not device or kind not in dict(EditBatch.KIND_CHOICES) or kind == 'delete':
+                            errors += 1
+                            continue
+                        rows = []
+                        for p in (eb.get('points') or [])[:5000]:
+                            ts = _parse_timestamp(p[0]) if p else None
+                            lat, lon = _safe_float(p[1]), _safe_float(p[2])
+                            if ts and lat is not None and lon is not None \
+                                    and -90 <= lat <= 90 and -180 <= lon <= 180:
+                                rows.append((ts, lat, lon))
+                        if not rows:
+                            continue
+                        if InferredLocation.objects.filter(device=device, timestamp=rows[0][0],
+                                                           batch__kind=kind, batch__undone=False).exists():
+                            continue
+                        batch = EditBatch.objects.create(
+                            user=user, device=device, kind=kind, target='inferred',
+                            note=(eb.get('note') or '')[:200], point_count=len(rows))
+                        InferredLocation.objects.bulk_create([
+                            InferredLocation(batch=batch, device=device, timestamp=ts,
+                                             latitude=lat, longitude=lon)
+                            for ts, lat, lon in rows])
+                        counts['edit_batches'] += 1
                 except Exception as e:
                     errors += 1
                     logger.warning(f"Backup restore edit batch error: {e}")
+
+            try:
+                with transaction.atomic():
+                    _restore_profile(user, data.get('profile'))
+            except Exception as e:
+                errors += 1
+                logger.warning(f"Backup restore profile error: {e}")
+
+            # A transaction already marked for rollback exits "successfully"
+            # while writing nothing. Never report that as a restore.
+            if transaction.get_rollback():
+                raise RuntimeError('the database rejected part of the backup; nothing was restored')
 
     except Exception as e:
         logger.error(f"Backup restore failed: {e}")

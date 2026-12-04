@@ -31,6 +31,32 @@ INTERVAL_DELTAS = {
 }
 
 
+# UserProfile preferences that travel in a backup. Left out on purpose:
+# credentials (AI key, TOTP secret, Zepp and unsubscribe tokens, Mapbox token),
+# provider URLs, admin rights, email verification and job cursors.
+PROFILE_BACKUP_FLAGS = (
+    'journal_auto_title', 'journal_auto_mood', 'journal_auto_weather',
+    'summary_daily', 'summary_weekly', 'summary_monthly', 'summary_yearly',
+    'alert_no_data_enabled', 'snap_to_roads', 'intro_seen',
+)
+PROFILE_BACKUP_VALUES = ('distance_unit', 'road_provider', 'alert_no_data_hours',
+                         'health_preferred_source', 'appearance')
+
+
+def _build_profile_data(user):
+    """The account's preferences and profile picture paths, or None."""
+    from .models import UserProfile
+
+    profile = UserProfile.objects.filter(user=user).first()
+    if profile is None:
+        return None
+    data = {f: getattr(profile, f) for f in PROFILE_BACKUP_FLAGS + PROFILE_BACKUP_VALUES}
+    for field in ('profile_picture', 'profile_picture_thumbnail'):
+        picture = getattr(profile, field)
+        data[field] = picture.name if picture else ''
+    return data
+
+
 def _build_adventures_data(user):
     """Build serializable adventures data including all social content."""
     from .models import Adventure
