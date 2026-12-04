@@ -47,7 +47,6 @@ already saves far more than simplification would.
 
 import logging
 import secrets
-import threading
 import time
 
 from .scheduler_utils import db_thread

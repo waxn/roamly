@@ -91,8 +91,6 @@ def _rollup_days(today):
     """Upsert DailyLogRollup for every day from the last rolled-up day through
     yesterday (today is still accumulating, so it's rolled up on a later pass).
     Idempotent via update_or_create on the unique `date`."""
-    from django.db.models import Count
-    from django.db.models.functions import TruncDate
     from .models import AccessLog, ActionLog, DailyLogRollup
 
     yesterday = today - timedelta(days=1)

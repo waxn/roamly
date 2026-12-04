@@ -56,8 +56,8 @@ def _download_boxes(boxes, attempt=1, beat=None, depth=0):
         clauses.append(f'  relation["route"="ferry"]{bb};')
     query = (
         f'[out:json][timeout:{OVERPASS_TIMEOUT}];\n'
-        f'(\n' + '\n'.join(clauses) + f'\n);\n'
-        f'out body geom;\n'
+        f'(\n' + '\n'.join(clauses) + '\n);\n'
+        'out body geom;\n'
     )
     res = overpass.overpass_query(query, beat=beat)
 

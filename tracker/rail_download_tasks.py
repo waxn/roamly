@@ -22,7 +22,6 @@ Two differences from the road version:
 
 import logging
 import secrets
-import threading
 import time
 
 from .scheduler_utils import db_thread
@@ -71,8 +70,8 @@ def _download_boxes(boxes, attempt=1, beat=None, depth=0):
         clauses.append(f'  node["railway"="station"]["subway"="yes"]{bb};')
     query = (
         f'[out:json][timeout:{OVERPASS_TIMEOUT}];\n'
-        f'(\n' + '\n'.join(clauses) + f'\n);\n'
-        f'out body geom;\n'
+        f'(\n' + '\n'.join(clauses) + '\n);\n'
+        'out body geom;\n'
     )
     res = overpass.overpass_query(query, beat=beat)
 

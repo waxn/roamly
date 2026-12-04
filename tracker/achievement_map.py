@@ -29,7 +29,6 @@ import hashlib
 import json
 import logging
 import math
-from collections import defaultdict
 from urllib.parse import urlencode
 from functools import lru_cache
 from pathlib import Path

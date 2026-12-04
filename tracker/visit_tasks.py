@@ -1,10 +1,7 @@
 import time
-import threading
 import logging
 import math
 from .scheduler_utils import db_thread
-from datetime import timedelta
-from collections import defaultdict
 
 from django.utils import timezone
 from django.db import close_old_connections

@@ -33,7 +33,6 @@ from datetime import timedelta
 from django.db import connection, close_old_connections
 from django.utils import timezone
 
-from . import stats_partials
 
 logger = logging.getLogger(__name__)
 

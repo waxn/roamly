@@ -543,7 +543,7 @@ def send_password_reset_email(to_email, reset_url, username=''):
     )
     html = _shell(heading,
                   _p('We got a request to reset the password for your Roamly account'
-                     + (f' (<b style="color:%s;">%s</b>)' % (_TEXT, escape(username)) if username else '') + '.') +
+                     + (' (<b style="color:%s;">%s</b>)' % (_TEXT, escape(username)) if username else '') + '.') +
                   _p('Choose a new password:') +
                   _button('Reset password', reset_url) +
                   _p('If you didn\'t ask for this, ignore this email — your password won\'t change.'),
@@ -566,7 +566,7 @@ def send_contact_email(to_email, sender_name, sender_email, message):
         f"{message}"
     )
     body_html = (
-        _p(f'New message from the Roamly contact form.') +
+        _p('New message from the Roamly contact form.') +
         _p(f'<b style="color:{_TEXT};">From:</b> {escape(name)} '
            f'&lt;{escape(sender_email)}&gt;') +
         f'<div style="margin:16px 0;padding:16px;background:{_BG};border:1px solid {_BORDER};'

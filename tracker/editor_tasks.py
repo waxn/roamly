@@ -27,7 +27,6 @@ from collections import defaultdict
 from datetime import timedelta
 
 from django.db import transaction
-from django.utils import timezone
 
 from . import roads
 

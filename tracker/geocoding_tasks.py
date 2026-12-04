@@ -1,5 +1,4 @@
 import time
-import threading
 import logging
 from .scheduler_utils import db_thread
 from collections import defaultdict

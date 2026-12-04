@@ -17,7 +17,6 @@ one user's own.
 
 import logging
 import secrets
-import threading
 import time
 
 from .scheduler_utils import db_thread
@@ -83,8 +82,8 @@ def _download_city_pois(lat, lng, radius=SEARCH_RADIUS, attempt=1, beat=None):
 
     query = (
         f'[out:json][timeout:{overpass.QUERY_TIMEOUT}];\n'
-        f'(\n' + '\n'.join(tag_lines) + f'\n);\n'
-        f'out center 5000;\n'
+        f'(\n' + '\n'.join(tag_lines) + '\n);\n'
+        'out center 5000;\n'
     )
 
     res = overpass.overpass_query(query, beat=beat)

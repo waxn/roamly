@@ -422,7 +422,6 @@ def propose_journal_entry(user, date=None, title=None, mood=None, weather=None,
 
 
 def _approve_journal(user, p):
-    from .models import JournalEntry
     d = datetime.date.fromisoformat(p.target_key)
     with transaction.atomic():
         return _approve_journal_locked(user, p, d)

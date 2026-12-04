@@ -15,7 +15,6 @@ in the log and suggestions the user dismissed, filtered fresh on every read
 so adding the flight retires its suggestion immediately.
 """
 import logging
-import math
 from datetime import timedelta
 
 from django.core.cache import cache

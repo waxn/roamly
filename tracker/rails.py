@@ -33,7 +33,6 @@ raising when there is simply no route.
 import logging
 
 from .roads import (
-    RoadProviderError,
     _haversine_m, _polyline_length_m, _vkey, _ecell, _index_edge,
     _route_on, _route_similarity, _graph_bbox,
     _MAX_GRAPH_SEGMENTS, _ALT_PENALTY, _ALT_SIMILARITY,
@@ -73,7 +72,7 @@ def _load_rail_graph(a, b):
     _route_on does this in a finally), so the cached graph carries no anchor state.
     """
     from django.contrib.gis.geos import Polygon
-    from .models import RailSegment, RailStation
+    from .models import RailSegment
 
     w, s_, e, n = _graph_bbox(a, b)
     cached = _rail_graph_cache.get('bbox')

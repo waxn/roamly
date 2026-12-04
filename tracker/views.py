@@ -1,6 +1,5 @@
 import base64
 import csv
-import gzip
 import hashlib
 import zlib
 import io
@@ -11,7 +10,6 @@ import math
 import os
 import re
 import shutil
-import tempfile
 import threading
 import time
 import uuid
@@ -31,7 +29,7 @@ from django.contrib import messages
 from django.contrib.auth import authenticate, login, logout
 from django.contrib.auth.decorators import login_required
 from django.db.models import (
-    Count, Min, Max, Avg, Sum, Q, Case, When, Value, F,
+    Count, Min, Max, Avg, Q, Value, F,
     IntegerField, FloatField,
 )
 from django.db.models.functions import Coalesce, Cast, Round, TruncDate
@@ -51,7 +49,7 @@ from django.core.serializers.json import DjangoJSONEncoder
 from django.db import IntegrityError, connection, transaction
 from django.contrib.staticfiles import finders
 
-from .forms import SignUpForm, APIKeyForm, AdventureForm
+from .forms import SignUpForm, APIKeyForm
 from .models import (
     Device, Location, APIKey, Adventure, POI, BackupConfig,
     UserProfile, ADVENTURE_PLACE_CATEGORIES,
@@ -2187,7 +2185,6 @@ def settings_view(request):
 def site_custom_js_api(request):
     """Save the instance-wide custom JS snippet. Admins only."""
     from .context_processors import bust_site_config
-    from django.core.cache import cache
 
     profile, _ = UserProfile.objects.get_or_create(user=request.user)
     if not profile.is_admin:
@@ -2211,7 +2208,6 @@ def site_custom_js_api(request):
 def site_contact_email_api(request):
     """Save the instance contact address (shown in footers). Admins only."""
     from .context_processors import bust_site_config
-    from django.core.cache import cache
     from django.core.validators import validate_email
     from django.core.exceptions import ValidationError
 

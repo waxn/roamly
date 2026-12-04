@@ -13,7 +13,6 @@ history resolves without a DB round-trip per point and without numpy/scipy.
 
 import time
 import math
-import threading
 import logging
 from .scheduler_utils import db_thread
 from collections import defaultdict

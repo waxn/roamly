@@ -34,7 +34,7 @@ import urllib.parse
 import urllib.request
 from .scheduler_utils import db_thread
 from contextlib import contextmanager
-from datetime import datetime, timedelta, timezone as dt_timezone
+from datetime import datetime, timedelta
 
 from django.db import close_old_connections, connection
 from django.utils import timezone

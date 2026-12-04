@@ -34,7 +34,6 @@ derived from consecutive fixes as a fallback.
 
 import math
 import logging
-import threading
 from .scheduler_utils import db_thread
 import time
 from datetime import datetime, timezone as dt_timezone

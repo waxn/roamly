@@ -1,4 +1,3 @@
-import json
 import os
 import tempfile
 import threading
@@ -518,7 +517,6 @@ def _prune_old_backups(client, config, username):
 def _run_backup(user_id):
     """Generate and upload a backup for a user."""
     from .models import BackupConfig
-    from django.contrib.auth.models import User
 
     try:
         config = BackupConfig.objects.select_related('user').get(user_id=user_id)

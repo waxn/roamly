@@ -6,7 +6,7 @@ import pytest
 from django.core.cache import cache
 from django.utils import timezone
 
-from tracker import ai_tasks, journal_assist, journal_title_tasks as jt
+from tracker import ai_tasks, journal_title_tasks as jt
 from tracker.models import JournalEntry, UserProfile
 
 pytestmark = pytest.mark.django_db
