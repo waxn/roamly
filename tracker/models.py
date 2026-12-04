@@ -1834,6 +1834,78 @@ class StatsSnapshot(models.Model):
         return f"StatsSnapshot {self.user.username} ({self.status})"
 
 
+class MapPrecomputeState(models.Model):
+    """Per-user bookkeeping for the nightly all-time map precompute
+    (``tracker/map_precompute.py``): the heatmap cells and month track chunks
+    below cover every Location with ``id <= watermark_id``; the map merges
+    anything newer from a small live query. Derived ⇒ excluded from backups."""
+    user = models.OneToOneField(User, on_delete=models.CASCADE, related_name='map_precompute')
+    watermark_id = models.BigIntegerField(default=0)
+    version = models.PositiveSmallIntegerField(default=0)
+    status = models.CharField(max_length=12, default='idle')   # idle|running|done|error
+    error = models.TextField(blank=True, default='')
+    computed_at = models.DateTimeField(null=True, blank=True)
+    last_mode = models.CharField(max_length=12, blank=True, default='')   # full|incremental
+
+    def __str__(self):
+        return f"MapPrecomputeState {self.user_id} @ {self.watermark_id}"
+
+
+class HeatmapCell(models.Model):
+    """One ~110m cell (0.001°, the fog/overview grid) a device has points in,
+    with the point count — the stored form of ``views._visited_cells``.
+    Flown points are left out, as they are there. Derived ⇒ not backed up."""
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='+', db_index=False)
+    device = models.ForeignKey(Device, on_delete=models.CASCADE, related_name='+', db_index=False)
+    gy = models.IntegerField()
+    gx = models.IntegerField()
+    n = models.IntegerField(default=0)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=['user', 'device', 'gy', 'gx'], name='heatmapcell_uniq'),
+        ]
+
+
+class TrackChunk(models.Model):
+    """One device's thinned map track for one UTC month: what ``track_api``
+    would keep for that month, so wide ranges never re-read raw history.
+
+    ``payload`` is gzipped JSON ``[[id, lon, lat, ts, speed], ...]`` of the kept
+    points; ``point_count`` is the raw number of points in the month (the
+    "hidden" count and the self-heal check); ``tail_state`` is the thinning
+    filter's state after the month, so the next month (or tonight's append)
+    continues exactly where this one stopped; ``last_point`` is the month's last
+    raw point. Derived ⇒ not backed up."""
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='+')
+    device = models.ForeignKey(Device, on_delete=models.CASCADE, related_name='+', db_index=False)
+    month = models.DateField()
+    payload = models.BinaryField(default=b'')
+    point_count = models.IntegerField(default=0)
+    kept_count = models.IntegerField(default=0)
+    tail_state = models.JSONField(default=dict, blank=True)
+    last_point = models.JSONField(default=list, blank=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=['device', 'month'], name='trackchunk_uniq'),
+        ]
+
+
+class MapDirtyPoint(models.Model):
+    """A Location the precompute had already aggregated that was later edited,
+    deleted or (re)inserted under an old id. Written by a PostgreSQL trigger on
+    tracker_location (migration 0124), so every path — editor, trash, restore,
+    bulk SQL — is covered without hooking each one. The nightly run recomputes
+    the cells and months these touch, then deletes them. Plain integer columns,
+    no foreign keys: rows outlive the device being deleted."""
+    user_id = models.IntegerField(db_index=True)
+    device_id = models.IntegerField()
+    latitude = models.FloatField(null=True)
+    longitude = models.FloatField(null=True)
+    timestamp = models.DateTimeField()
+
+
 class AchievementSnapshot(models.Model):
     """Per-user precomputed Achievements payload (Data → Achievements).
 
