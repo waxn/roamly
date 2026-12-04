@@ -106,3 +106,11 @@ Streaks (`_journal_compute_streaks`) and lifetime totals computed from entry dat
 - `Boundary` — admin polygon (`name`, `state`, `country_code`, PostGIS `geom` MultiPolygon, GiST-indexed). `kind` = `place`|`cousub`|`county` (US Census TIGER) or `adm1`|`adm2`|`adm3` (geoBoundaries, other countries). Only `place`/`cousub` are read by the geocoder. PostGIS-only.
 
 **`WaterFeature` / `WaterDownloadJob`** (migration `0123`). Instance-wide water for boat detection: lakes/rivers as areas, coastlines, ferry lines. PostGIS only (a stub class stands in on SQLite). No user FK, so not in backups. `UserProfile.transport_labels_version` (migration `0122`) records which classifier wrote a user's transport labels; operational, not in backups. See transport-roads.md and downloads.md.
+
+**Map precompute** (migration `0124`, derived, not backed up; see `map.md`):
+- `MapPrecomputeState`: per user, the Location-id watermark, version, status and last full rebuild.
+- `HeatmapCell`: user, device, gy, gx, n.
+- `TrackChunk`: device, UTC month, gzipped kept points, raw count, thinning tail state, last point.
+- `MapDirtyPoint`: written by the `tracker_map_dirty` trigger on `tracker_location`. Plain ints, no FKs, `sign` ±1, `plane`.
+
+**`HANodeConfig`** (migration `0125`): the node-local HA singleton. Never replicated, not backed up. See `ha.md`.

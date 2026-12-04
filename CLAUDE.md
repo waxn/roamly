@@ -87,6 +87,7 @@ The detailed architecture notes live in `docs/claude/`, one file per area. **Rea
 | [`docs/claude/family-circle.md`](docs/claude/family-circle.md) — Family Circle | Family circles, geofences, FCM push, Simple Mode. |
 | [`docs/claude/flights.md`](docs/claude/flights.md) — Flights | Flight log, boarding passes, track matching, OpenSky, AeroDataBox, detected flights. |
 | [`docs/claude/geocoding.md`](docs/claude/geocoding.md) — Geocoding and boundaries | Reverse geocoding, labels, re-geocode, Boundary import. |
+| [`docs/claude/ha.md`](docs/claude/ha.md) — Active-passive HA (backup server) | Backup server, `tracker/ha/`, failover/failback, read-only middleware, `ROAMLY_HA_ROLE` / `ROAMLY_SCHEDULERS`. |
 | [`docs/claude/hardware-tracker.md`](docs/claude/hardware-tracker.md) — Hardware tracker | trackerhw/ firmware, pairing, upload, BLE. |
 | [`docs/claude/health.md`](docs/claude/health.md) — Health Connect and Zepp | Health tab, HealthSample/HealthWorkout, Zepp sync, health file import. |
 | [`docs/claude/import-export.md`](docs/claude/import-export.md) — Import and export formats | CSV/GPX/JSON/KML import, streamed export. |
