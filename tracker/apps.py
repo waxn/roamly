@@ -1,5 +1,22 @@
 import os
+import sys
+
 from django.apps import AppConfig
+
+
+def _is_server_process(argv, modules):
+    """Whether this process serves the app, as opposed to running a command.
+
+    ready() also runs for migrate, collectstatic, shell and pytest. Schedulers
+    started there can claim a backup or an email in a process that exits
+    seconds later, leaving the job half done.
+    """
+    if 'pytest' in modules:
+        return False
+    program = argv[0] if argv else ''
+    is_django_cli = (os.path.basename(program) in ('manage.py', 'django-admin')
+                     or program.endswith(os.path.join('django', '__main__.py')))
+    return not is_django_cli or argv[1:2] == ['runserver']
 
 
 class TrackerConfig(AppConfig):
@@ -7,6 +24,8 @@ class TrackerConfig(AppConfig):
     name = 'tracker'
 
     def ready(self):
+        if not _is_server_process(sys.argv, sys.modules):
+            return
         # Only start the scheduler in the main process (avoid double-start with dev reloader)
         if os.environ.get('RUN_MAIN') == 'true' or not os.environ.get('RUN_MAIN'):
             # The HA loop runs on both HA roles, so it starts before the switch.
