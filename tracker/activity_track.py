@@ -230,7 +230,6 @@ def _smooth_axis(zs, rs, dts, q, gated):
     # Rauch-Tung-Striebel backward pass.
     xs = [None] * n
     xs[-1] = xf[-1]
-    Ps = Pf[-1]
     for k in range(n - 2, -1, -1):
         dt = dts[k + 1]
         f00, f01, f11 = Pf[k]
@@ -243,7 +242,6 @@ def _smooth_axis(zs, rs, dts, q, gated):
         det = p00 * p11 - p01 * p01
         if abs(det) < 1e-12:
             xs[k] = xf[k]
-            Ps = Pf[k]
             continue
         i00 = p11 / det
         i01 = -p01 / det

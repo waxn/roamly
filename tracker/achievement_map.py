@@ -380,7 +380,6 @@ def _area_payload(user, name, arg, sel):
     total = len(items)
     shown = items[:TOWN_CAP]
     bids = [i['bid'] for i in shown if i['bid']]
-    refs = [i['static'] for i in shown if i['static']]
     tol = _simplify_tolerance(len(shown))
     geo = {}
     if bids:
