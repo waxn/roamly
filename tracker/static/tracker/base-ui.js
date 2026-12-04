@@ -1,0 +1,651 @@
+// RoamlyForms, RoamlyDialog and RoamlyToast (extracted from base.html). Loads after
+// each page's own scripts, as the inline blocks did.
+
+        // ══════════════════════════════════════════════════════════════
+        // RoamlyForms — custom <select> + <input type="date"> widgets.
+        // Progressive enhancement: the native control stays in the DOM as
+        // the data model (hidden) and remains the source of truth. The
+        // custom UI writes the native .value and dispatches real input/
+        // change events, so all existing page JS keeps working untouched.
+        // Programmatic `el.value = x` is intercepted so the visible label
+        // stays in sync even when set from code (it doesn't fire change).
+        // ══════════════════════════════════════════════════════════════
+        (function() {
+            if (window.RoamlyForms) return;
+            const MONTHS = ['January','February','March','April','May','June','July',
+                'August','September','October','November','December'];
+            const DOW = ['Mo','Tu','We','Th','Fr','Sa','Su'];
+            const CHEVRON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>';
+            const CAL_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4.5" width="18" height="17" rx="2.5"/><path d="M3 9.5h18M8 2.5v4M16 2.5v4"/></svg>';
+
+            const pad = n => String(n).padStart(2, '0');
+            const fire = (el, type) => el.dispatchEvent(new Event(type, { bubbles: true }));
+            const parseISO = v => { if (!v) return null; const [y,m,d] = v.split('-').map(Number); return y ? new Date(y, m-1, d) : null; };
+            const toISO = dt => `${dt.getFullYear()}-${pad(dt.getMonth()+1)}-${pad(dt.getDate())}`;
+
+            // Copy box metrics from the native control so the trigger blends
+            // into whatever context it sits in (small sidebar vs .form-control).
+            function copyMetrics(src, dst) {
+                const cs = getComputedStyle(src);
+                ['fontSize','fontFamily','fontWeight','fontStyle','textTransform','letterSpacing',
+                 'lineHeight','paddingTop','paddingBottom','paddingLeft','borderRadius'].forEach(p => { dst.style[p] = cs[p]; });
+                dst.style.paddingRight = `calc(${cs.paddingRight} + 0.6em)`;
+            }
+            function sizeWrap(el, wrap) {
+                const fw = el.offsetWidth;
+                const pw = el.parentElement ? el.parentElement.clientWidth : fw;
+                if (pw > 0 && fw / pw < 0.8) { wrap.style.display = 'inline-block'; wrap.style.minWidth = fw + 'px'; }
+            }
+
+            // Intercept `el.value = x` (and selectedIndex) so the visible UI
+            // refreshes on programmatic sets, which don't fire change.
+            function intercept(el, proto, onSet) {
+                const d = Object.getOwnPropertyDescriptor(proto, 'value');
+                if (d && d.configurable) Object.defineProperty(el, 'value', {
+                    configurable: true, get() { return d.get.call(this); },
+                    set(v) { d.set.call(this, v); try { onSet(); } catch (e) {} },
+                });
+                if (el instanceof HTMLSelectElement) {
+                    const si = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'selectedIndex');
+                    if (si && si.configurable) Object.defineProperty(el, 'selectedIndex', {
+                        configurable: true, get() { return si.get.call(this); },
+                        set(v) { si.set.call(this, v); try { onSet(); } catch (e) {} },
+                    });
+                }
+            }
+            function placePopup(trigger, pop) {
+                const r = trigger.getBoundingClientRect();
+                const pw = pop.offsetWidth, ph = pop.offsetHeight;
+                let left = r.left;
+                if (left + pw > innerWidth - 8) left = innerWidth - pw - 8;
+                if (left < 8) left = 8;
+                pop.style.left = left + 'px';
+                const below = innerHeight - r.bottom;
+                pop.style.top = (below < ph + 8 && r.top > ph + 8 ? r.top - ph - 4 : r.bottom + 4) + 'px';
+            }
+
+            // ── <select> ──
+            // Carry the native control's accessible name onto the generated
+            // trigger.
+            //
+            // Both enhancers copied only .title, then hid the native element with
+            // display:none — which removes it, and any <label for> pointing at it,
+            // from the accessibility tree. Since enhance(document) runs globally
+            // plus a MutationObserver, that silently stripped the name from EVERY
+            // select and date input in the app: a screen reader announced "button,
+            // Dark" with no indication of what it controlled.
+            let rlyAutoId = 0;
+            function carryLabel(native, trigger) {
+                if (!native.id) native.id = 'rly-native-' + (++rlyAutoId);
+                if (!trigger.id) trigger.id = native.id + '-trigger';
+
+                // Repoint any real <label for> at the thing now doing the work.
+                const label = document.querySelector(`label[for="${CSS.escape(native.id)}"]`);
+                if (label) {
+                    label.htmlFor = trigger.id;
+                    return;
+                }
+                // Otherwise fall back through the other ways a name can be given.
+                const explicit = native.getAttribute('aria-label');
+                const labelledby = native.getAttribute('aria-labelledby');
+                if (explicit) trigger.setAttribute('aria-label', explicit);
+                else if (labelledby) trigger.setAttribute('aria-labelledby', labelledby);
+                else if (native.title) trigger.setAttribute('aria-label', native.title);
+                else {
+                    // Last resort: a wrapping <label>, or a preceding label-ish
+                    // sibling. settings.html uses <label class="pref-label">Theme
+                    // </label> with the control as a SIBLING and no for=, which is
+                    // how 22 settings controls ended up with no name at all.
+                    const wrapping = native.closest('label');
+                    const prev = native.previousElementSibling;
+                    const src = wrapping || (prev && /^(LABEL|SPAN|H\d)$/.test(prev.tagName) ? prev : null);
+                    const text = src && src.textContent ? src.textContent.trim() : '';
+                    if (text) trigger.setAttribute('aria-label', text.replace(/\s+/g, ' ').slice(0, 120));
+                }
+            }
+
+            function enhanceSelect(sel) {
+                if (sel.dataset.rlyEnhanced || sel.multiple || sel.size > 1 || sel.classList.contains('rly-native')) return;
+                sel.dataset.rlyEnhanced = '1';
+                const wrap = document.createElement('div');
+                wrap.className = 'rly-select';
+                sizeWrap(sel, wrap);
+                const trigger = document.createElement('button');
+                trigger.type = 'button';
+                trigger.className = 'rly-select-trigger';
+                trigger.setAttribute('aria-haspopup', 'listbox');
+                trigger.setAttribute('aria-expanded', 'false');
+                if (sel.title) trigger.title = sel.title;
+                carryLabel(sel, trigger);
+                if (sel.disabled) trigger.disabled = true;
+                // Follow later changes too. Setting `sel.disabled` reflects to the
+                // attribute, so this sees code that enables a select once its data
+                // has loaded (Settings' snapping provider); copying the state only
+                // once left such a select greyed out for good.
+                new MutationObserver(() => {
+                    trigger.disabled = sel.disabled;
+                    if (sel.disabled) close();
+                }).observe(sel, { attributes: true, attributeFilter: ['disabled'] });
+                copyMetrics(sel, trigger);
+                const label = document.createElement('span');
+                label.className = 'rly-select-label';
+                const arrow = document.createElement('span');
+                arrow.className = 'rly-select-arrow';
+                arrow.innerHTML = CHEVRON;
+                trigger.append(label, arrow);
+                sel.parentNode.insertBefore(wrap, sel);
+                wrap.append(sel, trigger);
+                sel.classList.add('rly-hidden-native');
+
+                const syncLabel = () => {
+                    const opt = sel.options[sel.selectedIndex];
+                    label.textContent = opt ? opt.textContent : '';
+                };
+                syncLabel();
+                intercept(sel, HTMLSelectElement.prototype, syncLabel);
+
+                let menu = null, active = -1;
+                const highlight = () => menu && Array.from(menu.children).forEach((c, i) => c.classList.toggle('active', i === active));
+                function close() {
+                    if (!menu) return;
+                    menu.remove(); menu = null;
+                    trigger.setAttribute('aria-expanded', 'false');
+                    wrap.classList.remove('open');
+                    document.removeEventListener('click', onDoc, true);
+                    document.removeEventListener('keydown', onKey, true);
+                    removeEventListener('resize', reposition);
+                    removeEventListener('scroll', onScroll, true);
+                }
+                const reposition = () => menu && placePopup(trigger, menu);
+                const onScroll = e => menu && !menu.contains(e.target) && close();
+                const onDoc = e => menu && !menu.contains(e.target) && !trigger.contains(e.target) && close();
+                function move(d) {
+                    const n = sel.options.length; if (!n) return;
+                    let i = active < 0 ? sel.selectedIndex : active;
+                    for (let k = 0; k < n; k++) { i = (i + d + n) % n; if (!sel.options[i].disabled) break; }
+                    active = i; highlight();
+                    const el = menu.children[i]; if (el) el.scrollIntoView({ block: 'nearest' });
+                }
+                function commit(i) {
+                    if (i < 0 || sel.options[i].disabled) return;
+                    if (sel.selectedIndex !== i) { sel.selectedIndex = i; fire(sel, 'input'); fire(sel, 'change'); }
+                    close(); trigger.focus();
+                }
+                function onKey(e) {
+                    if (!menu) return;
+                    if (e.key === 'Escape') { e.preventDefault(); close(); trigger.focus(); }
+                    else if (e.key === 'ArrowDown') { e.preventDefault(); move(1); }
+                    else if (e.key === 'ArrowUp') { e.preventDefault(); move(-1); }
+                    else if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); commit(active); }
+                }
+                function open() {
+                    if (menu || sel.disabled) return;
+                    menu = document.createElement('div');
+                    menu.className = 'rly-select-menu';
+                    menu.setAttribute('role', 'listbox');
+                    copyMetrics(trigger, menu);
+                    menu.style.padding = '5px';
+                    Array.from(sel.options).forEach((opt, i) => {
+                        const item = document.createElement('div');
+                        item.className = 'rly-select-option';
+                        item.setAttribute('role', 'option');
+                        item.textContent = opt.textContent;
+                        if (opt.disabled) item.classList.add('disabled');
+                        if (i === sel.selectedIndex) { item.classList.add('selected'); item.setAttribute('aria-selected', 'true'); }
+                        item.addEventListener('click', () => commit(i));
+                        menu.appendChild(item);
+                    });
+                    document.body.appendChild(menu);
+                    trigger.setAttribute('aria-expanded', 'true');
+                    wrap.classList.add('open');
+                    placePopup(trigger, menu);
+                    const s = menu.querySelector('.selected'); if (s) s.scrollIntoView({ block: 'nearest' });
+                    active = sel.selectedIndex; highlight();
+                    document.addEventListener('click', onDoc, true);
+                    document.addEventListener('keydown', onKey, true);
+                    addEventListener('resize', reposition);
+                    addEventListener('scroll', onScroll, true);
+                }
+                trigger.addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); menu ? close() : open(); });
+                trigger.addEventListener('keydown', e => {
+                    if (!menu && (e.key === 'ArrowDown' || e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); open(); }
+                });
+            }
+
+            // ── <input type="date"> ──
+            function enhanceDate(inp) {
+                if (inp.dataset.rlyEnhanced || inp.classList.contains('rly-native')) return;
+                inp.dataset.rlyEnhanced = '1';
+                const wrap = document.createElement('div');
+                wrap.className = 'rly-date';
+                sizeWrap(inp, wrap);
+                const trigger = document.createElement('button');
+                trigger.type = 'button';
+                trigger.className = 'rly-date-trigger';
+                trigger.setAttribute('aria-haspopup', 'dialog');
+                trigger.setAttribute('aria-expanded', 'false');
+                if (inp.title) trigger.title = inp.title;
+                carryLabel(inp, trigger);
+                if (inp.disabled) trigger.disabled = true;
+                // Follow later changes, as the select widget does.
+                new MutationObserver(() => {
+                    trigger.disabled = inp.disabled;
+                    if (inp.disabled) close();
+                }).observe(inp, { attributes: true, attributeFilter: ['disabled'] });
+                copyMetrics(inp, trigger);
+                const icon = document.createElement('span');
+                icon.className = 'rly-date-icon';
+                icon.innerHTML = CAL_ICON;
+                const label = document.createElement('span');
+                label.className = 'rly-date-label';
+                trigger.append(icon, label);
+                inp.parentNode.insertBefore(wrap, inp);
+                wrap.append(inp, trigger);
+                inp.classList.add('rly-hidden-native');
+
+                const ph = inp.getAttribute('placeholder') || 'select date';
+                const syncLabel = () => {
+                    const dt = parseISO(inp.value);
+                    label.textContent = dt ? dt.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }) : ph;
+                    wrap.classList.toggle('is-empty', !inp.value);
+                };
+                syncLabel();
+                intercept(inp, HTMLInputElement.prototype, syncLabel);
+
+                let pop = null, vy, vm, mode = 'days';
+                const bounds = () => ({ min: parseISO(inp.min), max: parseISO(inp.max) });
+                function close() {
+                    if (!pop) return;
+                    pop.remove(); pop = null;
+                    trigger.setAttribute('aria-expanded', 'false');
+                    wrap.classList.remove('open');
+                    document.removeEventListener('click', onDoc, true);
+                    document.removeEventListener('keydown', onKey, true);
+                    removeEventListener('resize', reposition);
+                    removeEventListener('scroll', onScroll, true);
+                }
+                const reposition = () => pop && placePopup(trigger, pop);
+                const onScroll = e => pop && !pop.contains(e.target) && close();
+                const onDoc = e => pop && !pop.contains(e.target) && !trigger.contains(e.target) && close();
+                const onKey = e => { if (pop && e.key === 'Escape') { e.preventDefault(); close(); trigger.focus(); } };
+                function setVal(v) { const changed = inp.value !== v; inp.value = v; if (changed) { fire(inp, 'input'); fire(inp, 'change'); } }
+                function pick(dt) { setVal(toISO(dt)); close(); trigger.focus(); }
+                function render() {
+                    const { min, max } = bounds();
+                    const sel = parseISO(inp.value);
+                    const today = new Date(); today.setHours(0, 0, 0, 0);
+                    let h;
+                    if (mode === 'months') {
+                        // Fast month/year jump: ‹ year › nav + a 12-month grid.
+                        h = '<div class="rly-cal-head">'
+                            + '<button type="button" class="rly-cal-nav" data-nav="-1" aria-label="Previous year">‹</button>'
+                            + `<button type="button" class="rly-cal-title" data-back>${vy}</button>`
+                            + '<button type="button" class="rly-cal-nav" data-nav="1" aria-label="Next year">›</button></div>'
+                            + '<div class="rly-cal-months">';
+                        for (let m = 0; m < 12; m++) {
+                            const dis = (max && new Date(vy, m, 1) > max) || (min && new Date(vy, m + 1, 0) < min);
+                            let c = 'rly-cal-month';
+                            if (dis) c += ' disabled';
+                            if (sel && sel.getFullYear() === vy && sel.getMonth() === m) c += ' selected';
+                            if (today.getFullYear() === vy && today.getMonth() === m) c += ' current';
+                            h += `<button type="button" class="${c}" data-month="${m}"${dis ? ' disabled' : ''}>${MONTHS[m].slice(0, 3)}</button>`;
+                        }
+                        h += '</div>';
+                    } else {
+                        const startDow = (new Date(vy, vm, 1).getDay() + 6) % 7;
+                        const days = new Date(vy, vm + 1, 0).getDate();
+                        h = '<div class="rly-cal-head">'
+                            + '<button type="button" class="rly-cal-nav" data-nav="-1" aria-label="Previous month">‹</button>'
+                            + `<button type="button" class="rly-cal-title" data-pick title="Pick month / year">${MONTHS[vm]} ${vy}</button>`
+                            + '<button type="button" class="rly-cal-nav" data-nav="1" aria-label="Next month">›</button></div>'
+                            + '<div class="rly-cal-grid">' + DOW.map(d => `<span class="rly-cal-dow">${d}</span>`).join('');
+                        for (let i = 0; i < startDow; i++) h += '<span class="rly-cal-empty"></span>';
+                        for (let d = 1; d <= days; d++) {
+                            const dt = new Date(vy, vm, d);
+                            const dis = (min && dt < min) || (max && dt > max);
+                            let c = 'rly-cal-day';
+                            if (dis) c += ' disabled';
+                            if (sel && dt.getTime() === sel.getTime()) c += ' selected';
+                            if (dt.getTime() === today.getTime()) c += ' today';
+                            h += `<button type="button" class="${c}" data-day="${d}"${dis ? ' disabled' : ''}>${d}</button>`;
+                        }
+                        h += '</div>';
+                    }
+                    h += '<div class="rly-cal-foot">'
+                        + '<button type="button" class="rly-cal-foot-btn" data-today>today</button>'
+                        + '<button type="button" class="rly-cal-foot-btn" data-clear>clear</button></div>';
+                    pop.innerHTML = h;
+                    const reflow = () => { render(); placePopup(trigger, pop); };
+                    pop.querySelectorAll('[data-nav]').forEach(b => b.addEventListener('click', e => {
+                        e.stopPropagation();
+                        const d = +b.dataset.nav;
+                        if (mode === 'months') vy += d;
+                        else { vm += d; if (vm < 0) { vm = 11; vy--; } if (vm > 11) { vm = 0; vy++; } }
+                        reflow();
+                    }));
+                    const pickBtn = pop.querySelector('[data-pick]');
+                    if (pickBtn) pickBtn.addEventListener('click', e => { e.stopPropagation(); mode = 'months'; reflow(); });
+                    const backBtn = pop.querySelector('[data-back]');
+                    if (backBtn) backBtn.addEventListener('click', e => { e.stopPropagation(); mode = 'days'; reflow(); });
+                    pop.querySelectorAll('.rly-cal-month:not(.disabled)').forEach(b =>
+                        b.addEventListener('click', e => { e.stopPropagation(); vm = +b.dataset.month; mode = 'days'; reflow(); }));
+                    pop.querySelectorAll('.rly-cal-day:not(.disabled)').forEach(b =>
+                        b.addEventListener('click', e => { e.stopPropagation(); pick(new Date(vy, vm, +b.dataset.day)); }));
+                    pop.querySelector('[data-today]').addEventListener('click', e => {
+                        e.stopPropagation();
+                        const t = new Date(); t.setHours(0, 0, 0, 0);
+                        const { min, max } = bounds();
+                        if ((min && t < min) || (max && t > max)) return;
+                        pick(t);
+                    });
+                    pop.querySelector('[data-clear]').addEventListener('click', e => { e.stopPropagation(); setVal(''); close(); trigger.focus(); });
+                }
+                function open() {
+                    if (pop || inp.disabled) return;
+                    const cur = parseISO(inp.value) || new Date();
+                    vy = cur.getFullYear(); vm = cur.getMonth(); mode = 'days';
+                    pop = document.createElement('div');
+                    pop.className = 'rly-cal';
+                    pop.setAttribute('role', 'dialog');
+                    document.body.appendChild(pop);
+                    render();
+                    trigger.setAttribute('aria-expanded', 'true');
+                    wrap.classList.add('open');
+                    placePopup(trigger, pop);
+                    document.addEventListener('click', onDoc, true);
+                    document.addEventListener('keydown', onKey, true);
+                    addEventListener('resize', reposition);
+                    addEventListener('scroll', onScroll, true);
+                }
+                trigger.addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); pop ? close() : open(); });
+            }
+
+            function enhance(root) {
+                (root || document).querySelectorAll('select:not([data-rly-enhanced])').forEach(enhanceSelect);
+                (root || document).querySelectorAll('input[type="date"]:not([data-rly-enhanced])').forEach(enhanceDate);
+            }
+            window.RoamlyForms = { enhance };
+            enhance(document);
+
+            // Catch controls injected later (modals, dynamic editors).
+            let pending = false;
+            new MutationObserver(muts => {
+                if (pending) return;
+                for (const m of muts) {
+                    for (const n of m.addedNodes) {
+                        if (n.nodeType !== 1) continue;
+                        if (n.matches && (n.matches('select') || n.matches('input[type="date"]')) ||
+                            (n.querySelector && n.querySelector('select, input[type="date"]'))) {
+                            pending = true;
+                            requestAnimationFrame(() => { pending = false; enhance(document); });
+                            return;
+                        }
+                    }
+                }
+            }).observe(document.body, { childList: true, subtree: true });
+        })();
+
+        // RoamlyDialog — alert()/confirm() replacement, styled to match the app.
+        // window.roamlyAlert(message, {title}) -> Promise<void>
+        // window.roamlyConfirm(message, {title, danger, confirmText, cancelText}) -> Promise<boolean>
+        // window.roamlyPrompt(message, {fields:[{name,label,type,...}], ...}) -> Promise<values|null>
+        (function() {
+            if (window.RoamlyDialog) return;
+            let overlay, titleEl, msgEl, fieldsEl, actionsEl;
+
+            function ensureDom() {
+                if (overlay) return;
+                overlay = document.createElement('div');
+                overlay.className = 'rly-dialog-overlay';
+                overlay.innerHTML =
+                    '<div class="rly-dialog" role="alertdialog" aria-modal="true" aria-labelledby="rlyDialogTitle" aria-describedby="rlyDialogMsg">' +
+                        '<h3 class="rly-dialog-title" id="rlyDialogTitle"></h3>' +
+                        '<p class="rly-dialog-msg" id="rlyDialogMsg"></p>' +
+                        '<div class="rly-dialog-fields"></div>' +
+                        '<div class="rly-dialog-actions"></div>' +
+                    '</div>';
+                document.body.appendChild(overlay);
+                titleEl = overlay.querySelector('.rly-dialog-title');
+                msgEl = overlay.querySelector('.rly-dialog-msg');
+                fieldsEl = overlay.querySelector('.rly-dialog-fields');
+                actionsEl = overlay.querySelector('.rly-dialog-actions');
+            }
+
+            let active = null; // { close(result) }
+
+            function show(isConfirm, message, opts) {
+                opts = opts || {};
+                ensureDom();
+                if (active) active.close(isConfirm ? false : undefined);
+                const fields = opts.fields || [];
+                return new Promise(function(resolve) {
+                    titleEl.textContent = opts.title || '';
+                    titleEl.style.display = opts.title ? '' : 'none';
+                    msgEl.textContent = message == null ? '' : String(message);
+                    actionsEl.innerHTML = '';
+                    fieldsEl.innerHTML = '';
+
+                    // Restore focus to whatever opened the dialog. Without this,
+                    // dismissing it dropped focus onto <body> and a keyboard user
+                    // had to tab from the top of the page again.
+                    const opener = document.activeElement;
+
+                    const inputs = {};
+                    fields.forEach(function(f, i) {
+                        const wrap = document.createElement('label');
+                        wrap.className = 'rly-dialog-field';
+                        const id = 'rly-dlg-f-' + i;
+                        wrap.htmlFor = id;
+                        const span = document.createElement('span');
+                        span.textContent = f.label || f.name;
+                        const input = document.createElement('input');
+                        input.id = id;
+                        input.type = f.type || 'text';
+                        input.name = f.name;
+                        if (f.placeholder) input.placeholder = f.placeholder;
+                        if (f.autocomplete) input.autocomplete = f.autocomplete;
+                        if (f.inputmode) input.inputMode = f.inputmode;
+                        wrap.appendChild(span);
+                        wrap.appendChild(input);
+                        fieldsEl.appendChild(wrap);
+                        inputs[f.name] = input;
+                    });
+
+                    function values() {
+                        const out = {};
+                        Object.keys(inputs).forEach(function(k) { out[k] = inputs[k].value; });
+                        return out;
+                    }
+
+                    function close(result) {
+                        overlay.classList.remove('open');
+                        document.removeEventListener('keydown', onKey);
+                        active = null;
+                        if (opener && opener.focus) { try { opener.focus(); } catch (e) {} }
+                        resolve(result);
+                    }
+                    active = { close };
+
+                    function onKey(ev) {
+                        if (ev.key === 'Escape') {
+                            ev.preventDefault();
+                            close(isConfirm ? (fields.length ? null : false) : undefined);
+                            return;
+                        }
+                        if (ev.key === 'Tab') {
+                            // Trap focus inside the dialog. Without this, Tab walked
+                            // out into the page behind the scrim, where a keyboard
+                            // user could operate controls the overlay was covering.
+                            const f = overlay.querySelectorAll('input, button, [href], select, textarea');
+                            if (!f.length) return;
+                            const first = f[0], last = f[f.length - 1];
+                            if (ev.shiftKey && document.activeElement === first) {
+                                ev.preventDefault(); last.focus();
+                            } else if (!ev.shiftKey && document.activeElement === last) {
+                                ev.preventDefault(); first.focus();
+                            }
+                            return;
+                        }
+                        // Enter is deliberately NOT handled globally. It used to
+                        // resolve true from anywhere in the dialog, so tabbing to
+                        // Cancel on a destructive confirm and pressing Enter
+                        // performed the deletion. A focused button handles Enter
+                        // natively, which is the correct behaviour.
+                    }
+
+                    if (isConfirm) {
+                        const cancelBtn = document.createElement('button');
+                        cancelBtn.type = 'button';
+                        cancelBtn.className = 'rly-dialog-btn rly-dialog-btn-secondary';
+                        cancelBtn.textContent = opts.cancelText || 'Cancel';
+                        cancelBtn.onclick = function() { close(false); };
+                        const okBtn = document.createElement('button');
+                        okBtn.type = 'button';
+                        okBtn.className = 'rly-dialog-btn ' + (opts.danger ? 'rly-dialog-btn-danger' : 'rly-dialog-btn-primary');
+                        okBtn.textContent = opts.confirmText || 'OK';
+                        okBtn.onclick = function() { close(fields.length ? values() : true); };
+                        actionsEl.appendChild(cancelBtn);
+                        actionsEl.appendChild(okBtn);
+                        cancelBtn.onclick = function() { close(fields.length ? null : false); };
+                        overlay.onclick = function(ev) {
+                            if (ev.target === overlay) close(fields.length ? null : false);
+                        };
+                        // With fields, focus the first input rather than the button —
+                        // and on a destructive confirm the safe default is Cancel.
+                        setTimeout(function() {
+                            const firstInput = fieldsEl.querySelector('input');
+                            if (firstInput) firstInput.focus();
+                            else if (opts.danger) cancelBtn.focus();
+                            else okBtn.focus();
+                        }, 30);
+                    } else {
+                        const okBtn = document.createElement('button');
+                        okBtn.type = 'button';
+                        okBtn.className = 'rly-dialog-btn rly-dialog-btn-primary';
+                        okBtn.textContent = opts.confirmText || 'OK';
+                        okBtn.onclick = function() { close(undefined); };
+                        actionsEl.appendChild(okBtn);
+                        overlay.onclick = function(ev) { if (ev.target === overlay) close(undefined); };
+                        setTimeout(function() { okBtn.focus(); }, 30);
+                    }
+                    document.addEventListener('keydown', onKey);
+                    overlay.classList.add('open');
+                });
+            }
+
+            window.RoamlyDialog = {
+                alert: function(message, opts) { return show(false, message, opts); },
+                confirm: function(message, opts) { return show(true, message, opts); }
+            };
+            window.RoamlyDialog.prompt = function(message, opts) {
+                return show(true, message, opts || {});
+            };
+            window.roamlyAlert = window.RoamlyDialog.alert;
+            window.roamlyConfirm = window.RoamlyDialog.confirm;
+            window.roamlyPrompt = window.RoamlyDialog.prompt;
+        })();
+
+        // RoamlyToast — non-blocking success/error confirmation, styled to match RoamlyDialog.
+        // window.roamlyToast(message, {type: 'success'|'error', duration}) -> dismiss()
+        // duration: 0 disables auto-dismiss (caller must call the returned dismiss()).
+        (function() {
+            if (window.roamlyToast) return;
+            let region;
+            function ensureRegion() {
+                if (region) return region;
+                region = document.createElement('div');
+                region.className = 'rly-toast-region';
+                document.body.appendChild(region);
+                return region;
+            }
+            window.roamlyToast = function(message, opts) {
+                opts = opts || {};
+                const el = document.createElement('div');
+                el.className = 'rly-toast' + (opts.type === 'error' ? ' rly-toast-error' : '');
+                el.setAttribute('role', 'status');
+                el.setAttribute('aria-live', 'polite');
+                const msg = document.createElement('div');
+                msg.className = 'rly-toast-msg';
+                msg.textContent = message == null ? '' : String(message);
+                const close = document.createElement('button');
+                close.type = 'button';
+                close.className = 'rly-toast-close';
+                close.setAttribute('aria-label', 'Dismiss');
+                close.textContent = '×';
+                el.appendChild(msg);
+                el.appendChild(close);
+                ensureRegion().appendChild(el);
+                requestAnimationFrame(function() { el.classList.add('show'); });
+
+                let dismissed = false;
+                function dismiss() {
+                    if (dismissed) return;
+                    dismissed = true;
+                    el.classList.remove('show');
+                    setTimeout(function() { el.remove(); }, 200);
+                }
+                close.onclick = dismiss;
+                const duration = opts.duration == null ? (opts.type === 'error' ? 5000 : 3200) : opts.duration;
+                if (duration > 0) setTimeout(dismiss, duration);
+                return dismiss;
+            };
+        })();
+
+        // Flash-on-load convention: ?flash=<key> shows a canned toast once, then
+        // strips itself from the URL so a refresh doesn't re-show it.
+        (function() {
+            const params = new URLSearchParams(window.location.search);
+            const key = params.get('flash');
+            if (!key) return;
+            const FLASH_MESSAGES = {
+                joined: 'You joined the adventure.',
+                welcome: 'Welcome to Roamly! Your account is ready.',
+                unsubscribed: 'Email preferences updated.'
+            };
+            const message = FLASH_MESSAGES[key];
+            params.delete('flash');
+            const rest = params.toString();
+            const cleanUrl = window.location.pathname + (rest ? '?' + rest : '') + window.location.hash;
+            history.replaceState(null, '', cleanUrl);
+            if (message && window.roamlyToast) window.roamlyToast(message, { type: 'success' });
+        })();
+
+        // Global JS safety net — a page failure should never be silently invisible.
+        // Doesn't fix root causes; just makes sure the user sees *something* broke,
+        // capped to one toast per page load so a repeating error doesn't spam.
+        (function() {
+            let shown = false;
+            function notify(err) {
+                console.error('Unhandled error:', err);
+                if (shown) return;
+                shown = true;
+                if (window.roamlyToast) window.roamlyToast('Something went wrong on this page.', { type: 'error' });
+            }
+            window.addEventListener('error', function(e) { notify(e.error || e.message); });
+            window.addEventListener('unhandledrejection', function(e) { notify(e.reason); });
+        })();
+
+        // Offline banner — the service worker already falls back to cached
+        // responses while offline; this just tells the user why the data
+        // might be stale, so it isn't a silent mystery.
+        (function() {
+            let banner;
+            function ensureBanner() {
+                if (banner) return banner;
+                banner = document.createElement('div');
+                banner.className = 'rly-banner';
+                // Say what is actually true. API responses are deliberately not
+                // cached by the service worker (a stale answer here is someone's
+                // location history), so the old "showing cached data where
+                // available" promised something that never happened.
+                banner.textContent = "You're offline — anything already on screen stays, but nothing new will load.";
+                document.body.appendChild(banner);
+                return banner;
+            }
+            function update() {
+                ensureBanner().classList.toggle('show', !navigator.onLine);
+            }
+            window.addEventListener('online', update);
+            window.addEventListener('offline', update);
+            if (!navigator.onLine) update();
+        })();
