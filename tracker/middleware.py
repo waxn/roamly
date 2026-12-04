@@ -237,6 +237,9 @@ class HAReadOnlyMiddleware:
     * standby, active after a failover: point uploads only (/api/push/*)
     * primary, fenced (the public record points at the standby): read-only
 
+    /api/push/ is checked for every method: OwnTracks-style GET pushes write too,
+    and a following node would accept the point and then lose it on the next sync.
+
     Always allowed: safe methods, the signed node-to-node API (/api/ha/), the
     admin HA tab's own API, and logging in or out (sessions are local to each
     node and are not replicated, so everyone has to sign in again after a
@@ -250,7 +253,9 @@ class HAReadOnlyMiddleware:
         self.get_response = get_response
 
     def __call__(self, request):
-        if request.method not in ('GET', 'HEAD', 'OPTIONS', 'TRACE'):
+        writes = (request.method not in ('GET', 'HEAD', 'OPTIONS', 'TRACE')
+                  or request.path.startswith(self.PUSH))
+        if writes:
             from .ha.config import read_only_reason
             reason = read_only_reason()
             if reason:

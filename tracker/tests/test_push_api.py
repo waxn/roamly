@@ -75,3 +75,10 @@ def test_batch_that_cannot_be_written_is_not_a_success(client, auth, monkeypatch
     monkeypatch.setattr(Location, 'save', boom)
     r = _post(client, '/api/push/batch/', [_point()], auth)
     assert r.status_code == 503
+
+
+@pytest.mark.parametrize('reason, status', [('standby', 503), ('fenced', 503), ('active', 200)])
+def test_read_only_node_checks_get_pushes_too(client, auth, monkeypatch, reason, status):
+    monkeypatch.setattr('tracker.ha.config.read_only_reason', lambda: reason)
+    r = client.get('/api/push/', {'device_id': 'p1', 'latitude': '1', 'longitude': '2'}, **auth)
+    assert r.status_code == status

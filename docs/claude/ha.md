@@ -35,7 +35,7 @@ Both compose files pass them through, and `.env.example` documents them. **Both*
 
 If anything fails before step 4, `control {undrain}` puts the standby back to `active` and the primary stays fenced. A standby left `draining` follows the record: back to `normal` if it points at the primary, back to `active` after 10 minutes otherwise. If the record is pointed back by hand while the standby is still `active`, the primary sees the standby's state in its ping and runs failback anyway, so outage points are never stranded.
 
-**Read-only middleware** (`HAReadOnlyMiddleware`, right after `ApiKeyAuthMiddleware`). For any non-safe method it consults `read_only_reason()`, which caches `(state, bootstrapped)` for 5 s:
+**Read-only middleware** (`HAReadOnlyMiddleware`, right after `ApiKeyAuthMiddleware`). For any non-safe method, and for **every** method on `/api/push/*` (OwnTracks GET pushes write too), it consults `read_only_reason()`, which caches `(state, bootstrapped)` for 5 s:
 - standby (bootstrapped, not active) → read-only;
 - active standby → `/api/push/*` only;
 - fenced primary → read-only.
