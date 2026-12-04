@@ -70,8 +70,8 @@ object AppModule {
     }
 
     /**
-     * Rewrites the host/scheme/port of every Retrofit request to match the stored
-     * server URL.  Retrofit uses a dummy base URL; this interceptor replaces it at
+     * Rewrites the host/scheme/port (and base path) of every request to match the
+     * stored server URL.  Retrofit uses a dummy base URL; this interceptor replaces it at
      * runtime so we don't need to recreate the Singleton when the URL changes.
      */
     @Provides
@@ -83,11 +83,7 @@ object AppModule {
             if (target == null) {
                 chain.proceed(chain.request())
             } else {
-                val rewritten = chain.request().url.newBuilder()
-                    .scheme(target.scheme)
-                    .host(target.host)
-                    .port(target.port)
-                    .build()
+                val rewritten = serverRequestUrl(chain.request().url, target)
                 chain.proceed(chain.request().newBuilder().url(rewritten).build())
             }
         }
@@ -110,7 +106,7 @@ object AppModule {
         return Interceptor { chain ->
             val request = chain.request()
             val response = chain.proceed(request)
-            val startedAtApi = request.url.encodedPath.startsWith("/api/")
+            val startedAtApi = "/api/" in request.url.encodedPath
             val landedAtLogin = response.request.url.encodedPath.trimEnd('/').endsWith("/login")
             if (startedAtApi && landedAtLogin && response.priorResponse != null) {
                 runBlocking { prefs.clearSession() }
@@ -150,7 +146,7 @@ object AppModule {
     fun provideRetrofit(okHttpClient: OkHttpClient, gson: Gson): Retrofit {
         // Dummy base URL — BaseUrlInterceptor replaces host/port/scheme at runtime
         return Retrofit.Builder()
-            .baseUrl("http://roamly.placeholder/")
+            .baseUrl("http://$PLACEHOLDER_HOST/")
             .client(okHttpClient)
             .addConverterFactory(GsonConverterFactory.create(gson))
             .build()
