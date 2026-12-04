@@ -12829,6 +12829,11 @@ def backup_config_api(request):
     if not endpoint_url or not bucket_name or not access_key:
         return JsonResponse({'error': 'Endpoint URL, bucket name, and access key are required'}, status=400)
 
+    try:
+        validate_outbound_url(endpoint_url, label='S3 endpoint URL')
+    except OutboundURLError as exc:
+        return JsonResponse({'error': str(exc)}, status=400)
+
     if interval not in ('disabled', 'daily', 'weekly', 'monthly'):
         return JsonResponse({'error': 'Invalid interval'}, status=400)
 

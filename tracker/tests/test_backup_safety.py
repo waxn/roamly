@@ -1,4 +1,5 @@
-"""Scheduled backups: stale runs are taken over."""
+"""Scheduled backups: stale runs are taken over, endpoints are vetted."""
+import json
 from datetime import timedelta
 
 import pytest
@@ -6,6 +7,7 @@ from django.utils import timezone
 
 from tracker import backup_tasks
 from tracker.models import BackupConfig
+from tracker.net_utils import OutboundURLError
 
 pytestmark = pytest.mark.django_db
 
@@ -35,3 +37,18 @@ def test_only_one_claim_wins(user):
     now = timezone.now()
     assert backup_tasks._claim_scheduled_backup(config.pk, now)
     assert not backup_tasks._claim_scheduled_backup(config.pk, now)
+
+
+def test_private_endpoint_cannot_be_saved(client, user, settings):
+    settings.ALLOW_PRIVATE_OUTBOUND = False
+    client.force_login(user)
+    r = client.post('/api/backup/config/', content_type='application/json', data=json.dumps(
+        {'endpoint_url': PRIVATE, 'bucket_name': 'b', 'access_key': 'a', 'secret_key': 's'}))
+    assert r.status_code == 400
+    assert not BackupConfig.objects.exists()
+
+
+def test_saved_private_endpoint_is_never_contacted(user, settings):
+    settings.ALLOW_PRIVATE_OUTBOUND = False
+    with pytest.raises(OutboundURLError):
+        backup_tasks._get_s3_client(_config(user))

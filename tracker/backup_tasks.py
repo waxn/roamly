@@ -4,6 +4,7 @@ import threading
 import logging
 import time
 import zipfile
+from .net_utils import validate_outbound_url
 from .scheduler_utils import db_thread
 from datetime import timedelta
 
@@ -456,9 +457,15 @@ def _build_trip_blogs_data(user):
 
 
 def _get_s3_client(config):
-    """Create a boto3 S3 client from a BackupConfig."""
+    """Create a boto3 S3 client from a BackupConfig.
+
+    The endpoint is user-supplied, so it is checked here, before every
+    connection, and not only where it is saved: DNS can change afterwards.
+    """
     import boto3
     from botocore.config import Config
+    if config.endpoint_url:
+        validate_outbound_url(config.endpoint_url, label='S3 endpoint URL')
     return boto3.client(
         's3',
         endpoint_url=config.endpoint_url,
