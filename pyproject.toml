@@ -7,11 +7,10 @@ line-length = 120          # matches the existing style; not a reformat mandate
 exclude = ["tracker/migrations", "staticfiles", "media", "mobile"]
 
 [tool.ruff.lint]
-# A deliberately narrow starting set. The point of adding a linter to a codebase
-# with no tests is to catch things that are *silently wrong* — an undefined name,
-# a shadowed import, an unused variable that means a line does nothing — not to
-# start an argument about style. Widen it once there is a test suite to catch the
-# regressions a bigger sweep would introduce.
+# A deliberately narrow set: things that are *silently wrong* — an undefined
+# name, a shadowed import, an unused variable that means a line does nothing —
+# not style. CI enforces only the syntax/undefined-name subset until the
+# remaining findings are worked through.
 select = [
     "F",      # pyflakes: undefined names, unused imports/variables
     "E9",     # syntax errors
@@ -26,6 +25,8 @@ ignore = [
 [tool.ruff.lint.per-file-ignores]
 # Django settings legitimately define names conditionally and reference them later.
 "roamly/settings.py" = ["F401"]
+# Importing a pytest fixture and naming it as a test argument reads as a redefinition.
+"tracker/tests/*" = ["F811"]
 
 [tool.pytest.ini_options]
 DJANGO_SETTINGS_MODULE = "roamly.settings"
