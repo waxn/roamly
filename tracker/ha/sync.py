@@ -60,6 +60,11 @@ EXCLUDED_MODELS = {
     'tracker.waterdownloadjob',
     'tracker.poi', 'tracker.downloadedregion', 'tracker.boundary', 'tracker.roadsegment',
     'tracker.railsegment', 'tracker.railstation', 'tracker.waterfeature',
+    # Large and appended to by every phone sync, so their hash changes every
+    # cycle and a whole-table re-copy each 15 minutes would swamp a small VPS.
+    # The backup server is for the map and stats; cell-signal and health pages
+    # are empty there (docs/claude/ha.md).
+    'tracker.cellsample', 'tracker.healthsample',
 }
 
 LOCATION_BATCH = 50000
@@ -366,7 +371,12 @@ def bootstrap():
 
 # ── failback: the outage points ───────────────────────────────────────────────
 
-_OUTAGE_SKIP = {'id', 'device', 'location'}
+# poi: a standby id (POIs aren't replicated). The labels and processing flags
+# are left for the primary to redo: the standby has no boundary data to
+# geocode with, and the primary must run its own visit detection and
+# transport labelling over the pulled points.
+_OUTAGE_SKIP = {'id', 'device', 'location', 'poi', 'processed_for_visits', 'city', 'state',
+                'country', 'country_code', 'place_name', 'transport_mode', 'flag', 'flag_reason'}
 
 
 def _outage_fields():
@@ -441,7 +451,12 @@ def import_outage(rows):
             pass
         try:
             from ..geocoding_tasks import ensure_auto_geocode
-            ensure_auto_geocode(uid)
+            ensure_auto_geocode(uid)   # labels them, then kicks visit detection
+        except Exception:
+            pass
+        try:
+            from ..visit_tasks import ensure_auto_visits
+            ensure_auto_visits(uid)
         except Exception:
             pass
     return len(rows) - skipped, skipped
