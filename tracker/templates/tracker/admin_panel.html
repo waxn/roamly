@@ -813,7 +813,21 @@
             <p class="settings-section-desc">You need: your main Roamly server reached through a Cloudflare Tunnel with the DNS record proxied (orange cloud), a second machine (a 1 vCPU / 512 MB VPS is enough), and a Tailscale account (free). Allow about 30 minutes.</p>
             <ol>
                 <li><strong>Install Docker and Tailscale on both machines.</strong> Run <code>tailscale up</code> on each and note each machine's Tailscale address (<code>tailscale ip -4</code>, starts with <code>100.</code>). Make sure each machine can reach the other's Roamly port: <code>curl http://&lt;other-100.x-address&gt;:8001/</code>. If it doesn't answer, publish the web port on the Tailscale address in <code>docker-compose.yml</code> or the standby override.</li>
-                <li><strong>Create a second Cloudflare Tunnel for the VPS.</strong> In Cloudflare Zero Trust → Networks → Tunnels, create a tunnel, install its connector on the VPS, and give it a public hostname such as <code>backup.example.com</code> → <code>http://localhost:8001</code>. Note its target, <code>&lt;tunnel-id&gt;.cfargotunnel.com</code> (the tunnel's ID plus that suffix).</li>
+                <li><strong>Create a second Cloudflare Tunnel for the VPS</strong>, one that also answers for your <em>public</em> name. After a switch, visitors arrive at the VPS still asking for <code>example.com</code>, and a tunnel only serves the hostnames in its rules. The dashboard refuses to add <code>example.com</code> to a second tunnel because that DNS record already exists, so run this tunnel from a config file on the VPS:
+<pre class="ha-pre">cloudflared tunnel login
+cloudflared tunnel create roamly-backup        # prints the tunnel ID
+cloudflared tunnel route dns roamly-backup backup.example.com
+# /etc/cloudflared/config.yml
+tunnel: &lt;tunnel-id&gt;
+credentials-file: /root/.cloudflared/&lt;tunnel-id&gt;.json
+ingress:
+  - hostname: example.com
+    service: http://localhost:8001
+  - hostname: backup.example.com
+    service: http://localhost:8001
+  - service: http_status:404
+# then: cloudflared service install</pre>
+                    Do <em>not</em> run <code>route dns</code> for <code>example.com</code>; Roamly switches that record itself. The tunnel's target is <code>&lt;tunnel-id&gt;.cfargotunnel.com</code>.</li>
                 <li><strong>Give the main server its own hostname too.</strong> On the main server's existing tunnel, add a second public hostname such as <code>primary.example.com</code> → the same service. The backup server checks this name, because your site's public name will point at the backup server during an outage. Note the main tunnel's target (<code>&lt;tunnel-id&gt;.cfargotunnel.com</code>), which is what your site's CNAME points at today.</li>
                 <li><strong>Create the Cloudflare API token and find the IDs.</strong> Cloudflare dashboard → My Profile → API Tokens → Create Token → "Edit zone DNS", limited to <em>your zone only</em> (tokens can't be limited to one record). The Zone ID is on the zone's Overview page. For the record ID, run:<br>
                     <code>curl -s -H "Authorization: Bearer &lt;token&gt;" "https://api.cloudflare.com/client/v4/zones/&lt;zone-id&gt;/dns_records?name=example.com"</code><br>

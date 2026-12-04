@@ -46,6 +46,10 @@ If anything fails before step 4, `control {undrain}` puts the standby back to `a
 
 **Standby sizing.** `docker-compose.standby.yml` is force-added past the `docker-compose.*.yml` ignore rule so a fresh clone has it. It sets gunicorn to 1×4, Postgres `shared_buffers=96MB` (plus small work_mem and connection limits), Redis `--maxmemory 32mb`, and `ROAMLY_HA_ROLE=standby`, and its header comment explains adding 2 GB of swap.
 
+**The standby's tunnel must route the public name.** After the CNAME flip, requests reach the standby's tunnel with `Host: example.com`, and cloudflared only serves the hostnames in its ingress. The dashboard won't add a hostname whose DNS record exists, so the guide uses a locally managed tunnel (`config.yml` ingress for both `example.com` and `backup.example.com`, with `route dns` only for the backup name).
+
+**Not replicated:** `CellSample` and `HealthSample`. Both are large and appended on every phone sync, so a whole-table copy every cycle would swamp a small VPS, and the standby's cell-signal and health pages are empty. On failback only Location and Device come back (the only rows `/api/push/*` writes). Labels, flags, transport mode, POI and the visit flag are left for the primary to redo, then geocoding and visit detection are kicked.
+
 **Hosts.** Each node must list the addresses it is reached by in `ALLOWED_HOSTS`: its Tailscale IP, its own tunnel hostname, and on the standby the public name too (plus `CSRF_TRUSTED_ORIGINS`). The guide says so. Peer URLs are admin-set and deliberately bypass `validate_outbound_url`, which would refuse Tailscale's `100.64.0.0/10`. No redirects are followed.
 
 **Legal.** Both privacy pages list the operator's backup server and the Cloudflare DNS API as recipients (`LEGAL_VERSION` 2026-12-04).
