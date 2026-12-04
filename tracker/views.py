@@ -76,6 +76,7 @@ from .layouts import layout_templates
 from . import activity_track
 from . import health_calc
 from .image_utils import resize_image, resize_photo
+from .media_cleanup import delete_user_and_media
 from . import geoip_utils
 from .geocoding_tasks import start_geocoding, get_status as get_geocoding_status, stop_geocoding, ensure_auto_geocode
 from .family_tasks import ensure_family_geofence_check
@@ -11383,7 +11384,7 @@ def delete_account(request):
     # the async writer doesn't insert a now-dangling FK after the user is gone.
     _log_action(request, 'delete_account', description=f"username={username}", user=False)
     logout(request)
-    user.delete()
+    delete_user_and_media(user)
     return JsonResponse({"status": "ok"})
 
 
@@ -14219,7 +14220,7 @@ def admin_delete_user_api(request, user_id):
     # SET_NULL). Record on the admin's behalf so the audit row keeps a valid FK.
     _log_action(request, 'admin_delete_user', description=f"deleted user {username}")
     # Everything the user owns (devices, locations, …) cascades on delete.
-    target.delete()
+    delete_user_and_media(target)
     return JsonResponse({'ok': True, 'deleted': username})
 
 
