@@ -20,8 +20,8 @@ BEGIN
         IF uid IS NOT NULL THEN
             SELECT s.watermark_id INTO wm FROM tracker_mapprecomputestate s WHERE s.user_id = uid;
             IF wm IS NOT NULL AND OLD.id <= wm THEN
-                INSERT INTO tracker_mapdirtypoint (user_id, device_id, latitude, longitude, timestamp, sign, plane)
-                VALUES (uid, OLD.device_id, OLD.latitude, OLD.longitude, OLD.timestamp, -1,
+                INSERT INTO tracker_mapdirtypoint (user_id, device_id, latitude, longitude, "timestamp", sign, plane)
+                VALUES (uid, OLD.device_id, OLD.latitude, OLD.longitude, OLD."timestamp", -1,
                         COALESCE(OLD.transport_mode = 'plane', false));
             END IF;
         END IF;
@@ -31,8 +31,8 @@ BEGIN
         IF uid IS NOT NULL THEN
             SELECT s.watermark_id INTO wm FROM tracker_mapprecomputestate s WHERE s.user_id = uid;
             IF wm IS NOT NULL AND NEW.id <= wm THEN
-                INSERT INTO tracker_mapdirtypoint (user_id, device_id, latitude, longitude, timestamp, sign, plane)
-                VALUES (uid, NEW.device_id, NEW.latitude, NEW.longitude, NEW.timestamp, 1,
+                INSERT INTO tracker_mapdirtypoint (user_id, device_id, latitude, longitude, "timestamp", sign, plane)
+                VALUES (uid, NEW.device_id, NEW.latitude, NEW.longitude, NEW."timestamp", 1,
                         COALESCE(NEW.transport_mode = 'plane', false));
             END IF;
         END IF;
@@ -57,7 +57,7 @@ CREATE TRIGGER tracker_location_map_dirty_upd
     FOR EACH ROW
     WHEN (OLD.latitude IS DISTINCT FROM NEW.latitude
           OR OLD.longitude IS DISTINCT FROM NEW.longitude
-          OR OLD.timestamp IS DISTINCT FROM NEW.timestamp
+          OR OLD."timestamp" IS DISTINCT FROM NEW."timestamp"
           OR OLD.device_id IS DISTINCT FROM NEW.device_id
           OR OLD.speed IS DISTINCT FROM NEW.speed
           OR (OLD.transport_mode = 'plane') IS DISTINCT FROM (NEW.transport_mode = 'plane'))
