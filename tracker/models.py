@@ -1845,6 +1845,10 @@ class MapPrecomputeState(models.Model):
     status = models.CharField(max_length=12, default='idle')   # idle|running|done|error
     error = models.TextField(blank=True, default='')
     computed_at = models.DateTimeField(null=True, blank=True)
+    # The incremental path adds and subtracts counts; a periodic full rebuild
+    # bounds any drift (an edit racing the nightly run, a commit that landed
+    # below the watermark after the run had passed it).
+    last_full_at = models.DateTimeField(null=True, blank=True)
     last_mode = models.CharField(max_length=12, blank=True, default='')   # full|incremental
 
     def __str__(self):
@@ -1904,6 +1908,11 @@ class MapDirtyPoint(models.Model):
     latitude = models.FloatField(null=True)
     longitude = models.FloatField(null=True)
     timestamp = models.DateTimeField()
+    # -1 for the row as it was (delete, or the old side of an update), +1 for
+    # the row as it now is (insert, or the new side of an update).
+    sign = models.SmallIntegerField(default=1)
+    # Whether that side carried the `plane` label (left out of the heatmap).
+    plane = models.BooleanField(default=False)
 
 
 class AchievementSnapshot(models.Model):

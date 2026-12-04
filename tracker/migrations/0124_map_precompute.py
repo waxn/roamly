@@ -20,8 +20,9 @@ BEGIN
         IF uid IS NOT NULL THEN
             SELECT s.watermark_id INTO wm FROM tracker_mapprecomputestate s WHERE s.user_id = uid;
             IF wm IS NOT NULL AND OLD.id <= wm THEN
-                INSERT INTO tracker_mapdirtypoint (user_id, device_id, latitude, longitude, timestamp)
-                VALUES (uid, OLD.device_id, OLD.latitude, OLD.longitude, OLD.timestamp);
+                INSERT INTO tracker_mapdirtypoint (user_id, device_id, latitude, longitude, timestamp, sign, plane)
+                VALUES (uid, OLD.device_id, OLD.latitude, OLD.longitude, OLD.timestamp, -1,
+                        COALESCE(OLD.transport_mode = 'plane', false));
             END IF;
         END IF;
     END IF;
@@ -30,8 +31,9 @@ BEGIN
         IF uid IS NOT NULL THEN
             SELECT s.watermark_id INTO wm FROM tracker_mapprecomputestate s WHERE s.user_id = uid;
             IF wm IS NOT NULL AND NEW.id <= wm THEN
-                INSERT INTO tracker_mapdirtypoint (user_id, device_id, latitude, longitude, timestamp)
-                VALUES (uid, NEW.device_id, NEW.latitude, NEW.longitude, NEW.timestamp);
+                INSERT INTO tracker_mapdirtypoint (user_id, device_id, latitude, longitude, timestamp, sign, plane)
+                VALUES (uid, NEW.device_id, NEW.latitude, NEW.longitude, NEW.timestamp, 1,
+                        COALESCE(NEW.transport_mode = 'plane', false));
             END IF;
         END IF;
     END IF;
@@ -105,6 +107,7 @@ class Migration(migrations.Migration):
                 ('status', models.CharField(default='idle', max_length=12)),
                 ('error', models.TextField(blank=True, default='')),
                 ('computed_at', models.DateTimeField(blank=True, null=True)),
+                ('last_full_at', models.DateTimeField(blank=True, null=True)),
                 ('last_mode', models.CharField(blank=True, default='', max_length=12)),
                 ('user', models.OneToOneField(on_delete=django.db.models.deletion.CASCADE, related_name='map_precompute', to=settings.AUTH_USER_MODEL)),
             ],
@@ -149,6 +152,8 @@ class Migration(migrations.Migration):
                 ('latitude', models.FloatField(null=True)),
                 ('longitude', models.FloatField(null=True)),
                 ('timestamp', models.DateTimeField()),
+                ('sign', models.SmallIntegerField(default=1)),
+                ('plane', models.BooleanField(default=False)),
             ],
         ),
         migrations.RunPython(_create_trigger, _drop_trigger),

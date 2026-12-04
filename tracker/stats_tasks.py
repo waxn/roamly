@@ -182,6 +182,15 @@ def compute_snapshot(user_id):
                     logger.info(f"Flagged {flagged} suspect point(s) for user {user_id}")
             except Exception:
                 logger.exception(f"Quality flag scan failed for user {user_id}")
+
+            # All-time map precompute (heatmap cells + month track chunks), on the
+            # same per-user lock. Runs after the transport labelling above, whose
+            # `plane` labels it reads. Its own failure must not error the snapshot.
+            try:
+                from . import map_precompute
+                map_precompute.run(user_id)
+            except Exception:
+                logger.exception(f"Map precompute failed for user {user_id}")
         except Exception as e:
             logger.exception(f"Stats snapshot failed for user {user_id}")
             StatsSnapshot.objects.filter(pk=snap_id).update(status='error', error=str(e)[:500])
