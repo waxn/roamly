@@ -1,5 +1,6 @@
 package com.roamly.ui.journals
 
+import com.roamly.ui.kit.ErrorNote
 import com.roamly.ui.kit.RefreshBox
 import com.roamly.ui.kit.Units
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -111,6 +112,7 @@ LazyColumn(
             contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 4.dp, bottom = dockAwareBottom(96.dp)),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
+            state.unsaved?.let { item { ErrorNote(it, onRetry = viewModel::refresh) } }
             state.stats?.let { s ->
                 item {
                     Panel(Modifier.fillMaxWidth(), padding = PaddingValues(horizontal = 18.dp, vertical = 16.dp)) {
@@ -282,15 +284,25 @@ private fun EntryEditor(editor: JournalEditorState, viewModel: JournalsViewModel
             Column(Modifier.weight(1f)) {
                 Text(prettyDate(editor.date.toString()), style = MaterialTheme.typography.headlineSmall, color = c.text)
                 Text(
-                    when { editor.saving -> "Saving…"; editor.exists -> "Saved"; else -> "New entry" },
+                    when {
+                        editor.loading -> "Loading…"
+                        editor.loadError != null -> "Couldn't load"
+                        editor.saving -> "Saving…"
+                        editor.saveError != null -> "Not saved"
+                        editor.dirty.isNotEmpty() -> "Unsaved"
+                        editor.exists -> "Saved"
+                        else -> "New entry"
+                    },
                     style = MaterialTheme.typography.labelMedium, color = if (editor.saving) c.accent else c.textMuted,
                 )
             }
-            IconAction(
-                if (editor.isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder, "Favourite",
-                { haptics.toggle(!editor.isFavorite); viewModel.onToggleFavorite() },
-                tint = if (editor.isFavorite) c.rose else c.textMuted, feel = Feel.None,
-            )
+            if (editor.editable) {
+                IconAction(
+                    if (editor.isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder, "Favourite",
+                    { haptics.toggle(!editor.isFavorite); viewModel.onToggleFavorite() },
+                    tint = if (editor.isFavorite) c.rose else c.textMuted, feel = Feel.None,
+                )
+            }
             if (editor.exists) {
                 Spacer(Modifier.width(6.dp))
                 IconAction(Icons.Rounded.DeleteOutline, "Delete", { confirmDelete = true }, tint = c.danger)
@@ -302,10 +314,17 @@ private fun EntryEditor(editor: JournalEditorState, viewModel: JournalsViewModel
             Box(Modifier.fillMaxWidth().height(320.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = c.accent) }
             return@AtlasSheet
         }
+        if (editor.loadError != null) {
+            ErrorNote(editor.loadError, Modifier.padding(horizontal = 24.dp, vertical = 16.dp), onRetry = viewModel::retryLoad)
+            return@AtlasSheet
+        }
         Column(
             Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).imePadding().padding(horizontal = 24.dp, vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
+            editor.saveError?.let { ErrorNote("Not saved: $it", onRetry = viewModel::retrySave) }
+            editor.photoError?.let { ErrorNote(it) }
+
             if (editor.track.pointCount > 0) DayTrackCard(editor.track, onOpenMap?.let { open -> { open(editor.date.toString()) } })
 
             AtlasField(editor.title, viewModel::onTitleChange, placeholder = "Give the day a title",
