@@ -1088,7 +1088,7 @@ function closeModal(id) {
 function topModal() { for (let i = MODAL_IDS.length - 1; i >= 0; i--) { const m = $(MODAL_IDS[i]); if (m && m.classList.contains('active')) return m; } return null; }
 
 // Create
-function toDateInput(d) { return d.toISOString().slice(0, 10); }
+function toDateInput(d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
 function localDateInput(d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
 function openCreateModal() {
     openModal('create-modal-overlay', '#trip-name');

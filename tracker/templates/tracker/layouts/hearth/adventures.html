@@ -940,7 +940,7 @@ html[data-layout="hearth"] {
             form.hidden = !open;
             newBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
             if (open) {
-                if (!form.start_date.value) form.start_date.value = new Date().toISOString().slice(0, 10);
+                if (!form.start_date.value) form.start_date.value = new Date().toLocaleDateString('en-CA');
                 form.name.focus();
             }
         }

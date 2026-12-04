@@ -885,7 +885,7 @@
     }
     document.getElementById('tbl-new-btn').onclick = () => {
         form.hidden = !form.hidden;
-        if (!form.hidden) { if (!form.start_date.value) form.start_date.value = new Date().toISOString().slice(0, 10); form.name.focus(); }
+        if (!form.hidden) { if (!form.start_date.value) form.start_date.value = toDateInput(new Date()); form.name.focus(); }
     };
     document.getElementById('tbl-cancel').onclick = () => { form.hidden = true; };
     form.addEventListener('submit', async (e) => {
@@ -1084,7 +1084,7 @@ function openCreateModal() {
     if (!document.getElementById('trip-start').value) document.getElementById('trip-start').value = toDateInput(new Date());
 }
 function closeCreateModal() { document.getElementById('create-modal-overlay').classList.remove('active'); }
-function toDateInput(d) { return d.toISOString().slice(0, 10); }
+function toDateInput(d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
 
 function setDatePreset(preset) {
     const today = new Date(); today.setHours(0,0,0,0);

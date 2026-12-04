@@ -1164,7 +1164,7 @@ function openFlight(f) {
     ['f-seat', 'f-notes', 'f-booking', 'f-pax', 'f-seq', 'f-ticket', 'f-ff', 'f-raw', 'f-icao24'].forEach(id => { F(id).value = ''; });
     F('f-adv').open = false;
     ['f-class', 'f-seat-type', 'f-reason'].forEach(id => { F(id).value = ''; });
-    fillForm(f || { date: new Date().toISOString().slice(0, 10) });
+    fillForm(f || { date: new Date().toLocaleDateString('en-CA') });
     renderPass();
     F('f-delete').hidden = !f;
     F('fl-overlay').classList.add('open');
