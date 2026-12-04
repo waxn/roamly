@@ -66,3 +66,7 @@ Callbacks run on `HandlerThread` ("RoamlyLocCb"). No-fix retries: quick (4s × 3
 8. *Multi-provider re-arm* — `PROVIDERS_CHANGED` receiver re-arms capture when providers toggle. `start()/stop()` wrapped in `runCatching` so a blocked FGS-start degrades to heartbeat retry.
 
 **Stopping cleanly.** `trackingEnabled` = tracking should be running (gates START_STICKY resume, heartbeat, restarter, app-launch `resumeTrackingIfNeeded`). `autoStartTracking` = user-facing "Start on boot" option (the only thing `BootReceiver`/`MY_PACKAGE_REPLACED` keys on). `TrackingCoordinator.stopCompletely()` clears both + `trackingActive`, cancels heartbeat and periodic `UploadWorker`, kicks a final flush, stops service. Stop button requires confirmation dialog in both in-app Settings and notification Stop action (`EXTRA_CONFIRM_STOP` via `singleTop` `onNewIntent`). Starting sets `autoStartTracking=true` by default.
+
+## When the upload queue may drop a point (1.45.1)
+
+Only `isPointRejection` (`data/api/PointRejection.kt`: HTTP 400 with the server's JSON `{"error": "…"}`) condemns a point, and it is set aside as `synced = 2`, never marked uploaded. 401/403 is an auth failure. 404/405/413 on the batch endpoint, or a rejection of the batch, falls back to single-point pushes; every other answer (429, 5xx, a proxy's error page) keeps the queue for a retry. Cell samples are only dropped on a 404 when the same run just delivered points. `setExpedited` is used on Android 12+ only: below that, expedited work needs a foreground notification the worker does not provide.

@@ -8,6 +8,7 @@ import com.roamly.data.api.CellPushRequest
 import com.roamly.data.api.CellSamplePayload
 import com.roamly.data.api.LocationPushPayload
 import com.roamly.data.api.RoamlyApi
+import com.roamly.data.api.isPointRejection
 import com.roamly.data.prefs.UserPreferences
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
@@ -82,7 +83,9 @@ class UploadWorker @AssistedInject constructor(
         // is the exception — nothing will upload without it, so there is no
         // point burning a request to prove it.
         if (!authFailed) {
-            runCatching { uploadCellSamples(deviceId) }
+            // "No such endpoint" is only believable when this server just took
+            // points; a wrong URL answers 404 to everything.
+            runCatching { uploadCellSamples(deviceId, serverConfirmed = pointsOutcome == null && uploaded > 0) }
                 .onFailure { Log.w(TAG, "Cell upload failed", it) }
         }
 
@@ -100,9 +103,11 @@ class UploadWorker @AssistedInject constructor(
      * such endpoint — marks the batch synced **without uploading it**. Dropping
      * the data is deliberate: the alternative is a table on the phone that grows
      * forever against a server that will never accept it. The loss is counted so
-     * Diagnostics shows it rather than it looking like a clean upload.
+     * Diagnostics shows it rather than it looking like a clean upload. A 404 is
+     * only believed when [serverConfirmed] (the same server just took points);
+     * otherwise the samples are kept.
      */
-    private suspend fun uploadCellSamples(deviceId: String) {
+    private suspend fun uploadCellSamples(deviceId: String, serverConfirmed: Boolean) {
         while (true) {
             val batch = db.cellDao().getUnsynced(CELL_BATCH)
             if (batch.isEmpty()) break
@@ -131,7 +136,7 @@ class UploadWorker @AssistedInject constructor(
                     db.cellDao().markSynced(batch.map { it.id })
                     CaptureStats.lastCellUploadError = ""
                 }
-                resp.code() == 404 || resp.code() == 405 -> {
+                serverConfirmed && (resp.code() == 404 || resp.code() == 405) -> {
                     CaptureStats.bump(CaptureStats.Counter.CELL_UPLOAD_UNSUPPORTED, batch.size)
                     CaptureStats.lastCellUploadError = "server has no /api/cells/push/"
                     db.cellDao().markSynced(batch.map { it.id })
@@ -156,70 +161,64 @@ class UploadWorker @AssistedInject constructor(
     }
 
     /**
-     * Upload one batch (≤100 points). Tries the batch endpoint first; if the server
-     * returns 404/405 (endpoint absent) or a network exception falls through to
-     * single-point. Each path marks uploaded IDs in Room before returning Success.
+     * Upload one batch (≤100 points). Tries the batch endpoint first; if it is
+     * absent (404/405), too big for a proxy (413), refused by the server's own
+     * validation, or unreachable, falls through to single-point. A point leaves
+     * the queue only when stored, or when the server says it never can be
+     * ([isPointRejection]); every other answer keeps it for a retry.
      */
     private suspend fun uploadBatch(batch: List<CachedPoint>, deviceId: String): UploadResult {
         // ── Batch path ────────────────────────────────────────────────────────
         try {
             val resp = api.pushLocationBatch(batch.map { it.toPayload(deviceId) })
+            val code = resp.code()
             when {
                 resp.isSuccessful -> {
+                    // The server skips points it can never store and says how many.
+                    val rejected = (resp.body()?.rejected ?: 0).coerceIn(0, batch.size)
+                    if (rejected > 0) CaptureStats.bump(CaptureStats.Counter.UPLOAD_DROPPED, rejected)
                     db.pointDao().markSynced(batch.map { it.id })
-                    return UploadResult.Success(batch.size)
+                    return UploadResult.Success(batch.size - rejected)
                 }
-                resp.code() == 401 || resp.code() == 403 ->
-                    return UploadResult.AuthFailed("Auth failed (${resp.code()}) — check API key")
-                resp.code() == 404 || resp.code() == 405 ->
-                    Unit  // endpoint not on this server, fall through to single-point
-                resp.code() in 400..499 -> {
-                    // A 4xx on the batch is usually *one* malformed point. Marking the whole
-                    // batch synced discarded its 99 innocent neighbours — permanently, once
-                    // pruneOldSynced ran — while still reporting a successful sync. Fall
-                    // through to the single-point path so only the actual offender is dropped.
-                    Log.w(TAG, "Batch rejected by server (${resp.code()}), retrying point by point")
-                }
-                else -> return UploadResult.RetriableError("Server error ${resp.code()}")
+                code == 401 || code == 403 ->
+                    return UploadResult.AuthFailed("Auth failed ($code) — check API key")
+                code == 404 || code == 405 || code == 413 -> Unit
+                isPointRejection(code, resp.errorBody()?.string()) ->
+                    Log.w(TAG, "Batch rejected by server, retrying point by point")
+                else -> return UploadResult.RetriableError("Server error $code")
             }
         } catch (_: Exception) {
-            // Network error or endpoint absent — fall through to single-point
+            // Network error — fall through to single-point
         }
 
         // ── Single-point fallback ─────────────────────────────────────────────
         val syncedIds = mutableListOf<Long>()
-        var dropped = 0
+        val rejectedIds = mutableListOf<Long>()
+        var failure: UploadResult? = null
         for (point in batch) {
             try {
                 val resp = api.pushLocation(point.toPayload(deviceId))
+                val code = resp.code()
                 when {
                     resp.isSuccessful -> syncedIds.add(point.id)
-                    resp.code() == 401 || resp.code() == 403 -> {
-                        db.pointDao().markSynced(syncedIds)
-                        return UploadResult.AuthFailed("Auth failed (${resp.code()}) — check API key")
-                    }
-                    // Genuinely unacceptable to the server — drop just this one, but count it
-                    // so Diagnostics shows the loss instead of a clean "upload succeeded".
-                    resp.code() in 400..499 -> {
-                        syncedIds.add(point.id)
-                        dropped++
-                    }
-                    else -> {
-                        db.pointDao().markSynced(syncedIds)
-                        return UploadResult.RetriableError("Server error ${resp.code()}")
-                    }
+                    code == 401 || code == 403 ->
+                        failure = UploadResult.AuthFailed("Auth failed ($code) — check API key")
+                    isPointRejection(code, resp.errorBody()?.string()) -> rejectedIds.add(point.id)
+                    else -> failure = UploadResult.RetriableError("Server error $code")
                 }
             } catch (e: Exception) {
-                db.pointDao().markSynced(syncedIds)
-                return UploadResult.RetriableError(e.message ?: "Network error")
+                failure = UploadResult.RetriableError(e.message ?: "Network error")
             }
+            if (failure != null) break
         }
         db.pointDao().markSynced(syncedIds)
-        if (dropped > 0) {
-            Log.w(TAG, "$dropped point(s) rejected by the server and dropped")
-            CaptureStats.bump(CaptureStats.Counter.UPLOAD_DROPPED, dropped)
+        if (rejectedIds.isNotEmpty()) {
+            // Set aside, not deleted, and counted so Diagnostics shows it.
+            db.pointDao().quarantine(rejectedIds)
+            Log.w(TAG, "${rejectedIds.size} point(s) rejected by the server and set aside")
+            CaptureStats.bump(CaptureStats.Counter.UPLOAD_DROPPED, rejectedIds.size)
         }
-        return UploadResult.Success(syncedIds.size - dropped)
+        return failure ?: UploadResult.Success(syncedIds.size)
     }
 
     private suspend fun writeSyncResult(success: Boolean, count: Int, error: String) {

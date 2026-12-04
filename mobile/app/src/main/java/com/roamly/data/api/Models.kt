@@ -563,6 +563,8 @@ data class LocationBatchPushResponse(
     val status: String,
     val accepted: Int = 0,
     val submitted: Int = 0,
+    /** Points the server can never store; absent on older servers. */
+    val rejected: Int = 0,
 )
 
 // --- Journals ---

@@ -14,6 +14,13 @@ interface PointDao {
     @Query("UPDATE cached_points SET synced = 1 WHERE id IN (:ids)")
     suspend fun markSynced(ids: List<Long>)
 
+    /**
+     * Set aside points the server refused. The value 2 is neither waiting (0)
+     * nor delivered (1), so they are not retried and never pruned.
+     */
+    @Query("UPDATE cached_points SET synced = 2 WHERE id IN (:ids)")
+    suspend fun quarantine(ids: List<Long>)
+
     @Query("SELECT * FROM cached_points WHERE synced = 0 ORDER BY timestamp ASC LIMIT :limit")
     suspend fun getUnsynced(limit: Int = 500): List<CachedPoint>
 
