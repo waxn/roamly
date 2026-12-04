@@ -1915,6 +1915,56 @@ class MapDirtyPoint(models.Model):
     plane = models.BooleanField(default=False)
 
 
+class HANodeConfig(models.Model):
+    """This node's settings and live state for active-passive HA (tracker/ha/).
+
+    Node-local: never replicated between the nodes (tracker/ha/sync.py leaves it
+    out). The role and every secret come from the environment, not from here —
+    see tracker/ha/config.py."""
+    # The other node's base URL over the private network (Tailscale), e.g.
+    # http://100.64.0.2:8001. On the standby: the primary. On the primary: the standby.
+    peer_url = models.CharField(max_length=300, blank=True, default='')
+    # Standby only: the primary's own public tunnel hostname (NOT the public
+    # site name, which points at the standby after a failover), e.g.
+    # https://primary.example.com — the second, independent health-check path.
+    primary_check_url = models.CharField(max_length=300, blank=True, default='')
+    # The CNAME targets: <tunnel-id>.cfargotunnel.com for each node's tunnel.
+    primary_tunnel_target = models.CharField(max_length=300, blank=True, default='')
+    standby_tunnel_target = models.CharField(max_length=300, blank=True, default='')
+    auto_failover = models.BooleanField(default=True)
+    auto_failback = models.BooleanField(default=True)
+    # Consecutive failed checks (both paths down) before the standby takes over.
+    failover_checks = models.PositiveSmallIntegerField(default=5)
+
+    # Live state (written by the HA loop)
+    state = models.CharField(max_length=12, default='normal')
+    consecutive_failures = models.PositiveIntegerField(default=0)
+    last_health = models.JSONField(default=dict, blank=True)
+    last_health_at = models.DateTimeField(null=True, blank=True)
+    last_sync_at = models.DateTimeField(null=True, blank=True)
+    last_tables_sync_at = models.DateTimeField(null=True, blank=True)
+    last_bucket_check_at = models.DateTimeField(null=True, blank=True)
+    last_bootstrap_at = models.DateTimeField(null=True, blank=True)
+    last_location_id = models.BigIntegerField(default=0)
+    table_hashes = models.JSONField(default=dict, blank=True)
+    promoted_at = models.DateTimeField(null=True, blank=True)
+    last_dns_check_at = models.DateTimeField(null=True, blank=True)
+    last_dns_target = models.CharField(max_length=300, blank=True, default='')
+    last_failback_at = models.DateTimeField(null=True, blank=True)
+    last_error = models.TextField(blank=True, default='')
+    last_error_at = models.DateTimeField(null=True, blank=True)
+    events = models.JSONField(default=list, blank=True)   # recent [iso, message], newest first
+    updated_at = models.DateTimeField(auto_now=True)
+
+    @classmethod
+    def load(cls):
+        obj, _ = cls.objects.get_or_create(pk=1)
+        return obj
+
+    def __str__(self):
+        return f"HANodeConfig ({self.state})"
+
+
 class AchievementSnapshot(models.Model):
     """Per-user precomputed Achievements payload (Data → Achievements).
 
