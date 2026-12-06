@@ -10846,19 +10846,85 @@ class _ImportBuffer:
 
     def __init__(self):
         self.rows = []
+        self.inserted = 0     # rows actually written (duplicates excluded)
+        self.failed = 0       # rows the database refused
+        self.first_error = None
 
     def add(self, **kwargs):
+        """Queue one fix. Raises ValueError for a row that must not be stored:
+        no parsable time (it used to become "now", so a file without times
+        piled its whole track onto the moment of import), or coordinates that
+        are missing, not finite or out of range."""
+        lat, lon, ts = kwargs.get('latitude'), kwargs.get('longitude'), kwargs.get('timestamp')
+        if not isinstance(ts, datetime):
+            raise ValueError('Missing or unreadable timestamp')
+        if not isinstance(lat, (int, float)) or not isinstance(lon, (int, float)):
+            raise ValueError('Missing lat/lon')
+        if not (math.isfinite(lat) and math.isfinite(lon)
+                and -90 <= lat <= 90 and -180 <= lon <= 180):
+            raise ValueError(f'Coordinates out of range: lat={lat} lon={lon}')
         loc = Location(**kwargs)
         if HAS_POSTGIS and Point is not None:
-            loc.location = Point(kwargs['longitude'], kwargs['latitude'], srid=4326)
+            loc.location = Point(lon, lat, srid=4326)
         self.rows.append(loc)
         if len(self.rows) >= self.CHUNK:
             self.flush()
 
+    @staticmethod
+    def _key(loc):
+        return (loc.device_id, loc.latitude, loc.longitude, loc.timestamp)
+
     def flush(self):
-        if self.rows:
-            Location.objects.bulk_create(self.rows, ignore_conflicts=True)
-            self.rows = []
+        """Write the queued rows. Never raises: one chunk is one savepoint, and
+        a chunk the database refuses is retried row by row, so a bad row costs
+        only itself instead of a 500 after earlier chunks were committed."""
+        rows, self.rows = self.rows, []
+        if not rows:
+            return
+        # bulk_create(ignore_conflicts=True) cannot say how many rows it
+        # wrote, so count the ones already present (and repeats within the
+        # chunk) first: "imported" is what was actually added.
+        unique = {}
+        for loc in rows:
+            unique.setdefault(self._key(loc), loc)
+        existing = set(
+            Location.objects.filter(device_id__in={k[0] for k in unique},
+                                    timestamp__in={k[3] for k in unique})
+            .values_list('device_id', 'latitude', 'longitude', 'timestamp'))
+        fresh = [loc for key, loc in unique.items() if key not in existing]
+        if not fresh:
+            return
+        try:
+            with transaction.atomic():
+                Location.objects.bulk_create(fresh, ignore_conflicts=True)
+            self.inserted += len(fresh)
+            return
+        except Exception as e:
+            logger.warning(f"Import chunk failed, retrying row by row: {e}")
+        for loc in fresh:
+            loc.pk = None
+            try:
+                with transaction.atomic():
+                    Location.objects.bulk_create([loc], ignore_conflicts=True)
+                self.inserted += 1
+            except Exception as e:
+                self.failed += 1
+                if self.first_error is None:
+                    self.first_error = str(e)
+
+
+def _finish_import(user, buf, errors, first_error, **extra):
+    """Flush, refresh what an import changes, and build the response."""
+    buf.flush()
+    if buf.inserted:
+        _bust_user_cache(user.id)
+        ensure_auto_geocode(user.id)
+    errors += buf.failed
+    first_error = first_error or buf.first_error
+    result = {"status": "ok", "imported": buf.inserted, "errors": errors, **extra}
+    if first_error and errors > 0:
+        result["first_error"] = first_error
+    return result
 
 
 @login_required
@@ -10908,9 +10974,6 @@ def import_csv(request):
                     f"Missing lat/lon. Columns found: {list(row.keys())}"
                 )
 
-            if not (-90 <= lat <= 90) or not (-180 <= lon <= 180):
-                raise ValueError(f"Coordinates out of range: lat={lat} lon={lon}")
-
             ts_raw = _get_csv_field(
                 row, 'timestamp', 'time', 'datetime', 'date', 'created_at',
                 'Timestamp', 'Time', 'DateTime', 'Date', 'timestamp_iso',
@@ -10919,7 +10982,7 @@ def import_csv(request):
             )
             ts = _parse_timestamp(ts_raw)
             if ts is None:
-                ts = timezone.now()
+                raise ValueError(f"Missing or unreadable timestamp: {ts_raw!r}")
 
             buf.add(
                 device=device,
@@ -10955,11 +11018,7 @@ def import_csv(request):
                 first_error = str(e)
             logger.warning(f"CSV import error on row {count + errors}: {e}")
 
-    buf.flush()
-    result = {"status": "ok", "imported": count, "errors": errors}
-    if first_error and errors > 0:
-        result["first_error"] = first_error
-    return JsonResponse(result)
+    return JsonResponse(_finish_import(request.user, buf, errors, first_error))
 
 
 @login_required
@@ -11036,10 +11095,7 @@ def import_gpx(request):
             lon = float(pt.get('lon'))
 
             time_el = _find_child(pt, 'time')
-            if time_el is not None and time_el.text:
-                ts = _parse_timestamp(time_el.text)
-            else:
-                ts = timezone.now()
+            ts = _parse_timestamp(time_el.text) if time_el is not None and time_el.text else None
 
             ele_el = _find_child(pt, 'ele')
             alt = float(ele_el.text) if ele_el is not None and ele_el.text else None
@@ -11053,11 +11109,7 @@ def import_gpx(request):
                 first_error = str(e)
             logger.warning(f"GPX import error: {e}")
 
-    buf.flush()
-    result = {"status": "ok", "imported": count, "errors": errors}
-    if first_error and errors > 0:
-        result["first_error"] = first_error
-    return JsonResponse(result)
+    return JsonResponse(_finish_import(request.user, buf, errors, first_error))
 
 
 @login_required
@@ -11089,11 +11141,9 @@ def import_json(request):
         try:
             if lat is None or lon is None:
                 raise ValueError("Missing lat/lon")
-            if not (-90 <= lat <= 90) or not (-180 <= lon <= 180):
-                raise ValueError(f"Coordinates out of range: {lat}, {lon}")
             dev_id = override_device_id or device_id_val or 'json-import'
             buf.add(device=devices.get(dev_id), latitude=lat, longitude=lon,
-                    timestamp=ts or timezone.now(), **kwargs)
+                    timestamp=ts, **kwargs)
             count += 1
         except Exception as e:
             errors += 1
@@ -11102,12 +11152,13 @@ def import_json(request):
 
     # Google Takeout Records format (new): {"locations": [...], "timelineObjects": [...]}
     # or {"semanticSegments": [...]}
-    if isinstance(data, dict) and 'locations' in data:
+    if isinstance(data, dict) and isinstance(data.get('locations'), list):
         for loc in data['locations']:
-            lat_raw = loc.get('latitudeE7') or loc.get('latitude')
-            lon_raw = loc.get('longitudeE7') or loc.get('longitude')
-            lat = float(lat_raw) / 1e7 if lat_raw and abs(float(lat_raw)) > 90 else _safe_float(lat_raw)
-            lon = float(lon_raw) / 1e7 if lon_raw and abs(float(lon_raw)) > 180 else _safe_float(lon_raw)
+            if not isinstance(loc, dict):
+                _import_one(None, None, None, None)
+                continue
+            lat = _takeout_coord(loc.get('latitudeE7') or loc.get('latitude'), 90)
+            lon = _takeout_coord(loc.get('longitudeE7') or loc.get('longitude'), 180)
             ts_raw = loc.get('timestamp') or loc.get('timestampMs')
             ts = _parse_timestamp(ts_raw)
             _import_one(lat, lon, ts, 'google-takeout',
@@ -11117,6 +11168,9 @@ def import_json(request):
     # OwnTracks JSON array: [{"_type": "location", "lat": ..., "lon": ..., "tst": ...}, ...]
     elif isinstance(data, list) and data and isinstance(data[0], dict):
         for loc in data:
+            if not isinstance(loc, dict):
+                _import_one(None, None, None, None)
+                continue
             if loc.get('_type') == 'location' or ('lat' in loc and 'lon' in loc):
                 lat = _safe_float(loc.get('lat') or loc.get('latitude'))
                 lon = _safe_float(loc.get('lon') or loc.get('longitude'))
@@ -11139,11 +11193,16 @@ def import_json(request):
     else:
         return JsonResponse({"error": "Unrecognized JSON format. Expected Google Takeout {'locations':[...]} or OwnTracks array [{...}]."}, status=400)
 
-    buf.flush()
-    result = {"status": "ok", "imported": count, "errors": errors}
-    if first_error and errors > 0:
-        result["first_error"] = first_error
-    return JsonResponse(result)
+    return JsonResponse(_finish_import(request.user, buf, errors, first_error))
+
+
+def _takeout_coord(raw, limit):
+    """A Takeout coordinate: E7 integers are scaled, decimals kept; None when
+    unreadable (the row is then counted as an error, not a crash)."""
+    val = _safe_float(raw)
+    if val is None:
+        return None
+    return val / 1e7 if abs(val) > limit else val
 
 
 def _parse_kml_upload(f, meta=None):
@@ -11485,17 +11544,15 @@ def _store_kml_points(user, device, points):
         alt = desc_alt if desc_alt is not None else coord_alt
         try:
             buf.add(device=device, latitude=lat, longitude=lon,
-                    timestamp=ts or timezone.now(), altitude=alt, speed=speed)
+                    timestamp=ts, altitude=alt, speed=speed)
             count += 1
         except Exception as e:
             errors += 1
             if first_error is None:
                 first_error = str(e)
             logger.warning(f"KML import error: {e}")
-    buf.flush()
-    if count:
-        ensure_auto_geocode(user.id)
-    return count, errors, first_error
+    result = _finish_import(user, buf, errors, first_error)
+    return result['imported'], result['errors'], result.get('first_error')
 
 
 @login_required
