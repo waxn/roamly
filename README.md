@@ -284,9 +284,9 @@ After a `git pull`, run `docker compose up -d --build` again.
 
 ### Tests
 
-See [TESTING.md](TESTING.md). In short, with a local PostGIS and the GeoDjango
-libraries installed: `pip install -c constraints.txt -r requirements.txt -r
-requirements-dev.txt`, then `pytest --create-db`.
+See [TESTING.md](TESTING.md): a local recipe (PostGIS, the GeoDjango
+libraries, `requirements-dev.txt`, `collectstatic`, then `pytest --create-db`)
+and one that runs inside the container.
 
 ---
 
