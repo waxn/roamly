@@ -42,6 +42,17 @@ INSTALLED_APPS = [
 
 # Add GeoDjango when using PostGIS
 DATABASE_URL = os.environ.get('DATABASE_URL')
+# SQLite is for development only. In the Docker image (which sets
+# ROAMLY_IN_CONTAINER) its file would live in the container's writable layer and
+# be deleted with the container on the next update, so refuse to start instead.
+# The entrypoint checks this first with fuller directions; this catches the
+# image run with its entrypoint overridden.
+if not DATABASE_URL and os.environ.get('ROAMLY_IN_CONTAINER') == '1':
+    from django.core.exceptions import ImproperlyConfigured
+    raise ImproperlyConfigured(
+        'DATABASE_URL must point at PostgreSQL + PostGIS in the Docker image; '
+        'SQLite is for local development only. See docs/upgrading.md.'
+    )
 if DATABASE_URL:
     INSTALLED_APPS.insert(-1, 'django.contrib.gis')
     INSTALLED_APPS.insert(-1, 'django.contrib.postgres')
