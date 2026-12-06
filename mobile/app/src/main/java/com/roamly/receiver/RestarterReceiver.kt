@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.util.Log
 import com.roamly.data.prefs.UserPreferences
+import com.roamly.notify.AppNotices
 import com.roamly.tracking.LocationTrackingService
 import com.roamly.tracking.TrackingCoordinator
 import dagger.hilt.android.AndroidEntryPoint
@@ -32,8 +33,12 @@ class RestarterReceiver : BroadcastReceiver() {
         if (intent.action != ACTION_RESTART) return
         val enabled = runBlocking { prefs.trackingEnabled.first() }
         Log.i(TAG, "Restart requested — trackingEnabled=$enabled")
-        if (enabled && TrackingCoordinator.canTrack(context)) {
+        if (enabled && TrackingCoordinator.canTrackInBackground(context)) {
             LocationTrackingService.start(context)
+        } else if (enabled) {
+            // The service died and can't be started from the background: say so
+            // rather than leave tracking silently off.
+            AppNotices.backgroundLocationNeeded(context)
         }
     }
 

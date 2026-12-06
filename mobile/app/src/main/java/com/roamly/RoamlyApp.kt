@@ -45,7 +45,9 @@ class RoamlyApp : Application(), Configuration.Provider {
             // no recurring background work while the user has tracking turned off.
             val active = prefs.trackingEnabled.first() || prefs.autoStartTracking.first()
             if (active) UploadWorker.schedulePeriodic(this@RoamlyApp, prefs.syncOnMobileData.first())
-            TrackingCoordinator.resumeTrackingIfNeeded(this@RoamlyApp, prefs)
+            // The process also starts for workers, alarms and receivers, with no
+            // screen showing; MainActivity.onResume covers the foreground launch.
+            TrackingCoordinator.resumeTrackingIfNeeded(this@RoamlyApp, prefs, fromBackground = true)
             // Re-arm the evening note reminder: an app update or a force-stop
             // drops pending alarms, and this is the one place that always runs.
             QuickNoteReminder.scheduleFromPrefs(this@RoamlyApp, prefs)

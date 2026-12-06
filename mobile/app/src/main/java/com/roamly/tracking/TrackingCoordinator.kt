@@ -2,6 +2,7 @@ package com.roamly.tracking
 
 import android.Manifest
 import android.content.Context
+import android.os.Build
 import android.os.PowerManager
 import android.util.Log
 import androidx.core.content.ContextCompat
@@ -12,21 +13,36 @@ import kotlinx.coroutines.flow.first
 
 object TrackingCoordinator {
 
+    /** Enough to start tracking from the app's own screen ("while in use"). */
     fun canTrack(context: Context): Boolean {
         return ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) ==
                 PermissionChecker.PERMISSION_GRANTED
     }
 
     /**
-     * Resume tracking on app launch — keyed on the durable `trackingEnabled` flag
-     * (the authoritative "tracking is supposed to be running" intent), which a full
+     * Enough to start tracking with no screen in front of the user — the heartbeat,
+     * the boot receiver, the restarter, a process started for a worker. On Android
+     * 10+ a location foreground service started from the background is refused
+     * without "Allow all the time"; trying anyway only produces a service that
+     * cannot go foreground.
+     */
+    fun canTrackInBackground(context: Context): Boolean =
+        canTrack(context) && (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q ||
+            ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_BACKGROUND_LOCATION) ==
+                PermissionChecker.PERMISSION_GRANTED)
+
+    /**
+     * Resume tracking — keyed on the durable `trackingEnabled` flag (the
+     * authoritative "tracking is supposed to be running" intent), which a full
      * Stop clears. This is independent of the "start on boot" option, which only
      * governs the boot/update receiver. So: a running session resumes after a
-     * process kill; a stopped one stays stopped.
+     * process kill; a stopped one stays stopped. [fromBackground]: no screen is
+     * showing, so the background permission is required (see [canTrackInBackground]).
      */
-    suspend fun resumeTrackingIfNeeded(context: Context, prefs: UserPreferences) {
+    suspend fun resumeTrackingIfNeeded(context: Context, prefs: UserPreferences, fromBackground: Boolean = false) {
         val enabled = prefs.trackingEnabled.first()
-        if (!enabled || !canTrack(context)) return
+        val allowed = if (fromBackground) canTrackInBackground(context) else canTrack(context)
+        if (!enabled || !allowed) return
         LocationTrackingService.start(context)
     }
 

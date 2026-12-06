@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.util.Log
 import com.roamly.data.prefs.UserPreferences
+import com.roamly.notify.AppNotices
 import com.roamly.notes.QuickNoteReminder
 import com.roamly.tracking.LocationTrackingService
 import com.roamly.tracking.TrackingCoordinator
@@ -40,7 +41,11 @@ class BootReceiver : BroadcastReceiver() {
         // "Start tracking on boot" is the single source of truth here. A full Stop
         // clears it, so after the user stops, reboot leaves everything off; if the
         // user has it on (even while tracking was off), reboot turns tracking on.
-        if (startOnBoot && TrackingCoordinator.canTrack(context)) {
+        if (startOnBoot && !TrackingCoordinator.canTrackInBackground(context) && TrackingCoordinator.canTrack(context)) {
+            // A boot start is a background start: without "Allow all the time" it
+            // would be refused. Ask instead; opening the app starts tracking.
+            AppNotices.backgroundLocationNeeded(context)
+        } else if (startOnBoot && TrackingCoordinator.canTrack(context)) {
             LocationTrackingService.start(context)
             // Arm the Doze-piercing heartbeat directly too, in case the OS throttles
             // the service start at boot — the alarm will then bring it up.

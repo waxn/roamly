@@ -37,11 +37,16 @@ class TrackingAlarmReceiver : BroadcastReceiver() {
         if (intent.action != ACTION_HEARTBEAT) return
         val enabled = runBlocking { prefs.trackingEnabled.first() }
         Log.i(TAG, "Heartbeat — trackingEnabled=$enabled")
-        if (enabled && TrackingCoordinator.canTrack(context)) {
+        if (enabled && TrackingCoordinator.canTrackInBackground(context)) {
             // START_STICKY makes a repeat start cheap; if the service is already
             // running this is a no-op refresh, otherwise it brings it back.
             LocationTrackingService.start(context)
             schedule(context) // re-arm the loop
+        } else if (enabled && TrackingCoordinator.canTrack(context)) {
+            // "While in use" only: a start from here would be refused. A service
+            // started from the app keeps itself going; keep the loop armed so it
+            // takes over again once "Allow all the time" is granted.
+            schedule(context)
         } else {
             cancel(context)
         }
