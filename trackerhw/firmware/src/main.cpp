@@ -108,18 +108,32 @@ static void maybeSleep() {
 }
 
 static void gpsWatchdog() {
-  // A detected module that goes silent while it should be talking (loose
-  // wire, brown-out) gets re-initialised rather than leaving the logger
-  // waiting forever.
-  static uint32_t lastCheck = 0;
-  if (millis() - lastCheck < 30000) return;
-  lastCheck = millis();
+  // A module that goes silent while it should be talking (loose wire,
+  // brown-out) gets its saved UART re-opened rather than leaving the logger
+  // waiting forever. Never the full pin scan (over a minute of probing, which
+  // stalled everything here when it ran inline): that is the console's
+  // "gps detect". Each failed attempt doubles the wait, up to 30 min.
+  static uint32_t lastCheck = 0, nextTryMs = 0, backoffMs = 0;
+  static bool wasProbing = false;
+  uint32_t now = millis();
   GpsInfo& g = gpsInfo();
-  if (!cfg.recording || g.asleep) return;
-  if (!g.detected || millis() - g.lastSentenceMs > 60000) {
-    Serial.println("[gps] silent; re-initialising");
-    g.detected = gpsBegin();
+  if (wasProbing && !gpsProbing()) {   // an attempt just ended
+    if (g.detected) backoffMs = 0;
+    else backoffMs = backoffMs ? min<uint32_t>(backoffMs * 2, 30UL * 60 * 1000) : 60000;
+    nextTryMs = now + backoffMs;
   }
+  wasProbing = gpsProbing();
+  if (now - lastCheck < 30000 || gpsProbing()) return;
+  lastCheck = now;
+  if (!cfg.recording || g.asleep || cfg.gpsRx < 0) return;
+  if (backoffMs && (int32_t)(now - nextTryMs) < 0) return;
+  // Silence counts from the later of the last sentence and the last wake:
+  // straight out of standby lastSentenceMs is old news, not a fault.
+  uint32_t since = g.lastSentenceMs;
+  if ((int32_t)(gpsWokeAtMs() - since) > 0) since = gpsWokeAtMs();
+  if (g.detected && now - since <= 60000) { backoffMs = 0; return; }
+  Serial.println("[gps] silent; re-opening the saved UART");
+  wasProbing = gpsProbeStart(false);
 }
 
 void setup() {
@@ -158,6 +172,7 @@ void loop() {
   uiPoll();
   syncScheduler();
   bleTick();
+  gpsProbeTick();
   gpsWatchdog();
   maybeSleep();
   delay(5);

@@ -517,6 +517,128 @@ bool gpsBegin() {
   return true;
 }
 
+uint32_t gpsWokeAtMs() { return wokeAtMs; }
+
+// ── Non-blocking re-probe ───────────────────────────────────────────────────
+// The same search as gpsDetect()/findTx(), one candidate per step, listening
+// through the normal parser (gpsPoll) instead of a private one, so the main
+// loop -- buttons, Bluetooth, the console -- keeps running throughout.
+static const int PROBE_RX[] = {PIN_GPS_RX_DEFAULT, 39, 14, 15, 16, 17, 8, 5, 6, 9, 10, 11, 12, 13};
+static const int PROBE_TX[] = {PIN_GPS_TX_DEFAULT, 39, 38, 14, 15, 16, 17, 8, 5, 6, 9, 10, 11, 12, 13};
+static const uint32_t PROBE_BAUD[] = {9600, 115200, 38400, 57600, 4800};
+enum ProbeStep : uint8_t { PR_IDLE, PR_SAVED, PR_RX, PR_TX };
+static ProbeStep prStep = PR_IDLE;
+static int prBaud = 0, prRx = 0, prTx = 0;
+static uint32_t prStartMs = 0, prChecksums = 0;
+static char prStatus[48] = "idle";
+
+static bool controlPin(int pin) { return pin == PIN_GPS_STANDBY || pin == PIN_GPS_RESET; }
+
+static void probeOpen(uint32_t baud, int rx, int tx) {
+  GPS.end();
+  GPS.setRxBufferSize(1024);
+  GPS.begin(baud, SERIAL_8N1, rx, tx);
+  prStartMs = millis();
+  prChecksums = nmea.passedChecksum();
+}
+
+static bool probeHeard() { return nmea.passedChecksum() != prChecksums; }
+
+// Opens the next RX candidate; false when the scan is exhausted.
+static bool probeNextRx() {
+  for (;;) {
+    if (++prRx >= (int)(sizeof PROBE_RX / sizeof *PROBE_RX)) { prRx = 0; prBaud++; }
+    if (prBaud >= (int)(sizeof PROBE_BAUD / sizeof *PROBE_BAUD)) return false;
+    if (!controlPin(PROBE_RX[prRx])) break;
+  }
+  probeOpen(PROBE_BAUD[prBaud], PROBE_RX[prRx], -1);
+  snprintf(prStatus, sizeof prStatus, "scanning rx=%d @%lu", PROBE_RX[prRx], (unsigned long)PROBE_BAUD[prBaud]);
+  return true;
+}
+
+// Opens the next TX candidate and asks for VTG; false when none are left.
+static bool probeNextTx() {
+  for (;;) {
+    if (++prTx >= (int)(sizeof PROBE_TX / sizeof *PROBE_TX)) return false;
+    int tx = PROBE_TX[prTx];
+    if (tx != PROBE_RX[prRx] && !controlPin(tx)) break;
+  }
+  probeOpen(PROBE_BAUD[prBaud], PROBE_RX[prRx], PROBE_TX[prTx]);
+  sawVtg = false;
+  pcas("PCAS03,1,0,1,1,1,1,0,0");   // VTG on: seeing it proves this TX reaches the module
+  snprintf(prStatus, sizeof prStatus, "rx=%d found, trying tx=%d", PROBE_RX[prRx], PROBE_TX[prTx]);
+  return true;
+}
+
+static void probeFinish(bool found, int rx, int tx, uint32_t baud) {
+  prStep = PR_IDLE;
+  if (found) {
+    bool changed = cfg.gpsRx != rx || cfg.gpsTx != tx || cfg.gpsBaud != baud;
+    cfg.gpsRx = rx; cfg.gpsTx = tx; cfg.gpsBaud = baud;
+    if (changed) settingsSave();
+    probeOpen(baud, rx, tx);
+    info.rx = rx; info.tx = tx; info.baud = baud;
+    info.detected = true;
+    snprintf(prStatus, sizeof prStatus, "found rx=%d tx=%d @%lu", rx, tx, (unsigned long)baud);
+  } else {
+    // Back to the pins we had (if any): never forget them on a failed search.
+    if (cfg.gpsRx >= 0 && cfg.gpsBaud) probeOpen(cfg.gpsBaud, cfg.gpsRx, cfg.gpsTx);
+    info.detected = false;
+    snprintf(prStatus, sizeof prStatus, "not found");
+  }
+  Serial.printf("[gps] probe: %s\n", prStatus);
+}
+
+bool gpsProbeStart(bool scan) {
+  if (prStep != PR_IDLE) return false;
+  // Out of standby and out of reset: a brown-out may have left either low.
+  digitalWrite(PIN_GPS_RESET, HIGH);
+  gpsWake();
+  if (!scan) {
+    if (cfg.gpsRx < 0 || !cfg.gpsBaud) return false;   // never detected: nothing saved to re-open
+    prStep = PR_SAVED;
+    probeOpen(cfg.gpsBaud, cfg.gpsRx, cfg.gpsTx);
+    snprintf(prStatus, sizeof prStatus, "re-opening rx=%d @%lu", cfg.gpsRx, (unsigned long)cfg.gpsBaud);
+    return true;
+  }
+  prStep = PR_RX;
+  prBaud = 0;
+  prRx = -1;
+  if (!probeNextRx()) { probeFinish(false, -1, -1, 0); }
+  return true;
+}
+
+void gpsProbeTick() {
+  if (prStep == PR_IDLE) return;
+  uint32_t el = millis() - prStartMs;
+  switch (prStep) {
+    case PR_SAVED:
+      if (probeHeard()) probeFinish(true, cfg.gpsRx, cfg.gpsTx, cfg.gpsBaud);
+      else if (el > 5500) probeFinish(false, -1, -1, 0);
+      break;
+    case PR_RX:
+      if (probeHeard()) {
+        prTx = -1;
+        prStep = PR_TX;
+        if (!probeNextTx()) probeFinish(true, PROBE_RX[prRx], PIN_GPS_TX_DEFAULT, PROBE_BAUD[prBaud]);
+      } else if (el > (PROBE_BAUD[prBaud] == 9600 ? 1300u : 900u) && !probeNextRx()) {
+        probeFinish(false, -1, -1, 0);
+      }
+      break;
+    case PR_TX:
+      if (el < 1800) break;
+      pcas("PCAS03,1,0,1,1,1,0,0,0");   // VTG off again
+      if (sawVtg) probeFinish(true, PROBE_RX[prRx], PROBE_TX[prTx], PROBE_BAUD[prBaud]);
+      else if (!probeNextTx()) probeFinish(true, PROBE_RX[prRx], PIN_GPS_TX_DEFAULT, PROBE_BAUD[prBaud]);   // trust the wiring guide
+      break;
+    default:
+      break;
+  }
+}
+
+bool gpsProbing() { return prStep != PR_IDLE; }
+const char* gpsProbeStatus() { return prStatus; }
+
 const GpsFix& gpsLatest() { return fix; }
 GpsInfo& gpsInfo() { return info; }
 void gpsSetRawEcho(Stream* s) { rawEcho = s; }

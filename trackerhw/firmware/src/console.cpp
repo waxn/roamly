@@ -55,6 +55,7 @@ static void status(Print& out) {
   char rs[120];
   resetSummary(rs, sizeof rs);
   out.printf("resets: %s\n", rs);
+  out.printf("gps probe: %s%s\n", gpsProbeStatus(), gpsProbing() ? " (running)" : "");
   out.printf("gps: det=%d cfg=%d saved=%d rx=%d tx=%d baud=%lu ver='%s' bytes=%lu sent=%lu bad=%lu asleep=%d view gps/bds/glo=%u/%u/%u\n",
                 g.detected, g.configured, g.saved, g.rx, g.tx, (unsigned long)g.baud, g.version, (unsigned long)g.bytes,
                 (unsigned long)g.sentences, (unsigned long)g.badChecksum, g.asleep, g.inViewGps, g.inViewBds, g.inViewGlo);
@@ -140,7 +141,9 @@ void consoleExec(String cmd, Print& out) {
   else if (head == "gps") {
     if (arg == "raw on") gpsSetRawEcho(&Serial);
     else if (arg == "raw off") gpsSetRawEcho(nullptr);
-    else if (arg == "detect") { cfg.gpsRx = -1; out.println(gpsBegin() ? "ok" : "not found"); }
+    // Steps in the background (gpsProbeTick); the saved pins are kept until
+    // a new set answers. Progress: "status" (probe=...).
+    else if (arg == "detect") out.println(gpsProbeStart(true) ? "detecting; see 'status' (probe=...)" : "already probing");
     else if (arg.startsWith("mode ")) consoleSetKey("mode", arg.substring(5));
     else if (arg == "reset hot" || arg == "reset cold") { gpsReset(arg == "reset cold"); out.println("restart sent"); }
     else if (arg == "reset hard") { gpsHardReset(); out.println("RESET pin pulsed"); }
