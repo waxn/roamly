@@ -249,3 +249,26 @@ def test_rename_is_not_served_stale_from_the_detail_cache(client_in, user, devic
     _get(client_in, act)
     _post(client_in, act, {'title': 'Morning jog'})
     assert _get(client_in, act)['title'] == 'Morning jog'
+
+
+@pytest.mark.django_db
+def test_restore_renumbers_bad_version_numbers(client, user):
+    import json as _json
+    from django.core.files.uploadedfile import SimpleUploadedFile
+    snap = {'title': 'old'}
+    doc = {'meta': {'version': 28}, 'devices': [{'device_id': 'phone'}],
+           'activities': [{'device_id': 'phone', 'client_id': 'c1', 'kind': 'run',
+                           'start_time': T0.isoformat(), 'end_time': (T0 + timedelta(minutes=5)).isoformat(),
+                           'revision': 'abc',
+                           'versions': [{'number': 2, 'snapshot': snap, 'created_at': '2025-01-02T00:00:00+00:00'},
+                                        {'number': 2, 'snapshot': snap},
+                                        {'number': 0, 'snapshot': snap},
+                                        {'number': 'x', 'snapshot': snap},
+                                        {'number': 3, 'snapshot': 'not-a-dict'}]}]}
+    client.force_login(user)
+    r = client.post('/api/import/backup/', {'file': SimpleUploadedFile('b.json', _json.dumps(doc).encode())})
+    assert r.status_code == 200 and r.json()['errors'] == 0, r.content
+    act = Activity.objects.get(client_id='c1')
+    assert act.revision == 0
+    assert sorted(act.versions.values_list('number', flat=True)) == [1, 2, 3, 4]
+    assert act.versions.get(number=3).created_at == datetime(2025, 1, 2, tzinfo=dt_timezone.utc)

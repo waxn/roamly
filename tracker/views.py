@@ -9470,6 +9470,42 @@ def _restore_bulk(model, rows, **kwargs):
     return failed
 
 
+def _restored_int(value, default, lo=None, hi=None):
+    """An int from a backup value, or ``default`` when it is not one."""
+    try:
+        n = int(value)
+    except (TypeError, ValueError, OverflowError):
+        return default
+    if (lo is not None and n < lo) or (hi is not None and n > hi):
+        return default
+    return n
+
+
+def _restore_activity_versions(act, versions):
+    """Put back an activity's version history (v28+).
+
+    Numbers come from the file, so they can be missing, 0, repeated or not
+    numbers at all; any of those broke unique_together(activity, number) and,
+    because this ran inside the activity's savepoint, rolled back the activity
+    itself. The versions keep their order and are renumbered 1..n, each in its
+    own savepoint, with their original creation time.
+    """
+    if not isinstance(versions, list):
+        return
+    good = [v for v in versions if isinstance(v, dict) and isinstance(v.get('snapshot'), dict)]
+    good.sort(key=lambda v: _restored_int(v.get('number'), 0))
+    for number, v in enumerate(good, 1):
+        try:
+            with transaction.atomic():
+                row = ActivityVersion.objects.create(
+                    activity=act, number=number,
+                    reason='restore' if v.get('reason') == 'restore' else 'edit',
+                    snapshot=v['snapshot'])
+                _restore_created_at(row, v)
+        except Exception as e:
+            logger.warning(f"Backup restore activity version error: {e}")
+
+
 def _restored_choice(model, field_name, value, default):
     """``value`` if it is one of the field's declared choices, else ``default``.
 
@@ -10279,7 +10315,7 @@ def restore_backup(request):
                                 'recorded_end': _parse_timestamp(a.get('recorded_end')),
                                 'pauses': a.get('pauses') if isinstance(a.get('pauses'), list) else [],
                                 'cuts': a.get('cuts') if isinstance(a.get('cuts'), list) else [],
-                                'revision': int(a.get('revision') or 0),
+                                'revision': _restored_int(a.get('revision'), 0, lo=0),
                                 # Left uncomputed on purpose: the first read derives
                                 # the stats from whatever locations actually restored,
                                 # rather than trusting figures from another database.
@@ -10288,12 +10324,7 @@ def restore_backup(request):
                         )
                         if created:
                             counts['activities'] += 1
-                            for v in a.get('versions') or []:
-                                if isinstance(v, dict) and isinstance(v.get('snapshot'), dict):
-                                    ActivityVersion.objects.create(
-                                        activity=restored_act, number=int(v.get('number') or 0),
-                                        reason=str(v.get('reason') or 'edit')[:16],
-                                        snapshot=v['snapshot'])
+                            _restore_activity_versions(restored_act, a.get('versions'))
                 except Exception as e:
                     errors += 1
                     logger.warning(f"Backup restore activity error: {e}")
