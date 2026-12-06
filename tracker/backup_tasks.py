@@ -723,6 +723,7 @@ def _backup_scheduler_loop():
             # below), silently stopping scheduled backups while manual "backup now"
             # (request-driven) still works. Force a fresh connection each sweep.
             close_old_connections()
+            sweep_old_backup_files()
 
             now = timezone.now()
             configs = BackupConfig.objects.filter(
@@ -864,6 +865,30 @@ def _open_private(path):
     return os.fdopen(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), 'wb')
 
 
+# Archives older than this in the private temp dir are leftovers: a download
+# nobody fetched (the cleanup only runs after a download), or a worker killed
+# mid-build. Each is a whole location history, so they are swept.
+_TMP_MAX_AGE_S = 2 * 3600
+
+
+def sweep_old_backup_files(now=None, max_age_s=_TMP_MAX_AGE_S):
+    """Delete roamly_backups/ files older than ``max_age_s``. Returns how many."""
+    now = now or time.time()
+    d = _backup_tmp_dir()
+    removed = 0
+    for name in os.listdir(d):
+        if not name.startswith('roamly_backup_'):
+            continue
+        path = os.path.join(d, name)
+        try:
+            if os.path.isfile(path) and now - os.path.getmtime(path) > max_age_s:
+                os.unlink(path)
+                removed += 1
+        except OSError:
+            pass
+    return removed
+
+
 def build_backup_zip(user, out_path, *, include_media=True, progress=None):
     """Write the full backup archive to out_path: backup.json + media/<path>.
 
@@ -898,6 +923,7 @@ def build_backup_zip(user, out_path, *, include_media=True, progress=None):
     # discarded — the zip's own deflate handles compression.
     json_fd, json_tmp_path = tempfile.mkstemp(
         prefix='roamly_backup_', suffix='.json', dir=_backup_tmp_dir())
+    ok = False
     try:
         with os.fdopen(json_fd, 'wb') as f:   # mkstemp creates it 0600
             _write_backup_json(user, f, progress=data_progress)
@@ -934,11 +960,18 @@ def build_backup_zip(user, out_path, *, include_media=True, progress=None):
                     report('Zipping media',
                            _DATA_PHASE_PCT + (100 - _DATA_PHASE_PCT) * written / media_total,
                            written, media_total)
+        ok = True
     finally:
         try:
             os.unlink(json_tmp_path)
         except OSError:
             pass
+        if not ok:
+            # Never leave a half-written archive of someone's history behind.
+            try:
+                os.unlink(out_path)
+            except OSError:
+                pass
 
     return {'size': os.path.getsize(out_path), 'file_count': media_total,
             'warning': restore_limit_warning(json_bytes, media_bytes)}

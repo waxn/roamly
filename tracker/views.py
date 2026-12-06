@@ -8984,6 +8984,20 @@ def export_backup_start(request):
     auto-backup uploads from, so the two files are identical by construction.
     """
     job_id = str(uuid.uuid4())
+    # One export per user at a time: each is a full copy of the history on
+    # disk and a long DB read, and a double click (or a script) started as
+    # many as it liked. A second start joins the running job instead.
+    lock_key = f'backup_export_lock:{request.user.id}'
+    if not cache.add(lock_key, job_id, timeout=3600):
+        running = cache.get(lock_key)
+        if running and cache.get(f'backup_job:{request.user.id}:{running}'):
+            return JsonResponse({'job_id': running, 'already_running': True})
+        cache.set(lock_key, job_id, timeout=3600)
+    try:
+        from .backup_tasks import sweep_old_backup_files
+        sweep_old_backup_files()
+    except OSError:
+        pass
     tmp_path = _backup_tmp_path(job_id)
     key = f'backup_job:{request.user.id}:{job_id}'
     started = time.time()
@@ -9010,6 +9024,13 @@ def export_backup_start(request):
         except Exception as e:
             logger.error(f'Backup generation failed: {e}')
             put({'status': 'error', 'message': str(e)})
+            try:
+                os.unlink(tmp_path)   # a partial archive of the whole history
+            except OSError:
+                pass
+        finally:
+            if cache.get(lock_key) == job_id:
+                cache.delete(lock_key)
 
     db_thread(generate).start()
     return JsonResponse({'job_id': job_id})

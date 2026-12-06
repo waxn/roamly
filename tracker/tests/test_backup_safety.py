@@ -52,3 +52,50 @@ def test_saved_private_endpoint_is_never_contacted(user, settings):
     settings.ALLOW_PRIVATE_OUTBOUND = False
     with pytest.raises(OutboundURLError):
         backup_tasks._get_s3_client(_config(user))
+
+
+def test_one_export_at_a_time_per_user(client, user, monkeypatch):
+    from django.core.cache import cache
+    from tracker import views
+    cache.clear()
+    started = []
+    monkeypatch.setattr(views, 'db_thread', lambda fn: type('T', (), {'start': lambda self: started.append(fn)})())
+    client.force_login(user)
+    first = client.post('/api/export/backup/start/').json()
+    second = client.post('/api/export/backup/start/').json()
+    assert second == {'job_id': first['job_id'], 'already_running': True}
+    assert len(started) == 1
+    # Once the job finishes, a new export may start.
+    started[0]()
+    third = client.post('/api/export/backup/start/').json()
+    assert third['job_id'] != first['job_id'] and len(started) == 2
+
+
+def test_a_failed_build_leaves_no_partial_archive(user, tmp_path, monkeypatch):
+    import os
+    from tracker import views
+    out = tmp_path / 'b.zip'
+
+    def boom(u, f, progress=None):
+        f.write(b'{"partial":')
+        raise RuntimeError('db went away')
+    monkeypatch.setattr(views, '_write_backup_json', boom)
+    with pytest.raises(RuntimeError):
+        backup_tasks.build_backup_zip(user, str(out))
+    assert not os.path.exists(out)
+
+
+def test_old_backup_files_are_swept(monkeypatch, tmp_path):
+    import os
+    import time
+    monkeypatch.setattr(backup_tasks, '_backup_tmp_dir', lambda: str(tmp_path))
+    old = tmp_path / 'roamly_backup_old.zip'
+    new = tmp_path / 'roamly_backup_new.zip'
+    other = tmp_path / 'unrelated.txt'
+    for p in (old, new, other):
+        p.write_bytes(b'x')
+    past = time.time() - 3 * 3600
+    os.utime(old, (past, past))
+    os.utime(other, (past, past))
+    assert backup_tasks.sweep_old_backup_files() == 1
+    assert not old.exists() and new.exists() and other.exists()
