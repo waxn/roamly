@@ -255,3 +255,22 @@ def test_standby_override_starts_gunicorn_small_and_still_migrates():
     assert 'command: ["gunicorn", "--config", "/app/docker/gunicorn.conf.py"' in web
     assert '- WEB_WORKERS=1' in web and '- WEB_THREADS=4' in web
     assert '- ROAMLY_HA_ROLE=standby' in web
+
+
+def test_every_env_example_setting_reaches_the_container():
+    # The compose file lists the container's variables one by one, so a
+    # variable documented in .env.example but missing there silently does
+    # nothing.
+    env_example = (BASE_DIR / '.env.example').read_text()
+    names = set(re.findall(r'^#? ?([A-Z][A-Z0-9_]+)=', env_example, re.M))
+    compose = _example()
+    missing = {n for n in names if f'${{{n}' not in compose and f'- {n}=' not in compose}
+    assert not missing
+
+
+def test_env_example_offers_no_database_option_that_cannot_work():
+    env_example = (BASE_DIR / '.env.example').read_text()
+    assert 'supabase' not in env_example.lower()
+    assert '--profile' not in env_example
+    # Derived from POSTGRES_PASSWORD unless the operator really means another server.
+    assert not re.search(r'^DATABASE_URL=', env_example, re.M)
