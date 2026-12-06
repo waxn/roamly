@@ -223,7 +223,7 @@ private fun Point(row: LocationTableRow, onDelete: () -> Unit) {
         Row(Modifier.fillMaxWidth().padding(end = 8.dp)) {
             InfoPair("Lat", fmt(row.lat, 5), Modifier.weight(1f), mono = true)
             InfoPair("Lng", fmt(row.lng, 5), Modifier.weight(1f), mono = true)
-            InfoPair("Speed", row.speed?.let { "%.1f".format(it * 3.6) } ?: "—", Modifier.weight(0.7f), mono = true)
+            InfoPair("Speed (${Units.speedUnit})", row.speed?.let { "%.1f".format(Units.speed(it * 3.6)) } ?: "—", Modifier.weight(0.7f), mono = true)
             InfoPair("Batt", row.battery?.let { "${it.toInt()}%" } ?: "—", Modifier.weight(0.6f), mono = true)
         }
         if (row.device.isNotBlank()) {
