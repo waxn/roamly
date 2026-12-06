@@ -21,6 +21,8 @@ import javax.inject.Inject
 
 data class LoginUiState(
     val serverUrl: String = "",
+    /** The http address the user has already been warned about; a second Sign in goes ahead. */
+    val insecureConfirmed: String? = null,
     val username: String = "",
     val password: String = "",
     val isLoading: Boolean = false,
@@ -123,9 +125,20 @@ class AuthViewModel @Inject constructor(
             _uiState.update { it.copy(error = "All fields are required") }
             return
         }
+        val server = when (val a = ServerAddress.parse(state.serverUrl)) {
+            is ServerAddress.Invalid -> { _uiState.update { it.copy(error = a.message) }; return }
+            is ServerAddress.Insecure -> if (state.insecureConfirmed != a.url) {
+                _uiState.update {
+                    it.copy(insecureConfirmed = a.url, error = "This address uses http://, so your password and location " +
+                        "history would travel unencrypted. Use https:// if your server has it, or tap Sign in again to continue.")
+                }
+                return
+            } else a.url
+            is ServerAddress.Ok -> a.url
+        }
         _uiState.update { it.copy(isLoading = true, error = null) }
         viewModelScope.launch {
-            when (val result = authRepository.login(state.serverUrl, state.username, state.password)) {
+            when (val result = authRepository.login(server, state.username, state.password)) {
                 is LoginResult.Success -> _uiState.update { it.copy(isLoading = false) }
                 is LoginResult.NeedsVerification -> _uiState.update {
                     it.copy(isLoading = false, error = null, needsVerification = true,
