@@ -53,6 +53,9 @@ object AppModule {
     @AuthInterceptor
     fun provideAuthInterceptor(prefs: UserPreferences): Interceptor {
         return Interceptor { chain ->
+            if (chain.request().tag(DirectRequest::class.java) != null) {
+                return@Interceptor chain.proceed(chain.request().newBuilder().header("X-Roamly-Client", "app").build())
+            }
             val sid = runBlocking { prefs.sessionId.first() }
             val key = runBlocking { prefs.apiKey.first() }
             val req = chain.request().newBuilder().apply {
@@ -79,6 +82,7 @@ object AppModule {
     @BaseUrlInterceptor
     fun provideBaseUrlInterceptor(prefs: UserPreferences): Interceptor {
         return Interceptor { chain ->
+            if (chain.request().tag(DirectRequest::class.java) != null) return@Interceptor chain.proceed(chain.request())
             val target = runBlocking { prefs.serverUrl.first() }?.trimEnd('/')?.toHttpUrlOrNull()
             if (target == null) {
                 chain.proceed(chain.request())
