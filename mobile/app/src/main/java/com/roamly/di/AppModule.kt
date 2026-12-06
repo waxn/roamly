@@ -122,14 +122,20 @@ object AppModule {
     @Provides
     @Singleton
     fun provideOkHttpClient(
+        @ApplicationContext context: Context,
         @AuthInterceptor authInterceptor: Interceptor,
         @BaseUrlInterceptor baseUrlInterceptor: Interceptor,
         @SessionGuardInterceptor sessionGuardInterceptor: Interceptor
     ): OkHttpClient {
         // BASIC (request line + status only) — BODY serialized every full
         // response (e.g. large location/sync payloads) to a string on each call,
-        // which is wasteful churn for no user benefit.
-        val logging = HttpLoggingInterceptor().apply { level = HttpLoggingInterceptor.Level.BASIC }
+        // which is wasteful churn for no user benefit. Debug builds only: request
+        // lines carry the server address, share tokens and date ranges, and a
+        // release build's logcat is readable by anything with adb or a bug report.
+        val debuggable = context.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0
+        val logging = HttpLoggingInterceptor().apply {
+            level = if (debuggable) HttpLoggingInterceptor.Level.BASIC else HttpLoggingInterceptor.Level.NONE
+        }
         return OkHttpClient.Builder()
             .addInterceptor(baseUrlInterceptor)       // rewrite URL first
             .addInterceptor(authInterceptor)          // then add auth header
