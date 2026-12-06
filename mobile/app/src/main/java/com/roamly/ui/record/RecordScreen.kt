@@ -39,6 +39,8 @@ import androidx.compose.material.icons.rounded.Hiking
 import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.material.icons.rounded.Rowing
 import androidx.compose.material.icons.rounded.Stop
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -132,11 +134,15 @@ internal val KINDS = listOf(
 fun RecordScreen(
     onBack: () -> Unit,
     onOpenActivity: (Int) -> Unit,
+    /** A just-saved activity the server has not scored yet, by its client id. */
+    onOpenPending: (String) -> Unit,
     viewModel: RecordViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsState()
     var pickKind by remember { mutableStateOf(false) }
     var confirmDiscard by remember { mutableStateOf(false) }
+    var askResume by remember { mutableStateOf(false) }
+    val is24 = is24Hour()
     var pendingDelete by remember { mutableStateOf<ActivityDto?>(null) }
     val haptics = rememberHaptics()
     // The dock's centre Record button asks for the kind picker.
@@ -160,9 +166,13 @@ fun RecordScreen(
         if (recording) {
             Recording(
                 state = state,
+                is24 = is24,
                 onBack = onBack,
-                onStop = { haptics.thud(); viewModel.stop() },
+                // Straight to the overview, built from what the phone recorded.
+                onStop = { haptics.thud(); viewModel.stop(onSaved = onOpenPending) },
                 onDiscard = { confirmDiscard = true },
+                onPause = { haptics.thud(); viewModel.pause() },
+                onResume = { askResume = true },
             )
         } else {
             val dock = LocalDockPadding.current
@@ -170,11 +180,15 @@ fun RecordScreen(
                 Column(Modifier.fillMaxSize()) {
                     ScreenHeader(title = "Activity")
                     state.error?.let { ErrorNote(it, Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) }
+                    // Pending saves first, from the phone's own figures; a server row
+                    // for the same recording replaces its card once it is scored.
+                    val pendingIds = state.pending.map { it.clientId }.toSet()
+                    val serverRows = state.recent.filter { it.clientId !in pendingIds }
                     when {
-                        state.recent.isEmpty() && state.loadingRecent -> Box(Modifier.fillMaxWidth().padding(20.dp)) {
+                        serverRows.isEmpty() && state.pending.isEmpty() && state.loadingRecent -> Box(Modifier.fillMaxWidth().padding(20.dp)) {
                             Text("Loading…", style = MaterialTheme.typography.bodyMedium, color = Atlas.colors.textMuted)
                         }
-                        state.recent.isEmpty() -> EmptyState(
+                        serverRows.isEmpty() && state.pending.isEmpty() -> EmptyState(
                             Icons.Rounded.DirectionsRun, "Nothing recorded yet",
                             body = "Tap the Record button below, pick what you're doing and go. Your rides, runs and walks will gather here.",
                         )
@@ -185,8 +199,11 @@ fun RecordScreen(
                             verticalArrangement = Arrangement.spacedBy(12.dp),
                             modifier = Modifier.weight(1f),
                         ) {
-                            items(state.recent, key = { it.id }) { act ->
-                                ActivityCard(act, onClick = { onOpenActivity(act.id) }, onLongClick = { pendingDelete = act })
+                            items(state.pending, key = { "p:" + it.clientId }) { p ->
+                                PendingCard(p, is24, onClick = { onOpenPending(p.clientId) })
+                            }
+                            items(serverRows, key = { it.id }) { act ->
+                                ActivityCard(act, is24, onClick = { onOpenActivity(act.id) }, onLongClick = { pendingDelete = act })
                             }
                         }
                     }
@@ -200,6 +217,19 @@ fun RecordScreen(
             KindGrid { k -> pickKind = false; haptics.thud(); viewModel.start(k.slug) }
             Spacer(Modifier.height(16.dp))
         }
+    }
+
+    if (askResume) {
+        AtlasDialog(
+            title = "Resume recording",
+            onDismiss = { askResume = false },
+            confirmText = "Keep that path",
+            onConfirm = { askResume = false; haptics.thud(); viewModel.resume(keepPath = true) },
+            dismissText = "Leave a gap",
+            onDismissAction = { askResume = false; haptics.thud(); viewModel.resume(keepPath = false) },
+            icon = Icons.Rounded.PlayArrow,
+            body = { Text("Normal tracking ran while you were paused. Keep where it says you went as part of this activity, or leave that stretch out?") },
+        )
     }
 
     if (confirmDiscard) {
@@ -249,9 +279,37 @@ private fun KindGrid(onPick: (Kind) -> Unit) {
     }
 }
 
+/** A just-saved activity, from the phone's own figures until the server's land. */
+@Composable
+private fun PendingCard(p: com.roamly.data.activity.PendingActivity, is24: Boolean, onClick: () -> Unit) {
+    val c = Atlas.colors
+    val k = KINDS.firstOrNull { it.slug == p.kind } ?: KINDS.last()
+    val lines = remember(p.segments) {
+        p.segments.map { seg -> seg.map { it[0] to it[1] } to c.accent }.filter { it.first.size >= 2 }
+    }
+    Panel(Modifier.fillMaxWidth(), padding = PaddingValues(0.dp), onClick = onClick) {
+        Box(Modifier.fillMaxWidth().height(96.dp).clip(SquircleShape(topStart = SquircleRadius.panel, topEnd = SquircleRadius.panel))) {
+            if (lines.isNotEmpty()) TrackSketch(lines, Modifier.fillMaxSize(), background = c.surfaceHigh)
+            else Box(Modifier.fillMaxSize().background(c.surfaceHigh), contentAlignment = Alignment.Center) {
+                Icon(k.icon, null, tint = c.textFaint, modifier = Modifier.size(28.dp))
+            }
+        }
+        Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
+            Text(k.label, style = MaterialTheme.typography.titleSmall, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(whenLabel(p.startMs, null, is24), style = MaterialTheme.typography.labelMedium, color = c.textMuted, maxLines = 1)
+            Spacer(Modifier.height(6.dp))
+            Text(
+                String.format(Locale.US, "%.1f %s · %s", Units.dist(p.distanceM / 1000.0), Units.distUnit, formatDuration(p.movingMs)),
+                style = MaterialTheme.typography.labelLarge, color = c.text, maxLines = 1,
+            )
+            Text("Saving…", style = MaterialTheme.typography.labelSmall, color = c.textMuted, maxLines = 1)
+        }
+    }
+}
+
 /** A recent activity, like the web's cards: a mini track on top, then what and how far. */
 @Composable
-private fun ActivityCard(act: ActivityDto, onClick: () -> Unit, onLongClick: () -> Unit) {
+private fun ActivityCard(act: ActivityDto, is24: Boolean, onClick: () -> Unit, onLongClick: () -> Unit) {
     val c = Atlas.colors
     val k = KINDS.firstOrNull { it.slug == act.kind } ?: KINDS.last()
     val lines = remember(act.thumb) {
@@ -266,7 +324,8 @@ private fun ActivityCard(act: ActivityDto, onClick: () -> Unit, onLongClick: () 
         }
         Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
             Text(act.title.ifBlank { k.label }, style = MaterialTheme.typography.titleSmall, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(shortDate(act.start), style = MaterialTheme.typography.labelMedium, color = c.textMuted, maxLines = 1)
+            Text(isoToMs(act.start)?.let { whenLabel(it, null, is24) } ?: shortDate(act.start),
+                style = MaterialTheme.typography.labelMedium, color = c.textMuted, maxLines = 1)
             Spacer(Modifier.height(6.dp))
             // Null until the server computes stats: say so, not a confident zero.
             Text(
@@ -284,28 +343,41 @@ internal fun shortDate(iso: String): String = runCatching {
 }.getOrDefault(iso.take(10))
 
 @Composable
-private fun Recording(state: RecordUiState, onBack: () -> Unit, onStop: () -> Unit, onDiscard: () -> Unit) {
+private fun Recording(
+    state: RecordUiState, is24: Boolean, onBack: () -> Unit, onStop: () -> Unit, onDiscard: () -> Unit,
+    onPause: () -> Unit, onResume: () -> Unit,
+) {
     val c = Atlas.colors
+    val paused = state.paused
     Box(Modifier.fillMaxSize().background(c.bg)) {
-        LiveTrackMap(state.track, Modifier.fillMaxSize())
+        LiveTrackMap(state.segments, Modifier.fillMaxSize())
         Box(Modifier.fillMaxWidth().height(130.dp).background(Brush.verticalGradient(listOf(c.bg.copy(alpha = 0.8f), Color.Transparent))))
         Row(Modifier.fillMaxWidth().statusBarsPadding().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
             IconAction(Icons.Rounded.ArrowBack, "Back — recording continues", onBack, container = c.glass)
             Spacer(Modifier.width(12.dp))
             Row(Modifier.clip(SquircleShape(50)).background(c.glass).padding(horizontal = 14.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
-                Dot(c.danger, 8.dp, pulse = true)
+                Dot(if (paused) c.warning else c.danger, 8.dp, pulse = !paused)
                 Spacer(Modifier.width(8.dp))
-                Text("REC · " + (KINDS.firstOrNull { it.slug == state.session?.kind }?.label ?: "Activity").uppercase(),
+                Text((if (paused) "PAUSED · " else "REC · ") + (KINDS.firstOrNull { it.slug == state.session?.kind }?.label ?: "Activity").uppercase(),
                     style = MaterialTheme.typography.labelSmall, color = c.text)
             }
             Spacer(Modifier.weight(1f))
-            GpsBadge(state)
+            if (!paused) GpsBadge(state)
         }
         Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().navigationBarsPadding().padding(14.dp)) {
             state.error?.let { ErrorNote(it, Modifier.padding(bottom = 10.dp)) }
             Panel(Modifier.fillMaxWidth(), tone = PanelTone.Glass, padding = PaddingValues(20.dp)) {
-                Text(formatDuration(state.elapsedMs), style = MaterialTheme.typography.displayLarge, color = c.text,
+                Text(formatDuration(state.elapsedMs), style = MaterialTheme.typography.displayLarge,
+                    color = if (paused) c.textMuted else c.text,
                     modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
+                val session = state.session
+                Text(
+                    if (paused && session?.pausedAtMs != null)
+                        "Paused at ${clockTime(session.pausedAtMs, is24)} · normal tracking is on. Resume any time, even after closing the app."
+                    else session?.let { "Started ${clockTime(it.startedAtMs, is24)}" } ?: "",
+                    style = MaterialTheme.typography.labelMedium, color = c.textMuted,
+                    modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center,
+                )
                 Spacer(Modifier.height(14.dp))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceAround) {
                     StatBlock(formatKm(state.distanceM), "distance", unit = Units.distUnit, color = c.accent)
@@ -319,8 +391,10 @@ private fun Recording(state: RecordUiState, onBack: () -> Unit, onStop: () -> Un
                 }
                 Spacer(Modifier.height(18.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    AtlasButton("Discard", onDiscard, Modifier.weight(1f), kind = ButtonKind.Secondary)
-                    AtlasButton("Stop & save", onStop, Modifier.weight(1.6f), icon = Icons.Rounded.Stop, loading = state.saving, feel = Feel.None)
+                    AtlasButton("Discard", onDiscard, Modifier.weight(1f), kind = ButtonKind.Secondary, compact = true)
+                    if (paused) AtlasButton("Resume", onResume, Modifier.weight(1.2f), kind = ButtonKind.Secondary, icon = Icons.Rounded.PlayArrow, feel = Feel.None)
+                    else AtlasButton("Pause", onPause, Modifier.weight(1.2f), kind = ButtonKind.Secondary, icon = Icons.Rounded.Pause, feel = Feel.None)
+                    AtlasButton("Save", onStop, Modifier.weight(1.2f), icon = Icons.Rounded.Stop, loading = state.saving, feel = Feel.None)
                 }
             }
         }
@@ -347,34 +421,29 @@ private fun GpsBadge(state: RecordUiState) {
 
 /**
  * The live track on its own MapView (not MapViewModel's retained one). One
- * persistent Polyline appended to as fixes arrive — rebuilding it per fix was
- * O(n²) over a ride. The camera follows the newest point until the user pans;
- * the recentre button resumes following.
+ * persistent Polyline per stretch, appended to as fixes arrive — rebuilding it
+ * per fix was O(n²) over a ride — and a new one after a pause, so the line never
+ * jumps straight across where you were paused. The camera follows the newest
+ * point until the user pans; the recentre button resumes following.
  */
 @Composable
-private fun LiveTrackMap(track: List<TrackPoint>, modifier: Modifier = Modifier) {
+private fun LiveTrackMap(segments: List<List<TrackPoint>>, modifier: Modifier = Modifier) {
     val c = Atlas.colors
     var follow by remember { mutableStateOf(true) }
     val mapView = rememberAtlasMapView(interactive = true)
     val lineColor = c.accent.toArgb()
     val haloColor = c.accent.copy(alpha = 0.3f).toArgb()
-    val halo = remember {
-        Polyline(mapView).apply {
-            outlinePaint.color = haloColor; outlinePaint.strokeWidth = 26f
+    // (halo, line, points drawn) per stretch.
+    val drawn = remember { ArrayList<Triple<Polyline, Polyline, IntArray>>() }
+    fun newStretch(): Triple<Polyline, Polyline, IntArray> {
+        fun mk(color: Int, width: Float) = Polyline(mapView).apply {
+            outlinePaint.color = color; outlinePaint.strokeWidth = width
             outlinePaint.strokeCap = android.graphics.Paint.Cap.ROUND; outlinePaint.strokeJoin = android.graphics.Paint.Join.ROUND
             outlinePaint.isAntiAlias = true
             mapView.overlays.add(this)
         }
+        return Triple(mk(haloColor, 26f), mk(lineColor, 10f), IntArray(1)).also { drawn += it }
     }
-    val line = remember {
-        Polyline(mapView).apply {
-            outlinePaint.color = lineColor; outlinePaint.strokeWidth = 10f
-            outlinePaint.strokeCap = android.graphics.Paint.Cap.ROUND; outlinePaint.strokeJoin = android.graphics.Paint.Join.ROUND
-            outlinePaint.isAntiAlias = true
-            mapView.overlays.add(this)
-        }
-    }
-    var drawn by remember { mutableIntStateOf(0) }
     DisposableEffect(mapView) {
         mapView.controller.setZoom(16.0)
         // A drag means the user wants to look around; stop yanking the camera back.
@@ -385,16 +454,25 @@ private fun LiveTrackMap(track: List<TrackPoint>, modifier: Modifier = Modifier)
         }
         onDispose { mapView.setOnTouchListener(null) }
     }
-    LaunchedEffect(track.size, follow) {
-        if (track.size < drawn) { line.setPoints(emptyList()); halo.setPoints(emptyList()); drawn = 0 }
-        if (track.isEmpty()) return@LaunchedEffect
-        val first = drawn == 0
-        for (i in drawn until track.size) {
-            val p = GeoPoint(track[i].lat, track[i].lng)
-            line.addPoint(p); halo.addPoint(p)
+    val total = segments.sumOf { it.size }
+    LaunchedEffect(segments.size, total, follow) {
+        // Fewer points than drawn means a different recording: start over.
+        if (segments.size < drawn.size || segments.indices.any { it < drawn.size && segments[it].size < drawn[it].third[0] }) {
+            drawn.forEach { (h, l, _) -> mapView.overlays.remove(h); mapView.overlays.remove(l) }
+            drawn.clear()
         }
-        drawn = track.size
-        val last = GeoPoint(track.last().lat, track.last().lng)
+        if (segments.isEmpty() || total == 0) return@LaunchedEffect
+        val first = drawn.isEmpty()
+        segments.forEachIndexed { i, seg ->
+            val (halo, line, count) = drawn.getOrNull(i) ?: newStretch()
+            for (j in count[0] until seg.size) {
+                val p = GeoPoint(seg[j].lat, seg[j].lng)
+                line.addPoint(p); halo.addPoint(p)
+            }
+            count[0] = seg.size
+        }
+        val lastPt = segments.last { it.isNotEmpty() }.last()
+        val last = GeoPoint(lastPt.lat, lastPt.lng)
         if (first) mapView.controller.setCenter(last) else if (follow) mapView.controller.animateTo(last)
         mapView.invalidate()
     }

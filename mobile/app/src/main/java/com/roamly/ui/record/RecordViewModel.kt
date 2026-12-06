@@ -4,6 +4,8 @@ import android.content.Context
 import android.location.Location
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.roamly.data.activity.PendingActivity
+import com.roamly.data.activity.PendingActivityStore
 import com.roamly.data.api.ActivityDto
 import com.roamly.data.api.RoamlyApi
 import com.roamly.data.prefs.ActivitySession
@@ -38,13 +40,19 @@ data class RecordUiState(
     val pointCount: Int = 0,
     /** Accuracy of the newest fix, or null before the first one lands. */
     val gpsAccuracyM: Float? = null,
-    val track: List<TrackPoint> = emptyList(),
+    /** The live line, one list per stretch: a pause (or any minute-long gap) starts a new one. */
+    val segments: List<List<TrackPoint>> = emptyList(),
     val recent: List<ActivityDto> = emptyList(),
+    /** Finished recordings the server has not scored yet, newest first. Shown at
+     *  the top of the list straight away, from the phone's own figures. */
+    val pending: List<PendingActivity> = emptyList(),
     val loadingRecent: Boolean = false,
     val error: String? = null,
     val saving: Boolean = false,
 ) {
     val recording: Boolean get() = session != null
+    val paused: Boolean get() = session?.paused == true
+    val pointTotal: Int get() = segments.sumOf { it.size }
     /** Distance over *moving* time, matching how the server reports average speed. */
     val avgSpeedMps: Float
         get() = if (movingMs > 0) (distanceM / (movingMs / 1000.0)).toFloat() else 0f
@@ -73,6 +81,7 @@ class RecordViewModel @Inject constructor(
     private val prefs: UserPreferences,
     private val db: TrackingDatabase,
     private val api: RoamlyApi,
+    private val pendingStore: PendingActivityStore,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(RecordUiState())
@@ -80,6 +89,8 @@ class RecordViewModel @Inject constructor(
 
     private var pointsJob: Job? = null
     private var tickJob: Job? = null
+    private var pollJob: Job? = null
+    private var watchingId: String? = null
 
     // Fold state for the live accumulation.
     private var cursorId = 0L
@@ -96,7 +107,23 @@ class RecordViewModel @Inject constructor(
             // launch rather than being lost with the UI that started it.
             prefs.activitySession.collectLatest { session ->
                 _state.update { it.copy(session = session) }
-                if (session != null) startWatching(session) else stopWatching()
+                if (session == null) { stopWatching(); watchingId = null }
+                // A pause or resume is the same recording: keep the fold (and the
+                // line drawn so far), only the clock changes.
+                else if (session.id != watchingId) { watchingId = session.id; startWatching(session) }
+            }
+        }
+        viewModelScope.launch {
+            pendingStore.items.collect { items ->
+                _state.update { it.copy(pending = items) }
+                // While a save is in flight, check back until the server has it.
+                if (items.isEmpty()) { pollJob?.cancel(); pollJob = null }
+                else if (pollJob?.isActive != true) pollJob = viewModelScope.launch {
+                    while (isActive) {
+                        kotlinx.coroutines.delay(POLL_MS)
+                        loadRecent()
+                    }
+                }
             }
         }
         loadRecent()
@@ -118,7 +145,7 @@ class RecordViewModel @Inject constructor(
         resetFold(session)
         _state.update {
             it.copy(distanceM = 0.0, maxSpeedMps = 0f, movingMs = 0L, gpsAccuracyM = null,
-                    pointCount = 0, track = emptyList(), currentSpeedMps = null)
+                    pointCount = 0, segments = emptyList(), currentSpeedMps = null)
         }
 
         pointsJob = viewModelScope.launch {
@@ -133,11 +160,10 @@ class RecordViewModel @Inject constructor(
         }
         // The clock has to run even when no fix lands, or a stationary minute at a
         // junction looks like the recording froze.
+        // Recorded time only: it stands still while paused.
         tickJob = viewModelScope.launch {
             while (isActive) {
-                _state.update {
-                    it.copy(elapsedMs = System.currentTimeMillis() - session.startedAtMs)
-                }
+                _state.update { it.copy(elapsedMs = it.session?.activeMs() ?: 0L) }
                 kotlinx.coroutines.delay(1_000L)
             }
         }
@@ -155,12 +181,23 @@ class RecordViewModel @Inject constructor(
         var distance = _state.value.distanceM
         var maxSpeed = _state.value.maxSpeedMps
         var moving = _state.value.movingMs
-        val added = ArrayList<TrackPoint>()
+        // New line pieces this round. A pause (or a minute-long signal gap) starts a
+        // new stretch, so the map never draws a chord across it.
+        val pieces = mutableListOf(mutableListOf<TrackPoint>())
+        var firstIsNew = false
         var latest: Float? = _state.value.currentSpeedMps
         var acc: Float? = _state.value.gpsAccuracyM
 
         for (p in rows) {
             cursorId = maxOf(cursorId, p.id)
+            if (lastTs != 0L && p.t - lastTs > MAX_MOVING_GAP_MS) {
+                kalman = KalmanFilter2D(sport.processNoise)
+                lastEst = null
+                lastDrawn = null
+                recentSpeeds.clear()
+                if (pieces.size == 1 && pieces[0].isEmpty()) firstIsNew = true
+                else if (pieces.last().isNotEmpty()) pieces += mutableListOf<TrackPoint>()
+            }
             val est = kalman.update(p.t, p.lat, p.lon, p.acc)
             // Doppler is the honest "am I moving" signal: it stays ~0 standing still
             // even while the position wanders. Without it (rare at HIGH), fall back
@@ -193,13 +230,18 @@ class RecordViewModel @Inject constructor(
             val far = ld == null || FloatArray(1).also {
                 Location.distanceBetween(ld.lat, ld.lng, tp.lat, tp.lng, it)
             }[0] >= DRAW_MIN_SPACING_M
-            if (far) { added += tp; lastDrawn = tp }
+            if (far) { pieces.last() += tp; lastDrawn = tp }
         }
 
         _state.update {
+            val segs = it.segments.toMutableList()
+            pieces.forEachIndexed { i, piece ->
+                if (piece.isEmpty()) return@forEachIndexed
+                if (i == 0 && !firstIsNew && segs.isNotEmpty()) segs[segs.lastIndex] = segs.last() + piece
+                else segs += piece.toList()
+            }
             it.copy(distanceM = distance, maxSpeedMps = maxSpeed, movingMs = moving,
-                    pointCount = it.pointCount + rows.size,
-                    track = if (added.isEmpty()) it.track else it.track + added,
+                    pointCount = it.pointCount + rows.size, segments = segs,
                     currentSpeedMps = latest, gpsAccuracyM = acc)
         }
     }
@@ -216,15 +258,46 @@ class RecordViewModel @Inject constructor(
         }
     }
 
-    fun stop() {
+    /**
+     * Stop and save. The phone's own figures and line go into [PendingActivityStore]
+     * first, so the overview [onSaved] opens — and the list behind it — show the
+     * activity immediately, long before the queued upload has been scored.
+     */
+    fun stop(onSaved: (clientId: String) -> Unit = {}) {
         viewModelScope.launch {
+            val st = _state.value
+            val session = st.session ?: return@launch
             _state.update { it.copy(saving = true) }
+            val endMs = session.pausedAtMs ?: System.currentTimeMillis()
+            pendingStore.add(PendingActivity(
+                clientId = session.id, kind = session.kind,
+                startMs = session.startedAtMs, endMs = endMs,
+                distanceM = st.distanceM, movingMs = st.movingMs,
+                activeMs = session.activeMs(endMs), maxSpeedMps = st.maxSpeedMps,
+                segments = thinForSnapshot(st.segments),
+            ))
             ActivityCoordinator.stop(context, prefs)
             _state.update { it.copy(saving = false) }
-            // The save is queued, not immediate, so give the list a moment before
-            // asking for it — and it refreshes again whenever the screen is reopened.
-            loadRecent()
+            onSaved(session.id)
         }
+    }
+
+    fun pause() {
+        viewModelScope.launch { ActivityCoordinator.pause(prefs) }
+    }
+
+    /** [keepPath]: fill the paused stretch from normal tracking, or leave a gap. */
+    fun resume(keepPath: Boolean) {
+        viewModelScope.launch { ActivityCoordinator.resume(context, prefs, keepPath) }
+    }
+
+    /** At most [SNAPSHOT_POINTS] vertices across all stretches, for the stored snapshot. */
+    private fun thinForSnapshot(segs: List<List<TrackPoint>>): List<List<List<Double>>> {
+        val total = segs.sumOf { it.size }
+        val step = ((total + SNAPSHOT_POINTS - 1) / SNAPSHOT_POINTS).coerceAtLeast(1)
+        return segs.map { seg ->
+            seg.filterIndexed { i, _ -> i % step == 0 || i == seg.lastIndex }.map { listOf(it.lat, it.lng) }
+        }.filter { it.size >= 2 }
     }
 
     fun discard() {
@@ -240,7 +313,7 @@ class RecordViewModel @Inject constructor(
                 val resp = api.getActivities(limit = 40)
                 if (resp.isSuccessful) resp.body()?.activities else null
             }.getOrNull()
-            if (rows != null) lastRecent = rows
+            if (rows != null) { lastRecent = rows; pendingStore.pruneAgainst(rows) }
             _state.update { it.copy(recent = rows ?: it.recent, loadingRecent = false) }
         }
     }
@@ -262,5 +335,8 @@ class RecordViewModel @Inject constructor(
         fun clearRecentCache() { lastRecent = emptyList() }
         const val MAX_MOVING_GAP_MS = 60_000L
         const val DRAW_MIN_SPACING_M = 3f
+        const val SNAPSHOT_POINTS = 1500
+        /** How often the list checks back while a save is still being scored. */
+        const val POLL_MS = 8_000L
     }
 }
