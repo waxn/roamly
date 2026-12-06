@@ -5,8 +5,8 @@
   "start_url": "/map/",
   "scope": "/",
   "display": "standalone",
-  "background_color": "#0f1117",
-  "theme_color": "#0f1117",
+  "background_color": "#14160f",
+  "theme_color": "#14160f",
   "icons": [
     {
       "src": "/static/tracker/icon-192.png",

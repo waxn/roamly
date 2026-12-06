@@ -180,7 +180,9 @@ window.__RLY_LAYOUT__ = '{{ LAYOUT|default:"classic" }}';
         else setTimeout(contrastGuard, 0);
         var barFor = byId(REG.palette, app.palette);
         if (barFor && barFor.swatch && barFor.swatch[0]) document.addEventListener('DOMContentLoaded', function () {
-            var m = document.querySelector('meta[name="theme-color"]'); if (m) m.content = barFor.swatch[0];
+            // swatch[0] is the palette's dark ground; the computed --bg is right
+            // in the light theme too.
+            var m = document.querySelector('meta[name="theme-color"]'); if (m) m.content = getComputedStyle(de).getPropertyValue('--bg').trim() || barFor.swatch[0];
         });
     }
 

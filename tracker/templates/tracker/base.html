@@ -269,7 +269,10 @@
         (function() {
             const theme = localStorage.getItem('roamly_theme') || 'dark';
             document.documentElement.setAttribute('data-theme', theme);
-            document.querySelector('meta[name="theme-color"]').content = theme === 'light' ? '#f2efe4' : '#14160f';
+            // The browser bar takes the page's own background, so a palette
+            // (and its light variant) colours it too, not just Field Journal.
+            const bg = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim();
+            document.querySelector('meta[name="theme-color"]').content = bg || (theme === 'light' ? '#f2efe4' : '#14160f');
         })();
 
         // Nav dropdowns (Data + user menu)
