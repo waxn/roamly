@@ -1304,25 +1304,35 @@ function uploadPhotos(input) {
     const fd = new FormData();
     Array.from(input.files).forEach(f=>fd.append('photos', f));
     const el = document.getElementById('j-photos');
-    el.insertAdjacentHTML('afterbegin', '<div class="j-photo" style="display:flex;align-items:center;justify-content:center"><span class="spinner"></span></div>');
-    fetch(`/api/journals/${currentDate}/photos/`, {
-        method:'POST', headers:{'X-CSRFToken':csrfToken}, body: fd
-    }).then(r=>r.json()).then(()=>{
+    el.insertAdjacentHTML('afterbegin', '<div class="j-photo j-photo-uploading" style="display:flex;align-items:center;justify-content:center"><span class="spinner"></span></div>');
+    // A failed upload used to leave the spinner tile up forever; now the
+    // tile goes, the error is toasted, and the list is re-read either way.
+    roamlyFetch(`/api/journals/${currentDate}/photos/`, {
+        method:'POST', body: fd, errorMessage: "Couldn't upload the photo"
+    }).catch(()=>{}).finally(()=>{
         input.value = '';
-        // reload entry photos
-        fetch(`/api/journals/${currentDate}/`).then(r=>r.json()).then(data=>renderPhotos(data.entry.photos||[]));
+        reloadPhotos();
     });
 }
+function reloadPhotos() {
+    const day = currentDate;
+    return roamlyFetch(`/api/journals/${day}/`, {errorMessage: "Couldn't reload the photos"})
+        .then(data=>{ if (day === currentDate) renderPhotos(data.entry.photos||[]); })
+        .catch(()=>{ document.querySelectorAll('#j-photos .j-photo-uploading').forEach(t=>t.remove()); });
+}
 function deletePhoto(id) {
-    fetch(`/api/journals/photos/${id}/delete/`, {method:'POST', headers:{'X-CSRFToken':csrfToken}})
-        .then(()=>fetch(`/api/journals/${currentDate}/`).then(r=>r.json()).then(data=>renderPhotos(data.entry.photos||[])));
+    roamlyFetch(`/api/journals/photos/${id}/delete/`, {method:'POST', errorMessage: "Couldn't remove the photo"})
+        .then(reloadPhotos).catch(()=>{});
 }
 
 async function deleteEntry() {
     if (!await roamlyConfirm('Delete this journal entry? This cannot be undone.', {danger:true})) return;
     clearTimeout(saveTimer); dirty = false;      // or the pending autosave recreates it
-    fetch(`/api/journals/${currentDate}/delete/`, {method:'POST', headers:{'X-CSRFToken':csrfToken}})
-        .then(()=>{ document.getElementById('j-modal-overlay').classList.remove('open'); document.body.style.overflow=''; loadMonth(); loadRecent(); loadStats(); });
+    // Close and refresh only once the server confirms the delete; on a failure
+    // the entry stays open (with the error toasted) instead of looking deleted.
+    roamlyFetch(`/api/journals/${currentDate}/delete/`, {method:'POST', errorMessage: "Couldn't delete the entry"})
+        .then(()=>{ document.getElementById('j-modal-overlay').classList.remove('open'); document.body.style.overflow=''; loadMonth(); loadRecent(); loadStats(); })
+        .catch(()=>{});
 }
 
 // ── Day map ──
