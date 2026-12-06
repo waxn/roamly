@@ -1902,7 +1902,7 @@ map.on('click', 'celltower-layer', e => {
         ${t.best_dbm} to ${t.worst_dbm} dBm<br>
         ${seen(t.first_seen)} – ${seen(t.last_seen)}<br>
         ${place}<br>
-        <a href="#" id="cell-isolate">show this tower's readings</a>`);
+        <button type="button" class="rly-linkbtn" id="cell-isolate">Show this tower's readings</button>`);
     // Filters the already-loaded dense source rather than asking the server
     // again — which is also what links the sparse layer to the dense one.
     setTimeout(() => {

@@ -457,7 +457,7 @@ async function loadPlaces() {
     } catch (e) {
         grid.removeAttribute('aria-busy');
         empty.style.display = 'none';
-        grid.innerHTML = '<div class="card place-empty" style="color:var(--danger);grid-column:1/-1;">Failed to load places. <a href="#" onclick="loadPlaces();return false;">Retry</a></div>';
+        grid.innerHTML = '<div class="card place-empty" style="color:var(--danger);grid-column:1/-1;">Failed to load places. <button type="button" class="rly-linkbtn" onclick="loadPlaces()">Retry</button></div>';
         return;
     }
     placesCache = data.places || [];

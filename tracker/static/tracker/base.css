@@ -131,6 +131,11 @@
         /* Element specificity, so any link that sets its own colour (.btn,
            nav, chips) keeps it; the hover only touches unclassed links. */
         a { color: var(--link); text-underline-offset: 2px; text-decoration-color: color-mix(in srgb, var(--link) 45%, transparent); }
+        /* An action that reads as an inline link ("Retry"): a real <button>, so it is
+           announced as one and works with Space, instead of <a href="#">. */
+        .rly-linkbtn { background: none; border: 0; padding: 0; margin: 0; font: inherit; cursor: pointer;
+                       color: var(--link); text-decoration: underline; text-underline-offset: 2px;
+                       text-decoration-color: color-mix(in srgb, var(--link) 45%, transparent); }
         a:not([class]):hover { color: var(--link-hover); text-decoration-color: currentColor; }
 
         body {

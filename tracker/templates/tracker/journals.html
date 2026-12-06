@@ -744,7 +744,7 @@ function loadStats() {
     }).catch(()=>{
         const el = document.getElementById('j-stats');
         el.removeAttribute('aria-busy');
-        el.innerHTML = '<div class="j-empty-state" style="color:var(--danger);">Failed to load stats. <a href="#" onclick="loadStats();return false;">Retry</a></div>';
+        el.innerHTML = '<div class="j-empty-state" style="color:var(--danger);">Failed to load stats. <button type="button" class="rly-linkbtn" onclick="loadStats()">Retry</button></div>';
     });
 }
 
@@ -870,7 +870,7 @@ function loadRecent() {
     }).catch(()=>{
         const el = document.getElementById('j-recent');
         el.removeAttribute('aria-busy');
-        el.innerHTML = '<div class="j-empty-state" style="color:var(--danger);">Failed to load entries. <a href="#" onclick="loadRecent();return false;">Retry</a></div>';
+        el.innerHTML = '<div class="j-empty-state" style="color:var(--danger);">Failed to load entries. <button type="button" class="rly-linkbtn" onclick="loadRecent()">Retry</button></div>';
     });
 }
 
@@ -1024,7 +1024,7 @@ function runSearch(q) {
         })
         .catch(()=>{
             searchCount.textContent = '';
-            searchList.innerHTML = '<div class="j-empty-state" style="color:var(--danger);">Search failed. <a href="#" onclick="runSearch(document.getElementById(\'j-search\').value);return false;">Retry</a></div>';
+            searchList.innerHTML = '<div class="j-empty-state" style="color:var(--danger);">Search failed. <button type="button" class="rly-linkbtn" onclick="runSearch(document.getElementById(\'j-search\').value)">Retry</button></div>';
             searchResults.classList.add('active');
             recentCard.style.display = 'none'; miniBox.style.display = 'none'; recapToggle.style.display = 'none';
         });

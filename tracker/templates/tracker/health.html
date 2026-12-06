@@ -450,7 +450,7 @@ function cssVar(name, fallback) {
 }
 
 function errorHtml(msg, retryFn) {
-    return `<div class="h-empty-state" style="color:var(--danger);">${msg} <a href="#" onclick="${retryFn};return false;">Retry</a></div>`;
+    return `<div class="h-empty-state" style="color:var(--danger);">${msg} <button type="button" class="rly-linkbtn" onclick="${retryFn}">Retry</button></div>`;
 }
 
 // Mirrors stats.html's getFilterParams: an explicit start+end date pair wins

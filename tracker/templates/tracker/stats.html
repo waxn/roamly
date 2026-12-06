@@ -462,7 +462,7 @@ function loadStats() {
         .catch(() => {
             document.querySelectorAll('#stats-grid .stat-value').forEach(el => el.textContent = '—');
             document.getElementById('timeline-info').innerHTML =
-                '<span style="color:var(--danger);">Failed to load stats. <a href="#" onclick="loadStats();return false;">Retry</a></span>';
+                '<span style="color:var(--danger);">Failed to load stats. <button type="button" class="rly-linkbtn" onclick="loadStats()">Retry</button></span>';
         });
 
     const distParams = new URLSearchParams(params.toString());
