@@ -6,9 +6,12 @@ checked by importing settings in a fresh interpreter, and the gunicorn config is
 plain Python.
 """
 import os
+import runpy
 import subprocess
 import sys
 from pathlib import Path
+
+import pytest
 
 BASE_DIR = Path(__file__).resolve().parents[2]
 
@@ -48,3 +51,114 @@ def test_settings_accept_postgis_inside_the_image():
 def test_settings_keep_sqlite_for_local_development():
     r = _import_settings()
     assert r.returncode == 0, r.stderr
+
+
+# ── docker/entrypoint.sh ────────────────────────────────────────────────────
+
+ENTRYPOINT = BASE_DIR / 'docker' / 'entrypoint.sh'
+POSTGIS_URL = 'postgis://roamly:pw@db:5432/roamly'
+
+
+def _fake_bin(tmp_path, fail_migrate=False):
+    """A PATH directory whose `python` and `gunicorn` only log their arguments."""
+    bin_dir = tmp_path / 'bin'
+    bin_dir.mkdir()
+    log = tmp_path / 'calls.log'
+    python = '#!/bin/sh\necho "python $*" >> "$CALLS"\n'
+    if fail_migrate:
+        python += 'case "$*" in *migrate*) exit 3 ;; esac\n'
+    (bin_dir / 'python').write_text(python)
+    (bin_dir / 'gunicorn').write_text('#!/bin/sh\necho "gunicorn $*" >> "$CALLS"\n')
+    for f in bin_dir.iterdir():
+        f.chmod(0o755)
+    return bin_dir, log
+
+
+def _run_entrypoint(tmp_path, *args, fail_migrate=False, **env):
+    bin_dir, log = _fake_bin(tmp_path, fail_migrate)
+    r = subprocess.run(
+        ['/bin/sh', str(ENTRYPOINT), *args], cwd=tmp_path,
+        env=_clean_env(PATH=f'{bin_dir}:/usr/bin:/bin', CALLS=str(log), **env),
+        capture_output=True, text=True, timeout=30,
+    )
+    calls = log.read_text().splitlines() if log.exists() else []
+    return r, calls
+
+
+def test_entrypoint_refuses_to_start_without_a_database_url(tmp_path):
+    r, calls = _run_entrypoint(tmp_path, 'gunicorn')
+    assert r.returncode == 64
+    assert 'docs/upgrading.md' in r.stderr
+    assert calls == []
+
+
+def test_entrypoint_refuses_a_sqlite_database_url(tmp_path):
+    r, calls = _run_entrypoint(tmp_path, 'gunicorn', DATABASE_URL='sqlite:////app/db.sqlite3')
+    assert r.returncode == 64
+    assert calls == []
+
+
+def test_entrypoint_migrates_and_collects_static_before_gunicorn(tmp_path):
+    r, calls = _run_entrypoint(tmp_path, 'gunicorn', '--config', 'x.py', 'roamly.wsgi:application',
+                               DATABASE_URL=POSTGIS_URL)
+    assert r.returncode == 0, r.stderr
+    manage = str(BASE_DIR / 'manage.py')
+    assert calls == [
+        f'python {manage} migrate --noinput',
+        f'python {manage} collectstatic --noinput',
+        'gunicorn --config x.py roamly.wsgi:application',
+    ]
+
+
+def test_entrypoint_does_not_start_gunicorn_when_migrate_fails(tmp_path):
+    r, calls = _run_entrypoint(tmp_path, 'gunicorn', DATABASE_URL=POSTGIS_URL, fail_migrate=True)
+    assert r.returncode == 3
+    assert not any(c.startswith('gunicorn') for c in calls)
+
+
+def test_entrypoint_skip_migrate(tmp_path):
+    r, calls = _run_entrypoint(tmp_path, 'gunicorn', DATABASE_URL=POSTGIS_URL, ROAMLY_SKIP_MIGRATE='1')
+    assert r.returncode == 0, r.stderr
+    assert calls == ['gunicorn ']
+
+
+def test_entrypoint_passes_other_commands_through_untouched(tmp_path):
+    # An older compose file's `command: sh -c "migrate && ... && gunicorn"`
+    # must keep working exactly as before, without a second migrate.
+    r, calls = _run_entrypoint(tmp_path, 'sh', '-c', 'echo hi "$0"', 'there',
+                               DATABASE_URL='postgres://u:p@db/roamly')
+    assert r.returncode == 0, r.stderr
+    assert r.stdout == 'hi there\n'
+    assert calls == []
+
+
+# ── docker/gunicorn.conf.py ─────────────────────────────────────────────────
+
+def _gunicorn_conf(monkeypatch, **env):
+    for name in ('WEB_WORKERS', 'WEB_THREADS'):
+        monkeypatch.delenv(name, raising=False)
+    for name, value in env.items():
+        monkeypatch.setenv(name, value)
+    return runpy.run_path(str(BASE_DIR / 'docker' / 'gunicorn.conf.py'))
+
+
+def test_gunicorn_conf_matches_the_old_compose_command(monkeypatch):
+    conf = _gunicorn_conf(monkeypatch)
+    assert conf['bind'] == '0.0.0.0:8000'
+    assert conf['worker_class'] == 'gthread'
+    assert (conf['workers'], conf['threads']) == (3, 8)
+    assert (conf['timeout'], conf['graceful_timeout']) == (120, 30)
+    assert (conf['max_requests'], conf['max_requests_jitter']) == (10000, 500)
+    assert conf['preload_app'] is False
+
+
+def test_gunicorn_conf_reads_the_worker_counts(monkeypatch):
+    conf = _gunicorn_conf(monkeypatch, WEB_WORKERS='1', WEB_THREADS=' 4 ')
+    assert (conf['workers'], conf['threads']) == (1, 4)
+
+
+def test_gunicorn_conf_rejects_a_bad_worker_count(monkeypatch):
+    with pytest.raises(SystemExit, match='WEB_WORKERS'):
+        _gunicorn_conf(monkeypatch, WEB_WORKERS='three')
+    with pytest.raises(SystemExit, match='WEB_THREADS'):
+        _gunicorn_conf(monkeypatch, WEB_THREADS='0')
