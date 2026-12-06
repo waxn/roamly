@@ -705,8 +705,11 @@ class LocationTrackingService : Service() {
                 // A live session hands capture to the recorder rather than touching
                 // the user's preferences — which is why stopping restores nothing:
                 // clearing the session *is* the restore.
+                // A paused session is "not recording": all-day capture runs as if
+                // no workout were in progress until it is resumed. The cap counts
+                // recorded time only, so a pause of any length can still resume.
                 val act = activity?.takeIf {
-                    System.currentTimeMillis() - it.startedAtMs < ACTIVITY_MAX_MS
+                    !it.paused && it.activeMs() < ACTIVITY_MAX_MS
                 }
                 TrackingConfig(
                     intervalMs = interval.coerceIn(5, 120) * 1000L,
@@ -1254,7 +1257,7 @@ class LocationTrackingService : Service() {
                 // never re-evaluate its own age.
                 val act = currentConfig?.activity
                 if (act != null) {
-                    if (System.currentTimeMillis() - act.startedAtMs >= ACTIVITY_MAX_MS) {
+                    if (act.activeMs() >= ACTIVITY_MAX_MS) {
                         Log.w(TAG, "Recording exceeded ${ACTIVITY_MAX_MS}ms — auto-stopping")
                         runCatching { ActivityCoordinator.stop(applicationContext, prefs) }
                     } else if (screenOn && recorder.active) {
@@ -1567,8 +1570,7 @@ class LocationTrackingService : Service() {
         if (isPaused) return "Tracking is paused$warn"
         if (handoffPaused) return "Roamly Tracker is recording — phone GPS resting$warn"
         currentConfig?.activity?.let { act ->
-            val mins = ((System.currentTimeMillis() - act.startedAtMs) / 60_000L)
-                .coerceAtLeast(0)
+            val mins = (act.activeMs() / 60_000L).coerceAtLeast(0)
             val gps = recorder.lastAccuracyM?.let { " · GPS ±${it.toInt()}m" }
                 ?: " · waiting for GPS"
             return "Recording ${act.kind} · ${mins}m$gps$warn"

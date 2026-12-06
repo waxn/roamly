@@ -17,13 +17,48 @@ import javax.inject.Singleton
 
 private val Context.dataStore by preferencesDataStore(name = "roamly_prefs")
 
+/** A finished pause in a recording: the recorder was off from [startMs] to
+ *  [endMs]. [keep] asks the server to fill that stretch from normal tracking
+ *  (which ran while paused); otherwise it is left as a gap. */
+data class ActivityPause(val startMs: Long, val endMs: Long, val keep: Boolean)
+
 /** An in-progress activity recording. [id] is the phone-minted client id the
- *  server dedupes the eventual save on. */
+ *  server dedupes the eventual save on.
+ *
+ *  While [pausedAtMs] is set the recording is paused: the recorder is off and
+ *  normal all-day tracking runs, for as long as it takes — the session lives in
+ *  DataStore, so a paused activity survives the app being closed or killed. */
 data class ActivitySession(
     val id: String,
     val startedAtMs: Long,
     val kind: String,
-)
+    val pausedAtMs: Long? = null,
+    val pauses: List<ActivityPause> = emptyList(),
+) {
+    val paused: Boolean get() = pausedAtMs != null
+
+    /** Recorded (unpaused) time so far — what the 12-hour cap and the clock use. */
+    fun activeMs(now: Long = System.currentTimeMillis()): Long {
+        val until = pausedAtMs ?: now
+        return (until - startedAtMs - pauses.sumOf { (it.endMs - it.startMs).coerceAtLeast(0L) })
+            .coerceAtLeast(0L)
+    }
+
+    /** Time since the last resume (or the start): how long the current stretch has run. */
+    val resumedAtMs: Long get() = pauses.maxOfOrNull { it.endMs } ?: startedAtMs
+}
+
+/** `start:end:k;…` — compact and with no JSON dependency in the prefs layer. */
+internal fun encodePauses(p: List<ActivityPause>): String =
+    p.joinToString(";") { "${it.startMs}:${it.endMs}:${if (it.keep) 1 else 0}" }
+
+internal fun decodePauses(s: String?): List<ActivityPause> =
+    s.orEmpty().split(';').mapNotNull { part ->
+        val f = part.split(':')
+        val a = f.getOrNull(0)?.toLongOrNull() ?: return@mapNotNull null
+        val b = f.getOrNull(1)?.toLongOrNull() ?: return@mapNotNull null
+        if (b > a) ActivityPause(a, b, f.getOrNull(2) == "1") else null
+    }
 
 @Singleton
 class UserPreferences @Inject constructor(
@@ -102,6 +137,8 @@ class UserPreferences @Inject constructor(
         private val KEY_ACTIVITY_ID            = stringPreferencesKey("activity_id")
         private val KEY_ACTIVITY_STARTED_AT    = longPreferencesKey("activity_started_at")
         private val KEY_ACTIVITY_KIND          = stringPreferencesKey("activity_kind")
+        private val KEY_ACTIVITY_PAUSED_AT     = longPreferencesKey("activity_paused_at")
+        private val KEY_ACTIVITY_PAUSES        = stringPreferencesKey("activity_pauses")
 
         // The evening "what did you do today?" reminder (notes/QuickNoteReminder).
         // Per device; on by default, since the reminder is the point of the feature.
@@ -211,7 +248,11 @@ class UserPreferences @Inject constructor(
         val id = p[KEY_ACTIVITY_ID] ?: ""
         val startedAt = p[KEY_ACTIVITY_STARTED_AT] ?: 0L
         if (id.isBlank() || startedAt <= 0L) null
-        else ActivitySession(id, startedAt, p[KEY_ACTIVITY_KIND] ?: "other")
+        else ActivitySession(
+            id, startedAt, p[KEY_ACTIVITY_KIND] ?: "other",
+            pausedAtMs = p[KEY_ACTIVITY_PAUSED_AT]?.takeIf { it > 0L },
+            pauses = decodePauses(p[KEY_ACTIVITY_PAUSES]),
+        )
     }
 
     // ── Last sync result ───────────────────────────────────────────────────
@@ -396,6 +437,27 @@ class UserPreferences @Inject constructor(
             it[KEY_ACTIVITY_ID] = id
             it[KEY_ACTIVITY_KIND] = kind
             it[KEY_ACTIVITY_STARTED_AT] = startedAtMs
+            it.remove(KEY_ACTIVITY_PAUSED_AT)
+            it.remove(KEY_ACTIVITY_PAUSES)
+        }
+    }
+
+    /** Pause the recording at [atMs]. No-op if nothing is recording or it is already paused. */
+    suspend fun pauseActivity(atMs: Long) {
+        context.dataStore.edit {
+            if (it[KEY_ACTIVITY_ID].isNullOrBlank() || (it[KEY_ACTIVITY_PAUSED_AT] ?: 0L) > 0L) return@edit
+            it[KEY_ACTIVITY_PAUSED_AT] = atMs
+        }
+    }
+
+    /** Resume: the pause becomes a finished one, kept or dropped. One atomic edit. */
+    suspend fun resumeActivity(atMs: Long, keep: Boolean) {
+        context.dataStore.edit {
+            val from = it[KEY_ACTIVITY_PAUSED_AT] ?: 0L
+            if (from <= 0L) return@edit
+            val list = decodePauses(it[KEY_ACTIVITY_PAUSES]) + ActivityPause(from, atMs.coerceAtLeast(from + 1), keep)
+            it[KEY_ACTIVITY_PAUSES] = encodePauses(list)
+            it.remove(KEY_ACTIVITY_PAUSED_AT)
         }
     }
 
@@ -405,6 +467,8 @@ class UserPreferences @Inject constructor(
             it.remove(KEY_ACTIVITY_ID)
             it.remove(KEY_ACTIVITY_KIND)
             it.remove(KEY_ACTIVITY_STARTED_AT)
+            it.remove(KEY_ACTIVITY_PAUSED_AT)
+            it.remove(KEY_ACTIVITY_PAUSES)
         }
     }
 

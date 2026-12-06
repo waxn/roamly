@@ -64,9 +64,33 @@ object ActivityCoordinator {
     suspend fun stop(context: Context, prefs: UserPreferences): ActivitySession? {
         val session = prefs.activitySession.first() ?: return null
         prefs.clearActivity()
-        ActivitySaveWorker.enqueue(context, session, System.currentTimeMillis())
+        // Stopped while paused: the activity ends where the pause began. Normal
+        // tracking after that is not part of it (the editor can still extend it).
+        val endedAt = session.pausedAtMs ?: System.currentTimeMillis()
+        ActivitySaveWorker.enqueue(context, session, endedAt)
         Log.i(TAG, "Recording stopped: ${session.kind} (${session.id})")
         return session
+    }
+
+    /**
+     * Pause: the recorder stops and normal all-day tracking takes over, for as long
+     * as the pause lasts (the service maps a paused session to "not recording").
+     * The session stays in DataStore, so a paused activity survives the app being
+     * closed, killed or the phone restarting, and can be resumed whenever.
+     */
+    suspend fun pause(prefs: UserPreferences) {
+        prefs.pauseActivity(System.currentTimeMillis())
+        Log.i(TAG, "Recording paused")
+    }
+
+    /**
+     * Resume. [keepPath] decides what the paused stretch becomes on the server:
+     * filled from normal tracking, or left as a gap.
+     */
+    suspend fun resume(context: Context, prefs: UserPreferences, keepPath: Boolean) {
+        prefs.resumeActivity(System.currentTimeMillis(), keepPath)
+        LocationTrackingService.start(context)
+        Log.i(TAG, "Recording resumed (keep paused path: $keepPath)")
     }
 
     /**
