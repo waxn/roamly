@@ -82,6 +82,9 @@ static void status(Print& out) {
   out.printf("fs: ok=%d low=%d pending=%lu quarantined=%lu corrupt=%lu segs=%lu free=%luK/%luK\n", s.ok, storageLow(s), (unsigned long)s.pending,
                 (unsigned long)s.quarantined, (unsigned long)s.corrupt, (unsigned long)s.segments, (unsigned long)s.freeKb,
                 (unsigned long)s.totalKb);
+  PairState ps = pairState();
+  out.printf("pair: %s %s\n", ps == PAIR_RUNNING ? "running" : ps == PAIR_OK ? "ok" : ps == PAIR_FAIL ? "failed" : "idle",
+             pairMessage());
   out.printf("net: server='%s' paired=%d name='%s' wifi=%u sync running=%d msg='%s' fails=%u unpaired=%d tz='%s' off=%ld\n",
                 cfg.server, isPaired(), cfg.deviceName, cfg.wifiCount, sy.running, sy.msg, sy.fails, sy.unpaired,
                 cfg.tzPosix, (long)cfg.tzOffsetS);
@@ -186,10 +189,13 @@ void consoleExec(String cmd, Print& out) {
     }
     out.printf("server = '%s'\n", cfg.server);
   } else if (head == "pair") {
+    // Runs in the network task; waiting here would stall the main loop (and,
+    // from the Bluetooth console, the link) for the whole Wi-Fi + HTTPS round.
     arg.toUpperCase();
+    if (pairState() == PAIR_RUNNING) { out.println("pairing already running; see 'status'"); return; }
     netStartPair(arg.c_str());
-    while (pairState() == PAIR_RUNNING) delay(100);
-    out.printf("pair: %s\n", pairMessage());
+    if (pairState() == PAIR_RUNNING) out.println("pairing started; 'status' shows the result");
+    else out.printf("pair: %s\n", pairMessage());
   } else if (head == "unpair") {
     cfg.apiKey[0] = 0;
     settingsSave();
@@ -199,9 +205,9 @@ void consoleExec(String cmd, Print& out) {
     else if (arg == "forget") { bleForgetPhones(); out.println("all phones forgotten"); }
     else out.println("ble pair | ble forget");
   } else if (head == "sync") {
+    if (syncStatus().running) { out.println("a sync is already running; see 'status'"); return; }
     if (!netStartSync(true)) { out.printf("can't: %s\n", syncStatus().msg); return; }
-    while (syncStatus().running) { delay(200); }
-    out.printf("sync: %s (ok=%d sent=%lu)\n", syncStatus().msg, syncStatus().lastOk, (unsigned long)syncStatus().sent);
+    out.println("sync started; 'status' shows progress (net: ... msg=)");
   } else if (head == "dump") storageDump(Serial, arg.length() ? arg.toInt() : 50);
   else if (head == "trace") {
     if (arg.startsWith("ble")) bleTrace = arg.endsWith("on");
