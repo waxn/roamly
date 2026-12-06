@@ -57,7 +57,7 @@
     transition: all 0.15s; white-space: nowrap;
 }
 .adv-filter-chip:hover { color: var(--text); border-color: var(--text-muted); }
-.adv-filter-chip.active { background: var(--primary); border-color: var(--primary); color: #fff; }
+.adv-filter-chip.active { background: var(--primary); border-color: var(--primary); color: var(--on-primary); }
 
 .adv-filter-select {
     background: var(--bg-input); border: 1px solid var(--border);
@@ -117,7 +117,7 @@
 /* FAB */
 .adv-fab {
     position: fixed; bottom: 2rem; right: 2rem; z-index: 100;
-    background: var(--primary); color: #fff; border: none;
+    background: var(--primary); color: var(--on-primary); border: none;
     border-radius:var(--r-auto, 0); padding: 0.75rem 1.375rem;
     font-family: var(--font-body); font-weight: 700; font-size: 0.9rem;
     cursor: pointer; display: flex; align-items: center; gap: 0.5rem;
@@ -177,7 +177,7 @@
     font-family: var(--font-body); font-weight: 700;
      cursor: pointer;
 }
-.adv-style-btn.active { background: var(--primary); color: #fff; }
+.adv-style-btn.active { background: var(--primary); color: var(--on-primary); }
 .adv-style-btn:not(.active):hover { color: var(--text); background: rgba(255,255,255,0.06); }
 
 #adv-map-info {
@@ -190,7 +190,7 @@
 
 .trip-map-hint {
     position: absolute; top: 16px; left: 50%; transform: translateX(-50%);
-    z-index: 10; background: var(--primary); color: #fff; padding: 7px 16px;
+    z-index: 10; background: var(--primary); color: var(--on-primary); padding: 7px 16px;
     border-radius:var(--r-auto, 0); font-size: 0.8125rem; font-family: var(--font-body);
     font-weight: 600; display: none; pointer-events: none; white-space: nowrap;
     box-shadow: 0 4px 16px rgba(59,130,246,0.4);
@@ -336,7 +336,7 @@
 /* Members */
 .member-item { display: flex; align-items: center; gap: 0.5rem; padding: 0.25rem 0; font-size: 0.8125rem; }
 .member-avatar {
-    width: 28px; height: 28px; border-radius: 50%; background: var(--primary); color: #fff;
+    width: 28px; height: 28px; border-radius: 50%; background: var(--primary); color: var(--on-primary);
     font-size: 0.75rem; font-weight: 700; display: flex; align-items: center;
     justify-content: center; flex-shrink: 0; overflow: hidden;
 }
@@ -418,7 +418,7 @@
 }
 .add-comment-row input:focus { border-color: var(--primary); }
 .add-comment-row button {
-    background: var(--primary); color: #fff; border: none; border-radius:var(--r-auto, 0);
+    background: var(--primary); color: var(--on-primary); border: none; border-radius:var(--r-auto, 0);
     padding: 0.25rem 0.75rem; font-family: var(--font-body); font-size: 0.75rem; cursor: pointer;
 }
 

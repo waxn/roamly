@@ -19,7 +19,7 @@
             --bg: #14160f; --bg-card: #1b1e15; --bg-elevated: #23271c; --bg-input: #1e2118;
             --border: #30352a; --border-bright: rgba(232,118,61,0.55);
             --text: #e9e5d8; --text-muted: #a9a794; --text-dim: #706e5d;
-            --primary: #e8763d; --primary-soft: rgba(232,118,61,0.13); --primary-hover: #f2884e;
+            --primary: #e8763d; --on-primary: #14160f; --primary-soft: rgba(232,118,61,0.13); --primary-hover: #f2884e;
             --font-display: 'Fraunces', Georgia, serif;
             --font-body: 'IBM Plex Sans', system-ui, -apple-system, sans-serif;
         }
@@ -34,7 +34,7 @@
         .circle-name { font-family: var(--font-display); font-size: 1.5rem; font-weight: 700; text-align: center; line-height: 1.15; margin-bottom: 0.5rem; }
         .lede { text-align: center; color: var(--text-muted); font-size: 0.9rem; line-height: 1.5; margin-bottom: 1.75rem; }
         .btn { display: block; width: 100%; padding: 0.8rem; text-align: center; text-decoration: none; font-size: 0.9rem; font-weight: 700; border: 1px solid var(--border); color: var(--text); background: var(--bg-input); margin-bottom: 0.6rem; }
-        .btn.primary { background: var(--primary); border-color: var(--primary); color: #fff; }
+        .btn.primary { background: var(--primary); border-color: var(--primary); color: var(--on-primary); }
         .btn.primary:hover { background: var(--primary-hover); }
         .btn:hover { border-color: var(--border-bright); }
         .btn-plain { background: none; border: 1px solid var(--border); font-family: inherit; cursor: pointer; }

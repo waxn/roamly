@@ -175,9 +175,12 @@ window.__RLY_LAYOUT__ = '{{ LAYOUT|default:"classic" }}';
         document.addEventListener('pointerover', hover, true);
         document.addEventListener('pointerout', hover, true);
     }
+    // The guard runs for the default look too: Field Journal's --on-primary is
+    // dark ink (white on its orange is 2.96:1), so any white-on-primary control a
+    // page still paints inline gets re-inked.
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function () { setTimeout(contrastGuard, 0); });
+    else setTimeout(contrastGuard, 0);
     if (custom) {
-        if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function () { setTimeout(contrastGuard, 0); });
-        else setTimeout(contrastGuard, 0);
         var barFor = byId(REG.palette, app.palette);
         if (barFor && barFor.swatch && barFor.swatch[0]) document.addEventListener('DOMContentLoaded', function () {
             // swatch[0] is the palette's dark ground; the computed --bg is right

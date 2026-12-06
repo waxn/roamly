@@ -183,7 +183,7 @@
     overflow-wrap: anywhere;
     transition: background 0.12s, color 0.12s;
 }
-.style-btn.active { background: var(--primary); color: #fff; }
+.style-btn.active { background: var(--primary); color: var(--on-primary); }
 .style-btn:not(.active):hover { color: var(--text); }
 .sidebar-label-note { font-weight: 600; letter-spacing: 0.04em; text-transform: none; color: var(--primary); }
 
@@ -245,7 +245,7 @@
     transition: background 0.12s, color 0.12s, border-color 0.12s;
 }
 .tp-chip:hover:not(.active) { color: var(--text); border-color: var(--text-muted); }
-.tp-chip.active { background: var(--primary); border-color: var(--primary); color: #fff; }
+.tp-chip.active { background: var(--primary); border-color: var(--primary); color: var(--on-primary); }
 #transport-toggle { gap: 8px; }
 #transport-toggle .tool-btn-badge { margin-left: auto; }
 #transport-toggle .group-chev { margin: 0 1px 0 0; }
@@ -499,7 +499,7 @@
 .dn-status.error { color: var(--danger, #d4553f); }
 .dn-save {
     background: var(--primary);
-    color: #fff;
+    color: var(--on-primary);
     border: 1px solid var(--primary);
     border-radius: var(--r-auto, 0);
     padding: 5px 14px;
@@ -851,7 +851,7 @@
     font-family: var(--font-body); font-weight: 700;
 }
 .replay-panel button.rp-btn {
-    border: 1px solid var(--border); background: var(--primary); color: #fff;
+    border: 1px solid var(--border); background: var(--primary); color: var(--on-primary);
     border-radius:var(--r-auto, 0); font-size: 0.75rem;
     font-family: var(--font-body); font-weight: 700;
      padding: 5px 12px; cursor: pointer;
@@ -1003,7 +1003,7 @@
 }
 .map-addplace-actions .btn-save {
     background: var(--primary);
-    color: #fff;
+    color: var(--on-primary);
     border-color: var(--primary);
 }
 .map-addplace-actions .btn-save:disabled { opacity: 0.5; cursor: default; }

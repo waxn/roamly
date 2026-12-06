@@ -15,7 +15,7 @@
            icon. */
         :root {
             --bg: #14160f; --bg-card: #1b1e15; --border: #30352a;
-            --text: #e9e5d8; --text-muted: #a9a794; --primary: #e8763d;
+            --text: #e9e5d8; --text-muted: #a9a794; --primary: #e8763d; --on-primary: #14160f;
         }
         * { margin: 0; padding: 0; box-sizing: border-box; }
         body {
@@ -32,7 +32,7 @@
         p { color: var(--text-muted); font-size: 0.9rem; line-height: 1.55; margin-bottom: 1.5rem; }
         .btn {
             display: inline-block; padding: 0.7rem 1.4rem; background: var(--primary);
-            color: #fff; border: none; font-size: 0.9rem; font-weight: 700;
+            color: var(--on-primary); border: none; font-size: 0.9rem; font-weight: 700;
             font-family: inherit; cursor: pointer;
         }
         .note { margin-top: 1.25rem; font-size: 0.78rem; color: var(--text-muted); }

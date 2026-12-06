@@ -15,6 +15,7 @@ html[data-palette="jelly"] {
     --primary: #ff4f63;
     --primary-hover: #ff6a7c;
     --primary-soft: rgba(255, 79, 99, 0.16);
+    --on-primary: #091113;   /* white on this coral is 3.2:1 */
     --accent: #ffb627;
     --moss: #7ee04f;
     --map-blue: #3fd3d6;

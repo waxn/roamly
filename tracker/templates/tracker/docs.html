@@ -24,7 +24,7 @@
             --border: #30352a; --border-strong: #474d3b;
             --border-bright: rgba(232,118,61,0.55); --border-subtle: #262a20;
             --text: #e9e5d8; --text-muted: #a9a794; --text-dim: #706e5d;
-            --primary: #e8763d; --primary-soft: rgba(232,118,61,0.13); --primary-hover: #f2884e;
+            --primary: #e8763d; --on-primary: #14160f; --primary-soft: rgba(232,118,61,0.13); --primary-hover: #f2884e;
             --accent: #d0694a; --clay-amber: #cf9a44; --clay-lavender: #a888a0; --clay-sky: #7ba3b8;
             --success: #7ba05b; --warning: #cf9a44; --danger: #d4553f;
             --font-display: 'Fraunces', Georgia, serif;
@@ -162,7 +162,7 @@
 
         .btn-primary {
             background: var(--primary);
-            color: #fff;
+            color: var(--on-primary);
             box-shadow: var(--clay-shadow-btn);
         }
         .btn-primary:hover {
@@ -656,7 +656,7 @@
             font-family: var(--font-display);
             font-size: 0.85rem;
             font-weight: 800;
-            color: #fff;
+            color: var(--on-primary);
             flex-shrink: 0;
             margin-top: 0.05rem;
         }

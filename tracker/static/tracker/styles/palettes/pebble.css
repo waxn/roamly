@@ -46,9 +46,9 @@ html[data-palette="pebble"] {
         --text-muted: #5d5b53;
         --text-dim: #8e8b81;
         --primary: #5f8a53;
-        --primary-hover: #4e7644;
+        --primary-hover: #6d9a61;
         --primary-soft: rgba(95, 138, 83, 0.12);
-        --on-primary: #ffffff;
+        --on-primary: #0b1207;
         --link: #3f6a35;
         --link-hover: #2c4f24;
         --surface-0: #dcdad3;
