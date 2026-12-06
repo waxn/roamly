@@ -65,7 +65,7 @@ class JournalDrafts @Inject constructor(
     fun remove(date: String) = write(date, null)
 
     @Synchronized
-    fun dates(): List<String> = dir.listFiles()?.map { it.name.removeSuffix(".json") }.orEmpty()
+    fun dates(): List<String> = dir.listFiles()?.filter { it.name.endsWith(".json") }?.map { it.name.removeSuffix(".json") }.orEmpty()
 
     @Synchronized
     fun clearAll() {
@@ -78,7 +78,14 @@ class JournalDrafts @Inject constructor(
                 fileFor(date).delete()
             } else {
                 dir.mkdirs()
-                fileFor(date).writeText(gson.toJson(draft))
+                // Write aside, then rename over: a kill mid-write leaves the previous
+                // draft intact instead of a truncated file that no longer parses.
+                val tmp = File(dir, "$date.json.tmp")
+                tmp.writeText(gson.toJson(draft))
+                if (!tmp.renameTo(fileFor(date))) {
+                    tmp.delete()
+                    error("rename failed")
+                }
             }
         }.onFailure { Log.w(TAG, "Could not write draft for $date", it) }
     }
