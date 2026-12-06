@@ -62,7 +62,6 @@ class ActivityRecorder(
     private val lock = Any()
     private val buffer = ArrayList<ActivityPoint>()
     private var lastFlushAtElapsedMs = 0L
-    private val writeMutex = Mutex()
     private val rejectedSinceFlush = java.util.concurrent.atomic.AtomicInteger(0)
 
     val active: Boolean get() = session != null
@@ -146,12 +145,13 @@ class ActivityRecorder(
         rejectedSinceFlush.getAndSet(0).takeIf { it > 0 }?.let {
             CaptureStats.bump(CaptureStats.Counter.ACTIVITY_REJECTED, it)
         }
-        writeMutex.withLock {
+        WRITE_LOCK.withLock {
             val batch = synchronized(lock) {
                 lastFlushAtElapsedMs = SystemClock.elapsedRealtime()
                 if (buffer.isEmpty()) return
                 ArrayList(buffer).also { buffer.clear() }
-            }
+            }.filter { it.activityId !in discarded }
+            if (batch.isEmpty()) return
             runCatching { dao.insertAll(batch) }
                 .onFailure { e ->
                     Log.e(TAG, "Failed to write ${batch.size} recorded fixes", e)
@@ -162,6 +162,25 @@ class ActivityRecorder(
     }
 
     companion object {
+        /** Held for every write of recorded rows. Process-wide so a discard can
+         *  wait out a flush already in flight before it deletes. */
+        val WRITE_LOCK = Mutex()
+
+        /** Recordings the user discarded: rows still buffered for them are dropped
+         *  at flush instead of landing after the delete as orphans (which
+         *  ActivityRecovery would then try to upload). */
+        private val discarded: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+
+        /**
+         * Delete a recording's rows for good. Marks [id] discarded first, so a
+         * buffered batch is dropped rather than written, then deletes under
+         * [WRITE_LOCK], so a flush already writing finishes first.
+         */
+        suspend fun discardRows(dao: ActivityPointDao, id: String) {
+            discarded += id
+            WRITE_LOCK.withLock { dao.deleteActivity(id) }
+        }
+
         const val INTERVAL_MS = 1_000L
         /** Screen-off batch window: the chip keeps sampling at 1 Hz, the CPU wakes
          *  about this often to take the batch. */

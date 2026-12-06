@@ -8,7 +8,6 @@ import androidx.work.WorkManager
 import androidx.work.await
 import com.roamly.data.activity.PendingActivity
 import com.roamly.data.activity.PendingActivityStore
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import java.util.UUID
 
@@ -118,10 +117,9 @@ object ActivityCoordinator {
     suspend fun discard(context: Context, prefs: UserPreferences) {
         val session = prefs.activitySession.first() ?: return
         prefs.clearActivity()
-        // Give the service a moment to stop the recorder and write its buffer, so
-        // the delete below catches those rows too rather than leaving orphans.
-        delay(1_500L)
-        TrackingDatabase.getInstance(context).activityPointDao().deleteActivity(session.id)
+        // No settling delay: rows the recorder still buffers for this id are
+        // dropped at flush, and a flush already writing finishes before the delete.
+        ActivityRecorder.discardRows(TrackingDatabase.getInstance(context).activityPointDao(), session.id)
         Log.i(TAG, "Recording discarded: ${session.id}")
     }
 
@@ -138,7 +136,7 @@ object ActivityCoordinator {
     /** Give up on a stopped save: cancel it and delete the recorded track from the phone. */
     suspend fun discardSave(context: Context, store: PendingActivityStore, clientId: String) {
         WorkManager.getInstance(context).cancelUniqueWork(ActivitySaveWorker.uniqueName(clientId)).await()
-        TrackingDatabase.getInstance(context).activityPointDao().deleteActivity(clientId)
+        ActivityRecorder.discardRows(TrackingDatabase.getInstance(context).activityPointDao(), clientId)
         store.remove(clientId)
         Log.i(TAG, "Unsent recording discarded: $clientId")
     }
