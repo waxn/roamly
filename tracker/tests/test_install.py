@@ -17,6 +17,19 @@ import pytest
 BASE_DIR = Path(__file__).resolve().parents[2]
 
 
+def _repo_file(*parts):
+    """A file from the repository, or skip when it is not there.
+
+    .dockerignore keeps `.env.*` and `docker-compose.*.yml` out of the image, so
+    a test run inside the container (TESTING.md) has no .env.example or
+    docker-compose.standby.yml.
+    """
+    path = BASE_DIR.joinpath(*parts)
+    if not path.exists():
+        pytest.skip(f"{path.name} is not in the image's build context")
+    return path.read_text()
+
+
 def _clean_env(**extra):
     """The parent environment minus everything the code under test reads."""
     env = {k: v for k, v in os.environ.items()
@@ -186,7 +199,7 @@ def test_host_lists_ignore_spaces_and_empty_items():
 # parser in the dependencies, so these read it as text, by service block.
 
 def _example():
-    return (BASE_DIR / 'docker-compose.yml.example').read_text()
+    return _repo_file('docker-compose.yml.example')
 
 
 def _service(text, name):
@@ -248,7 +261,7 @@ def test_example_passes_the_new_container_settings_through():
 
 
 def test_standby_override_starts_gunicorn_small_and_still_migrates():
-    standby = (BASE_DIR / 'docker-compose.standby.yml').read_text()
+    standby = _repo_file('docker-compose.standby.yml')
     web = _service(standby, 'web')
     # A gunicorn command: it replaces a base file's own `command:` (3 x 8), and
     # the entrypoint migrates before any command that starts with gunicorn.
@@ -261,7 +274,7 @@ def test_every_env_example_setting_reaches_the_container():
     # The compose file lists the container's variables one by one, so a
     # variable documented in .env.example but missing there silently does
     # nothing.
-    env_example = (BASE_DIR / '.env.example').read_text()
+    env_example = _repo_file('.env.example')
     names = set(re.findall(r'^#? ?([A-Z][A-Z0-9_]+)=', env_example, re.M))
     compose = _example()
     missing = {n for n in names if f'${{{n}' not in compose and f'- {n}=' not in compose}
@@ -269,7 +282,7 @@ def test_every_env_example_setting_reaches_the_container():
 
 
 def test_env_example_offers_no_database_option_that_cannot_work():
-    env_example = (BASE_DIR / '.env.example').read_text()
+    env_example = _repo_file('.env.example')
     assert 'supabase' not in env_example.lower()
     assert '--profile' not in env_example
     # Derived from POSTGRES_PASSWORD unless the operator really means another server.
@@ -282,7 +295,7 @@ EXAMPLE_URL = 'https://raw.githubusercontent.com/waxn/roamly/main/docker-compose
 
 
 def test_readme_quick_start_downloads_the_example_into_an_empty_folder():
-    readme = (BASE_DIR / 'README.md').read_text()
+    readme = _repo_file('README.md')
     assert f'curl -fsSL {EXAMPLE_URL} -o docker-compose.yml' in readme
     assert 'migrations:/app' not in readme
     assert '</content>' not in readme
@@ -304,7 +317,7 @@ def test_docs_page_install_matches_the_example(client):
 
 
 def test_upgrade_guide_covers_every_step_the_install_changes_need():
-    guide = (BASE_DIR / 'docs' / 'upgrading.md').read_text()
+    guide = _repo_file('docs', 'upgrading.md')
     for heading in ('## 0. Before you pull anything', '## 1. Back up',
                     '## 2. SQLite in Docker', '## 3. Installs that run the published image',
                     '## 4. Installs built from a source checkout',
