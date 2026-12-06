@@ -50,6 +50,9 @@
 
 # ── API + payload models (reflected on by Gson) ─────────────────────────────
 -keep class com.roamly.data.api.** { *; }
+# The pending-activity snapshot is stored as Gson JSON on disk: its field names
+# must survive minification and stay the same from one release to the next.
+-keep class com.roamly.data.activity.** { *; }
 
 # ── OkHttp ──────────────────────────────────────────────────────────────────
 -dontwarn okhttp3.**
