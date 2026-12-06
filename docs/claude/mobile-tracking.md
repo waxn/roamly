@@ -60,7 +60,7 @@ Callbacks run on `HandlerThread` ("RoamlyLocCb"). No-fix retries: quick (4s × 3
 2. *START_STICKY + persisted resume* — null-intent recreation reads `prefs.trackingEnabled` and resumes or stops.
 3. *Self-resurrection* — `receiver/RestarterReceiver` (action `com.roamly.RESTART_TRACKING`) restarts service; service broadcasts to it from `onDestroy`/`onTaskRemoved` when torn down while enabled.
 4. *Doze-piercing alarms* — two independent `setExactAndAllowWhileIdle` + `ELAPSED_REALTIME_WAKEUP` alarms (fall back to inexact when exact-alarm permission denied): (a) per-point fix alarm (`scheduleNextFix`, `ACTION_TAKE_FIX`), (b) 15-min liveness heartbeat (`TrackingAlarmReceiver`).
-5. *Boot + app-update* — `receiver/BootReceiver` handles `BOOT_COMPLETED`/`LOCKED_BOOT_COMPLETED`/`MY_PACKAGE_REPLACED`/QUICKBOOT.
+5. *Boot + app-update* — `receiver/BootReceiver` handles `BOOT_COMPLETED`/`MY_PACKAGE_REPLACED`/QUICKBOOT. **Not `LOCKED_BOOT_COMPLETED`, and the receiver is not `directBootAware`** (1.47): before the first unlock the app's DataStore, Room and `RoamlyApp.onCreate`'s reads all sit in credential-encrypted storage, so the locked-boot delivery crashed the process; tracking simply starts at the unlock, when `BOOT_COMPLETED` arrives.
 6. *Battery-optimization exemption* — `ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` dialog from Settings → Reliability.
 7. *OEM-killer onboarding* — Settings → Reliability links to `dontkillmyapp.com/<manufacturer>`.
 8. *Multi-provider re-arm* — `PROVIDERS_CHANGED` receiver re-arms capture when providers toggle. `start()/stop()` wrapped in `runCatching` so a blocked FGS-start degrades to heartbeat retry.

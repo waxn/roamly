@@ -25,7 +25,6 @@ class BootReceiver : BroadcastReceiver() {
         val action = intent.action ?: return
         if (action !in listOf(
                 Intent.ACTION_BOOT_COMPLETED,
-                Intent.ACTION_LOCKED_BOOT_COMPLETED,
                 Intent.ACTION_MY_PACKAGE_REPLACED,
                 "android.intent.action.QUICKBOOT_POWERON"
             )
@@ -48,11 +47,8 @@ class BootReceiver : BroadcastReceiver() {
             TrackingAlarmReceiver.schedule(context)
             UploadWorker.schedulePeriodic(context, syncOnMobileData)
         }
-        // Alarms do not survive a reboot. Not on the locked boot: prefs live in
-        // credential-protected storage, and BOOT_COMPLETED follows once unlocked.
-        if (action != Intent.ACTION_LOCKED_BOOT_COMPLETED) {
-            runCatching { runBlocking { QuickNoteReminder.scheduleFromPrefs(context, prefs) } }
-                .onFailure { Log.w(TAG, "Could not re-arm the daily note reminder", it) }
-        }
+        // Alarms do not survive a reboot.
+        runCatching { runBlocking { QuickNoteReminder.scheduleFromPrefs(context, prefs) } }
+            .onFailure { Log.w(TAG, "Could not re-arm the daily note reminder", it) }
     }
 }
