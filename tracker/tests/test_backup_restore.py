@@ -227,3 +227,60 @@ def test_interrupted_media_write_leaves_no_truncated_file(client, user, settings
     assert r.status_code == 200 and r.json()['errors'] == 0, r.content
     with open(os.path.join(folder, 'p.jpg'), 'rb') as fh:
         assert fh.read() == b'full-photo'
+
+
+def test_restore_never_acts_for_another_account(client, user, django_user_model):
+    """Names in a backup are user-supplied: nobody else may be made a creator,
+    author, member or alert recipient by restoring a file."""
+    from tracker.models import (
+        AdventureComment, AdventureMember, FamilyCircle, FamilyMembership,
+        FamilyPlaceAlert, HealthSample, TripBlogMember, TripComment, TripPost,
+    )
+    victim = django_user_model.objects.create_user('victim', password='pw-123456')
+    doc = {
+        'meta': {'version': 28, 'username': 'old-me'},
+        'devices': [{'device_id': 'p1'}],
+        'adventures': [{
+            'device_id': 'p1', 'name': 'A', 'start_time': WHEN.isoformat(),
+            'creator_username': 'victim',
+            'members': [{'username': 'victim', 'role': 'creator'},
+                        {'username': 'old-me', 'role': 'boss', 'accepted_at': WHEN.isoformat()}],
+            'blurbs': [{'title': 'B', 'author_username': 'victim',
+                        'comments': [{'author_username': 'victim', 'text': 'hi'}]}],
+        }],
+        'family_circles': [{
+            'name': 'Fam',
+            'members': [{'username': 'victim', 'role': 'creator'}, {'username': 'restorer', 'role': 'creator'}],
+            'places': [{'name': 'Home', 'latitude': 1, 'longitude': 2, 'creator_username': 'victim',
+                        'alerts': [{'username': 'victim'}, {'username': 'restorer'}]}],
+        }],
+        'trip_blogs': [{
+            'name': 'T', 'start_date': '2024-05-01',
+            'members': [{'username': 'victim'}],
+            'posts': [{'author_username': 'victim', 'text': 'p',
+                       'comments': [{'member_username': 'victim', 'text': 'c'}]}],
+        }],
+        'health_samples': [{'kind': 'evil', 'start_time': WHEN.isoformat(), 'external_id': 'x', 'value': 1}],
+    }
+    r = _restore(client, user, doc)
+    assert r.status_code == 200, r.content
+
+    adv = Adventure.objects.get()
+    assert adv.creator == user
+    assert list(AdventureMember.objects.values_list('user__username', 'role')) == [('restorer', 'member')]
+    assert adv.blurbs.get().author == user
+    comment = AdventureComment.objects.get()
+    assert comment.author is None and comment.guest_name == 'victim'
+
+    circle = FamilyCircle.objects.get()
+    assert list(FamilyMembership.objects.filter(circle=circle).values_list('user__username', flat=True)) == ['restorer']
+    assert list(FamilyPlaceAlert.objects.values_list('user__username', flat=True)) == ['restorer']
+    assert circle.places.get().creator == user
+
+    assert list(TripBlogMember.objects.values_list('user__username', 'role')) == [('restorer', 'owner')]
+    assert TripPost.objects.get().author == user
+    tc = TripComment.objects.get()
+    assert tc.member is None and tc.guest_name == 'victim'
+
+    assert not HealthSample.objects.exists()
+    assert not victim.adventure_memberships.exists() and not victim.family_memberships.exists()

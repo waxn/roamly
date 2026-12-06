@@ -9470,6 +9470,17 @@ def _restore_bulk(model, rows, **kwargs):
     return failed
 
 
+def _restored_choice(model, field_name, value, default):
+    """``value`` if it is one of the field's declared choices, else ``default``.
+
+    Backup files are user-supplied: a role such as 'creator' or a kind the
+    app has no handling for must not reach the database just because the
+    column is a free CharField underneath.
+    """
+    choices = {c[0] for c in model._meta.get_field(field_name).choices or ()}
+    return value if isinstance(value, str) and value in choices else default
+
+
 def _restored_adventure_pin(value):
     """A backup's adventure PIN as stored: format 29+ carries the hash, older
     formats the plain PIN, which is hashed here."""
@@ -9572,6 +9583,20 @@ def restore_backup(request):
         return JsonResponse({'error': 'Not a valid Roamly backup file (missing meta.version)'}, status=400)
 
     user = request.user
+    # Usernames in a backup that mean "the restoring user": their own, and the
+    # name the backup was exported under. Every other name is someone else.
+    # A restore never writes a row that acts for another existing account
+    # (creator, author, membership, alert): the file is user-supplied, so
+    # trusting its names let anyone attribute content to anyone, or enrol
+    # them in circles and adventures. Authors map to the restoring user;
+    # other people's memberships and alerts are dropped.
+    self_names = {user.username}
+    if isinstance(meta.get('username'), str) and meta['username']:
+        self_names.add(meta['username'])
+
+    def is_self(name):
+        return isinstance(name, str) and name in self_names
+
     counts = {'devices': 0, 'locations': 0, 'trips': 0, 'trip_places': 0,
               'adventures': 0, 'api_keys': 0, 'journals': 0,
               'custom_places': 0, 'media_files': 0,
@@ -9843,8 +9868,6 @@ def restore_backup(request):
                         start = _parse_timestamp(a['start_time'])
                         end = _parse_timestamp(a.get('end_time')) or start
                         creator = user
-                        if a.get('creator_username'):
-                            creator = AuthUser.objects.filter(username=a['creator_username']).first() or user
                         adv, adv_created = Adventure.objects.get_or_create(
                             device=device, name=a['name'], start_time=start,
                             defaults={
@@ -9900,18 +9923,17 @@ def restore_backup(request):
 
                         # Members
                         for m in a.get('members', []):
-                            member_user = AuthUser.objects.filter(username=m.get('username')).first()
-                            if member_user:
-                                is_self = member_user.id == user.id
-                                AdventureMember.objects.get_or_create(
-                                    adventure=adv, user=member_user,
-                                    defaults={
-                                        'role': m.get('role', 'member'),
-                                        'accepted_at': (_parse_timestamp(m['accepted_at'])
-                                                        if is_self and m.get('accepted_at') else None),
-                                        'share_track': bool(m.get('share_track')) if is_self else False,
-                                    }
-                                )
+                            if not is_self(m.get('username')):
+                                continue
+                            AdventureMember.objects.get_or_create(
+                                adventure=adv, user=user,
+                                defaults={
+                                    'role': _restored_choice(AdventureMember, 'role', m.get('role'), 'member'),
+                                    'accepted_at': (_parse_timestamp(m['accepted_at'])
+                                                    if m.get('accepted_at') else None),
+                                    'share_track': bool(m.get('share_track')),
+                                }
+                            )
 
                         # Blurbs + milestones only on freshly-created adventures (avoid dupes)
                         if adv_created:
@@ -9925,9 +9947,8 @@ def restore_backup(request):
                                 new_photo_ids = {}
                                 try:
                                     with _restore_savepoint(counts):
-                                        blurb_author = AuthUser.objects.filter(username=b.get('author_username')).first() or user
                                         blurb = AdventureBlurb.objects.create(
-                                            adventure=adv, author=blurb_author,
+                                            adventure=adv, author=user,
                                             title=(b.get('title') or '')[:200],
                                             text=b.get('text', ''),
                                             latitude=b.get('latitude'), longitude=b.get('longitude'),
@@ -9951,12 +9972,13 @@ def restore_backup(request):
                                                 if isinstance(ph.get('id'), int):
                                                     new_photo_ids[ph['id']] = photo_obj
                                         for c in b.get('comments', []):
-                                            comment_author = None
-                                            if c.get('author_username'):
-                                                comment_author = AuthUser.objects.filter(username=c['author_username']).first()
+                                            # Someone else's comment comes back as
+                                            # a guest comment under their name.
+                                            mine = is_self(c.get('author_username'))
                                             comment = AdventureComment.objects.create(
-                                                blurb=blurb, author=comment_author,
-                                                guest_name=c.get('guest_name', ''),
+                                                blurb=blurb, author=user if mine else None,
+                                                guest_name=('' if mine else str(c.get('guest_name')
+                                                            or c.get('author_username') or '')[:100]),
                                                 text=c.get('text', ''),
                                             )
                                             _restore_created_at(comment, c)
@@ -9970,9 +9992,8 @@ def restore_backup(request):
                             for m in a.get('milestones', []):
                                 try:
                                     with _restore_savepoint(counts):
-                                        milestone_author = AuthUser.objects.filter(username=m.get('author_username')).first() or user
                                         milestone = AdventureMilestone.objects.create(
-                                            adventure=adv, author=milestone_author,
+                                            adventure=adv, author=user,
                                             title=m['title'], description=m.get('description', ''),
                                             emoji=m.get('emoji', '🏁'),
                                             date=_parse_timestamp(m['date']),
@@ -10008,7 +10029,6 @@ def restore_backup(request):
                                         note_date = _parse_date_only(n.get('date'))
                                         if not note_date:
                                             continue
-                                        note_author = AuthUser.objects.filter(username=n.get('author_username')).first() or user
                                         place = None
                                         pref = n.get('place_ref')
                                         if pref:
@@ -10016,7 +10036,7 @@ def restore_backup(request):
                                                 (pref.get('title') or '')[:200],
                                                 pref.get('latitude'), pref.get('longitude')))
                                         note = AdventureDayNote.objects.create(
-                                            adventure=adv, author=note_author, date=note_date,
+                                            adventure=adv, author=user, date=note_date,
                                             title=(n.get('title') or '')[:200],
                                             body=n.get('body', ''),
                                             place=place,
@@ -10119,12 +10139,12 @@ def restore_backup(request):
                     start = _parse_timestamp(hs.get('start_time'))
                     # v10 called this hc_id; v11 renamed it. Read either.
                     ext_id = hs.get('external_id') or hs.get('hc_id')
-                    if not start or not ext_id:
+                    if not start or not ext_id or _restored_choice(HealthSample, 'kind', hs.get('kind'), None) is None:
                         errors += 1
                         continue
                     health_batch.append(HealthSample(
                         user=user,
-                        kind=hs.get('kind', ''),
+                        kind=_restored_choice(HealthSample, 'kind', hs.get('kind'), None),
                         value=float(hs.get('value') or 0),
                         start_time=start,
                         end_time=_parse_timestamp(hs.get('end_time')) or start,
@@ -10176,7 +10196,7 @@ def restore_backup(request):
                         latitude=float(lat), longitude=float(lng),
                         accuracy=cs.get('accuracy'),
                         rat=cs.get('rat', '') or '',
-                        role=cs.get('role', '') or '',
+                        role=_restored_choice(CellSample, 'role', cs.get('role'), ''),
                         sim_slot=cs.get('sim_slot', -1),
                         carrier=cs.get('carrier', '') or '',
                         mcc=cs.get('mcc', '') or '', mnc=cs.get('mnc', '') or '',
@@ -10249,7 +10269,7 @@ def restore_backup(request):
                             user=user, client_id=client_id,
                             defaults={
                                 'device': device,
-                                'kind': a.get('kind') or 'other',
+                                'kind': _restored_choice(Activity, 'kind', a.get('kind'), 'other'),
                                 'title': a.get('title', '') or '',
                                 'notes': a.get('notes', '') or '',
                                 'start_time': start,
@@ -10330,23 +10350,20 @@ def restore_backup(request):
                             counts['family_circles'] += 1
 
                         for m in fc.get('members', []):
-                            member_user = AuthUser.objects.filter(username=m.get('username')).first()
-                            if not member_user:
+                            if not is_self(m.get('username')):
                                 continue
-                            is_self = member_user.id == user.id
                             FamilyMembership.objects.get_or_create(
-                                circle=circle, user=member_user,
+                                circle=circle, user=user,
                                 defaults={
-                                    'role': m.get('role', 'member'),
+                                    'role': _restored_choice(FamilyMembership, 'role', m.get('role'), 'member'),
                                     'accepted_at': (_parse_timestamp(m['accepted_at'])
-                                                    if is_self and m.get('accepted_at') else None),
-                                    'share_location': bool(m.get('share_location')) if is_self else False,
+                                                    if m.get('accepted_at') else None),
+                                    'share_location': bool(m.get('share_location')),
                                 }
                             )
 
                         for p in fc.get('places', []):
-                            place_creator = (AuthUser.objects.filter(username=p.get('creator_username')).first()
-                                             or user)
+                            place_creator = user
                             place, _ = FamilyPlace.objects.get_or_create(
                                 circle=circle, name=(p.get('name') or '')[:200],
                                 latitude=p['latitude'], longitude=p['longitude'],
@@ -10358,11 +10375,10 @@ def restore_backup(request):
                                 }
                             )
                             for al in p.get('alerts', []):
-                                alert_user = AuthUser.objects.filter(username=al.get('username')).first()
-                                if not alert_user:
+                                if not is_self(al.get('username')):
                                     continue
                                 FamilyPlaceAlert.objects.get_or_create(
-                                    place=place, user=alert_user,
+                                    place=place, user=user,
                                     defaults={
                                         'on_enter': bool(al.get('on_enter', True)),
                                         'on_exit': bool(al.get('on_exit', True)),
@@ -10399,29 +10415,18 @@ def restore_backup(request):
                         blog.cover_image = _restored_media(TripBlog, 'cover_image', tbd.get('cover_image'))
                         blog.cover_thumbnail = _restored_media(TripBlog, 'cover_thumbnail', tbd.get('cover_thumbnail'))
                         blog.save(update_fields=['cover_image', 'cover_thumbnail'])
-                        members = {}
-                        for m in tbd.get('members', []):
-                            mu = AuthUser.objects.filter(username=m.get('username')).first()
-                            if not mu:
-                                continue
-                            is_self = mu.id == user.id
-                            TripBlogMember.objects.get_or_create(blog=blog, user=mu, defaults={
-                                'role': 'owner' if is_self else 'member',
-                                'accepted_at': (_parse_timestamp(m['accepted_at'])
-                                                if is_self and m.get('accepted_at') else None),
-                                'share_location': bool(m.get('share_location')) if is_self else False,
-                            })
-                            members[mu.username] = mu
-                        if user.username not in members:
-                            TripBlogMember.objects.get_or_create(blog=blog, user=user, defaults={
-                                'role': 'owner', 'accepted_at': timezone.now()})
-                            members[user.username] = user
+                        own = next((m for m in tbd.get('members', [])
+                                    if isinstance(m, dict) and is_self(m.get('username'))), None)
+                        TripBlogMember.objects.get_or_create(blog=blog, user=user, defaults={
+                            'role': 'owner',
+                            'accepted_at': (_parse_timestamp(own.get('accepted_at')) if own and own.get('accepted_at')
+                                            else None) or timezone.now(),
+                            'share_location': bool(own.get('share_location')) if own else False,
+                        })
                         for p in tbd.get('posts', []):
                             try:
                                 with _restore_savepoint(counts):
-                                    author = members.get(p.get('author_username'))
-                                    if not author:
-                                        continue
+                                    author = user
                                     ts = _parse_timestamp(p.get('taken_at')) or timezone.now()
                                     lat, lon = _safe_float(p.get('latitude')), _safe_float(p.get('longitude'))
                                     if lat is None or lon is None or not (-90 <= lat <= 90 and -180 <= lon <= 180):
@@ -10455,9 +10460,12 @@ def restore_backup(request):
                                         text = str(c.get('text') or '').strip()[:2000]
                                         if not text:
                                             continue
+                                        mine = is_self(c.get('member_username'))
                                         cm = TripComment.objects.create(
-                                            post=post, member=members.get(c.get('member_username')),
-                                            guest_name=str(c.get('guest_name') or '')[:60], text=text)
+                                            post=post, member=user if mine else None,
+                                            guest_name=('' if mine else str(c.get('guest_name')
+                                                        or c.get('member_username') or '')[:60]),
+                                            text=text)
                                         if c.get('created_at'):
                                             TripComment.objects.filter(pk=cm.pk).update(
                                                 created_at=_parse_timestamp(c['created_at']) or cm.created_at)
