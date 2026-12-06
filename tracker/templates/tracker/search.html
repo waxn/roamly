@@ -208,7 +208,10 @@ async function stopPoiDownload() {
     } finally { checkPoiStatus(); }
 }
 
-checkPoiStatus();
+// The POI endpoints are admin-only: for everyone else the status call was a
+// 403 on every visit, which showed "Couldn't check whether place data is
+// available" and an error in the console.
+{% if IS_ADMIN %}checkPoiStatus();{% endif %}
 
 // --- Search ---
 let debounceTimer = null;
