@@ -1361,7 +1361,7 @@ function renderDayMap(track) {
     if (track.point_count > 0) {
         emptyEl.style.display = 'none';
         statsEl.innerHTML = `
-            <div class="j-map-stat"><div class="v">${track.distance_km.toFixed(1)}<span style="font-size:0.7rem"> km</span></div><div class="l">distance</div></div>
+            <div class="j-map-stat"><div class="v">${RoamlyUnits.value(track.distance_km).toFixed(1)}<span style="font-size:0.7rem"> ${RoamlyUnits.unit()}</span></div><div class="l">distance</div></div>
             <div class="j-map-stat"><div class="v">${track.places.length}</div><div class="l">places</div></div>
             <div class="j-map-stat"><div class="v">${track.point_count.toLocaleString()}</div><div class="l">points</div></div>`;
         placesEl.innerHTML = track.places.slice(0,4).map(p=>`<div class="j-place-chip">📍 ${escapeHtml(p.name)}</div>`).join('');

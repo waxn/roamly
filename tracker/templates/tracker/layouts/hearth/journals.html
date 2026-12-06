@@ -1030,7 +1030,7 @@ html[data-layout="hearth"] {
         var sum = $('jr-daysum');
         if (!t) sum.textContent = 'The day on the map';
         else if (!has) sum.textContent = 'No tracked location for this day';
-        else sum.textContent = (+t.distance_km || 0).toFixed(1) + ' km  ·  ' + ((t.places || []).length) + ((t.places || []).length === 1 ? ' place' : ' places') + '  ·  ' + (+t.point_count).toLocaleString() + ' points';
+        else sum.textContent = RoamlyUnits.dist(+t.distance_km || 0) + '  ·  ' + ((t.places || []).length) + ((t.places || []).length === 1 ? ' place' : ' places') + '  ·  ' + (+t.point_count).toLocaleString() + ' points';
         var chips = $('jr-places'); clear(chips);
         if (has) (t.places || []).slice(0, 6).forEach(function (p) { chips.appendChild(el('span', 'lx-he-chip', p.name || '')); });
         applyDay();

@@ -1084,12 +1084,12 @@ function renderRouteList(straightM) {
     if (straightM !== undefined) renderRouteList._straight = straightM;
     const el = document.getElementById('route-list');
     el.innerHTML = routeCands.map(r => {
-        const km = (r.length_m / 1000).toFixed(1);
+        const len = RoamlyUnits.distM(r.length_m);
         const detour = renderRouteList._straight && routeCands.length > 1
             ? ` · ${(r.length_m / renderRouteList._straight).toFixed(1)}× direct` : '';
         return `<button class="tool-btn ${r.index === chosenRoute ? 'active' : ''}" type="button"
                     onclick="chooseRoute(${r.index})">
-                <span><span style="display:inline-block;width:9px;height:9px;background:${CAND_COLORS[r.index % CAND_COLORS.length]};margin-right:6px;"></span>${km} km${detour}</span>
+                <span><span style="display:inline-block;width:9px;height:9px;background:${CAND_COLORS[r.index % CAND_COLORS.length]};margin-right:6px;"></span>${len}${detour}</span>
                 <span class="tool-btn-badge">${r.points} pts</span>
             </button>${r.warning ? `<div class="ed-hint" style="color:var(--clay-amber);">${r.warning}</div>` : ''}`;
     }).join('');
@@ -1100,7 +1100,7 @@ document.getElementById('btn-route-accept').addEventListener('click', () => {
     say('Placing points…');
     post('/api/editor/route/commit/', { token: routeToken, index: chosenRoute }).then(({ ok, d }) => {
         if (!ok) return say(d.error || 'Could not place the points.', 'error');
-        say(`Connected — ${d.points} point(s) along ${(d.route_m / 1000).toFixed(1)}km of road`
+        say(`Connected — ${d.points} point(s) along ${RoamlyUnits.distM(d.route_m)} of road`
             + (d.waypoints ? `, through ${d.waypoints} recorded point(s).` : '.'));
         clearCandidates();
         routeIds = null;

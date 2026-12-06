@@ -561,7 +561,7 @@
                 const place = a => esc(a.city || a.name);
                 return `<div class="notif-item" data-flight="${esc(it.key)}">
                     <div class="notif-title">Did you fly ${esc(it.dep.iata)} → ${esc(it.arr.iata)}?</div>
-                    <div class="notif-meta">${esc(new Date(it.date + 'T00:00').toLocaleDateString(undefined, {month: 'short', day: 'numeric', year: 'numeric'}))} · ${place(it.dep)} → ${place(it.arr)} · ${Math.round(it.distance_km).toLocaleString()} km</div>
+                    <div class="notif-meta">${esc(new Date(it.date + 'T00:00').toLocaleDateString(undefined, {month: 'short', day: 'numeric', year: 'numeric'}))} · ${place(it.dep)} → ${place(it.arr)} · ${RoamlyUnits.dist(it.distance_km, {digits: 0})}</div>
                     <div class="notif-text">Your track jumped between these two airports faster than any ground travel. Add it to your flight log?</div>
                     <div class="notif-actions">
                         <a class="btn btn-primary btn-sm" href="/flights/?${q}#list">Add flight</a>

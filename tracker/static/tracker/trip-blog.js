@@ -215,7 +215,7 @@
             el.className = 'tb-person' + (p.stale ? ' stale' : '');
             el.innerHTML = `<span class="ini" style="background:${colorFor(p.id)}">${esc(initial(p.name))}</span><span class="nm">${esc(p.name)}</span>`;
             const pop = new maplibregl.Popup({offset: 18, closeButton: false})
-                .setHTML(`<b>${esc(p.name)}</b><br>${esc(p.city || '')}${p.country ? ', ' + esc(p.country) : ''}<br><span class="dim">${esc(ago(p.seen))} · within ~${(p.spot.radius_m / 1000).toFixed(1)} km</span>`);
+                .setHTML(`<b>${esc(p.name)}</b><br>${esc(p.city || '')}${p.country ? ', ' + esc(p.country) : ''}<br><span class="dim">${esc(ago(p.seen))} · within ~${window.RoamlyUnits ? RoamlyUnits.distM(p.spot.radius_m) : (p.spot.radius_m / 1000).toFixed(1) + ' km'}</span>`);
             return new maplibregl.Marker({element: el, anchor: 'center'}).setLngLat([p.spot.lon, p.spot.lat]).setPopup(pop).addTo(map);
         });
         if (!didFit) { fitAll(); didFit = true; }

@@ -1280,7 +1280,7 @@ html[data-layout="atlas"][data-motion="calm"] .lx-at-j * { transition-duration: 
         emptyEl.hidden = !!has;
         statsEl.hidden = !has;
         if (has) {
-            statsEl.appendChild(statCell('Distance', (track.distance_km || 0).toFixed(1) + ' km'));
+            statsEl.appendChild(statCell('Distance', RoamlyUnits.dist(track.distance_km || 0)));
             statsEl.appendChild(statCell('Places', String((track.places || []).length)));
             statsEl.appendChild(statCell('Points', (track.point_count || 0).toLocaleString()));
             (track.places || []).slice(0, 6).forEach(function (p) {

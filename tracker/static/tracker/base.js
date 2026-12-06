@@ -129,6 +129,39 @@
             };
         }
 
+        // ── RoamlyUnits ────────────────────────────────────────────────────────
+        // Distances in the user's unit. The unit preference is the speed one
+        // (localStorage roamly_speed_unit: 'kmh' | 'mph', default kmh; see
+        // docs/claude/preferences.md) — mph means miles everywhere.
+        //   RoamlyUnits.dist(12.34)          -> '12.3 km' | '7.7 mi'
+        //   RoamlyUnits.dist(1234, {digits: 0}) -> '1,234 km'
+        //   RoamlyUnits.distM(850)           -> '0.9 km'  (metres in)
+        //   RoamlyUnits.value(km) / .unit()  -> number / 'km' | 'mi'
+        // A null/NaN distance gives '—'. Digits default to 1, or 0 from 100 up.
+        if (!window.RoamlyUnits) {
+            const KM_PER_MI = 1.609344;
+            const imperial = function() {
+                try { return localStorage.getItem('roamly_speed_unit') === 'mph'; } catch (e) { return false; }
+            };
+            const value = function(km) { return imperial() ? km / KM_PER_MI : km; };
+            const dist = function(km, opts) {
+                const n = Number(km);
+                if (km == null || !isFinite(n)) return '—';
+                const v = value(n);
+                const digits = (opts && opts.digits != null) ? opts.digits : (Math.abs(v) >= 100 ? 0 : 1);
+                return v.toLocaleString(undefined, {minimumFractionDigits: digits, maximumFractionDigits: digits})
+                    + (imperial() ? ' mi' : ' km');
+            };
+            window.RoamlyUnits = {
+                KM_PER_MI: KM_PER_MI,
+                imperial: imperial,
+                unit: function() { return imperial() ? 'mi' : 'km'; },
+                value: value,
+                dist: dist,
+                distM: function(m, opts) { return m == null ? '—' : dist(Number(m) / 1000, opts); },
+            };
+        }
+
         // ── roamlyFetch ────────────────────────────────────────────────────────
         // One wrapper for the ~228 fetch() calls in this app. Roughly half had no
         // .catch() and half never checked response.ok, and because the error pages
