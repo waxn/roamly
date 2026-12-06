@@ -34,3 +34,13 @@ def test_internal_addresses_are_blocked(ip):
 
 def test_public_address_is_allowed():
     assert not net_utils._is_blocked_ip('1.1.1.1')
+
+
+def test_logs_take_the_client_ip_from_the_trusted_proxy_position(rf, settings):
+    """Access and error logs used the first X-Forwarded-For entry, which the
+    client writes itself."""
+    from tracker.middleware import _get_client_ip
+    from tracker.views import _client_ip
+    settings.TRUSTED_PROXY_COUNT = 1
+    req = rf.get('/', HTTP_X_FORWARDED_FOR='6.6.6.6, 203.0.113.7', REMOTE_ADDR='10.0.0.1')
+    assert _get_client_ip(req) == '203.0.113.7' == _client_ip(req)

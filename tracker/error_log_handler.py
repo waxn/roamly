@@ -22,8 +22,8 @@ class ActionLogErrorHandler(logging.Handler):
             if request is not None:
                 path = getattr(request, 'path', '') or ''
                 try:
-                    from .middleware import _get_client_ip
-                    ip = _get_client_ip(request)
+                    from .net_utils import client_ip
+                    ip = client_ip(request)
                 except Exception:
                     ip = request.META.get('REMOTE_ADDR') if hasattr(request, 'META') else None
                 user = getattr(request, 'user', None)

@@ -147,3 +147,33 @@ _NO_REDIRECT_OPENER = urllib.request.build_opener(_RefuseRedirect)
 def urlopen_no_redirect(req, timeout):
     """urllib.request.urlopen for configured URLs: never follows a redirect."""
     return _NO_REDIRECT_OPENER.open(req, timeout=timeout)
+
+
+def client_ip(request):
+    """The client IP, read from the position our own proxies actually control.
+
+    X-Forwarded-For is append-only: each proxy adds the address it saw, so the
+    LAST entries are the ones our infrastructure wrote and everything before
+    them is whatever the client chose to send. Taking split(',')[0] — the
+    first entry — therefore read a value the client fully controls, and every
+    rate limit in the app keys on this, so rotating one header handed out a
+    fresh bucket on every request: unlimited password, email-code, TOTP and
+    backup-code guessing.
+
+    settings.TRUSTED_PROXY_COUNT says how many proxies sit in front of us (1 for
+    a single nginx/Caddy, 2 when Cloudflare is also in the path). We count that
+    many back from the end. A header shorter than expected was not written by
+    the chain we think we have, so fall back to REMOTE_ADDR rather than trust a
+    client-supplied entry.
+    """
+    n = getattr(settings, 'TRUSTED_PROXY_COUNT', 1)
+    remote = request.META.get('REMOTE_ADDR', '') or 'unknown'
+    if n <= 0:
+        return remote
+    xff = request.META.get('HTTP_X_FORWARDED_FOR', '')
+    if not xff:
+        return remote
+    parts = [p.strip() for p in xff.split(',') if p.strip()]
+    if len(parts) < n:
+        return remote
+    return parts[-n]

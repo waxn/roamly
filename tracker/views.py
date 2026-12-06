@@ -39,7 +39,7 @@ from django.db.models.functions import Coalesce, Cast, Round, TruncDate
 from django.http import FileResponse, JsonResponse, HttpResponse, QueryDict, StreamingHttpResponse
 from django.template.loader import render_to_string
 
-from .net_utils import validate_outbound_url, validate_outbound_host, OutboundURLError
+from .net_utils import client_ip, validate_outbound_url, validate_outbound_host, OutboundURLError
 from django.shortcuts import render, redirect, get_object_or_404, resolve_url
 from django.urls import reverse
 from django.utils import timezone
@@ -1436,34 +1436,9 @@ def _is_app_client(request):
     return request.META.get('HTTP_X_ROAMLY_CLIENT') == 'app'
 
 
-def _client_ip(request):
-    """The client IP, read from the position our own proxies actually control.
-
-    X-Forwarded-For is append-only: each proxy adds the address it saw, so the
-    LAST entries are the ones our infrastructure wrote and everything before
-    them is whatever the client chose to send. Taking split(',')[0] — the
-    first entry — therefore read a value the client fully controls, and every
-    rate limit in the app keys on this, so rotating one header handed out a
-    fresh bucket on every request: unlimited password, email-code, TOTP and
-    backup-code guessing.
-
-    settings.TRUSTED_PROXY_COUNT says how many proxies sit in front of us (1 for
-    a single nginx/Caddy, 2 when Cloudflare is also in the path). We count that
-    many back from the end. A header shorter than expected was not written by
-    the chain we think we have, so fall back to REMOTE_ADDR rather than trust a
-    client-supplied entry.
-    """
-    n = getattr(settings, 'TRUSTED_PROXY_COUNT', 1)
-    remote = request.META.get('REMOTE_ADDR', '') or 'unknown'
-    if n <= 0:
-        return remote
-    xff = request.META.get('HTTP_X_FORWARDED_FOR', '')
-    if not xff:
-        return remote
-    parts = [p.strip() for p in xff.split(',') if p.strip()]
-    if len(parts) < n:
-        return remote
-    return parts[-n]
+# _client_ip lives in net_utils (middleware and the error log need it without
+# importing this module); the name stays here for every caller.
+_client_ip = client_ip
 
 
 def _rate_limit_ids(request, identifier='', include_ip=True):

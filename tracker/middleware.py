@@ -12,10 +12,11 @@ _LOG_SKIP_PREFIXES = (
 
 
 def _get_client_ip(request):
-    x_forwarded = request.META.get('HTTP_X_FORWARDED_FOR')
-    if x_forwarded:
-        return x_forwarded.split(',')[0].strip()
-    return request.META.get('REMOTE_ADDR')
+    # The trusted-proxy rule every rate limit uses. The first X-Forwarded-For
+    # entry is whatever the client sent, so access and error logs recorded a
+    # forgeable address.
+    from .net_utils import client_ip
+    return client_ip(request)
 
 
 class RequestLoggingMiddleware:
