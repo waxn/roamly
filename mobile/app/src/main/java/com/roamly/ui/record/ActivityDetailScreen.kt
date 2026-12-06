@@ -112,7 +112,6 @@ class ActivityDetailViewModel @Inject constructor(
         if (pendingClient == clientId && pendingJob?.isActive == true) return
         pendingClient = clientId
         pendingJob?.cancel()
-        pendingStore.get(clientId)?.let { _state.value = fromPending(it) }
         pendingJob = viewModelScope.launch {
             // Every 3 s for about five minutes: long enough for a normal save to be
             // scored, short of polling forever behind a save that is waiting for a
@@ -145,8 +144,8 @@ class ActivityDetailViewModel @Inject constructor(
     /** Queue a stopped save again; the screen goes back to "Saving". */
     fun retrySave(context: android.content.Context) {
         val clientId = pendingClient ?: return
-        val p = pendingStore.get(clientId) ?: return
         viewModelScope.launch {
+            val p = pendingStore.get(clientId) ?: return@launch
             com.roamly.tracking.ActivityCoordinator.retrySave(context, pendingStore, p)
             loadPending(clientId)
         }
@@ -187,14 +186,14 @@ class ActivityDetailViewModel @Inject constructor(
         viewModelScope.launch {
             // Last-seen copy first, then refresh. After an edit ([force]) the copy is
             // the old version, so it is not painted; the fresh one overwrites it.
-            val cAct = if (force) null else disk.get<ActivityDto>("activity_$id", ActivityDto::class.java)
-            val cTrack = if (force) null else disk.get<com.roamly.data.api.ActivityTrackResponse>("activity_track_$id", com.roamly.data.api.ActivityTrackResponse::class.java)
+            val cAct = if (force) null else disk.read<ActivityDto>("activity_$id", ActivityDto::class.java)
+            val cTrack = if (force) null else disk.read<com.roamly.data.api.ActivityTrackResponse>("activity_track_$id", com.roamly.data.api.ActivityTrackResponse::class.java)
             if (cAct != null || cTrack != null) _state.value = build(cAct, cTrack, loading = false)
             val act = runCatching { api.getActivity(id).body()?.activity }.getOrNull()
-            if (act != null) disk.put("activity_$id", act)
+            if (act != null) disk.write("activity_$id", act)
             if (cTrack == null) _state.update { it.copy(activity = act ?: it.activity, loading = act == null && it.segments.isEmpty()) }
             val fresh = runCatching { api.getActivityTrack(id).body() }.getOrNull()
-            if (fresh != null) disk.put("activity_track_$id", fresh)
+            if (fresh != null) disk.write("activity_track_$id", fresh)
             val track = fresh ?: cTrack
             _state.value = build(act ?: cAct, track, loading = false)
         }

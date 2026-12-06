@@ -3,10 +3,16 @@ package com.roamly.data.activity
 import com.google.gson.reflect.TypeToken
 import com.roamly.data.api.ActivityDto
 import com.roamly.data.cache.DiskCache
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -47,29 +53,46 @@ data class PendingActivity(
     val error: String? = null,
 )
 
+/**
+ * The file is read on a background thread when the store is first built (it
+ * used to be read on the main thread, at first injection) and written on IO.
+ * Every access suspends until that first read has landed, so nothing written
+ * before it can be overwritten by it.
+ */
 @Singleton
 class PendingActivityStore @Inject constructor(private val disk: DiskCache) {
     private val type = object : TypeToken<List<PendingActivity>>() {}.type
-    private val _items = MutableStateFlow(load())
+    private val _items = MutableStateFlow<List<PendingActivity>>(emptyList())
     val items: StateFlow<List<PendingActivity>> = _items.asStateFlow()
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val loaded = scope.async { load().also { _items.value = it } }
+    private val lock = Mutex()
 
     private fun load(): List<PendingActivity> =
         runCatching { disk.get<List<PendingActivity>>(KEY, type) }.getOrNull().orEmpty()
             .filter { keep(it, System.currentTimeMillis()) }
 
-    private fun save(list: List<PendingActivity>) { disk.put(KEY, list) }
-
-    fun get(clientId: String): PendingActivity? = _items.value.firstOrNull { it.clientId == clientId }
-
-    fun add(p: PendingActivity) {
-        _items.update { list -> (listOf(p) + list.filter { it.clientId != p.clientId }).also(::save) }
+    /** Apply [change] after the first read, then write the result off the main thread. */
+    private suspend fun edit(change: (List<PendingActivity>) -> List<PendingActivity>) {
+        loaded.await()
+        lock.withLock {
+            val next = change(_items.value)
+            if (next == _items.value) return
+            _items.value = next
+            withContext(Dispatchers.IO) { disk.put(KEY, next) }
+        }
     }
 
+    suspend fun get(clientId: String): PendingActivity? {
+        loaded.await()
+        return _items.value.firstOrNull { it.clientId == clientId }
+    }
+
+    suspend fun add(p: PendingActivity) = edit { list -> listOf(p) + list.filter { it.clientId != p.clientId } }
+
     /** The server accepted the envelope: this is the id to open and to match on. */
-    fun setServerId(clientId: String, id: Int) {
-        _items.update { list ->
-            list.map { if (it.clientId == clientId && it.serverId != id) it.copy(serverId = id) else it }.also(::save)
-        }
+    suspend fun setServerId(clientId: String, id: Int) = edit { list ->
+        list.map { if (it.clientId == clientId && it.serverId != id) it.copy(serverId = id) else it }
     }
 
     /**
@@ -77,37 +100,33 @@ class PendingActivityStore @Inject constructor(private val disk: DiskCache) {
      * stands in when there is no entry (a ride stopped by the service's safety
      * valve, or recovered from orphaned rows), so a failure is never invisible.
      */
-    fun markFailed(clientId: String, error: String, fallback: () -> PendingActivity) {
-        _items.update { list ->
-            val cur = list.firstOrNull { it.clientId == clientId } ?: fallback()
-            (listOf(cur.copy(failed = true, error = error)) + list.filter { it.clientId != clientId }).also(::save)
-        }
+    suspend fun markFailed(clientId: String, error: String, fallback: () -> PendingActivity) = edit { list ->
+        val cur = list.firstOrNull { it.clientId == clientId } ?: fallback()
+        listOf(cur.copy(failed = true, error = error)) + list.filter { it.clientId != clientId }
     }
 
     /** Retry: back to "Saving…" until the worker says otherwise. */
-    fun clearFailed(clientId: String) {
-        _items.update { list ->
-            list.map { if (it.clientId == clientId) it.copy(failed = false, error = null) else it }.also(::save)
-        }
+    suspend fun clearFailed(clientId: String) = edit { list ->
+        list.map { if (it.clientId == clientId) it.copy(failed = false, error = null) else it }
     }
 
-    fun remove(clientId: String) {
-        _items.update { list -> list.filter { it.clientId != clientId }.also(::save) }
-    }
+    suspend fun remove(clientId: String) = edit { list -> list.filter { it.clientId != clientId } }
 
     /** Forget everything — at sign-out. The file goes with DiskCache.clearAll(),
      *  but this flow is process-lived and would otherwise show the previous
      *  account's "Saving…" cards to the next one. */
-    fun clear() {
-        _items.value = emptyList()
-        save(emptyList())
+    suspend fun clear() {
+        loaded.await()
+        lock.withLock {
+            _items.value = emptyList()
+            withContext(Dispatchers.IO) { disk.put(KEY, emptyList<PendingActivity>()) }
+        }
     }
 
     /** Drop every entry the server now lists with its figures computed. */
-    fun pruneAgainst(server: List<ActivityDto>) {
+    suspend fun pruneAgainst(server: List<ActivityDto>) {
         val done = server.filter { it.computedAt != null }.map { it.clientId }.toSet()
-        if (_items.value.none { it.clientId in done }) return
-        _items.update { list -> list.filter { it.clientId !in done }.also(::save) }
+        edit { list -> list.filter { it.clientId !in done } }
     }
 
     internal companion object {

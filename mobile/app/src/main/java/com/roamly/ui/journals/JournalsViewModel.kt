@@ -135,15 +135,18 @@ class JournalsViewModel @Inject constructor(
     private val saveMutex = Mutex()
 
     init {
-        // Paint last-known data instantly, then refresh.
-        val cachedStats = disk.get<JournalStatsResponse>(DiskCache.JOURNAL_STATS, JournalStatsResponse::class.java)
-        val cachedList = disk.get<JournalListResponse>(DiskCache.JOURNAL_LIST, JournalListResponse::class.java)
-        if (cachedStats != null || cachedList != null) {
-            applyList(cachedList?.entries ?: emptyList())
-            _state.update { it.copy(stats = cachedStats ?: it.stats) }
+        // Paint last-known data (read off the main thread), then refresh — in that
+        // order, so the stale copy can never land on top of the fresh one.
+        viewModelScope.launch {
+            val cachedStats = disk.read<JournalStatsResponse>(DiskCache.JOURNAL_STATS, JournalStatsResponse::class.java)
+            val cachedList = disk.read<JournalListResponse>(DiskCache.JOURNAL_LIST, JournalListResponse::class.java)
+            if (cachedStats != null || cachedList != null) {
+                applyList(cachedList?.entries ?: emptyList())
+                _state.update { it.copy(stats = cachedStats ?: it.stats) }
+            }
+            refresh()
         }
         viewModelScope.launch { _state.update { it.copy(serverUrl = prefs.serverUrl.first() ?: "") } }
-        refresh()
     }
 
     fun refresh() {
@@ -151,7 +154,7 @@ class JournalsViewModel @Inject constructor(
             if (_state.value.recent.isEmpty()) _state.update { it.copy(isLoading = true) }
             when (val r = repo.list()) {
                 is Result.Success -> {
-                    disk.put(DiskCache.JOURNAL_LIST, r.data)
+                    disk.write(DiskCache.JOURNAL_LIST, r.data)
                     applyList(r.data.entries)
                     _state.update { it.copy(isLoading = false, error = null) }
                     sendWaitingDrafts()
@@ -160,7 +163,7 @@ class JournalsViewModel @Inject constructor(
             }
             when (val r = repo.stats()) {
                 is Result.Success -> {
-                    disk.put(DiskCache.JOURNAL_STATS, r.data)
+                    disk.write(DiskCache.JOURNAL_STATS, r.data)
                     _state.update { it.copy(stats = r.data) }
                 }
                 is Result.Error -> { /* optional */ }

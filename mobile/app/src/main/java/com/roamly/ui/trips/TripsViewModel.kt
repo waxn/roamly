@@ -33,9 +33,11 @@ class TripsViewModel @Inject constructor(
 
     init {
         // Paint the last-known list instantly (cold start / offline), then refresh.
-        val cached: TripsListResponse? = disk.get(DiskCache.TRIPS, TripsListResponse::class.java)
-        if (cached != null) _uiState.update { it.copy(trips = cached.trips) }
-        loadTrips()
+        viewModelScope.launch {
+            val cached: TripsListResponse? = disk.read(DiskCache.TRIPS, TripsListResponse::class.java)
+            if (cached != null) _uiState.update { it.copy(trips = cached.trips) }
+            loadTrips()
+        }
     }
 
     fun loadTrips() {
@@ -43,7 +45,7 @@ class TripsViewModel @Inject constructor(
         viewModelScope.launch {
             when (val result = repository.getTrips()) {
                 is Result.Success -> {
-                    disk.put(DiskCache.TRIPS, result.data)
+                    disk.write(DiskCache.TRIPS, result.data)
                     _uiState.update { it.copy(trips = result.data.trips, isLoading = false) }
                 }
                 is Result.Error -> _uiState.update { it.copy(error = if (it.trips.isEmpty()) result.message else null, isLoading = false) }

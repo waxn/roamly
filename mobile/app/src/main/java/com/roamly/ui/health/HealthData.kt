@@ -80,18 +80,18 @@ class HealthDataViewModel @Inject constructor(
     private fun tzOffset() = -TimeZone.getDefault().getOffset(System.currentTimeMillis()) / 60000
 
     fun load(rangeDays: Int) {
-        if (cache[rangeDays] == null) {
-            disk.get<HealthDailyResponse>("health_daily_$rangeDays", HealthDailyResponse::class.java)?.let { cache[rangeDays] = it }
-        }
-        cache[rangeDays]?.let { c -> _state.update { it.copy(daily = c, loading = false, failed = false, day = null) } }
         viewModelScope.launch {
+            if (cache[rangeDays] == null) {
+                disk.read<HealthDailyResponse>("health_daily_$rangeDays", HealthDailyResponse::class.java)?.let { cache[rangeDays] = it }
+            }
+            cache[rangeDays]?.let { c -> _state.update { it.copy(daily = c, loading = false, failed = false, day = null) } }
             _state.update { it.copy(loading = it.daily == null || cache[rangeDays] == null) }
             val end = LocalDate.now()
             val start = end.minusDays((rangeDays - 1).toLong())
             val body = runCatching {
                 api.getHealthDaily(start.toString(), end.toString(), tzOffset()).body()
             }.getOrNull()
-            if (body != null) { cache[rangeDays] = body; disk.put("health_daily_$rangeDays", body) }
+            if (body != null) { cache[rangeDays] = body; disk.write("health_daily_$rangeDays", body) }
             _state.update { it.copy(daily = body ?: it.daily, loading = false, failed = body == null && it.daily == null, day = null) }
         }
     }
@@ -99,10 +99,10 @@ class HealthDataViewModel @Inject constructor(
     fun openDay(date: String) {
         viewModelScope.launch {
             val key = "health_day_$date"
-            val cached = disk.get<HealthDayResponse>(key, HealthDayResponse::class.java)
+            val cached = disk.read<HealthDayResponse>(key, HealthDayResponse::class.java)
             _state.update { it.copy(day = cached ?: it.day, dayLoading = cached == null) }
             val body = runCatching { api.getHealthDay(date, tzOffset()).body() }.getOrNull()
-            if (body != null) disk.put(key, body)
+            if (body != null) disk.write(key, body)
             _state.update { it.copy(day = body ?: cached, dayLoading = false) }
         }
     }

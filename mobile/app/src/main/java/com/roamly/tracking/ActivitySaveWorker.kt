@@ -131,7 +131,7 @@ class ActivitySaveWorker @AssistedInject constructor(
     }
 
     /** Stop for good and leave a "Not saved" card with Retry; the track stays in Room. */
-    private fun fail(clientId: String, error: String): Result {
+    private suspend fun fail(clientId: String, error: String): Result {
         pending.markFailed(clientId, error) {
             PendingActivity(
                 clientId = clientId,

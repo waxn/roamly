@@ -68,7 +68,16 @@ class StatsViewModel @Inject constructor(
     private var rangeJob: kotlinx.coroutines.Job? = null
 
     init {
-        if (!cache.hasData) hydrateFromDisk()
+        // The disk copy is read off the main thread, then the refresh starts, so a
+        // fresh response can never be painted over by the stale one.
+        viewModelScope.launch {
+            if (!cache.hasData) hydrateFromDisk()
+            showCached()
+            load()
+        }
+    }
+
+    private fun showCached() {
         if (cache.hasData) {
             _uiState.update {
                 it.copy(
@@ -80,13 +89,12 @@ class StatsViewModel @Inject constructor(
                 )
             }
         }
-        load()
     }
 
-    private fun hydrateFromDisk() {
-        val stats: StatsResponse? = disk.get(DiskCache.STATS, StatsResponse::class.java)
-        val yearly: YearlyOverviewResponse? = disk.get(DiskCache.STATS_YEARLY, YearlyOverviewResponse::class.java)
-        val visits: VisitsResponse? = disk.get(DiskCache.VISITS, VisitsResponse::class.java)
+    private suspend fun hydrateFromDisk() {
+        val stats: StatsResponse? = disk.read(DiskCache.STATS, StatsResponse::class.java)
+        val yearly: YearlyOverviewResponse? = disk.read(DiskCache.STATS_YEARLY, YearlyOverviewResponse::class.java)
+        val visits: VisitsResponse? = disk.read(DiskCache.VISITS, VisitsResponse::class.java)
         if (stats != null) {
             cache.stats = stats
             cache.yearly = yearly
@@ -114,7 +122,7 @@ class StatsViewModel @Inject constructor(
             when (val r = locationRepository.getStats()) {
                 is Result.Success -> {
                     cache.stats = r.data
-                    disk.put(DiskCache.STATS, r.data)
+                    disk.write(DiskCache.STATS, r.data)
                     _uiState.update { it.copy(stats = r.data, isLoading = false) }
                 }
                 is Result.Error -> _uiState.update { it.copy(error = if (cache.hasData) null else r.message, isLoading = false) }
@@ -122,7 +130,7 @@ class StatsViewModel @Inject constructor(
             when (val r = locationRepository.getYearlyOverview()) {
                 is Result.Success -> {
                     cache.yearly = r.data
-                    disk.put(DiskCache.STATS_YEARLY, r.data)
+                    disk.write(DiskCache.STATS_YEARLY, r.data)
                     _uiState.update { it.copy(yearly = r.data) }
                 }
                 is Result.Error -> { }
@@ -132,7 +140,7 @@ class StatsViewModel @Inject constructor(
                     cache.topCountries = r.data.countries.take(10)
                     cache.topCities = r.data.cities.take(15)
                     cache.hasData = true
-                    disk.put(DiskCache.VISITS, r.data)
+                    disk.write(DiskCache.VISITS, r.data)
                     _uiState.update {
                         if (it.range == StatsRange.All) it.copy(topCountries = cache.topCountries, topCities = cache.topCities) else it
                     }
