@@ -70,6 +70,7 @@ class SettingsViewModel @Inject constructor(
     private val locationRepository: LocationRepository,
     private val db: com.roamly.tracking.TrackingDatabase,
     private val statsCache: com.roamly.ui.stats.StatsCache,
+    private val pendingActivities: com.roamly.data.activity.PendingActivityStore,
     private val accountData: com.roamly.data.AccountData,
     @ApplicationContext private val context: Context,
 ) : ViewModel() {
@@ -326,6 +327,7 @@ class SettingsViewModel @Inject constructor(
             // this the next account to sign in on this device sees the previous
             // one's figures until its first refresh lands.
             statsCache.clear()
+            pendingActivities.clear()
             prefs.clear()
             onLoggedOut()
         }

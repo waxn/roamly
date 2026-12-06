@@ -69,6 +69,14 @@ class PendingActivityStore @Inject constructor(private val disk: DiskCache) {
         _items.update { list -> list.filter { it.clientId != clientId }.also(::save) }
     }
 
+    /** Forget everything — at sign-out. The file goes with DiskCache.clearAll(),
+     *  but this flow is process-lived and would otherwise show the previous
+     *  account's "Saving…" cards to the next one. */
+    fun clear() {
+        _items.value = emptyList()
+        save(emptyList())
+    }
+
     /** Drop every entry the server now lists with its figures computed. */
     fun pruneAgainst(server: List<ActivityDto>) {
         val done = server.filter { it.computedAt != null }.map { it.clientId }.toSet()

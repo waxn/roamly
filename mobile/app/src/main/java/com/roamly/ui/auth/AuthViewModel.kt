@@ -45,6 +45,7 @@ class AuthViewModel @Inject constructor(
     private val authRepository: AuthRepository,
     private val disk: DiskCache,
     private val store: LocationStore,
+    private val pendingActivities: com.roamly.data.activity.PendingActivityStore,
     private val tripBlogs: TripBlogRepository,
     private val pushRegistrar: com.roamly.family.PushRegistrar,
     private val api: com.roamly.data.api.RoamlyApi,
@@ -220,6 +221,7 @@ class AuthViewModel @Inject constructor(
         viewModelScope.launch {
             disk.clearAll()
             store.clear()
+            pendingActivities.clear()
             prefs.clear()
         }
     }
