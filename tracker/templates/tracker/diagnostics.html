@@ -406,7 +406,7 @@ async function runDiag() {
     const box = document.getElementById('diag-results');
     box.innerHTML = `<div class="card" style="text-align:center;color:var(--text-muted);padding:2rem;"><span class="spinner"></span> Analyzing…</div>`;
     fetch('/api/diagnostics/location/?' + params.toString())
-        .then(r => r.json())
+        .then(r => { if (!r.ok) throw new Error(r.status); return r.json(); })
         .then(render)
         .catch(() => { box.innerHTML = `<div class="card" style="text-align:center;color:var(--danger);padding:2rem;">Failed to load diagnostics.</div>`; });
 }
@@ -584,7 +584,7 @@ function openDetail(i) {
     const dev = diagData.device_id && diagData.device_id !== 'all' ? diagData.device_id : '';
     if (dev) params.set('device_id', dev);
     fetch('/api/diagnostics/detail/?' + params.toString())
-        .then(r => r.json()).then(renderDetail)
+        .then(r => { if (!r.ok) throw new Error(r.status); return r.json(); }).then(renderDetail)
         .catch(() => { detail.innerHTML = `<div class="card diag-card" style="margin-bottom:1rem;color:var(--danger);">Failed to load detail.</div>`; });
 }
 function closeDetail() { const d = document.getElementById('diag-detail'); if (d) d.innerHTML = ''; hideTip(); }
@@ -767,11 +767,7 @@ async function runScan() {
     btn.disabled = true;
     btn.textContent = 'Scanning…';
     status.textContent = range === 'all' ? 'Running scan over all your points…' : 'Running scan…';
-    fetch('/api/diagnostics/flag-scan/?' + params.toString(), {
-        method: 'POST',
-        headers: { 'X-CSRFToken': CSRF }
-    })
-    .then(r => r.json())
+    roamlyFetch('/api/diagnostics/flag-scan/?' + params.toString(), {method: 'POST', toast: false})
     .then(d => {
         btn.disabled = false;
         btn.textContent = 'Scan for issues';
@@ -779,10 +775,10 @@ async function runScan() {
         // Load the most recent day that has flagged points, or today
         loadReview(null, reviewGroup);
     })
-    .catch(() => {
+    .catch(e => {
         btn.disabled = false;
         btn.textContent = 'Scan for issues';
-        status.textContent = 'Scan failed.';
+        status.textContent = 'Scan failed: ' + (e && e.message ? e.message : 'unknown error') + '.';
     });
 }
 
@@ -803,7 +799,7 @@ function loadReview(date, group) {
     const params = new URLSearchParams({ group: group || reviewGroup });
     if (date) params.set('date', date);
     fetch('/api/diagnostics/flagged/?' + params.toString())
-        .then(r => r.json())
+        .then(r => { if (!r.ok) throw new Error(r.status); return r.json(); })
         .then(d => { reviewData = d; renderReview(d); })
         .catch(() => {
             document.getElementById('review-list').innerHTML =
@@ -897,20 +893,18 @@ function highlightItem(id, scrollTo) {
 
 function acceptPoint(id, e) {
     e.stopPropagation();
-    fetch(`/api/locations/${id}/accept-flag/`, {
-        method: 'POST', headers: { 'X-CSRFToken': CSRF }
-    }).then(r => r.json()).then(d => {
+    roamlyFetch(`/api/locations/${id}/accept-flag/`, {method: 'POST', errorMessage: "Couldn't keep the point"})
+    .then(d => {
         if (d.status === 'ok') removeReviewItem(id, false);
-    });
+    }).catch(() => {});
 }
 
 function denyPoint(id, e) {
     e.stopPropagation();
-    fetch(`/api/locations/${id}/delete/`, {
-        method: 'DELETE', headers: { 'X-CSRFToken': CSRF }
-    }).then(r => r.json()).then(d => {
+    roamlyFetch(`/api/locations/${id}/delete/`, {method: 'DELETE', errorMessage: "Couldn't delete the point"})
+    .then(d => {
         if (d.status === 'ok') removeReviewItem(id, true);
-    });
+    }).catch(() => {});
 }
 
 function removeReviewItem(id, deleteFromMap) {
@@ -982,10 +976,10 @@ function initTrash() {
 }
 
 function loadTrash() {
-    fetch('/api/trash/').then(r => r.json()).then(d => {
+    fetch('/api/trash/').then(r => { if (!r.ok) throw new Error(r.status); return r.json(); }).then(d => {
         trashData = d;
         renderTrash();
-    }).catch(() => { document.getElementById('trash-msg').textContent = 'failed to load.'; });
+    }).catch(() => { document.getElementById('trash-msg').textContent = 'Failed to load.'; });
 }
 
 function renderTrash() {
@@ -1042,37 +1036,32 @@ function focusTrash(id) {
 }
 
 function _trashPost(ids) {
-    return fetch('/api/trash/restore/', {
-        method: 'POST',
-        headers: { 'X-CSRFToken': CSRF, 'Content-Type': 'application/json' },
-        body: JSON.stringify(ids ? { ids } : {}),
-    }).then(r => r.json());
+    return roamlyFetch('/api/trash/restore/', {method: 'POST', json: ids ? { ids } : {}, errorMessage: "Couldn't restore"});
 }
 
 function restoreTrash(id, e) {
     e.stopPropagation();
     _trashPost([id]).then(d => {
-        document.getElementById('trash-msg').textContent = `restored ${d.restored} point.`;
+        document.getElementById('trash-msg').textContent = `Restored ${d.restored} point.`;
         loadTrash();
-    });
+    }).catch(() => {});
 }
 
 async function restoreAllTrash() {
     if (!await roamlyConfirm('Restore every point in the trash?')) return;
     _trashPost(null).then(d => {
-        document.getElementById('trash-msg').textContent = `restored ${d.restored} point(s).`;
+        document.getElementById('trash-msg').textContent = `Restored ${d.restored} point(s).`;
         loadTrash();
-    });
+    }).catch(() => {});
 }
 
 async function emptyTrash() {
     if (!await roamlyConfirm('Permanently delete everything in the trash? This cannot be undone.', {danger:true})) return;
-    fetch('/api/trash/empty/', { method: 'POST', headers: { 'X-CSRFToken': CSRF } })
-        .then(r => r.json())
+    roamlyFetch('/api/trash/empty/', {method: 'POST', errorMessage: "Couldn't empty the trash"})
         .then(d => {
-            document.getElementById('trash-msg').textContent = `deleted ${d.deleted} point(s) for good.`;
+            document.getElementById('trash-msg').textContent = `Deleted ${d.deleted} point(s) for good.`;
             loadTrash();
-        });
+        }).catch(() => {});
 }
 
 // ── Subway Gaps ───────────────────────────────────────────────────────────────
@@ -1131,7 +1120,7 @@ function loadSubwayGaps(force) {
     if (force) { count.innerHTML = '<span class="spinner"></span> scanning your history…'; }
 
     fetch('/api/subway/gaps/' + (force ? '?refresh=1' : ''))
-        .then(r => r.json())
+        .then(r => { if (!r.ok) throw new Error(r.status); return r.json(); })
         .then(d => {
             if (!d.available) {
                 count.textContent = '';
@@ -1273,7 +1262,7 @@ function dismissSubwayGap(k) {
 
 function loadSubwayFills() {
     const list = document.getElementById('subway-fills-list');
-    fetch('/api/subway/fills/').then(r => r.json()).then(d => {
+    fetch('/api/subway/fills/').then(r => { if (!r.ok) throw new Error(r.status); return r.json(); }).then(d => {
         const fills = d.fills || [];
         if (!fills.length) {
             list.innerHTML = '<div class="review-empty" style="padding:1rem;">No filled routes yet.</div>';
