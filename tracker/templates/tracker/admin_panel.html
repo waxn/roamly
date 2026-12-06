@@ -1131,9 +1131,10 @@ async function haSave() {
         auto_failback: document.getElementById('ha-auto-failback').checked,
         failover_checks: document.getElementById('ha-checks').value,
     };
-    const r = await fetch('/api/site/ha/', {method:'POST',
+    msg.textContent = 'Saving…'; msg.className = 'ha-muted';
+    const r = await roamlyRawFetch('/api/site/ha/', {method:'POST',
         headers:{'Content-Type':'application/json','X-CSRFToken':getCookie('csrftoken')}, body: JSON.stringify(body)});
-    const d = await r.json();
+    let d = {}; try { d = await r.json(); } catch (_) {}
     msg.textContent = r.ok ? 'Saved.' : (d.error || 'Save failed');
     msg.className = r.ok ? 'ha-ok' : 'ha-bad';
     if (r.ok) { haRender(d); haFillForm(d.config); }
@@ -1147,7 +1148,7 @@ async function haAction(action) {
     if (HA_CONFIRM[action] && !await roamlyConfirm(HA_CONFIRM[action], {danger: action === 'promote'})) return;
     const msg = document.getElementById('ha-msg');
     msg.textContent = 'Working…'; msg.className = 'ha-muted';
-    const r = await fetch('/api/site/ha/action/', {method:'POST',
+    const r = await roamlyRawFetch('/api/site/ha/action/', {method:'POST',
         headers:{'Content-Type':'application/json','X-CSRFToken':getCookie('csrftoken')}, body: JSON.stringify({action})});
     let d = {};
     try { d = await r.json(); } catch (_) {}
@@ -1579,7 +1580,7 @@ async function saveRetention(){
         access_log_retention_days: parseInt(document.getElementById('ret-access').value||'0',10),
         event_log_retention_days: parseInt(document.getElementById('ret-event').value||'0',10),
     };
-    const r=await fetch('/api/admin/log-config/', {
+    const r=await roamlyRawFetch('/api/admin/log-config/', {
         method:'POST', headers:{'Content-Type':'application/json','X-CSRFToken':getCookie('csrftoken')},
         body: JSON.stringify(body),
     });
@@ -1621,7 +1622,7 @@ async function deleteUser(userId) {
     const row = document.getElementById(`user-row-${userId}`);
     const username = row ? row.dataset.username : `#${userId}`;
     if (!await roamlyConfirm(`Permanently delete "${username}" and ALL of their data (devices, locations, adventures, journals…)?\n\nThis cannot be undone.`, {danger:true})) return;
-    const r = await fetch(`/api/admin/users/${userId}/delete/`, {method:'POST', headers:{'X-CSRFToken':getCookie('csrftoken')}});
+    const r = await roamlyRawFetch(`/api/admin/users/${userId}/delete/`, {method:'POST', headers:{'X-CSRFToken':getCookie('csrftoken')}});
     if (!r.ok) {
         let msg = 'Failed to delete user.';
         try { const e = await r.json(); if (e.error) msg = e.error; } catch (_) {}
@@ -1633,7 +1634,7 @@ async function deleteUser(userId) {
 
 async function toggleAdmin(userId, btn) {
     if (!await roamlyConfirm('Toggle admin status for this user?')) return;
-    const r = await fetch(`/api/admin/users/${userId}/toggle-admin/`, {method:'POST', headers:{'X-CSRFToken':getCookie('csrftoken')}});
+    const r = await roamlyRawFetch(`/api/admin/users/${userId}/toggle-admin/`, {method:'POST', headers:{'X-CSRFToken':getCookie('csrftoken')}});
     if (!r.ok) { await roamlyAlert('Failed'); return; }
     const d = await r.json();
     btn.textContent = d.is_admin ? 'Admin' : 'User';
@@ -1666,7 +1667,7 @@ function _ueRender(u) {
 async function openUserEdit(userId) {
     const st = document.getElementById('ue-status');
     st.textContent = '';
-    const r = await fetch(`/api/admin/users/${userId}/`);
+    const r = await roamlyRawFetch(`/api/admin/users/${userId}/`);
     if (!r.ok) { await roamlyAlert('Could not load that user.'); return; }
     const d = await r.json();
     _ueSelf = d.is_self;
@@ -1686,7 +1687,7 @@ document.addEventListener('keydown', e => {
 });
 
 async function _uePost(body) {
-    const r = await fetch(`/api/admin/users/${_ueUser.id}/update/`, {
+    const r = await roamlyRawFetch(`/api/admin/users/${_ueUser.id}/update/`, {
         method: 'POST',
         headers: {'Content-Type': 'application/json', 'X-CSRFToken': getCookie('csrftoken')},
         body: JSON.stringify(body),
@@ -1737,7 +1738,7 @@ async function saveCustomJs() {
     const val = document.getElementById('custom-js-input').value;
     const st = document.getElementById('custom-js-status');
     st.textContent = 'Saving…';
-    const r = await fetch('/api/site/custom-js/', {
+    const r = await roamlyRawFetch('/api/site/custom-js/', {
         method:'POST', headers:{'Content-Type':'application/json','X-CSRFToken':getCookie('csrftoken')},
         body: JSON.stringify({custom_js: val}),
     });
@@ -1751,7 +1752,7 @@ async function saveContactEmail() {
     const val = document.getElementById('contact-email-input').value.trim();
     const st = document.getElementById('contact-email-status');
     st.textContent = 'Saving…'; st.style.color = 'var(--text-muted)';
-    const r = await fetch('/api/site/contact-email/', {
+    const r = await roamlyRawFetch('/api/site/contact-email/', {
         method:'POST', headers:{'Content-Type':'application/json','X-CSRFToken':getCookie('csrftoken')},
         body: JSON.stringify({contact_email: val}),
     });
@@ -1765,7 +1766,7 @@ async function saveContactEmail() {
 async function saveTurnstileConfig() {
     const st = document.getElementById('turnstile-status');
     st.textContent = 'Saving…'; st.style.color = 'var(--text-muted)';
-    const r = await fetch('/api/site/turnstile/', {
+    const r = await roamlyRawFetch('/api/site/turnstile/', {
         method:'POST', headers:{'Content-Type':'application/json','X-CSRFToken':getCookie('csrftoken')},
         body: JSON.stringify({
             turnstile_enabled: document.getElementById('turnstile-enabled').checked,
@@ -1783,7 +1784,7 @@ async function saveTurnstileConfig() {
 async function saveCartoConfig() {
     const st = document.getElementById('carto-status');
     st.textContent = 'Saving…'; st.style.color = 'var(--text-muted)';
-    const r = await fetch('/api/site/carto/', {
+    const r = await roamlyRawFetch('/api/site/carto/', {
         method:'POST', headers:{'Content-Type':'application/json','X-CSRFToken':getCookie('csrftoken')},
         body: JSON.stringify({
             carto_api_key: document.getElementById('carto-api-key').value.trim(),
@@ -2045,7 +2046,7 @@ function saveCustom() {
 async function saveFcmConfig() {
     const st = document.getElementById('fcm-status');
     st.textContent = 'Saving…'; st.style.color = 'var(--text-muted)';
-    const r = await fetch('/api/site/fcm/', {
+    const r = await roamlyRawFetch('/api/site/fcm/', {
         method:'POST', headers:{'Content-Type':'application/json','X-CSRFToken':getCookie('csrftoken')},
         body: JSON.stringify({
             fcm_service_account_json: document.getElementById('fcm-service-account-json').value.trim(),
@@ -2060,7 +2061,7 @@ async function saveFcmConfig() {
 
 // ── AeroDataBox (Flights lookup) ────────────────────────────────────────────
 async function _adbPost(body) {
-    const r = await fetch('/api/site/aerodatabox/', {
+    const r = await roamlyRawFetch('/api/site/aerodatabox/', {
         method:'POST', headers:{'Content-Type':'application/json','X-CSRFToken':getCookie('csrftoken')},
         body: JSON.stringify(body),
     });
@@ -2107,7 +2108,7 @@ function _oskUsageAge() {
 }
 _oskUsageAge();
 async function _oskPost(body) {
-    const r = await fetch('/api/site/opensky/', {
+    const r = await roamlyRawFetch('/api/site/opensky/', {
         method:'POST', headers:{'Content-Type':'application/json','X-CSRFToken':getCookie('csrftoken')},
         body: JSON.stringify(body),
     });
@@ -2355,7 +2356,8 @@ function dlStart(kind) {
 function dlStop(kind) {
     _dlEl(kind, 'stop-btn').disabled = true;
     _dlEl(kind, 'status').textContent = 'stopping…';
-    fetch(DL_JOBS[kind].stopUrl, { method: 'POST', headers: { 'X-CSRFToken': getCookie('csrftoken') } });
+    roamlyFetch(DL_JOBS[kind].stopUrl, {method: 'POST', errorMessage: "Couldn't stop the download"})
+        .catch(() => { _dlEl(kind, 'stop-btn').disabled = false; });
 }
 
 function dlPoll(kind) {
@@ -2635,7 +2637,8 @@ function dlToggleAuto(kind, checked) {
             auto_download_pois: document.getElementById('dl-poi-auto').checked,
             auto_download_water: document.getElementById('dl-water-auto').checked,
         }),
-    }).catch(() => {});
+    }).then(r => { if (!r.ok) throw new Error(); })
+      .catch(() => roamlyToast("Couldn't save the auto-download setting.", { type: 'error' }));
 }
 
 function bndToggleAuto(checked) {
@@ -2643,7 +2646,8 @@ function bndToggleAuto(checked) {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'X-CSRFToken': getCookie('csrftoken') },
         body: JSON.stringify({ auto_download_boundaries: checked }),
-    }).catch(() => {});
+    }).then(r => { if (!r.ok) throw new Error(); })
+      .catch(() => roamlyToast("Couldn't save the auto-download setting.", { type: 'error' }));
 }
 let bndTimer = null;
 let bndWasRunning = false;
@@ -2708,7 +2712,7 @@ function bndRenderJob(job) {
 }
 function bndDownload() {
     fetch('/api/boundaries/download/', { method: 'POST', headers: { 'X-CSRFToken': getCookie('csrftoken') } })
-        .then(r => r.ok ? r.json() : null)
+        .then(r => { if (!r.ok) throw new Error(); return r.json(); })
         .then(d => { if (d && d.job) bndRenderJob(d.job); bndLoad(); })
         .catch(() => roamlyToast('Could not start the download.', { type: 'error' }));
 }
@@ -2716,8 +2720,9 @@ async function bndDelete() {
     const ok = await roamlyConfirm('Delete every downloaded region boundary? They are fetched again on the next auto-download.',
         { title: 'Delete region data', danger: true, confirmText: 'Delete' });
     if (!ok) return;
-    fetch('/api/boundaries/delete/', { method: 'POST', headers: { 'X-CSRFToken': getCookie('csrftoken') } })
-        .then(() => bndLoad());
+    roamlyFetch('/api/boundaries/delete/', {method: 'POST', errorMessage: "Couldn't delete the region data"})
+        .catch(() => {})
+        .finally(() => bndLoad());
 }
 
 function loadDownloads() {
