@@ -99,3 +99,25 @@ def test_old_backup_files_are_swept(monkeypatch, tmp_path):
     os.utime(other, (past, past))
     assert backup_tasks.sweep_old_backup_files() == 1
     assert not old.exists() and new.exists() and other.exists()
+
+
+def test_failing_scheduled_backups_back_off_up_to_a_day(user):
+    now = timezone.now()
+    assert backup_tasks._retry_wait(0) == 0
+    assert backup_tasks._retry_wait(1) == 900
+    assert backup_tasks._retry_wait(3) == 3600
+    assert backup_tasks._retry_wait(30) == 24 * 3600
+    config = _config(user, consecutive_failures=3, last_backup_started_at=now - timedelta(minutes=30))
+    assert backup_tasks._in_retry_backoff(config, now)
+    assert not backup_tasks._in_retry_backoff(config, now + timedelta(minutes=31))
+    config.consecutive_failures = 0
+    assert not backup_tasks._in_retry_backoff(config, now)
+
+
+def test_a_failed_run_counts_and_a_success_resets(user, monkeypatch):
+    config = _config(user)
+    monkeypatch.setattr(backup_tasks, '_get_s3_client', lambda c: (_ for _ in ()).throw(RuntimeError('down')))
+    backup_tasks._run_backup(user.id)
+    backup_tasks._run_backup(user.id)
+    config.refresh_from_db()
+    assert config.last_backup_status == 'failed' and config.consecutive_failures == 2

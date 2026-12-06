@@ -647,10 +647,11 @@ def _run_backup(user_id):
         config.last_backup_bytes_uploaded = total
         config.last_backup_file_count = result['file_count']
         config.last_backup_warning = result['warning']
+        config.consecutive_failures = 0
         config.save(update_fields=[
             'last_backup_at', 'last_backup_status', 'last_backup_error',
             'last_backup_size', 'last_backup_bytes_uploaded', 'last_backup_file_count',
-            'last_backup_warning',
+            'last_backup_warning', 'consecutive_failures',
         ])
 
         logger.info(f"Backup completed for {user.username}: {total} bytes -> {filename}")
@@ -664,7 +665,9 @@ def _run_backup(user_id):
             config.refresh_from_db()
             config.last_backup_status = 'failed'
             config.last_backup_error = str(e)[:500]
-            config.save(update_fields=['last_backup_status', 'last_backup_error'])
+            config.consecutive_failures = (config.consecutive_failures or 0) + 1
+            config.save(update_fields=['last_backup_status', 'last_backup_error',
+                                       'consecutive_failures'])
         except Exception:
             pass
     finally:
@@ -704,6 +707,24 @@ def _claim_scheduled_backup(config_pk, now):
     ).update(last_backup_status='running', last_backup_error='', last_backup_heartbeat_at=now))
 
 
+_RETRY_MAX_S = 24 * 3600
+
+
+def _retry_wait(failures):
+    """Seconds to wait after ``failures`` failed runs in a row: one sweep
+    interval, doubling, at most a day."""
+    if failures <= 0:
+        return 0
+    return min(SCHEDULER_CHECK_INTERVAL * 2 ** (failures - 1), _RETRY_MAX_S)
+
+
+def _in_retry_backoff(config, now):
+    if not config.consecutive_failures or not config.last_backup_started_at:
+        return False
+    wait = _retry_wait(config.consecutive_failures)
+    return (now - config.last_backup_started_at).total_seconds() < wait
+
+
 def _backup_scheduler_loop():
     """Periodically check all backup configs and run due backups."""
     from .models import BackupConfig
@@ -739,7 +760,10 @@ def _backup_scheduler_loop():
                 if config.user_id in _backup_threads and _backup_threads[config.user_id].is_alive():
                     continue
 
-                # Check if backup is due
+                # Check if backup is due, and not inside a failure's backoff:
+                # a failing bucket was retried every 15 minutes forever.
+                if _in_retry_backoff(config, now):
+                    continue
                 if config.last_backup_at is None or (now - config.last_backup_at) >= delta:
                     # Atomically claim the backup slot to prevent duplicate runs across workers
                     if _claim_scheduled_backup(config.pk, now):

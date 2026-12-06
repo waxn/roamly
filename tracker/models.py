@@ -1090,6 +1090,10 @@ class BackupConfig(models.Model):
     last_backup_file_count = models.IntegerField(null=True, blank=True)
     # Set when the last archive is larger than restore_backup accepts.
     last_backup_warning = models.TextField(blank=True, default='')
+    # Scheduled runs that failed in a row since the last success; the
+    # scheduler backs off on it (backup_tasks._retry_wait), counted from
+    # last_backup_started_at, the last attempt.
+    consecutive_failures = models.IntegerField(default=0)
 
     def __str__(self):
         return f"Backup config for {self.user.username}"
