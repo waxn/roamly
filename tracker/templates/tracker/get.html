@@ -1,11 +1,11 @@
 {% extends 'tracker/site_base.html' %}
 {% load static %}
 {% block title %}Quickstart and download — Roamly{% endblock %}
-{% block description %}Run Roamly on your own server with Docker Compose and install the Android app. A complete docker-compose.yml to copy, an .env in one command, and the APK to download.{% endblock %}
+{% block description %}Run Roamly on your own server with Docker Compose and install the Android app. The compose file and an .env in two commands, and the APK to download.{% endblock %}
 {% block canonical %}/get/{% endblock %}
 {% block canonical_og %}/get/{% endblock %}
 {% block og_title %}Roamly quickstart and Android download{% endblock %}
-{% block og_description %}A pasteable docker-compose.yml, a one-command .env and the signed Android APK.{% endblock %}
+{% block og_description %}The compose file in one command, a one-command .env and the signed Android APK.{% endblock %}
 
 {% block content %}
 
@@ -58,66 +58,13 @@ EOF</code></pre>
 
       <li>
         <div>
-          <h3>Save the compose file</h3>
-          <p>Copy this into <code>docker-compose.yml</code> in the same folder, or use the download button. It pulls the published <code>waxn/roamly</code> image, so nothing is built on your machine.</p>
-          <div class="code" id="compose-panel">
-            <div class="code-bar">
-              <span class="fn">docker-compose.yml</span>
-              <span class="code-actions">
-                <a class="code-dl" href="#" download="docker-compose.yml" data-download="compose" hidden>Download</a>
-                <button type="button" data-copy="compose">Copy</button>
-              </span>
-            </div>
-<pre tabindex="0" aria-label="docker-compose.yml for Roamly"><code id="compose"><span class="c"># Roamly: web app, PostGIS database and Redis cache.</span>
-<span class="c"># Reads SECRET_KEY, POSTGRES_PASSWORD and the host settings from ./.env</span>
-services:
-  db:
-    image: postgis/postgis:16-3.5
-    restart: unless-stopped
-    environment:
-      POSTGRES_DB: roamly
-      POSTGRES_USER: roamly
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
-    volumes:
-      - ./data/postgres:/var/lib/postgresql/data
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U roamly -d roamly"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
-
-  redis:
-    image: redis:8.10-alpine
-    restart: unless-stopped
-    volumes:
-      - ./data/redis:/data
-
-  web:
-    image: waxn/roamly:latest
-    restart: unless-stopped
-    depends_on:
-      db:
-        condition: service_healthy
-      redis:
-        condition: service_started
-    command: &gt;
-      sh -c "python manage.py migrate --noinput &amp;&amp;
-             python manage.py collectstatic --noinput &amp;&amp;
-             gunicorn roamly.wsgi:application --bind 0.0.0.0:8000 --worker-class gthread --workers 3 --threads 8 --timeout 120 --graceful-timeout 30"
-    ports:
-      - "8001:8000"
-    volumes:
-      - ./media:/app/media
-    environment:
-      DEBUG: "False"
-      SECRET_KEY: ${SECRET_KEY}
-      DATABASE_URL: postgis://roamly:${POSTGRES_PASSWORD}@db:5432/roamly
-      REDIS_URL: redis://redis:6379/1
-      ALLOWED_HOSTS: ${ALLOWED_HOSTS:-localhost,127.0.0.1}
-      CSRF_TRUSTED_ORIGINS: ${CSRF_TRUSTED_ORIGINS:-http://localhost:8001,http://127.0.0.1:8001}
-      SITE_URL: ${SITE_URL:-http://localhost:8001}
-      TRUSTED_PROXY_COUNT: ${TRUSTED_PROXY_COUNT:-1}</code></pre>
+          <h3>Download the compose file</h3>
+          <p>It runs the published <code>waxn/roamly</code> image with a PostGIS database and a Redis cache, so nothing is built on your machine. The image applies database migrations itself every time it starts.</p>
+          <div class="code short">
+            <div class="code-bar"><span class="fn">terminal</span><span class="code-actions"><button type="button" data-copy="compose-cmd">Copy</button></span></div>
+<pre tabindex="0" aria-label="Command that downloads docker-compose.yml"><code id="compose-cmd">curl -fsSL https://raw.githubusercontent.com/waxn/roamly/main/docker-compose.yml.example -o docker-compose.yml</code></pre>
           </div>
+          <p>Every setting in it has a default except the two in your <code>.env</code>. <a class="ul ul-on" href="https://github.com/waxn/roamly/blob/main/docker-compose.yml.example">Read the file on GitHub</a> to see what it starts; <code>.env.example</code> in the repository explains each setting.</p>
           <p>Your data lives in <code>./data/postgres</code> (locations and accounts) and <code>./media</code> (uploaded photos). Back those two up.</p>
         </div>
       </li>
@@ -131,7 +78,7 @@ services:
 docker compose logs -f web   <span class="c"># optional: watch it migrate and start</span></code></pre>
           </div>
           <p>Open <a class="ul ul-on" href="http://localhost:8001">http://localhost:8001</a> and choose <strong>Create an account</strong>. The first account on a new instance becomes its admin. Then go to <strong>Settings → API</strong> to create the key your trackers use.</p>
-          <p class="callout"><strong>Signing in over plain http.</strong> With <code>DEBUG</code> off, session cookies are marked Secure. Browsers accept that on <code>localhost</code>, but on a LAN address such as <code>http://192.168.1.20:8001</code> you will not stay signed in. Put a TLS proxy in front first (step 4).</p>
+          <p class="callout"><strong>Only this machine can reach it so far.</strong> The port is published on 127.0.0.1, ready for a proxy on the same host (step 4). To open it to your LAN instead, add <code>ROAMLY_BIND=0.0.0.0</code> to <code>.env</code>. With <code>DEBUG</code> off, session cookies are marked Secure: browsers keep them on <code>localhost</code>, but on a LAN address such as <code>http://192.168.1.20:8001</code> you will not stay signed in without HTTPS.</p>
         </div>
       </li>
     </ol>
@@ -142,8 +89,9 @@ docker compose logs -f web   <span class="c"># optional: watch it migrate and st
         <thead><tr><th scope="col">Variable</th><th scope="col">What it does</th></tr></thead>
         <tbody>
           <tr><td><code>SECRET_KEY</code></td><td>Signs sessions and tokens. Required: the app refuses to start without it.</td></tr>
-          <tr><td><code>ALLOWED_HOSTS</code></td><td>Hostnames the server answers to, no protocol. Add your domain.</td></tr>
-          <tr><td><code>CSRF_TRUSTED_ORIGINS</code></td><td>Origins that may submit forms, with protocol and port. Must match the address in your browser.</td></tr>
+          <tr><td><code>ALLOWED_HOSTS</code></td><td>Hostnames the server answers to, no protocol. Required for a real domain: any other name gets 400.</td></tr>
+          <tr><td><code>CSRF_TRUSTED_ORIGINS</code></td><td>Origins that may submit forms, with protocol and port. Required for a real domain: must match the address in your browser.</td></tr>
+          <tr><td><code>ROAMLY_BIND</code>, <code>ROAMLY_PORT</code></td><td>Where the app is published: <code>127.0.0.1</code> and <code>8001</code> unless you change them.</td></tr>
           <tr><td><code>SITE_URL</code></td><td>Used in links the server writes, such as emails.</td></tr>
           <tr><td><code>TRUSTED_PROXY_COUNT</code></td><td>How many reverse proxies sit in front. Sign-in rate limits are keyed on the client address this decides.</td></tr>
           <tr><td><code>ADMIN_SIGNUP_KEY</code></td><td>Optional. Lets a later signup become an admin by entering this key.</td></tr>
@@ -255,7 +203,7 @@ SITE_URL=https://roamly.example.com</code></pre>
         </div>
       </div>
     </div>
-    <p class="callout" style="margin-top:1.4rem"><strong>Close the side doors.</strong> With a proxy on the same host, change the compose port to <code>"127.0.0.1:8001:8000"</code> so only the proxy can reach the app. Leave <code>HSTS_SECONDS</code> at 0 until you are sure HTTPS is permanent, because browsers remember it.</p>
+    <p class="callout" style="margin-top:1.4rem"><strong>Keep the side doors shut.</strong> The compose file publishes the app on 127.0.0.1 only, so the proxy is the one way in; leave <code>ROAMLY_BIND</code> unset. Leave <code>HSTS_SECONDS</code> at 0 until you are sure HTTPS is permanent, because browsers remember it.</p>
   </section>
 </div>
 
@@ -268,16 +216,16 @@ SITE_URL=https://roamly.example.com</code></pre>
         <p class="kick">Staying current</p>
         <h2 id="update-h">Updating is a pull and a restart.</h2>
       </div>
-      <p class="lede">Migrations run on start. Take a dump first if the history matters to you, which it does.</p>
+      <p class="lede">The image applies migrations when it starts. Migrations only go forward, so take a dump first: it is the way back.</p>
     </div>
     <div class="two" style="align-items:start">
       <div class="code">
         <div class="code-bar"><span class="fn">back up, then update</span><span class="code-actions"><button type="button" data-copy="update-cmd">Copy</button></span></div>
-<pre tabindex="0" aria-label="Commands that back up the database and update Roamly"><code id="update-cmd">docker compose exec db pg_dump -U roamly roamly &gt; backup.sql
+<pre tabindex="0" aria-label="Commands that back up the database and update Roamly"><code id="update-cmd">docker compose exec -T db pg_dump -U roamly roamly &gt; backup.sql
 docker compose pull
 docker compose up -d</code></pre>
       </div>
-      <p>To stay on a known version, replace <code>waxn/roamly:latest</code> with a release number such as <code>waxn/roamly:0.100.0</code>. Image tags follow the project's <code>v…</code> releases. Inside the app, Settings can also schedule automatic backups to any S3-compatible bucket.</p>
+      <p>The compose file follows one release line (<code>1.0</code> gets every 1.0.x fix). Set <code>ROAMLY_VERSION</code> in <code>.env</code> to pin an exact release such as <code>1.0.2</code>, or to move to a newer line once you have read <a class="ul ul-on" href="https://github.com/waxn/roamly/blob/main/docs/upgrading.md">the upgrade guide</a>. Copy <code>./media</code> too if you keep photos. Inside the app, Settings can also schedule automatic backups to any S3-compatible bucket.</p>
     </div>
   </section>
 </div>

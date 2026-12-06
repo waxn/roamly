@@ -1,13 +1,16 @@
 """Public site: the landing page and the quickstart/download page.
 
 These pin what a visitor can act on: the sign-up and self-host calls to action,
-the APK link, and above all the pasteable docker-compose.yml, which is the one
-thing on the site that has to work when copied verbatim into an empty folder.
+the APK link, and above all the quick start, which has to work when run
+verbatim in an empty folder. The compose file it downloads is
+docker-compose.yml.example; test_install.py pins that file itself.
 """
 import html
 import re
+from pathlib import Path
 
 import pytest
+from django.conf import settings as django_settings
 from django.core.cache import cache
 
 pytestmark = pytest.mark.django_db
@@ -20,11 +23,15 @@ def _clean():
     cache.clear()
 
 
-def _compose_text(client):
+def _code(client, code_id):
     page = client.get('/get/').content.decode()
-    m = re.search(r'<code id="compose">(.*?)</code>', page, re.S)
-    assert m, 'compose panel missing from /get/'
+    m = re.search(rf'<code id="{code_id}">(.*?)</code>', page, re.S)
+    assert m, f'#{code_id} missing from /get/'
     return html.unescape(re.sub(r'<[^>]+>', '', m.group(1)))
+
+
+def _example_compose():
+    return (Path(django_settings.BASE_DIR) / 'docker-compose.yml.example').read_text()
 
 
 # ── landing ─────────────────────────────────────────────────────────────────
@@ -87,35 +94,25 @@ def test_get_page_serves_and_links_the_apk(client):
     assert 'github.com/waxn/roamly/releases' in body
 
 
-def test_compose_file_is_complete_and_self_contained(client):
-    compose = _compose_text(client)
-    for service in ('  db:', '  redis:', '  web:'):
-        assert service in compose
-    assert 'image: waxn/roamly:latest' in compose
-    assert 'image: postgis/postgis:16-3.5' in compose
-    # The database URL is built from the one password in .env.
-    assert 'postgis://roamly:${POSTGRES_PASSWORD}@db:5432/roamly' in compose
-    assert 'SECRET_KEY: ${SECRET_KEY}' in compose
-    # web must wait for a healthy database or `migrate` races Postgres on boot.
-    assert 'condition: service_healthy' in compose
-    assert 'migrate --noinput' in compose and 'collectstatic --noinput' in compose
-    assert 'gunicorn roamly.wsgi:application' in compose
+def test_quick_start_downloads_the_example_compose_file(client):
+    cmd = _code(client, 'compose-cmd')
+    assert cmd == ('curl -fsSL https://raw.githubusercontent.com/waxn/roamly/main/'
+                   'docker-compose.yml.example -o docker-compose.yml')
 
 
-def test_compose_file_does_not_mount_over_the_images_code(client):
+def test_quick_start_does_not_mount_over_the_images_code(client):
     # An empty host folder bind-mounted onto tracker/migrations hides the
     # image's own migrations, and `migrate` then creates no tables.
-    compose = _compose_text(client)
-    assert 'tracker/migrations' not in compose
-    assert ':/app/tracker' not in compose
-    assert './media:/app/media' in compose
-
-
-def test_every_variable_the_compose_file_reads_is_set_by_the_env_recipe(client):
     page = client.get('/get/').content.decode()
-    env = html.unescape(re.search(r'<code id="env-cmd">(.*?)</code>', page, re.S).group(1))
-    compose = _compose_text(client)
-    required = set(re.findall(r'\$\{([A-Z_]+)\}', compose))  # no :- default
+    assert 'tracker/migrations' not in page
+    assert ':/app/tracker' not in page
+
+
+def test_every_variable_the_compose_file_requires_is_set_by_the_env_recipe(client):
+    env = _code(client, 'env-cmd')
+    # ${VAR} with no default, or ${VAR:?message}: compose refuses to start
+    # without them.
+    required = set(re.findall(r'\$\{([A-Z_]+)(?:\}|:\?)', _example_compose()))
     assert required == {'POSTGRES_PASSWORD', 'SECRET_KEY'}
     for name in required:
         assert f'{name}=' in env
