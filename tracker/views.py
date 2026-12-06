@@ -19014,7 +19014,12 @@ def _rescore_after_edit(act, fields):
         pending = act._track_cache is not None and not act._track_cache.complete
         if not pending:
             _activity_stats(act, force=True)
-    _bust_activity_cache(act.user_id)
+    # Busted again after the commit: a read between this bust and the commit
+    # still sees the pre-edit rows and would cache them under the fresh
+    # generation, where they stayed until the next edit.
+    user_id = act.user_id
+    _bust_activity_cache(user_id)
+    transaction.on_commit(lambda: _bust_activity_cache(user_id))
 
 
 @login_required
@@ -19059,9 +19064,12 @@ def activity_versions_api(request, activity_id):
     act = _get_activity(request, activity_id)
     if not act:
         return JsonResponse({'error': 'Not found'}, status=404)
+    # The snapshot first: it can come from a restored backup, and must not
+    # be able to replace the id the restore button posts back.
     return JsonResponse({'versions': [
-        {'id': v.id, 'number': v.number, 'reason': v.reason,
-         'created_at': v.created_at.isoformat(), **v.snapshot}
+        {**(v.snapshot if isinstance(v.snapshot, dict) else {}),
+         'id': v.id, 'number': v.number, 'reason': v.reason,
+         'created_at': v.created_at.isoformat()}
         for v in act.versions.all()[:200]
     ], 'revision': act.revision})
 
