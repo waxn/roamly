@@ -518,7 +518,8 @@ static void sendPage(const String& note = "") {
                "<title>Roamly tracker</title><style>body{font:15px system-ui;background:#16130f;color:#e9e2d6;max-width:560px;margin:auto;padding:16px}"
                "input,button{font:inherit;padding:8px;margin:4px 0;width:100%;box-sizing:border-box;background:#221d17;color:#e9e2d6;border:1px solid #4a4036}"
                "button{background:#e8763d;color:#16130f;border:0;font-weight:600}h1{font-size:20px}h2{font-size:16px;margin-top:22px}"
-               ".n{padding:6px 0;border-bottom:1px solid #3a322a;display:flex;justify-content:space-between}a{color:#e8763d}.m{color:#a89a88;font-size:13px}</style>"
+               ".n{padding:6px 0;border-bottom:1px solid #3a322a;display:flex;justify-content:space-between;align-items:center}a{color:#e8763d}.m{color:#a89a88;font-size:13px}"
+               ".n form{margin:0}.n button{width:auto;margin:0;padding:2px 10px;background:none;color:#e8763d;border:1px solid #4a4036;font-weight:400}</style>"
                "<h1>Roamly tracker setup</h1>");
   h += "<p class=m>Tracker ID " + String(hwid) + " · firmware " FW_VERSION "</p>";
   if (note.length()) h += "<p><b>" + esc(note) + "</b></p>";
@@ -526,7 +527,10 @@ static void sendPage(const String& note = "") {
   h += esc(cfg.server);
   h += F("'><button>Save server</button></form><h2>Wi-Fi networks</h2>");
   for (int i = 0; i < cfg.wifiCount; i++)
-    h += "<div class=n><span>" + esc(cfg.wifi[i].ssid) + "</span><a href='/del?i=" + String(i) + "'>remove</a></div>";
+    // A POST form, not a link: a GET that deletes can be fired by a prefetch
+    // or any page the phone loads while joined to the hotspot.
+    h += "<div class=n><span>" + esc(cfg.wifi[i].ssid) + "</span><form method=post action=/del><input type=hidden name=i value=" +
+         String(i) + "><button>remove</button></form></div>";
   if (!cfg.wifiCount) h += F("<p class=m>None saved yet.</p>");
   h += F("<form method=post action=/wifi><input name=ssid placeholder='Network name' list=nets>"
          "<input name=pass type=password placeholder='Password'><button>Add network</button></form><datalist id=nets>");
@@ -564,7 +568,7 @@ bool netPortalStart() {
   web->on("/wifi", HTTP_POST, [] {
     sendPage(addWifi(web->arg("ssid").c_str(), web->arg("pass").c_str()) ? "Network saved." : "Couldn't save that network.");
   });
-  web->on("/del", HTTP_GET, [] { sendPage(removeWifi(web->arg("i").toInt()) ? "Removed." : "Not found."); });
+  web->on("/del", HTTP_POST, [] { sendPage(removeWifi(web->arg("i").toInt()) ? "Removed." : "Not found."); });
   web->onNotFound([] {   // captive portal: send every stray URL to the form
     web->sendHeader("Location", String("http://") + WiFi.softAPIP().toString() + "/", true);
     web->send(302, "text/plain", "");
