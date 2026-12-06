@@ -461,10 +461,12 @@
         }, { passive: true });
         document.addEventListener('pointerleave', function () { xh.style.display = yh.style.display = rd.style.display = 'none'; });
     };
+    // Today in the browser's zone (toISOString() would give the UTC date).
+    function localDay() { var d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
     M.titleblock = function () {
         var m = document.querySelector('.maplibregl-map');
         if (!document.querySelector('main .container') || (m && m.getBoundingClientRect().height > innerHeight * 0.5)) return;
-        var rows = [['Project', 'Roamly'], ['Drawing', (titleText(title()) || document.title).slice(0, 22)], ['Drawn by', userName() || '—'], ['Date', new Date().toISOString().slice(0, 10)], ['Scale', '1 : 1']];
+        var rows = [['Project', 'Roamly'], ['Drawing', (titleText(title()) || document.title).slice(0, 22)], ['Drawn by', userName() || '—'], ['Date', localDay()], ['Scale', '1 : 1']];
         var tb = el('div', 'fx-titleblock', '<div class="fx-tb-name">ROAMLY</div>' + rows.map(function () { return '<div></div><div></div>'; }).join(''));
         var cells = tb.querySelectorAll('div:not(.fx-tb-name)');
         rows.forEach(function (r, i) { cells[i * 2].textContent = r[0]; cells[i * 2 + 1].textContent = r[1]; });
