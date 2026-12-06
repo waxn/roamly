@@ -798,15 +798,24 @@ def trip_post_video_api(request, blog_id, post_id):
         media.refresh_from_db()
         return JsonResponse({'status': 'duplicate', 'media_id': media.id,
                              'next_chunk': media.chunks_received})
+    size_before = 0
     try:
         if index == 0 and os.path.exists(path):
             os.remove(path)
+        size_before = os.path.getsize(path) if os.path.exists(path) else 0
         with open(path, 'ab') as fh:
             for part in chunk.chunks():
                 fh.write(part)
         if os.path.getsize(path) > _VIDEO_MAX_BYTES:
             raise ValueError('too big')
     except Exception:
+        # Cut back what this chunk appended: the index is handed back for a
+        # retry, and leftover bytes would sit in the middle of the video.
+        try:
+            with open(path, 'r+b') as fh:
+                fh.truncate(size_before)
+        except OSError:
+            pass
         TripPostMedia.objects.filter(pk=media.pk).update(chunks_received=index)
         return _bad('Could not store that chunk', 500)
     if index + 1 < total:

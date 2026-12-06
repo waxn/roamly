@@ -313,6 +313,38 @@ def test_video_chunks_are_idempotent(client, blog, owner, settings, monkeypatch)
     assert kicked
 
 
+
+def test_failed_video_chunk_leaves_no_bytes_behind(client, blog, owner, settings, monkeypatch):
+    """A chunk that fails part-way is retried at the same index; whatever it
+    appended before failing must not stay in the middle of the video."""
+    from tracker import video_tasks
+    monkeypatch.setattr(video_tasks, 'kick', lambda: None)
+    client.force_login(owner)
+    pid = _json(client, f"/api/tripblog/{blog.id}/posts/", {'publish': False}).json()['id']
+    data = b'\x00\x00\x00\x18ftypmp42' + b'x' * 100
+    parts = [data[:40], data[40:80], data[80:]]
+    url = f"/api/tripblog/{blog.id}/posts/{pid}/video/"
+
+    def send(i, mid=None):
+        f = io.BytesIO(parts[i])
+        f.name = 'blob'
+        payload = {'index': i, 'total': 3, 'chunk': f, 'name': 'clip.mp4'}
+        if mid:
+            payload['media_id'] = mid
+        return client.post(url, payload, HTTP_X_CSRFTOKEN='x')
+    mid = send(0).json()['media_id']
+    from django.core.files.uploadedfile import InMemoryUploadedFile
+
+    def dies_halfway(self, chunk_size=None):
+        yield self.read(10)
+        raise OSError('connection reset')
+    with monkeypatch.context() as m:
+        m.setattr(InMemoryUploadedFile, 'chunks', dies_halfway)
+        assert send(1, mid).status_code == 500
+    assert send(1, mid).json()['next_chunk'] == 2
+    assert send(2, mid).json()['status'] == 'complete'
+    assert open(TripPostMedia.objects.get(pk=mid).video.path, 'rb').read() == data
+
 def test_video_rejects_non_video(client, blog, owner):
     client.force_login(owner)
     pid = _json(client, f"/api/tripblog/{blog.id}/posts/", {'publish': False}).json()['id']
