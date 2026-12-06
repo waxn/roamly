@@ -352,7 +352,9 @@ class RecordViewModel @Inject constructor(
 
     fun deleteActivity(id: Int) {
         viewModelScope.launch {
-            runCatching { api.deleteActivity(id) }
+            // 404 means it is already gone, which is what was asked for.
+            val ok = runCatching { api.deleteActivity(id) }.getOrNull()?.let { it.isSuccessful || it.code() == 404 } == true
+            _state.update { it.copy(error = if (ok) null else "Couldn't delete that activity. Check your connection and try again.") }
             loadRecent()
         }
     }
