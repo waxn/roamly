@@ -8520,7 +8520,7 @@ def _write_backup_json(user, f, progress=None):
     loc_total += hidden_qs.count()
 
     report('Collecting devices')
-    meta = {'version': 27, 'exported_at': timezone.now().isoformat(), 'username': user.username}
+    meta = {'version': 28, 'exported_at': timezone.now().isoformat(), 'username': user.username}
     devices = [{'device_id': d.device_id, 'name': d.name}
                for d in Device.objects.filter(user=user)]
     # The single backup builder: the scheduled S3 backup calls this too, so the
@@ -9898,7 +9898,7 @@ def restore_backup(request):
                         if not device or not start or not client_id:
                             errors += 1
                             continue
-                        _, created = Activity.objects.get_or_create(
+                        restored_act, created = Activity.objects.get_or_create(
                             user=user, client_id=client_id,
                             defaults={
                                 'device': device,
@@ -9907,6 +9907,12 @@ def restore_backup(request):
                                 'notes': a.get('notes', '') or '',
                                 'start_time': start,
                                 'end_time': end,
+                                # Edits (v28+); older backups have none.
+                                'recorded_start': _parse_timestamp(a.get('recorded_start')),
+                                'recorded_end': _parse_timestamp(a.get('recorded_end')),
+                                'pauses': a.get('pauses') if isinstance(a.get('pauses'), list) else [],
+                                'cuts': a.get('cuts') if isinstance(a.get('cuts'), list) else [],
+                                'revision': int(a.get('revision') or 0),
                                 # Left uncomputed on purpose: the first read derives
                                 # the stats from whatever locations actually restored,
                                 # rather than trusting figures from another database.
@@ -9915,6 +9921,12 @@ def restore_backup(request):
                         )
                         if created:
                             counts['activities'] += 1
+                            for v in a.get('versions') or []:
+                                if isinstance(v, dict) and isinstance(v.get('snapshot'), dict):
+                                    ActivityVersion.objects.create(
+                                        activity=restored_act, number=int(v.get('number') or 0),
+                                        reason=str(v.get('reason') or 'edit')[:16],
+                                        snapshot=v['snapshot'])
                 except Exception as e:
                     errors += 1
                     logger.warning(f"Backup restore activity error: {e}")
@@ -9937,6 +9949,9 @@ def restore_backup(request):
                             chunks_received=1, complete=bool(tr.get('complete', True)),
                             mirrored=True)
                         Activity.objects.filter(pk=act.pk).update(stats_computed_at=None)
+                        # A pre-v28 backup carries no recorded span: the window was it.
+                        Activity.objects.filter(pk=act.pk, recorded_start__isnull=True).update(
+                            recorded_start=act.start_time, recorded_end=act.end_time)
                         counts['activity_tracks'] += 1
                 except Exception as e:
                     errors += 1

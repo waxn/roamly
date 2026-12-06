@@ -289,6 +289,10 @@ def _build_activities_data(user):
     derived stats are deliberately left out — they are a cache the restore
     recomputes, and a restore should report what is actually there rather than
     a figure from another database.
+
+    Edits (v28+) travel too: the recorded span, pauses and cuts, and every
+    earlier version, so a restored activity can still be put back the way it
+    was.
     """
     from .models import Activity
 
@@ -301,8 +305,19 @@ def _build_activities_data(user):
             'notes': a.notes,
             'start_time': a.start_time,
             'end_time': a.end_time,
+            'recorded_start': a.recorded_start,
+            'recorded_end': a.recorded_end,
+            'pauses': a.pauses or [],
+            'cuts': a.cuts or [],
+            'revision': a.revision,
+            'versions': [
+                {'number': v.number, 'reason': v.reason,
+                 'created_at': v.created_at, 'snapshot': v.snapshot}
+                for v in a.versions.all()
+            ],
         }
-        for a in Activity.objects.filter(user=user).select_related('device').order_by('start_time')
+        for a in Activity.objects.filter(user=user).select_related('device')
+        .prefetch_related('versions').order_by('start_time')
     ]
 
 
