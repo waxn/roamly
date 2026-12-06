@@ -219,9 +219,15 @@ More on how the nodes work: [docs/claude/ha.md](claude/ha.md).
 Migrations are forward-only: an older image cannot run on a database a newer one
 has migrated. Rolling back means the old image **and** the dump from step 1.
 
-1. Pin the previous image, e.g. `ROAMLY_VERSION=0.109.0` in `.env` (or check out
-   the previous tag for a source build), and put back
-   `docker-compose.yml.before-1.0` if you replaced it.
+1. Go back to the previous version's files:
+   - **To a 0.x release:** put back `docker-compose.yml.before-1.0` (and
+     `.env.before-1.0`), with its `web` image pinned to the release you ran,
+     e.g. `waxn/roamly:0.109.0`, or check out that tag for a source build.
+     A 0.x image has no entrypoint, so it needs that file's own
+     `command:` (migrate, collectstatic, gunicorn); the 1.0 example has none
+     and would start it without collecting static files.
+   - **Within 1.x:** set `ROAMLY_VERSION` in `.env` to the release you ran,
+     e.g. `1.0.1`.
 2. Stop the app and restore the dump into an empty database:
 
    ```bash
