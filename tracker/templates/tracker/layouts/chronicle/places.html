@@ -499,10 +499,7 @@ html[data-layout="chronicle"][data-motion="calm"] .lx-ch-pl-view .maplibregl-ctr
     const DETAIL_FRESH_MS = 10 * 60 * 1000;      // a cached detail this young is not even revalidated
     const POINTS_FRESH_MS = 10 * 60 * 1000;
 
-    function esc(s) {
-        return String(s == null ? '' : s).replace(/[&<>"']/g, c => (
-            { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-    }
+    function esc(s) { return window.escHtml(s); }
     function csrf() {
         const m = document.cookie.match(/(?:^|;\s*)csrftoken=([^;]*)/);
         if (m) return decodeURIComponent(m[1]);

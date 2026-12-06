@@ -723,7 +723,7 @@ html[data-layout="atlas"][data-motion="calm"] #trip-map-loading-bar::after { ani
 const csrfToken = '{{ csrf_token }}';
 const LIST_CAP = 30000;                       // trips_api caps its per-trip point count here
 const $ = (id) => document.getElementById(id);
-const escHtml = (v) => String(v == null ? '' : v).replace(/[&<>"']/g, (c) => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+// escHtml comes from base.js.
 function lsGet(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : v; } catch (e) { return d; } }
 function lsSet(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* private mode */ } }
 function toast(msg, type) { try { if (window.roamlyToast) window.roamlyToast(msg, {type: type || 'success'}); } catch (e) { /* no toast */ } }

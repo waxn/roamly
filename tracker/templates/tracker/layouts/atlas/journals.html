@@ -582,7 +582,7 @@ html[data-layout="atlas"][data-motion="calm"] .lx-at-j * { transition-duration: 
     }
 
     function $(id) { return document.getElementById(id); }
-    function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]; }); }
+    function esc(s) { return window.escHtml(s); }
     function el(tag, cls, text) {
         var n = document.createElement(tag);
         if (cls) n.className = cls;

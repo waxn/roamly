@@ -116,9 +116,7 @@ function formatDuration(seconds) {
     return `${m}m`;
 }
 
-function esc(v) {
-    return String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-}
+function esc(v) { return window.escHtml(v); }
 
 // The map, filtered to points geocoded to this place (all time). Blank fields
 // are left off, so a country row matches every state and city in it.

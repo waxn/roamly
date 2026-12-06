@@ -151,10 +151,7 @@ function fmtDuration(s) {
     const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60);
     return h > 0 ? `${h}h ${m}m` : `${m}m`;
 }
-function escapeHtml(s) {
-    return String(s ?? '').replace(/[&<>"']/g, c =>
-        ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
-}
+function escapeHtml(s) { return window.escHtml(s); }
 
 // ── Mini-map background ─────────────────────────────────────────────────────
 // The tiles follow the basemap picked on /map/ (roamly_map_tile_style), read

@@ -309,7 +309,7 @@ html[data-layout="hearth"] {
     function $(id) { return document.getElementById(id); }
     function el(tag, cls, text) { var n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; }
     function clear(n) { while (n && n.firstChild) n.removeChild(n.firstChild); }
-    function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+    function esc(s) { return window.escHtml(s); }
     function toast(msg, type) { if (window.roamlyToast) window.roamlyToast(msg, type ? { type: type } : undefined); }
     function reduced() { try { return !!(window.RoamlyStyle && window.RoamlyStyle.reducedMotion && window.RoamlyStyle.reducedMotion()); } catch (e) { return false; } }
     function svgIcon(name, size) { return window.RoamlyIcons && window.RoamlyIcons.svg ? window.RoamlyIcons.svg(name, size || 18) : ''; }

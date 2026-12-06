@@ -156,10 +156,7 @@ function formatSpeed(speedMs) {
     return (speedMs * 3.6).toFixed(1) + ' km/h';
 }
 
-function escHtml(s) {
-    if (!s) return '';
-    return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
-}
+// escHtml comes from base.js.
 
 function renderRows() {
     const html = allRows.map(r => {

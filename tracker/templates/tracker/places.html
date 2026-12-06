@@ -442,9 +442,7 @@ function fmtDate(iso) {
     if (!iso) return '—';
     return new Date(iso).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
 }
-function escHtml(s) {
-    return (s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
-}
+// escHtml comes from base.js.
 
 // ── Grid ──────────────────────────────────────────────────────────────────
 let placesCache = [];

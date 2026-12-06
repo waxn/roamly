@@ -456,7 +456,8 @@ let guestName = localStorage.getItem('roamly_guest_name') || '';
 let pinMiniMap = null;
 let embeddedMaps = {};
 
-function esc(s){ return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;'); }
+// Runs before base.js (content block), so it can't use window.escHtml.
+function esc(s){ return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 function copyLink(){ navigator.clipboard.writeText(location.href).then(()=>window.roamlyToast('Link copied.', {type:'success'})); }
 
 // ── PIN gate ────────────────────────────────────────────────────────────────

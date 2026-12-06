@@ -117,6 +117,18 @@
             syncAriaSort();
         })();
 
+        // ── escHtml ────────────────────────────────────────────────────────────
+        // The one HTML escaper. Pages used to carry ~40 local copies, several of
+        // which crashed on a number (`s.replace` on 0) or printed "null"/"undefined".
+        // Text and attribute values both: & < > " ' are escaped.
+        if (!window.escHtml) {
+            window.escHtml = function(s) {
+                return String(s ?? '').replace(/[&<>"']/g, function(c) {
+                    return {'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c];
+                });
+            };
+        }
+
         // ── roamlyFetch ────────────────────────────────────────────────────────
         // One wrapper for the ~228 fetch() calls in this app. Roughly half had no
         // .catch() and half never checked response.ok, and because the error pages

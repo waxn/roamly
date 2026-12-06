@@ -748,7 +748,7 @@ html[data-layout="chronicle"] .lx-ch-adv-photopreview img { width: 44px; height:
 
     // ── Helpers ─────────────────────────────────────────────────────
     const $ = (id) => document.getElementById(id);
-    const esc = (v) => String(v == null ? '' : v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    const esc = window.escHtml;
     const num = (n) => Number(n || 0).toLocaleString();
     const reduced = () => { try { return !!(window.RoamlyStyle && window.RoamlyStyle.reducedMotion && window.RoamlyStyle.reducedMotion()); } catch (e) { return false; } };
     const ask = (msg) => (window.roamlyConfirm ? window.roamlyConfirm(msg, { danger: true }) : Promise.resolve(window.confirm(msg)));

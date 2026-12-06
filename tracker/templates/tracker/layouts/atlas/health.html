@@ -504,10 +504,7 @@ function dowIndex(dateStr) {
     const [y, m, d] = dateStr.split('-').map(Number);
     return (new Date(Date.UTC(y, m - 1, d)).getUTCDay() + 6) % 7;
 }
-function escapeHtml(s) {
-    return String(s == null ? '' : s).replace(/[&<>"']/g, c => (
-        { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-}
+function escapeHtml(s) { return window.escHtml(s); }
 function el(tag, cls, text) {
     const n = document.createElement(tag);
     if (cls) n.className = cls;

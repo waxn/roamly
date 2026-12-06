@@ -408,10 +408,7 @@ html[data-layout="chronicle"][data-motion="calm"] .lx-ch-h * { transition: none 
         const WO_PAGE = 50;
 
         // ── Helpers ───────────────────────────────────────────────────
-        function esc(s) {
-            return String(s == null ? '' : s).replace(/[&<>"']/g, c => (
-                { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-        }
+        function esc(s) { return window.escHtml(s); }
         function toast(msg, type) { if (window.roamlyToast) window.roamlyToast(msg, type ? { type: type } : undefined); }
         function reduced() {
             try {

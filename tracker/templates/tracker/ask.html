@@ -608,10 +608,7 @@ let activeCard = -1;
 // ── Formatting ───────────────────────────────────────────────────────────
 // Escape first, then a small markdown subset. Only "/"-prefixed links survive,
 // so model output can never inject markup or an external / javascript: URL.
-function esc(s) {
-    return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
-}
+function esc(s) { return window.escHtml(s); }
 function inline(s) {
     return s
         .replace(/`([^`]+)`/g, '<code>$1</code>')

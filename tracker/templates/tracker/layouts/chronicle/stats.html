@@ -376,10 +376,7 @@ html[data-layout="chronicle"][data-motion="calm"] .lx-ch-st-bar { transition: no
     'use strict';
 
     const $ = id => document.getElementById(id);
-    function esc(s) {
-        return String(s == null ? '' : s).replace(/[&<>"']/g, c => (
-            { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-    }
+    function esc(s) { return window.escHtml(s); }
     function rfetch(url, opts) {
         if (window.roamlyFetch) return window.roamlyFetch(url, Object.assign({ toast: false }, opts || {}));
         return fetch(url, opts).then(r => { if (!r.ok) throw new Error('Request failed (' + r.status + ')'); return r.json(); });

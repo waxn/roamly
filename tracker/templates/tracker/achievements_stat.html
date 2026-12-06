@@ -79,7 +79,7 @@ Layout-agnostic: classes are lx-as-, colours are tokens.
 <script>
 (function () {
     'use strict';
-    function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+    function esc(s) { return window.escHtml(s); }
     function num(v, d) { return Number(v || 0).toLocaleString(undefined, { maximumFractionDigits: d || 0 }); }
     var imperial = false;
     try { imperial = (localStorage.getItem('roamly_speed_unit') || 'kmh') === 'mph'; } catch (e) { /* default metric */ }

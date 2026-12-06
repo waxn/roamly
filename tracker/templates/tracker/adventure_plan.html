@@ -229,7 +229,7 @@ const IS_CREATOR = {{ is_creator|yesno:"true,false" }};
 const MEMBER_COLORS = ['#e8763d','#5a8fb0','#7fae7a','#c9922e','#a888a0','#c96a5e','#4fa3a3','#b06fb0'];
 const TRANSPORT_ICON = {plane:'✈️', car:'🚗', train:'🚆', bus:'🚌', boat:'⛴️', cycle:'🚲', walk:'🚶', other:'•'};
 
-function esc(s){ return (s==null?'':String(s)).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+function esc(s){ return window.escHtml(s); }
 
 const mapStyles = {
     Streets: {version:8, sources:{c:{type:'raster',tiles:['https://a.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png{{ CARTO_TILE_QS|escapejs }}'],tileSize:256,attribution:'© OpenStreetMap © CARTO'}},layers:[{id:'c',type:'raster',source:'c'}]},

@@ -1136,10 +1136,7 @@ async function removeWorkout(id) {
 let dayData = null;
 let dayToken = 0;          // discards a slow response for a day since replaced
 
-function escapeHtml(s) {
-    return String(s == null ? '' : s).replace(/[&<>"']/g, c => (
-        { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-}
+function escapeHtml(s) { return window.escHtml(s); }
 
 function openDay(day) {
     const card = document.getElementById('h-day-card');

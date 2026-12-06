@@ -948,10 +948,7 @@ html[data-layout="chronicle"][data-motion="calm"] .lx-ch-j *::after { transition
             const pa = a.split('-'), pb = b.split('-');
             return Math.round((Date.UTC(+pa[0], +pa[1] - 1, +pa[2]) - Date.UTC(+pb[0], +pb[1] - 1, +pb[2])) / 86400000);
         }
-        function esc(s) {
-            return String(s == null ? '' : s).replace(/[&<>"']/g, c => (
-                { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-        }
+        function esc(s) { return window.escHtml(s); }
         function toast(msg, type) { if (window.roamlyToast) window.roamlyToast(msg, type ? { type: type } : undefined); }
         function reduced() {
             try {

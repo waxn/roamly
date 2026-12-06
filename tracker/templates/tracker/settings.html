@@ -3076,11 +3076,7 @@ function showDeviceChooser() {
 // settings.html had no escape helper because everything else on the page is
 // server-rendered; these rows are the first client-built HTML here, and the
 // user-agent string is attacker-influenced (it is whatever the client sent).
-function escapeHtml(v) {
-    return String(v == null ? '' : v)
-        .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
-}
+function escapeHtml(v) { return window.escHtml(v); }
 // KnownDevice rows were written and read by the login flow and shown nowhere,
 // so a trust token was effectively permanent: a stolen laptop kept skipping the
 // new-device email code forever with no way to see or revoke it.

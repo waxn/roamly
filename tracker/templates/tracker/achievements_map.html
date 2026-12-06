@@ -112,7 +112,7 @@ and Adventures pages (#roamly-basemaps). Layout-agnostic: classes are lx-am-, co
     if (!root) return;
     var KIND = root.dataset.kind, IS_TOWNS = root.dataset.towns === '1', TILE_QS = root.dataset.tileQs || '', SET = root.dataset.set || '';
     function $(id) { return document.getElementById(id); }
-    function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+    function esc(s) { return window.escHtml(s); }
     function sget(k, d) { try { var v = localStorage.getItem(k); return v == null ? d : v; } catch (e) { return d; } }
     function sset(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* private mode */ } }
     function num(v) { return Number(v || 0).toLocaleString(); }

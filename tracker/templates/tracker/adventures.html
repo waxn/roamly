@@ -869,7 +869,7 @@
 <script>
 (function () {
     const list = document.getElementById('tbl-list'), form = document.getElementById('tbl-form');
-    const esc = (v) => String(v == null ? '' : v).replace(/[&<>"']/g, (c) => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+    const esc = window.escHtml;
     const fmt = (d) => d ? new Date(d + 'T12:00').toLocaleDateString(undefined, {month: 'short', day: 'numeric', year: 'numeric'}) : '';
     async function load() {
         const d = await fetch('/api/tripblog/').then((r) => r.json()).catch(() => ({blogs: []}));
@@ -1734,7 +1734,7 @@ function switchAdvTab(tab,btn){
     if(tab==='details'&&!visitsLoaded)loadVisits();
 }
 
-function escHtml(str){if(!str)return'';return str.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');}
+// escHtml comes from base.js.
 
 // ─── Init ─────────────────────────────────────────────────────
 

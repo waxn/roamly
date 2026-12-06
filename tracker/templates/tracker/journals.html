@@ -896,7 +896,7 @@ function backfillTitles() {
     round();
 }
 
-function escapeHtml(s){ return (s||'').replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+function escapeHtml(s){ return window.escHtml(s); }
 
 function renderEntryCards(entries, container) {
     if (!entries.length) {

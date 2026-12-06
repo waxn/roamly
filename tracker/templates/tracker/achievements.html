@@ -386,7 +386,7 @@ const STATES_URL = "{% static 'tracker/data/us-states.json' %}";
 const CSRF = '{{ csrf_token }}';
 const $ = id => document.getElementById(id);
 const css = n => (getComputedStyle(document.documentElement).getPropertyValue(n) || '').trim();
-const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const esc = window.escHtml;
 const num = (v, d = 0) => v == null ? '—' : Number(v).toLocaleString(undefined, { maximumFractionDigits: d, minimumFractionDigits: 0 });
 const imperial = () => (localStorage.getItem('roamly_speed_unit') || 'kmh') === 'mph';
 const km = (v, d = 0) => v == null ? '—' : imperial() ? `${num(v * 0.621371, d)} mi` : `${num(v, d)} km`;

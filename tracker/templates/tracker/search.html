@@ -300,9 +300,7 @@ async function performSearch(query) {
 
 // Place names (OpenStreetMap), city labels and device names are other
 // people's text: escape every one before it goes into innerHTML.
-function esc(v) {
-    return String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-}
+function esc(v) { return window.escHtml(v); }
 
 function formatDuration(seconds) {
     if (!seconds) return '-';

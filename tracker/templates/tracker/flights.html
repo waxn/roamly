@@ -372,9 +372,7 @@ let editing = null;       // flight being edited, or null for a new one
 let pendingLeg = null;    // lookup result the form was filled from
 let flMap = null, flMapReady = false;
 
-function esc(s) {
-    return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-}
+function esc(s) { return window.escHtml(s); }
 const isMiles = () => (localStorage.getItem('roamly_speed_unit') || 'kmh') === 'mph';
 function fmtDist(km) {
     if (km == null) return '–';
