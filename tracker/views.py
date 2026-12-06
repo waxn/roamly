@@ -14219,27 +14219,40 @@ def journal_save_api(request, date_str):
         return JsonResponse({'error': 'Invalid JSON'}, status=400)
 
     entry, _ = JournalEntry.objects.get_or_create(user=request.user, date=d)
+    touched = []
     if 'title' in data:
         entry.title = (data.get('title') or '')[:300]
+        touched.append('title')
     if 'body' in data:
         entry.body = data.get('body') or ''
+        touched.append('body')
     if 'quick_note' in data:
         entry.quick_note = str(data.get('quick_note') or '').strip()[:_QUICK_NOTE_MAX]
+        touched.append('quick_note')
     if 'mood' in data:
         entry.mood = (data.get('mood') or '')[:20]
+        touched.append('mood')
     if 'weather' in data:
         entry.weather = (data.get('weather') or '')[:60]
+        touched.append('weather')
     if 'is_favorite' in data:
         entry.is_favorite = bool(data.get('is_favorite'))
+        touched.append('is_favorite')
     if 'location_name' in data:
         entry.location_name = (data.get('location_name') or '')[:300]
+        touched.append('location_name')
     if 'pin' in data:
         pin = data.get('pin')
         if pin and isinstance(pin, (list, tuple)) and len(pin) == 2:
             entry.pin_longitude, entry.pin_latitude = float(pin[0]), float(pin[1])
         else:
             entry.pin_latitude = entry.pin_longitude = None
-    entry.save()
+        touched += ['pin_latitude', 'pin_longitude']
+    # Only what this request carried: a full-row save wrote back every other
+    # field as read above, so a quick-note save from the map and a journal
+    # save from the editor racing each other lost one of the two.
+    if touched:
+        entry.save(update_fields=touched + ['updated_at'])
 
     return JsonResponse({'status': 'ok', 'date': entry.date.isoformat()})
 

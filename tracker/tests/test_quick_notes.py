@@ -131,3 +131,28 @@ def test_form_post_without_intent_is_refused(client_in, user):
 def test_requires_login(client):
     r = client.get('/api/notes/')
     assert r.status_code in (302, 401, 403)
+
+
+@pytest.mark.django_db
+def test_journal_save_writes_only_the_fields_it_carries(client, django_user_model):
+    """A save must not write back fields it did not send (a stale copy of
+    them would overwrite a concurrent quick-note save)."""
+    import json as _json
+    from datetime import date as _date
+    from tracker.models import JournalEntry
+    u = django_user_model.objects.create_user('writer', password='pw-123456')
+    client.force_login(u)
+    entry = JournalEntry.objects.create(user=u, date=_date(2025, 1, 1), title='T')
+    stale = JournalEntry.objects.get(pk=entry.pk)
+    JournalEntry.objects.filter(pk=entry.pk).update(quick_note='from the map')
+    import tracker.views as v
+    orig = v.JournalEntry.objects.get_or_create
+    try:
+        v.JournalEntry.objects.get_or_create = lambda **kw: (stale, False)
+        r = client.post('/api/journals/2025-01-01/save/', _json.dumps({'title': 'New'}),
+                        content_type='application/json', HTTP_X_ROAMLY_CLIENT='app')
+    finally:
+        v.JournalEntry.objects.get_or_create = orig
+    assert r.status_code == 200, r.content
+    entry.refresh_from_db()
+    assert entry.title == 'New' and entry.quick_note == 'from the map'
