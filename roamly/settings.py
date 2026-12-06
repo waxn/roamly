@@ -28,6 +28,8 @@ if not SECRET_KEY:
 
 ALLOWED_HOSTS = os.environ.get('ALLOWED_HOSTS', 'localhost,127.0.0.1').split(',')
 CSRF_TRUSTED_ORIGINS = os.environ.get('CSRF_TRUSTED_ORIGINS', 'http://localhost,http://127.0.0.1').split(',')
+# A styled 403 (JSON for /api/) instead of Django's bare CSRF failure page.
+CSRF_FAILURE_VIEW = 'tracker.error_views.csrf_failure'
 
 INSTALLED_APPS = [
     'django.contrib.admin',
