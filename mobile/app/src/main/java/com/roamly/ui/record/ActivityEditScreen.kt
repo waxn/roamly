@@ -115,6 +115,9 @@ class ActivityEditViewModel @Inject constructor(private val api: RoamlyApi) : Vi
         viewModelScope.launch {
             val act = runCatching { api.getActivity(id).body()?.activity }.getOrNull()
             if (act == null) {
+                // Forget the id, so Retry (or reopening the screen) loads again
+                // instead of being swallowed by the guard above.
+                loadedId = -1
                 _state.update { it.copy(loading = false, error = "Couldn't load this activity.") }
                 return@launch
             }
@@ -123,6 +126,11 @@ class ActivityEditViewModel @Inject constructor(private val api: RoamlyApi) : Vi
             val tr = runCatching { api.getActivityTrack(id).body() }.getOrNull()
             if (tr != null) _track.value = timed(tr)
         }
+    }
+
+    fun retryLoad(id: Int) {
+        _state.update { it.copy(loading = true, error = null) }
+        load(id)
     }
 
     private fun adopt(act: ActivityDto) {
@@ -249,7 +257,7 @@ fun ActivityEditScreen(id: Int, onBack: () -> Unit, viewModel: ActivityEditViewM
                 .padding(horizontal = 20.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            state.error?.let { ErrorNote(it) }
+            state.error?.let { ErrorNote(it, onRetry = if (state.activity == null) ({ viewModel.retryLoad(id) }) else null) }
             if (state.loading) {
                 Skeleton(Modifier.fillMaxWidth().height(220.dp), SquircleShape(SquircleRadius.panel))
                 return@Column
