@@ -17,7 +17,7 @@ fingers — a device-authorisation flow run backwards.
 2. User presses the sequence on the tracker.
 3. Tracker → `POST /api/hw/pair/claim/` (public, JSON):
    ```json
-   {"code": "TMBBTMTB", "hw_id": "D0CF130AFFCC", "model": "feather-s3-revtft+neo6m", "fw": "0.1.0"}
+   {"code": "TMBBTMTB", "hw_id": "D0CF130AFFCC", "model": "feather-s3-revtft+l76k", "fw": "1.0.0"}
    ```
    → `200 {status:"ok", api_key, device_id:"hw-d0cf130affcc", name, max_batch, server_time, tz, tz_name, utc_offset_s}`
    or `404 {error:"bad_code"}`, `429 {error:"rate_limited"}`.
@@ -50,7 +50,7 @@ newest fix). `utc_offset_s` is a fallback for zones newlib can't parse.
   "batch_id": 123456,
   "status": {"battery": 81.5, "voltage": 3.95, "charging": true, "stored": 2210,
              "quarantined": 0, "free_kb": 870, "uptime_s": 86000, "gps_mode": "balanced",
-             "interval_s": 30, "rssi": -61, "boots": 3, "fw": "0.1.0"},
+             "interval_s": 30, "rssi": -61, "boots": 3, "fw": "1.0.0"},
   "points": [
     {"seq": 4865, "t": 1791237597, "lat": 44.4703005, "lon": -69.1195368,
      "alt": 99.6, "acc": 17.0, "spd": 0.39, "crs": 271.5, "sats": 7, "hdop": 1.2, "batt": 81}

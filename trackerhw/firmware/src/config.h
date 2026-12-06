@@ -2,8 +2,8 @@
 #pragma once
 #include <Arduino.h>
 
-#define FW_VERSION "0.1.0"
-#define HW_MODEL   "feather-s3-revtft+neo6m"
+#define FW_VERSION "1.0.0"
+#define HW_MODEL   "feather-s3-revtft+l76k"
 
 // ── Buttons (Feather ESP32-S3 Reverse TFT) ──────────────────────────────────
 // D0 is the BOOT button: pulled up, LOW when pressed. D1/D2 are pulled down,
