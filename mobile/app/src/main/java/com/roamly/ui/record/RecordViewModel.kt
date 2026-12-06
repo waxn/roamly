@@ -188,9 +188,14 @@ class RecordViewModel @Inject constructor(
         var latest: Float? = _state.value.currentSpeedMps
         var acc: Float? = _state.value.gpsAccuracyM
 
+        // Read live, not from the [session] captured at start: its pause list is stale.
+        val pauses = _state.value.session?.pauses.orEmpty()
         for (p in rows) {
             cursorId = maxOf(cursorId, p.id)
-            if (lastTs != 0L && p.t - lastTs > MAX_MOVING_GAP_MS) {
+            // A pause between the last fix and this one — however short — is a
+            // break: no chord on the map and no distance across it.
+            val pausedBetween = lastTs != 0L && pauses.any { it.startMs < p.t && it.endMs > lastTs }
+            if (lastTs != 0L && (pausedBetween || p.t - lastTs > MAX_MOVING_GAP_MS)) {
                 kalman = KalmanFilter2D(sport.processNoise)
                 lastEst = null
                 lastDrawn = null
