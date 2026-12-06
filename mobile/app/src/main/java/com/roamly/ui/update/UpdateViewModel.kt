@@ -6,6 +6,7 @@ import com.roamly.data.api.VersionInfo
 import com.roamly.data.prefs.UserPreferences
 import com.roamly.data.repository.UpdateCheck
 import com.roamly.data.repository.UpdateRepository
+import com.roamly.receiver.InstallResultReceiver
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -42,6 +43,19 @@ class UpdateViewModel @Inject constructor(
 
     private val _state = MutableStateFlow(UpdateUiState(currentVersion = repo.currentVersionName()))
     val state: StateFlow<UpdateUiState> = _state
+
+    init {
+        // The installer reports back to a receiver, not to us; surface its failures.
+        // An in-memory flow, so collecting it costs nothing while idle.
+        viewModelScope.launch {
+            InstallResultReceiver.failures.collect { msg ->
+                if (msg != null) {
+                    _state.update { it.copy(error = msg, bannerDismissed = false) }
+                    InstallResultReceiver.failures.value = null
+                }
+            }
+        }
+    }
 
     /** On-launch check: throttled to ~24h, silent, and a no-op with no server URL. */
     fun checkOnLaunch() {
@@ -80,7 +94,9 @@ class UpdateViewModel @Inject constructor(
         _state.update { it.copy(showChangelog = false, bannerDismissed = false) }
         if (!repo.canInstall()) {
             _state.update { it.copy(needsInstallPermission = true) }
-            repo.openUnknownSourcesSettings()
+            if (!repo.openUnknownSourcesSettings()) {
+                _state.update { it.copy(error = "Allow Roamly to install apps in Android settings, then try again") }
+            }
             return
         }
         viewModelScope.launch {
@@ -93,7 +109,7 @@ class UpdateViewModel @Inject constructor(
                 _state.update { it.copy(downloading = false, error = "Update failed verification — not installed") }
             } else {
                 _state.update { it.copy(downloading = false) }
-                repo.install(file)
+                if (!repo.install(file)) _state.update { it.copy(error = "Couldn't open the installer") }
             }
         }
     }
