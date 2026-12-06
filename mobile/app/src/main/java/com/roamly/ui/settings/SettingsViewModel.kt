@@ -184,6 +184,12 @@ class SettingsViewModel @Inject constructor(
         viewModelScope.launch { TrackingCoordinator.stopCompletely(context, prefs) }
     }
 
+    /** "Sign in again" from the You tab: only the session goes, so the login screen
+     *  opens and the same account keeps everything still waiting to upload. */
+    fun signInAgain() {
+        viewModelScope.launch { prefs.clearSession() }
+    }
+
     fun syncNow() {
         viewModelScope.launch {
             UploadWorker.scheduleNow(context, prefs.syncOnMobileData.first(), replace = true)

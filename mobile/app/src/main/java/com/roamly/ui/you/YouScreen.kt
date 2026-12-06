@@ -99,6 +99,7 @@ fun YouScreen(
             Spacer(Modifier.height(8.dp))
             TrackingHeroCard(viewModel, state)
 
+            SignInNeededNotice(viewModel::signInAgain)
             NotificationsOffNotice()
 
             if (featuredBlogName != null) {
@@ -174,6 +175,27 @@ fun YouScreen(
                 }
             },
         )
+    }
+}
+
+/** Shown while the server refuses this phone's credentials: every upload is waiting on a sign-in. */
+@Composable
+private fun SignInNeededNotice(onSignIn: () -> Unit) {
+    val context = LocalContext.current
+    val c = Atlas.colors
+    var needed by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        needed = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            com.roamly.notify.AppNotices.isSignInNeeded(context)
+        }
+    }
+    if (!needed) return
+    Spacer(Modifier.height(12.dp))
+    Panel(Modifier.fillMaxWidth(), tone = com.roamly.ui.kit.PanelTone.Accent, padding = PaddingValues(16.dp), onClick = onSignIn) {
+        Text("Sign in again", style = MaterialTheme.typography.titleSmall, color = c.danger)
+        Text("Your server stopped accepting this phone, so uploads are waiting. Tap to sign in; " +
+            "everything still on this phone is kept for the same account.",
+            style = MaterialTheme.typography.bodySmall, color = c.textMuted)
     }
 }
 

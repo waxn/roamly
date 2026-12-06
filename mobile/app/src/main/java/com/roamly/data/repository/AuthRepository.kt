@@ -286,6 +286,7 @@ class AuthRepository @Inject constructor(
         prefs.save(base, sessionId, key ?: keep ?: "", username)
         prefs.setQueueOwner(owner)
         prefs.setDeviceIdIfUnset(defaultDeviceId())
+        accountData.signedIn()
     }
 
     /**

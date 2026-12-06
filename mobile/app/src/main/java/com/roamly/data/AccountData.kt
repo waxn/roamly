@@ -45,4 +45,10 @@ class AccountData @Inject constructor(
         TripPostOutbox.clear(context)
         drafts.clearAll()
     }
+
+    /** A sign-in went through: drop the "sign in again" flag and restart what it held up. */
+    fun signedIn() {
+        com.roamly.notify.AppNotices.clearSignIn(context)
+        TripPostWorker.schedule(context)
+    }
 }
