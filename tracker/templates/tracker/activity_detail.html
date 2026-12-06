@@ -551,6 +551,9 @@ function openEditor() {
     });
     ed.el('ed-start').value = toLocalInput(s);
     ed.el('ed-end').value = toLocalInput(e);
+    // What the inputs showed on open: a time the user did not move is not
+    // sent, so the whole-second display cannot crop the stored instant.
+    ed.shown = [ed.el('ed-start').value, ed.el('ed-end').value];
     ed.cuts = (a.cuts || []).map(c => [Date.parse(c.start), Date.parse(c.end)]);
     syncSliders();
     renderCuts();
@@ -640,11 +643,11 @@ async function saveEdit() {
         title: ed.el('ed-title').value.trim(),
         kind: ed.el('ed-kind').value,
         notes: ed.el('ed-notes').value,
-        start: new Date(s).toISOString(),
-        end: new Date(e).toISOString(),
         cuts: ed.cuts.filter(([x, y]) => y > x)
                      .map(([x, y]) => ({ start: new Date(x).toISOString(), end: new Date(y).toISOString() })),
     };
+    if (ed.el('ed-start').value !== ed.shown[0]) body.start = new Date(s).toISOString();
+    if (ed.el('ed-end').value !== ed.shown[1]) body.end = new Date(e).toISOString();
     try {
         const d = await window.roamlyFetch(`/api/activities/${ACTIVITY_ID}/update/`, {
             method: 'POST', json: body, toast: false, busy: ed.el('ed-save'),
@@ -668,7 +671,7 @@ async function loadVersions() {
             const what = [v.title || LABEL[v.kind] || 'Activity',
                           v.distance_km != null ? toDist(v.distance_km).toFixed(2) + ' ' + distUnit() : null,
                           v.elapsed_seconds ? fmtDuration(v.elapsed_seconds) : null].filter(Boolean).join(' · ');
-            li.innerHTML = `<div><div>${escapeHtml(what)}</div><div class="meta">v${v.number} · saved ${escapeHtml(when)}` +
+            li.innerHTML = `<div><div>${escapeHtml(what)}</div><div class="meta">v${escapeHtml(String(v.number))} · saved ${escapeHtml(when)}` +
                 `${v.reason === 'restore' ? ' before a restore' : ''}</div></div>`;
             const btn = document.createElement('button');
             btn.type = 'button'; btn.className = 'btn btn-outline btn-sm'; btn.textContent = 'Restore';

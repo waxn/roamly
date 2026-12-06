@@ -18954,18 +18954,31 @@ def _apply_activity_edit(act, data):
             act.kind = kind
             changed.append('kind')
     start, end = act.start_time, act.end_time
+    # A time within a second of the stored one is the same time: the web
+    # editor shows whole seconds, so echoing the field back used to crop the
+    # sub-second part off (and re-score) on every save.
     if 'start' in data:
         start = _parse_timestamp(data.get('start'))
         if not start:
             return [], 'Invalid start'
+        if abs((start - act.start_time).total_seconds()) < 1:
+            start = act.start_time
     if 'end' in data:
         end = _parse_timestamp(data.get('end'))
         if not end:
             return [], 'Invalid end'
-    if end <= start:
-        return [], 'The end must be after the start'
-    if (end - start).total_seconds() > _ACT_EDIT_MAX_S:
-        return [], f'An activity can be at most {_ACT_EDIT_MAX_S // 3600} hours long'
+        if abs((end - act.end_time).total_seconds()) < 1:
+            end = act.end_time
+    if (start, end) != (act.start_time, act.end_time):
+        # Only a moved window is validated: a title edit must not fail on an
+        # activity that was recorded longer than the edit limit.
+        if end <= start:
+            return [], 'The end must be after the start'
+        limit = _ACT_EDIT_MAX_S
+        if act.recorded_start and act.recorded_end:
+            limit = max(limit, (act.recorded_end - act.recorded_start).total_seconds())
+        if (end - start).total_seconds() > limit:
+            return [], f'An activity can be at most {int(limit) // 3600} hours long'
     if start != act.start_time:
         act.start_time = start
         changed.append('start_time')

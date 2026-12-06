@@ -272,3 +272,27 @@ def test_restore_renumbers_bad_version_numbers(client, user):
     assert act.revision == 0
     assert sorted(act.versions.values_list('number', flat=True)) == [1, 2, 3, 4]
     assert act.versions.get(number=3).created_at == datetime(2025, 1, 2, tzinfo=dt_timezone.utc)
+
+
+@pytest.mark.django_db
+def test_echoed_times_are_not_a_crop(client_in, user, device):
+    """The web editor shows whole seconds; sending them back unchanged must
+    not crop the sub-second part off and re-score the activity."""
+    act = _ride(user, device)
+    Activity.objects.filter(pk=act.pk).update(end_time=T0 + timedelta(seconds=600, milliseconds=400))
+    r = _post(client_in, act, {'start': _iso(0), 'end': _iso(600), 'title': 'x'})
+    assert r.status_code == 200
+    act.refresh_from_db()
+    assert act.end_time == T0 + timedelta(seconds=600, milliseconds=400)
+    assert ActivityVersion.objects.get(activity=act).snapshot['end'] == act.end_time.isoformat()
+
+
+@pytest.mark.django_db
+def test_a_long_recording_can_still_be_renamed(client_in, user, device):
+    act = _ride(user, device, seconds=60)
+    long_end = T0 + timedelta(hours=50)
+    Activity.objects.filter(pk=act.pk).update(end_time=long_end, recorded_end=long_end)
+    assert _post(client_in, act, {'title': 'Ultra'}).status_code == 200
+    # Moving the window is allowed up to the recorded span, not beyond.
+    assert _post(client_in, act, {'end': (long_end - timedelta(hours=1)).isoformat()}).status_code == 200
+    assert _post(client_in, act, {'end': (long_end + timedelta(hours=1)).isoformat()}).status_code == 400
