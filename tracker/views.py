@@ -76,7 +76,7 @@ from .layouts import layout_templates
 from . import activity_track
 from . import health_calc
 from .image_utils import resize_image, resize_photo
-from .media_cleanup import delete_user_and_media
+from .media_cleanup import delete_file, delete_user_and_media
 from . import geoip_utils
 from .geocoding_tasks import start_geocoding, get_status as get_geocoding_status, stop_geocoding, ensure_auto_geocode
 from .family_tasks import ensure_family_geofence_check
@@ -8014,9 +8014,9 @@ def trip_upload_cover(request, trip_id):
         return JsonResponse({"error": "File too large (max 20 MB)"}, status=400)
     full_file, thumb_file = resize_photo(photo_file, max_width=2000, thumb_size=600)
     if trip.cover_image:
-        trip.cover_image.delete(save=False)
+        delete_file(trip.cover_image)
     if trip.cover_image_thumbnail:
-        trip.cover_image_thumbnail.delete(save=False)
+        delete_file(trip.cover_image_thumbnail)
     trip.cover_image = full_file
     trip.cover_image_thumbnail = thumb_file
     trip.save(update_fields=['cover_image', 'cover_image_thumbnail'])
@@ -8032,9 +8032,9 @@ def trip_upload_cover(request, trip_id):
 def trip_delete_cover(request, trip_id):
     trip = _get_trip_for_user(trip_id, request.user)
     if trip.cover_image:
-        trip.cover_image.delete(save=False)
+        delete_file(trip.cover_image)
     if trip.cover_image_thumbnail:
-        trip.cover_image_thumbnail.delete(save=False)
+        delete_file(trip.cover_image_thumbnail)
     trip.cover_image = None
     trip.cover_image_thumbnail = None
     trip.save(update_fields=['cover_image', 'cover_image_thumbnail'])
@@ -13099,9 +13099,9 @@ def upload_profile_picture(request):
         return JsonResponse({"error": "File too large (max 5MB)"}, status=400)
     profile, _ = UserProfile.objects.get_or_create(user=request.user)
     if profile.profile_picture:
-        profile.profile_picture.delete(save=False)
+        delete_file(profile.profile_picture)
     if profile.profile_picture_thumbnail:
-        profile.profile_picture_thumbnail.delete(save=False)
+        delete_file(profile.profile_picture_thumbnail)
     full = resize_image(pic, max_size=300)
     pic.seek(0)
     thumb = resize_image(pic, max_size=80)
@@ -13121,9 +13121,9 @@ def delete_profile_picture(request):
     try:
         profile = request.user.profile
         if profile.profile_picture:
-            profile.profile_picture.delete(save=False)
+            delete_file(profile.profile_picture)
         if profile.profile_picture_thumbnail:
-            profile.profile_picture_thumbnail.delete(save=False)
+            delete_file(profile.profile_picture_thumbnail)
         profile.profile_picture = None
         profile.profile_picture_thumbnail = None
         profile.save()
@@ -20621,7 +20621,7 @@ def flight_delete_api(request, flight_id):
         return err
     f = get_object_or_404(Flight, id=flight_id, user=request.user)
     if f.boarding_pass_image:
-        f.boarding_pass_image.delete(save=False)
+        delete_file(f.boarding_pass_image)
     f.delete()
     return JsonResponse({'ok': True})
 
@@ -20659,7 +20659,7 @@ def flight_pass_api(request, flight_id):
     except Exception:
         return JsonResponse({'error': 'That file is not an image Roamly can read.'}, status=400)
     if f.boarding_pass_image:
-        f.boarding_pass_image.delete(save=False)
+        delete_file(f.boarding_pass_image)
     f.boarding_pass_image.save(full.name, full, save=False)
     f.save(update_fields=['boarding_pass_image', 'updated_at'])
     return JsonResponse({'flight': _flight_payload(f)})
@@ -20674,7 +20674,7 @@ def flight_pass_delete_api(request, flight_id):
         return err
     f = get_object_or_404(Flight, id=flight_id, user=request.user)
     if f.boarding_pass_image:
-        f.boarding_pass_image.delete(save=False)
+        delete_file(f.boarding_pass_image)
         f.boarding_pass_image = None
         f.save(update_fields=['boarding_pass_image', 'updated_at'])
     return JsonResponse({'flight': _flight_payload(f)})

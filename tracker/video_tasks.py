@@ -185,9 +185,10 @@ def _sweep():
 
 def delete_media_files(m):
     """Remove a TripPostMedia row's files from disk (the row itself is the caller's)."""
+    from .media_cleanup import name_referenced
     for f in (m.image, m.thumbnail, m.video, m.poster):
         try:
-            if f and f.name:
+            if f and f.name and not name_referenced(f.name, exclude=m):
                 f.storage.delete(f.name)
         except Exception:
             pass
