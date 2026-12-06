@@ -82,3 +82,15 @@ def test_read_only_node_checks_get_pushes_too(client, auth, monkeypatch, reason,
     monkeypatch.setattr('tracker.ha.config.read_only_reason', lambda: reason)
     r = client.get('/api/push/', {'device_id': 'p1', 'latitude': '1', 'longitude': '2'}, **auth)
     assert r.status_code == status
+
+
+def test_last_used_is_stamped_at_most_every_five_minutes(client, auth, django_assert_max_num_queries):
+    from django.db import connection
+    from django.test.utils import CaptureQueriesContext
+    _post(client, '/api/push/', _point(), auth)
+    stamped = APIKey.objects.get().last_used
+    assert stamped is not None
+    with CaptureQueriesContext(connection) as ctx:
+        _post(client, '/api/push/', _point(latitude=51.7), auth)
+    assert not [q for q in ctx.captured_queries if 'UPDATE' in q['sql'] and 'apikey' in q['sql'].lower()]
+    assert APIKey.objects.get().last_used == stamped

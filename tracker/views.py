@@ -981,11 +981,13 @@ def get_api_key_user(request):
     try:
         api_key = APIKey.objects.select_related('user').get(
             key=key, is_active=True, user__is_active=True)
-        api_key.last_used = timezone.now()
-        api_key.save(update_fields=['last_used'])
-        return api_key.user
     except APIKey.DoesNotExist:
         return None
+    # At most every 5 minutes, as ApiKeyAuthMiddleware does: a phone pushing
+    # every 30 s was an UPDATE on one hot row per point for a display field.
+    if cache.add(f'apikey_seen:{api_key.id}', 1, 300):
+        APIKey.objects.filter(pk=api_key.id).update(last_used=timezone.now())
+    return api_key.user
 
 
 # ---------------------------------------------------------------------------
