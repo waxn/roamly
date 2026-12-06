@@ -216,8 +216,9 @@ int storagePeek(PointRec* out, int max, int& consumed) {
   // A batch may span segments: every reboot starts a fresh one, and a tracker
   // that rebooted often would otherwise upload a handful of points per request.
   int filled = 0;
+  bool shortRead = false;
   uint32_t off = cursor;
-  for (uint32_t seg = firstSeg; seg <= lastSeg && filled < max; seg++, off = 0) {
+  for (uint32_t seg = firstSeg; seg <= lastSeg && filled < max && !shortRead; seg++, off = 0) {
     File f = LittleFS.open(segPath(seg), "r");
     if (!f) continue;   // a gap in the ids (empty segment never written)
     uint32_t n = f.size() / sizeof(PointRec);
@@ -225,7 +226,10 @@ int storagePeek(PointRec* out, int max, int& consumed) {
       f.seek(off * sizeof(PointRec));
       for (; filled < max && off < n; off++) {
         PointRec r;
-        if (f.read((uint8_t*)&r, sizeof r) != sizeof r) break;
+        // A read that comes up short ends the whole peek, not just this
+        // segment: storageCommit walks the slots in order, so counting on
+        // past an unread slot would retire it unsent.
+        if (f.read((uint8_t*)&r, sizeof r) != sizeof r) { shortRead = true; break; }
         consumed++;
         if (recValid(r)) out[filled++] = r;
         else peekCorrupt++;
