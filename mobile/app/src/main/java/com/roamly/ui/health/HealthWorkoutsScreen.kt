@@ -32,6 +32,7 @@ import com.roamly.ui.kit.AtlasButton
 import com.roamly.ui.kit.AtlasChip
 import com.roamly.ui.kit.ChipRow
 import com.roamly.ui.kit.EmptyState
+import com.roamly.ui.kit.ErrorNote
 import com.roamly.ui.kit.IconTile
 import com.roamly.ui.kit.Panel
 import com.roamly.ui.kit.PushedScreen
@@ -56,12 +57,14 @@ fun HealthWorkoutsScreen(viewModel: HealthViewModel, onBack: () -> Unit) {
     val c = Atlas.colors
     val miles by Units.miles.collectAsState()
     BackHandler(onBack = onBack)
+    Box(Modifier.fillMaxSize()) {
     PushedScreen(title = "Workouts", onBack = onBack, subtitle = "On this phone") {
         ChipRow(Modifier.padding(vertical = 6.dp)) {
             WINDOWS.forEach { (days, label) -> AtlasChip(label, state.workoutWindowDays == days, { viewModel.loadWorkouts(days) }) }
         }
         when {
             state.workoutsLoading -> Box(Modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator(color = c.accent) }
+            state.workoutsError != null -> ErrorNote(state.workoutsError!!, Modifier.padding(20.dp), onRetry = { viewModel.loadWorkouts() })
             state.workouts.isEmpty() -> EmptyState(Icons.Rounded.DirectionsRun, "No workouts here", body = "No exercise sessions in this window.", tint = c.lime)
             else -> LazyColumn(
                 contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 6.dp, bottom = dockAwareBottom()),
@@ -74,6 +77,10 @@ fun HealthWorkoutsScreen(viewModel: HealthViewModel, onBack: () -> Unit) {
                 }
             }
         }
+    }
+    // The Health screen's own Notice is not composed while this one is open, so
+    // import results ("Workout imported", "Could not import…") are shown here.
+    com.roamly.ui.kit.Notice(state.message, viewModel::clearMessage, Modifier.align(Alignment.BottomCenter))
     }
 }
 
