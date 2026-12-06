@@ -1736,14 +1736,13 @@ function createApiKey() {
 
 async function deleteApiKey(id) {
     if (!await roamlyConfirm('Delete this API key?', {danger:true})) return;
-    fetch(`/api/keys/${id}/delete/`, {
-        method: 'POST',
-        headers: { 'X-CSRFToken': '{{ csrf_token }}' }
-    })
-    .then(r => r.json())
+    // The row used to be removed whatever the server said (a JSON 4xx still
+    // parsed fine), so a key that was never deleted vanished from the list.
+    roamlyFetch(`/api/keys/${id}/delete/`, {method: 'POST', errorMessage: "Couldn't delete the API key"})
     .then(() => {
         document.getElementById(`key-${id}`)?.remove();
-    });
+    })
+    .catch(() => {});
 }
 
 function startRenameKey(id) {
@@ -2140,41 +2139,48 @@ function startPoiMatch() {
     setPoiMatchUI(true);
     poiMatchStartTime = Date.now();
 
-    fetch('/api/poi/match/', {
-        method: 'POST',
-        headers: { 'X-CSRFToken': '{{ csrf_token }}' }
-    })
-    .then(r => r.json())
-    .then(() => pollPoiMatchStatus());
+    roamlyFetch('/api/poi/match/', {method: 'POST', toast: false})
+    .then(() => pollPoiMatchStatus())
+    .catch(e => {
+        // A rejected start used to leave the button disabled and the spinner up.
+        setPoiMatchUI(false);
+        statusEl.textContent = "Couldn't start POI matching: " + e.message;
+    });
 }
 
 function stopPoiMatch() {
     document.getElementById('poi-match-stop-btn').disabled = true;
     document.getElementById('poi-match-status').innerHTML = '<span class="spinner"></span> stopping...';
-    fetch('/api/poi/match/stop/', {
-        method: 'POST',
-        headers: { 'X-CSRFToken': '{{ csrf_token }}' }
-    });
+    roamlyFetch('/api/poi/match/stop/', {method: 'POST', errorMessage: "Couldn't stop POI matching"})
+    .catch(() => { document.getElementById('poi-match-stop-btn').disabled = false; });
+}
+
+// Status polls that keep failing give up after a few tries instead of
+// polling (and showing the spinner) forever.
+function pollJob(url, onData, onGiveUp) {
+    let failures = 0;
+    const interval = setInterval(() => {
+        roamlyFetch(url, {toast: false})
+        .then(data => { failures = 0; onData(data, () => clearInterval(interval)); })
+        .catch(e => {
+            if (++failures < 3) return;
+            clearInterval(interval);
+            onGiveUp("Couldn't check progress: " + e.message + '. It may still be running — reload to check.');
+        });
+    }, 2000);
 }
 
 function pollPoiMatchStatus() {
     setPoiMatchUI(true);
-    const interval = setInterval(() => {
-        fetch('/api/poi/match/status/')
-        .then(r => r.json())
-        .then(data => {
-            if (data.status === 'running') {
-                updatePoiMatchUI(data, false);
-            } else if (data.status === 'completed' || data.status === 'stopped') {
-                updatePoiMatchUI(data, true);
-                clearInterval(interval);
-                setPoiMatchUI(false);
-            } else {
-                clearInterval(interval);
-                setPoiMatchUI(false);
-            }
-        });
-    }, 2000);
+    pollJob('/api/poi/match/status/', (data, stop) => {
+        if (data.status === 'running') {
+            updatePoiMatchUI(data, false);
+            return;
+        }
+        if (data.status === 'completed' || data.status === 'stopped') updatePoiMatchUI(data, true);
+        stop();
+        setPoiMatchUI(false);
+    }, msg => { setPoiMatchUI(false); document.getElementById('poi-match-status').textContent = msg; });
 }
 
 // Resume UI if a match job is already running on page load
@@ -2238,41 +2244,33 @@ function startTransport() {
     setTransportUI(true);
     transportStartTime = Date.now();
 
-    fetch('/api/transport/detect/', {
-        method: 'POST',
-        headers: { 'X-CSRFToken': '{{ csrf_token }}' }
-    })
-    .then(r => r.json())
-    .then(() => pollTransportStatus());
+    roamlyFetch('/api/transport/detect/', {method: 'POST', toast: false})
+    .then(() => pollTransportStatus())
+    .catch(e => {
+        // A rejected start used to leave the button disabled and the spinner up.
+        setTransportUI(false);
+        statusEl.textContent = "Couldn't start transport detection: " + e.message;
+    });
 }
 
 function stopTransport() {
     document.getElementById('transport-stop-btn').disabled = true;
     document.getElementById('transport-status').innerHTML = '<span class="spinner"></span> stopping...';
-    fetch('/api/transport/detect/stop/', {
-        method: 'POST',
-        headers: { 'X-CSRFToken': '{{ csrf_token }}' }
-    });
+    roamlyFetch('/api/transport/detect/stop/', {method: 'POST', errorMessage: "Couldn't stop transport detection"})
+    .catch(() => { document.getElementById('transport-stop-btn').disabled = false; });
 }
 
 function pollTransportStatus() {
     setTransportUI(true);
-    const interval = setInterval(() => {
-        fetch('/api/transport/detect/status/')
-        .then(r => r.json())
-        .then(data => {
-            if (data.status === 'running') {
-                updateTransportUI(data, false);
-            } else if (data.status === 'completed' || data.status === 'stopped') {
-                updateTransportUI(data, true);
-                clearInterval(interval);
-                setTransportUI(false);
-            } else {
-                clearInterval(interval);
-                setTransportUI(false);
-            }
-        });
-    }, 2000);
+    pollJob('/api/transport/detect/status/', (data, stop) => {
+        if (data.status === 'running') {
+            updateTransportUI(data, false);
+            return;
+        }
+        if (data.status === 'completed' || data.status === 'stopped') updateTransportUI(data, true);
+        stop();
+        setTransportUI(false);
+    }, msg => { setTransportUI(false); document.getElementById('transport-status').textContent = msg; });
 }
 
 // Resume UI if a detection job is already running on page load
@@ -2566,19 +2564,24 @@ function _renderStatsRecalc(data, running) {
 }
 function pollStatsRecalc() {
     _renderStatsRecalc(null, true);
-    const interval = setInterval(() => {
-        fetch('/api/stats/recompute/status/').then(r => r.json()).then(data => {
-            if (data.status === 'running') return;
-            clearInterval(interval);
-            _renderStatsRecalc(data, false);
-        });
-    }, 2000);
+    pollJob('/api/stats/recompute/status/', (data, stop) => {
+        if (data.status === 'running') return;
+        stop();
+        _renderStatsRecalc(data, false);
+    }, msg => {
+        _renderStatsRecalc(null, false);
+        document.getElementById('stats-recalc-status').textContent = msg;
+    });
 }
 function startStatsRecalc() {
     _renderStatsRecalc(null, true);
-    fetch('/api/stats/recompute/', { method: 'POST', headers: { 'X-CSRFToken': '{{ csrf_token }}' } })
-        .then(r => r.json())
-        .then(() => pollStatsRecalc());
+    roamlyFetch('/api/stats/recompute/', {method: 'POST', toast: false})
+        .then(() => pollStatsRecalc())
+        .catch(e => {
+            // A rejected start used to leave the button disabled and spinning.
+            _renderStatsRecalc(null, false);
+            document.getElementById('stats-recalc-status').textContent = "Couldn't start the recalculation: " + e.message;
+        });
 }
 fetch('/api/stats/recompute/status/')
     .then(r => { if (r.ok) return r.json(); })
