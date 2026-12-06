@@ -301,3 +301,16 @@ def test_docs_page_install_matches_the_example(client):
     assert 'redis:7' not in page and '16-3.4' not in page
     assert 'curl -O' not in page
     assert 'pg_dump' in page and 'exec db pg_dump' not in page   # always with -T
+
+
+def test_upgrade_guide_covers_every_step_the_install_changes_need():
+    guide = (BASE_DIR / 'docs' / 'upgrading.md').read_text()
+    for heading in ('## 0. Before you pull anything', '## 1. Back up',
+                    '## 2. SQLite in Docker', '## 3. Installs that run the published image',
+                    '## 4. Installs built from a source checkout',
+                    '## 5. A live server with a backup server', '## 6. Verify', '## 7. Roll back'):
+        assert heading in guide, heading
+    assert 'git status --porcelain tracker/migrations' in guide
+    assert 'exec -T db pg_dump' in guide and 'exec db pg_dump' not in guide
+    # The entrypoint's error message sends people here.
+    assert 'docs/upgrading.md' in (BASE_DIR / 'docker' / 'entrypoint.sh').read_text()
