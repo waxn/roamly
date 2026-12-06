@@ -1656,34 +1656,28 @@ function uploadProfilePicture(input) {
     if (!input.files[0]) return;
     const formData = new FormData();
     formData.append('picture', input.files[0]);
-    fetch('/api/profile/picture/', {
-        method: 'POST',
-        headers: { 'X-CSRFToken': '{{ csrf_token }}' },
-        body: formData
-    })
-    .then(r => r.json())
+    roamlyFetch('/api/profile/picture/', {method: 'POST', body: formData, errorMessage: 'Upload failed'})
     .then(data => {
         if (data.status === 'ok') {
             document.getElementById('profile-pic-preview').innerHTML =
-                `<img src="${data.picture_url}" style="width:100%;height:100%;object-fit:cover;">`;
+                `<img src="${escHtml(data.picture_url)}" alt="" style="width:100%;height:100%;object-fit:cover;">`;
         } else {
             roamlyAlert(data.error || 'Upload failed');
         }
-    });
+    })
+    .catch(() => {})
+    .finally(() => { input.value = ''; });
 }
 
 function deleteProfilePicture() {
-    fetch('/api/profile/picture/delete/', {
-        method: 'POST',
-        headers: { 'X-CSRFToken': '{{ csrf_token }}' }
-    })
-    .then(r => r.json())
+    roamlyFetch('/api/profile/picture/delete/', {method: 'POST', errorMessage: "Couldn't remove the picture"})
     .then(data => {
         if (data.status === 'ok') {
-            const initial = '{{ user.username }}'[0].toUpperCase();
-            document.getElementById('profile-pic-preview').innerHTML = initial;
+            const initial = '{{ user.username|escapejs }}'[0].toUpperCase();
+            document.getElementById('profile-pic-preview').textContent = initial;
         }
-    });
+    })
+    .catch(() => {});
 }
 
 // Device colors
@@ -1720,18 +1714,14 @@ function createApiKey() {
     const formData = new FormData();
     formData.append('name', name);
 
-    fetch('/api/keys/create/', {
-        method: 'POST',
-        headers: { 'X-CSRFToken': '{{ csrf_token }}' },
-        body: formData
-    })
-    .then(r => r.json())
+    roamlyFetch('/api/keys/create/', {method: 'POST', body: formData, errorMessage: "Couldn't create the API key"})
     .then(data => {
         if (data.key) {
             document.getElementById('key-name').value = '';
             location.reload();
         }
-    });
+    })
+    .catch(() => {});
 }
 
 async function deleteApiKey(id) {
@@ -1771,18 +1761,14 @@ function saveKeyName(id) {
     if (!newName) return;
     const formData = new FormData();
     formData.append('name', newName);
-    fetch(`/api/keys/${id}/rename/`, {
-        method: 'POST',
-        headers: { 'X-CSRFToken': '{{ csrf_token }}' },
-        body: formData
-    })
-    .then(r => r.json())
+    roamlyFetch(`/api/keys/${id}/rename/`, {method: 'POST', body: formData, errorMessage: "Couldn't rename the API key"})
     .then(data => {
         if (data.name) {
             document.getElementById(`key-name-display-${id}`).textContent = data.name;
         }
         cancelRenameKey(id);
-    });
+    })
+    .catch(() => {});   // keep the field open with the typed name
 }
 
 function setGeocodingUI(running) {
@@ -1837,48 +1823,39 @@ function startGeocoding() {
     setGeocodingUI(true);
     geocodeStartTime = Date.now();
 
-    fetch('/api/geocode/', {
-        method: 'POST',
-        headers: { 'X-CSRFToken': '{{ csrf_token }}' }
-    })
-    .then(r => r.json())
+    roamlyFetch('/api/geocode/', {method: 'POST', toast: false})
     .then(data => {
         if (data.status === 'nothing_to_geocode') {
-            statusEl.textContent = 'all locations are already geocoded.';
+            statusEl.textContent = 'All locations are already geocoded.';
             setGeocodingUI(false);
             return;
         }
         pollGeocodingStatus();
+    })
+    .catch(e => {
+        setGeocodingUI(false);
+        statusEl.textContent = "Couldn't start geocoding: " + e.message;
     });
 }
 
 function stopGeocoding() {
     document.getElementById('geocode-stop-btn').disabled = true;
     document.getElementById('geocode-status').innerHTML = '<span class="spinner"></span> stopping...';
-    fetch('/api/geocode/stop/', {
-        method: 'POST',
-        headers: { 'X-CSRFToken': '{{ csrf_token }}' }
-    });
+    roamlyFetch('/api/geocode/stop/', {method: 'POST', errorMessage: "Couldn't stop geocoding"})
+    .catch(() => { document.getElementById('geocode-stop-btn').disabled = false; });
 }
 
 function pollGeocodingStatus() {
     setGeocodingUI(true);
-    const interval = setInterval(() => {
-        fetch('/api/geocode/status/')
-        .then(r => r.json())
-        .then(data => {
-            if (data.status === 'running') {
-                updateGeocodeUI(data, false);
-            } else if (data.status === 'completed' || data.status === 'stopped') {
-                updateGeocodeUI(data, true);
-                clearInterval(interval);
-                setGeocodingUI(false);
-            } else {
-                clearInterval(interval);
-                setGeocodingUI(false);
-            }
-        });
-    }, 2000);
+    pollJob('/api/geocode/status/', (data, stop) => {
+        if (data.status === 'running') {
+            updateGeocodeUI(data, false);
+            return;
+        }
+        if (data.status === 'completed' || data.status === 'stopped') updateGeocodeUI(data, true);
+        stop();
+        setGeocodingUI(false);
+    }, msg => { setGeocodingUI(false); document.getElementById('geocode-status').textContent = msg; });
 }
 
 // Resume UI if task is already running on page load
@@ -2014,20 +1991,20 @@ async function startRegeocode() {
     document.getElementById('regeocode-progress-wrap').style.display = 'block';
     document.getElementById('regeocode-bar').style.width = '0%';
     document.getElementById('regeocode-status').innerHTML = '<span class="spinner"></span> starting…';
-    fetch('/api/geocode/relabel/', {
-        method: 'POST',
-        headers: { 'X-CSRFToken': '{{ csrf_token }}', 'Content-Type': 'application/json' },
-        body: JSON.stringify({ rebuild, overwrite_hand: overwriteHand }),
-    })
-        .then(r => r.ok ? r.json() : null)
+    // A refused start used to leave "starting…" and the spinner up.
+    roamlyFetch('/api/geocode/relabel/', {method: 'POST', json: { rebuild, overwrite_hand: overwriteHand }, toast: false})
         .then(renderRegeocode)
-        .catch(() => setRegeocodeUI(false));
+        .catch(e => {
+            setRegeocodeUI(false);
+            document.getElementById('regeocode-status').textContent = "Couldn't start: " + e.message;
+        });
 }
 
 function stopRegeocode() {
     document.getElementById('regeocode-stop-btn').disabled = true;
     document.getElementById('regeocode-status').innerHTML = '<span class="spinner"></span> stopping…';
-    fetch('/api/geocode/relabel/stop/', { method: 'POST', headers: { 'X-CSRFToken': '{{ csrf_token }}' } });
+    roamlyFetch('/api/geocode/relabel/stop/', {method: 'POST', errorMessage: "Couldn't stop re-geocoding"})
+        .catch(() => { document.getElementById('regeocode-stop-btn').disabled = false; });
 }
 
 // Resume (or show the last result) on page load. ETA is only shown for a run
@@ -2079,13 +2056,15 @@ function pollAchScan() {
 }
 function startAchScan() {
     document.getElementById('ach-btn').disabled = true;
-    fetch('/api/achievements/rescan/', { method: 'POST', headers: { 'X-CSRFToken': '{{ csrf_token }}' } })
-        .then(r => r.ok ? r.json() : null).then(renderAchScan).catch(() => {});
+    // A refused start used to leave the button disabled for good.
+    roamlyFetch('/api/achievements/rescan/', {method: 'POST', errorMessage: "Couldn't start the scan"})
+        .then(renderAchScan).catch(() => { document.getElementById('ach-btn').disabled = false; });
 }
 function stopAchScan() {
     document.getElementById('ach-stop-btn').disabled = true;
     document.getElementById('ach-status').textContent = 'Stopping…';
-    fetch('/api/achievements/rescan/stop/', { method: 'POST', headers: { 'X-CSRFToken': '{{ csrf_token }}' } })
+    roamlyFetch('/api/achievements/rescan/stop/', {method: 'POST', errorMessage: "Couldn't stop the scan"})
+        .catch(() => {})
         .finally(() => { document.getElementById('ach-stop-btn').disabled = false; });
 }
 pollAchScan();
@@ -2506,12 +2485,7 @@ function tripLinesFixEnableSnap() {
     // provider fields that haven't been loaded yet.
     if (!_roadsConfigLoaded) return;
     document.getElementById('snap-to-roads').checked = true;
-    fetch('/api/profile/roads-config/', {
-        method: 'POST',
-        headers: { 'X-CSRFToken': '{{ csrf_token }}', 'Content-Type': 'application/json' },
-        body: JSON.stringify(_roadsConfigPayload()),
-    })
-        .then(r => r.json())
+    roamlyFetch('/api/profile/roads-config/', {method: 'POST', json: _roadsConfigPayload(), errorMessage: "Couldn't enable road snapping"})
         .then(() => _loadRoadsConfig())
         .then(() => {
             if (window.roamlyToast) window.roamlyToast('Road snapping enabled.', { type: 'success' });
@@ -3015,10 +2989,10 @@ document.getElementById('dwell-radius').value = localStorage.getItem('roamly_dwe
 // Stored server-side (UserProfile) so it syncs to every device, including the
 // mobile app, which reads the same token.
 function saveMapboxToken(value) {
-    fetch('/api/profile/mapbox-token/', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'X-CSRFToken': '{{ csrf_token }}' },
-        body: JSON.stringify({ mapbox_token: (value || '').trim() }),
+    // A failed save used to be silent, so the token looked stored when it wasn't.
+    roamlyFetch('/api/profile/mapbox-token/', {
+        method: 'POST', json: { mapbox_token: (value || '').trim() },
+        errorMessage: "Couldn't save the Mapbox token",
     }).catch(() => {});
 }
 document.getElementById('mapbox-token').value = '{{ MAPBOX_TOKEN|escapejs }}';
@@ -3446,8 +3420,7 @@ function loadExistingDevices() {
     const listEl = document.getElementById('existing-devices-list');
     listEl.innerHTML = '<div style="text-align: center; padding: 2rem; color: var(--text-muted);"><span class="spinner"></span> Loading devices...</div>';
     
-    fetch('/api/devices/')
-        .then(r => r.json())
+    roamlyFetch('/api/devices/', {toast: false})
         .then(data => {
             if (!data.devices || data.devices.length === 0) {
                 listEl.innerHTML = '<div style="text-align: center; padding: 2rem; color: var(--text-muted);">No existing devices. Create a new one above.</div>';
@@ -3517,18 +3490,14 @@ async function executeImport(deviceId, files, type) {
         formData.append('device_id', deviceId);
 
         try {
-            const resp = await fetch(`/api/import/${type}/`, {
-                method: 'POST',
-                headers: { 'X-CSRFToken': '{{ csrf_token }}' },
-                body: formData
-            });
-            const data = await resp.json();
+            // roamlyFetch so a 413/500 reports its reason instead of a JSON parse error.
+            const data = await roamlyFetch(`/api/import/${type}/`, {method: 'POST', body: formData, toast: false});
             totalImported += data.imported || 0;
             totalErrors += data.errors || 0;
             if (!firstError && data.first_error) firstError = data.first_error;
         } catch (err) {
             totalErrors++;
-            if (!firstError) firstError = `${files[i].name}: ${err}`;
+            if (!firstError) firstError = `${files[i].name}: ${err.message || err}`;
         }
     }
 
@@ -3575,15 +3544,18 @@ async function startBackupDownload() {
     fillEl.style.width = '0%';
 
     try {
-        const res = await fetch('/api/export/backup/start/', {method: 'POST', headers: {'X-CSRFToken': '{{ csrf_token }}'}});
-        const {job_id} = await res.json();
+        // A refused start used to poll /status/undefined/ forever behind a spinner.
+        const {job_id} = await roamlyFetch('/api/export/backup/start/', {method: 'POST', toast: false});
 
+        let misses = 0;
         const poll = setInterval(async () => {
             let s;
             try {
-                s = await fetch(`/api/export/backup/status/${job_id}/`).then(r => r.json());
+                s = await roamlyFetch(`/api/export/backup/status/${job_id}/`, {toast: false});
+                misses = 0;
             } catch (e) {
-                return;  // transient; keep polling
+                if (++misses < 15) return;  // transient; keep polling
+                s = {status: 'error', message: 'lost contact with the server (' + e.message + ')'};
             }
             if (s.status === 'running') {
                 stageEl.textContent = s.stage || 'Working';
@@ -3618,7 +3590,7 @@ async function startBackupDownload() {
     } catch (e) {
         box.hidden = true;
         status.style.color = 'var(--danger)';
-        status.textContent = 'Failed to start backup.';
+        status.textContent = 'Failed to start backup' + (e && e.message ? ': ' + e.message : '.');
         reset();
     }
 }
@@ -3998,11 +3970,7 @@ function pollBackupStatus() {
 
 function stopBackupNow() {
     const statusEl = document.getElementById('backup-status');
-    fetch('/api/backup/stop/', {
-        method: 'POST',
-        headers: { 'X-CSRFToken': '{{ csrf_token }}' }
-    })
-    .then(r => r.json())
+    roamlyFetch('/api/backup/stop/', {method: 'POST', toast: false})
     .then(() => {
         statusEl.style.color = 'var(--text-muted)';
         statusEl.textContent = 'Backup stopped.';
