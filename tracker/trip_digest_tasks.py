@@ -59,7 +59,10 @@ def _post_items(posts, link_token, tz):
                       or (m.media_type == 'video' and m.poster)), None)
         img = None
         if first is not None:
-            img = _abs((first.thumbnail or first.poster).url)
+            # Signed: a mail client has no session or viewer cookie, and
+            # /media/ only serves trip photos to members and link viewers.
+            from .views import signed_media_url
+            img = _abs(signed_media_url((first.thumbnail or first.poster).name))
         n_ph = sum(1 for m in media if m.media_type == 'image')
         n_vid = sum(1 for m in media if m.media_type == 'video')
         extra = []

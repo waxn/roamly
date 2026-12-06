@@ -38,7 +38,6 @@ from django.db.models import (
 from django.db.models.functions import Coalesce, Cast, Round, TruncDate
 from django.http import FileResponse, JsonResponse, HttpResponse, QueryDict, StreamingHttpResponse
 from django.template.loader import render_to_string
-from django.views.static import serve as static_serve
 
 from .net_utils import validate_outbound_url, validate_outbound_host, OutboundURLError
 from django.shortcuts import render, redirect, get_object_or_404, resolve_url
@@ -689,15 +688,219 @@ _MEDIA_INLINE_TYPES = {
 }
 
 
+_MEDIA_SIG_SALT = 'roamly.media'
+
+
+def signed_media_url(name):
+    """A /media/ URL that works without a session, for places that cannot send
+    one: images in a digest email. The signature covers this one path only."""
+    from django.core.signing import Signer
+    sig = Signer(salt=_MEDIA_SIG_SALT).signature(name)
+    return f"{settings.MEDIA_URL}{name}?sig={sig}"
+
+
+def _media_sig_ok(request, name):
+    sig = request.GET.get('sig') or ''
+    if not sig:
+        return False
+    from django.core.signing import Signer
+    return secrets.compare_digest(sig.encode(), Signer(salt=_MEDIA_SIG_SALT).signature(name).encode())
+
+
+def _media_adventure_ok(request, trip):
+    user = request.user
+    if user.is_authenticated and _is_trip_member(trip, user):
+        return True
+    return bool(trip.public_slug) and _check_public_pin(request, trip)
+
+
+def _media_trip_blog_ok(request, blog_id, published=True):
+    """A member, or (for a published post or the cover) a browser that entered
+    through one of the blog's share links that is still active."""
+    from . import trip_blog as tb
+    from .models import TripShareUse
+    if tb.member_of(blog_id, request.user):
+        return True
+    if not published:
+        return False
+    vh = tb.viewer_hash(tb.viewer_raw(request))
+    if not vh:
+        return False
+    uses = TripShareUse.objects.filter(viewer_key=vh, link__blog_id=blog_id).select_related('link')
+    return any(u.link.is_active for u in uses)
+
+
+def _media_q(name, *fields):
+    q = Q()
+    for f in fields:
+        q |= Q(**{f: name})
+    return q
+
+
+def _media_allowed(request, name):
+    """May this request read MEDIA_ROOT/name? Resolved through the rows that
+    name the file, with the same rules their own pages use; a file no row
+    names (or an unknown folder) is nobody's to read."""
+    from .models import TripBlog, TripPostMedia
+    user = request.user
+    if name.startswith('profiles/'):
+        # Avatars sit on public adventure pages and trip-blog feeds.
+        return True
+    if name.startswith('adventures/covers/'):
+        return any(_media_adventure_ok(request, a) for a in Adventure.objects.filter(
+            _media_q(name, 'cover_image', 'cover_image_thumbnail')).select_related('device'))
+    if name.startswith('adventures/blurbs/'):
+        photos = AdventureBlurbPhoto.objects.filter(_media_q(name, 'image', 'thumbnail', 'video'))
+        return any(_media_adventure_ok(request, a) for a in Adventure.objects.filter(
+            blurbs__photos__in=photos).distinct().select_related('device'))
+    if name.startswith('adventures/days/'):
+        photos = AdventureDayPhoto.objects.filter(_media_q(name, 'image', 'thumbnail', 'video'))
+        return any(_media_adventure_ok(request, a) for a in Adventure.objects.filter(
+            day_notes__photos__in=photos).distinct().select_related('device'))
+    if name.startswith('journals/'):
+        return user.is_authenticated and JournalPhoto.objects.filter(
+            _media_q(name, 'image', 'thumbnail'), entry__user=user).exists()
+    if name.startswith('boarding_passes/'):
+        return user.is_authenticated and Flight.objects.filter(
+            boarding_pass_image=name, user=user).exists()
+    if name.startswith('tripblog/covers/'):
+        return any(_media_trip_blog_ok(request, b.id) for b in TripBlog.objects.filter(
+            _media_q(name, 'cover_image', 'cover_thumbnail')).only('id'))
+    if name.startswith(('tripblog/photos/', 'tripblog/videos/')):
+        rows = TripPostMedia.objects.filter(_media_q(name, 'image', 'thumbnail', 'video', 'poster')
+                                            ).select_related('post').only('post__blog_id', 'post__published')
+        return any(_media_trip_blog_ok(request, m.post.blog_id, m.post.published) for m in rows)
+    # tripblog/uploads/ (chunks being assembled), apk/ (served by its own
+    # view) and anything else: not readable through /media/.
+    return False
+
+
+def _media_principal(request):
+    """Who is asking, for caching a granted decision briefly."""
+    from . import trip_blog as tb
+    uid = request.user.id if request.user.is_authenticated else 0
+    session_key = getattr(getattr(request, 'session', None), 'session_key', None) or ''
+    return f"{uid}:{tb.viewer_raw(request) or ''}:{session_key}"
+
+
+def _media_allowed_cached(request, name):
+    # A feed loads dozens of thumbnails, and the file columns are not indexed;
+    # remember a grant for a minute. Refusals are not cached, so entering a
+    # PIN or joining takes effect at once.
+    key = 'mediaok:' + hashlib.sha256(f"{_media_principal(request)}|{name}".encode()).hexdigest()
+    try:
+        if cache.get(key):
+            return True
+    except Exception:
+        pass
+    ok = _media_allowed(request, name)
+    if ok:
+        try:
+            cache.set(key, 1, 60)
+        except Exception:
+            pass
+    return ok
+
+
+_RANGE_RE = re.compile(r'^bytes=(\d*)-(\d*)$')
+
+
+def _parse_byte_range(header, size):
+    """(start, end) for a single-range header, 'unsatisfiable', or None to
+    ignore it and send the whole file (absent, malformed or multi-range)."""
+    m = _RANGE_RE.match((header or '').strip())
+    if not m or (m.group(1) == '' and m.group(2) == ''):
+        return None
+    if m.group(1) == '':
+        n = int(m.group(2))
+        if n == 0 or size == 0:
+            return 'unsatisfiable'
+        return max(0, size - n), size - 1
+    start = int(m.group(1))
+    end = int(m.group(2)) if m.group(2) else size - 1
+    if start >= size:
+        return 'unsatisfiable'
+    if end < start:
+        return None
+    return start, min(end, size - 1)
+
+
+def _file_chunks(fh, remaining, block=64 * 1024):
+    try:
+        while remaining > 0:
+            chunk = fh.read(min(block, remaining))
+            if not chunk:
+                break
+            remaining -= len(chunk)
+            yield chunk
+    finally:
+        fh.close()
+
+
 def serve_media(request, path):
-    """Serve MEDIA_ROOT with a content type the browser cannot be tricked by."""
-    response = static_serve(request, path, document_root=settings.MEDIA_ROOT)
-    ctype = (response.get('Content-Type') or '').split(';')[0].strip().lower()
-    if ctype not in _MEDIA_INLINE_TYPES:
-        response['Content-Type'] = 'application/octet-stream'
-        response['Content-Disposition'] = 'attachment'
-    response['X-Content-Type-Options'] = 'nosniff'
-    return response
+    """Serve MEDIA_ROOT to the people allowed to see each file.
+
+    Every file used to be public to anyone holding its URL, including journal
+    photos, boarding passes and the media of PIN-protected adventures. Access
+    is now decided per file by the rows that name it (_media_allowed), with a
+    signed URL (signed_media_url) for emails; anything else is a 404, the same
+    answer as a missing file. Single byte ranges are honoured (206/416) so
+    videos seek, and the content type stays on the small inline allow-list.
+    """
+    from django.http import Http404
+    from django.utils.http import http_date
+    from django.views.static import was_modified_since
+    import mimetypes
+    import posixpath
+
+    if request.method not in ('GET', 'HEAD'):
+        return HttpResponse(status=405, headers={'Allow': 'GET, HEAD'})
+    root = os.path.realpath(settings.MEDIA_ROOT)
+    norm = posixpath.normpath(path).lstrip('/')
+    if norm.startswith('..') or '\x00' in norm:
+        raise Http404
+    full = os.path.realpath(os.path.join(root, norm))
+    if not full.startswith(root + os.sep) or not os.path.isfile(full):
+        raise Http404
+    name = os.path.relpath(full, root).replace(os.sep, '/')
+    public = name.startswith('profiles/')
+    if not (public or _media_sig_ok(request, name) or _media_allowed_cached(request, name)):
+        raise Http404
+
+    st = os.stat(full)
+    size = st.st_size
+    if not was_modified_since(request.META.get('HTTP_IF_MODIFIED_SINCE'), st.st_mtime):
+        resp = HttpResponse(status=304)
+    else:
+        ctype = (mimetypes.guess_type(full)[0] or '').lower()
+        inline = ctype in _MEDIA_INLINE_TYPES
+        rng = _parse_byte_range(request.META.get('HTTP_RANGE'), size)
+        if rng == 'unsatisfiable':
+            resp = HttpResponse(status=416)
+            resp['Content-Range'] = f'bytes */{size}'
+        else:
+            start, end = rng if rng else (0, size - 1)
+            length = max(0, end - start + 1)
+            if request.method == 'HEAD':
+                resp = HttpResponse(status=206 if rng else 200)
+            else:
+                fh = open(full, 'rb')
+                fh.seek(start)
+                resp = StreamingHttpResponse(_file_chunks(fh, length), status=206 if rng else 200)
+            resp['Content-Length'] = str(length)
+            if rng:
+                resp['Content-Range'] = f'bytes {start}-{end}/{size}'
+        resp['Content-Type'] = ctype if inline else 'application/octet-stream'
+        if not inline:
+            resp['Content-Disposition'] = 'attachment'
+    resp['Last-Modified'] = http_date(st.st_mtime)
+    resp['Accept-Ranges'] = 'bytes'
+    resp['X-Content-Type-Options'] = 'nosniff'
+    # Private files must never land in a shared cache (a CDN caches .jpg by
+    # extension); the gzip middleware must not touch a byte range.
+    resp['Cache-Control'] = 'public, max-age=86400' if public else 'private, max-age=3600'
+    resp['Content-Encoding'] = 'identity'
+    return resp
 
 
 # ---------------------------------------------------------------------------
