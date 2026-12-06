@@ -162,3 +162,19 @@ def test_gunicorn_conf_rejects_a_bad_worker_count(monkeypatch):
         _gunicorn_conf(monkeypatch, WEB_WORKERS='three')
     with pytest.raises(SystemExit, match='WEB_THREADS'):
         _gunicorn_conf(monkeypatch, WEB_THREADS='0')
+
+
+def test_host_lists_ignore_spaces_and_empty_items():
+    r = subprocess.run(
+        [sys.executable, '-c',
+         'import roamly.settings as s; print(s.ALLOWED_HOSTS); print(s.CSRF_TRUSTED_ORIGINS)'],
+        cwd=BASE_DIR, capture_output=True, text=True, timeout=60,
+        env=_clean_env(SECRET_KEY='test-only',
+                       ALLOWED_HOSTS='example.com, www.example.com ,',
+                       CSRF_TRUSTED_ORIGINS=' https://example.com,https://www.example.com'),
+    )
+    assert r.returncode == 0, r.stderr
+    assert r.stdout.splitlines() == [
+        "['example.com', 'www.example.com']",
+        "['https://example.com', 'https://www.example.com']",
+    ]

@@ -26,8 +26,18 @@ if not SECRET_KEY:
             '  python -c "import secrets; print(secrets.token_urlsafe(64))"'
         )
 
-ALLOWED_HOSTS = os.environ.get('ALLOWED_HOSTS', 'localhost,127.0.0.1').split(',')
-CSRF_TRUSTED_ORIGINS = os.environ.get('CSRF_TRUSTED_ORIGINS', 'http://localhost,http://127.0.0.1').split(',')
+
+def _env_list(name, default):
+    """A comma-separated env var as a list, tolerating spaces and empty items.
+
+    `ALLOWED_HOSTS=example.com, www.example.com` used to yield ' www.example.com',
+    which matches no Host header, so the site answered 400 on that name.
+    """
+    return [item.strip() for item in os.environ.get(name, default).split(',') if item.strip()]
+
+
+ALLOWED_HOSTS = _env_list('ALLOWED_HOSTS', 'localhost,127.0.0.1')
+CSRF_TRUSTED_ORIGINS = _env_list('CSRF_TRUSTED_ORIGINS', 'http://localhost,http://127.0.0.1')
 
 INSTALLED_APPS = [
     'django.contrib.admin',
@@ -172,7 +182,8 @@ else:
 # the client wrote, which is exactly what defeats every rate limit in the app.
 TRUSTED_PROXY_COUNT = int(os.environ.get('TRUSTED_PROXY_COUNT', '1'))
 
-SITE_URL = os.environ.get('SITE_URL', 'http://localhost:8000')
+# Default matches the port docker-compose.yml.example publishes.
+SITE_URL = os.environ.get('SITE_URL', 'http://localhost:8001')
 
 # ── Legal pages: hosted service vs. self-hosted ─────────────────────────────
 # /terms/ and /privacy/ come in two editions. The default is the SELF-HOSTED
