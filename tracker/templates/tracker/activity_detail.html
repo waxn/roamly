@@ -27,6 +27,38 @@
 .ad-pending { color: var(--clay-amber); font-size: 0.8125rem; font-family: var(--font-mono); }
 .ad-note { color: var(--text-muted); font-size: 0.75rem; margin-top: 0.6rem;
            font-family: var(--font-mono); }
+/* Editor: crop / expand the window, cut sections, title and notes, versions. */
+.ad-edit-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: 0.75rem 1rem; }
+.ad-field { display: flex; flex-direction: column; gap: 0.3rem; min-width: 0; }
+.ad-field > span { color: var(--text-muted); font-size: 0.75rem; }
+.ad-field input, .ad-field select, .ad-field textarea { width: 100%; }
+.ad-field textarea { min-height: 4.5rem; resize: vertical; }
+.ad-span { margin-top: 1rem; }
+.ad-span-head { display: flex; justify-content: space-between; gap: 1rem; color: var(--text-muted);
+                font-size: 0.75rem; font-family: var(--font-mono); }
+.ad-bar { position: relative; height: 0.75rem; margin: 0.4rem 0 0.6rem; border-radius: 999px;
+          background: var(--bg-elevated); border: 1px solid var(--border); overflow: hidden; }
+.ad-bar > i { position: absolute; top: 0; bottom: 0; }
+.ad-bar .rec { background: color-mix(in srgb, var(--text-muted) 35%, transparent); }
+.ad-bar .win { background: color-mix(in srgb, var(--primary) 70%, transparent); }
+.ad-bar .cut { background: repeating-linear-gradient(45deg, var(--danger) 0 3px, transparent 3px 6px); }
+.ad-range-row { display: grid; grid-template-columns: 3rem 1fr minmax(11rem, 14rem); gap: 0.6rem; align-items: center;
+                margin-top: 0.35rem; font-size: 0.8125rem; }
+.ad-range-row input[type=range] { width: 100%; accent-color: var(--primary); }
+.ad-hint { color: var(--text-muted); font-size: 0.75rem; margin-top: 0.4rem; line-height: 1.45; }
+.ad-cuts { display: flex; flex-direction: column; gap: 0.4rem; margin-top: 0.5rem; }
+.ad-cut { display: grid; grid-template-columns: 1fr 1fr auto; gap: 0.5rem; align-items: center; }
+.ad-edit-actions { display: flex; gap: 0.5rem; justify-content: flex-end; margin-top: 1rem; flex-wrap: wrap; }
+.ad-versions { list-style: none; margin: 0.5rem 0 0; padding: 0; }
+.ad-versions li { display: flex; justify-content: space-between; align-items: center; gap: 1rem;
+                  padding: 0.55rem 0; border-top: 1px solid var(--border); font-size: 0.8125rem; }
+.ad-versions .meta { color: var(--text-muted); font-family: var(--font-mono); font-size: 0.75rem; }
+@media (max-width: 640px) {
+    .ad-range-row { grid-template-columns: 2.6rem 1fr; }
+    .ad-range-row input[type=datetime-local] { grid-column: 1 / -1; }
+    .ad-cut { grid-template-columns: 1fr auto; }
+    .ad-cut input:nth-child(2) { grid-column: 1; }
+}
 </style>
 {% endblock %}
 
@@ -45,7 +77,7 @@
         </div>
         <div class="toolbar-actions">
             <a class="btn btn-outline" id="ad-gpx" href="/api/activities/{{ activity_id }}/gpx/" download>GPX</a>
-            <button class="btn btn-outline" id="ad-rename">Rename</button>
+            <button class="btn btn-outline" id="ad-rename" aria-expanded="false" aria-controls="ad-edit">Edit</button>
             <button class="btn btn-danger" id="ad-delete">Delete</button>
         </div>
     </div>
@@ -55,6 +87,49 @@
         <div class="ad-stat"><div class="v"><span class="skeleton skel-statval"></span></div><div class="l">moving</div></div>
         <div class="ad-stat"><div class="v"><span class="skeleton skel-statval"></span></div><div class="l">elapsed</div></div>
         <div class="ad-stat"><div class="v"><span class="skeleton skel-statval"></span></div><div class="l">avg</div></div>
+    </div>
+
+    <div class="card" id="ad-edit" hidden>
+        <div class="card-header">Edit activity</div>
+        <div class="ad-edit-grid">
+            <label class="ad-field"><span>Name</span><input type="text" id="ed-title" maxlength="200" class="form-control"></label>
+            <label class="ad-field"><span>Type</span><select id="ed-kind" class="form-control">
+                <option value="ride">Ride</option><option value="run">Run</option><option value="walk">Walk</option>
+                <option value="hike">Hike</option><option value="row">Row</option><option value="other">Other</option>
+            </select></label>
+        </div>
+        <label class="ad-field" style="margin-top:0.75rem"><span>Notes</span><textarea id="ed-notes" class="form-control"></textarea></label>
+
+        <div class="ad-span">
+            <div class="ad-span-head"><span>Time</span><span id="ed-summary"></span></div>
+            <div class="ad-bar" id="ed-bar" aria-hidden="true"></div>
+            <div class="ad-range-row">
+                <span>Start</span><input type="range" id="ed-start-r" aria-label="Start">
+                <input type="datetime-local" step="1" id="ed-start" class="form-control">
+            </div>
+            <div class="ad-range-row">
+                <span>End</span><input type="range" id="ed-end-r" aria-label="End">
+                <input type="datetime-local" step="1" id="ed-end" class="form-control">
+            </div>
+            <div class="ad-hint">Move the start or end inside the recording to crop it. Move them past it and your normal tracking points for that time are added.
+                The recording itself is never changed, and every save keeps the previous version.</div>
+        </div>
+
+        <div class="ad-span">
+            <div class="ad-span-head"><span>Cut sections</span></div>
+            <div class="ad-cuts" id="ed-cuts"></div>
+            <button type="button" class="btn btn-outline btn-sm" id="ed-add-cut" style="margin-top:0.5rem">Cut a section</button>
+        </div>
+
+        <div class="ad-edit-actions">
+            <button type="button" class="btn btn-outline" id="ed-cancel">Cancel</button>
+            <button type="button" class="btn btn-primary" id="ed-save">Save</button>
+        </div>
+
+        <div class="ad-span" id="ed-versions-wrap" hidden>
+            <div class="ad-span-head"><span>Earlier versions</span></div>
+            <ul class="ad-versions" id="ed-versions"></ul>
+        </div>
     </div>
 
     <div class="card">
@@ -136,11 +211,15 @@ function niceAxis(max, ticks) {
     return { top: step * ticks, step };
 }
 
+let current = null;   // the activity as last loaded, for the editor
 function renderActivity(a) {
+    current = a;
     document.getElementById('ad-glyph').textContent = GLYPH[a.kind] || GLYPH.other;
     document.getElementById('ad-title').textContent = a.title || LABEL[a.kind] || 'activity';
+    // The browser's own locale decides 12- or 24-hour time.
     document.getElementById('ad-when').textContent =
-        new Date(a.start).toLocaleString([], { dateStyle: 'full', timeStyle: 'short' });
+        new Date(a.start).toLocaleString([], { dateStyle: 'full', timeStyle: 'short' }) + ' – ' +
+        new Date(a.end).toLocaleTimeString([], { timeStyle: 'short' });
 
     const stats = document.getElementById('ad-stats');
     stats.setAttribute('aria-busy', 'false');
@@ -438,28 +517,214 @@ document.getElementById('ad-back').addEventListener('click', e => {
     }
 });
 
-async function rename() {
-    const current = document.getElementById('ad-title').textContent;
-    // roamlyPrompt, not window.prompt — this was the last native browser dialog
-    // left in the app, on a page already using roamlyConfirm and roamlyToast.
-    const answers = await window.roamlyPrompt('What should this activity be called?', {
-        title: 'Rename activity', confirmText: 'Save',
-        fields: [{name: 'title', label: 'Activity name', placeholder: current}],
+// ── Editor ───────────────────────────────────────────────────────────────
+// Everything here is an overlay the server applies to data it never rewrites,
+// so Save is always undoable from the version list.
+const ed = {
+    open: false, cuts: [], span: [0, 0],
+    el: id => document.getElementById(id),
+};
+const pad2 = n => String(n).padStart(2, '0');
+function toLocalInput(ms) {
+    const d = new Date(ms);
+    return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}T${pad2(d.getHours())}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())}`;
+}
+function fromLocalInput(v) { const t = new Date(v).getTime(); return isNaN(t) ? null : t; }
+function fmtClock(ms) { return new Date(ms).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }); }
+function edWindow() {
+    return [fromLocalInput(ed.el('ed-start').value), fromLocalInput(ed.el('ed-end').value)];
+}
+function openEditor() {
+    if (!current) return;
+    const a = current;
+    ed.el('ed-title').value = a.title || '';
+    ed.el('ed-kind').value = a.kind;
+    ed.el('ed-notes').value = a.notes || '';
+    const s = Date.parse(a.start), e = Date.parse(a.end);
+    const rs = a.recorded_start ? Date.parse(a.recorded_start) : s;
+    const re = a.recorded_end ? Date.parse(a.recorded_end) : e;
+    // The sliders reach an hour past whichever is wider, the window or the recording.
+    ed.span = [Math.min(s, rs) - 3600e3, Math.max(e, re) + 3600e3];
+    ['ed-start-r', 'ed-end-r'].forEach(id => {
+        const r = ed.el(id);
+        r.min = 0; r.max = Math.round((ed.span[1] - ed.span[0]) / 1000); r.step = 1;
     });
-    if (!answers) return;
-    const next = (answers.title || '').trim();
+    ed.el('ed-start').value = toLocalInput(s);
+    ed.el('ed-end').value = toLocalInput(e);
+    ed.cuts = (a.cuts || []).map(c => [Date.parse(c.start), Date.parse(c.end)]);
+    syncSliders();
+    renderCuts();
+    ed.el('ad-edit').hidden = false;
+    ed.el('ad-rename').setAttribute('aria-expanded', 'true');
+    ed.open = true;
+    previewEdit();
+    loadVersions();
+    ed.el('ed-title').focus();
+}
+function closeEditor() {
+    ed.el('ad-edit').hidden = true;
+    ed.el('ad-rename').setAttribute('aria-expanded', 'false');
+    ed.open = false;
+    previewEdit();
+}
+function syncSliders() {
+    const [s, e] = edWindow();
+    if (s != null) ed.el('ed-start-r').value = Math.round((s - ed.span[0]) / 1000);
+    if (e != null) ed.el('ed-end-r').value = Math.round((e - ed.span[0]) / 1000);
+    drawBar();
+}
+function drawBar() {
+    const bar = ed.el('ed-bar');
+    const [s, e] = edWindow();
+    const a = current || {};
+    const total = ed.span[1] - ed.span[0];
+    const pct = t => Math.max(0, Math.min(100, (t - ed.span[0]) / total * 100));
+    const seg = (cls, x, y) => `<i class="${cls}" style="left:${pct(x)}%;width:${Math.max(0, pct(y) - pct(x))}%"></i>`;
+    let html = '';
+    if (a.recorded_start) html += seg('rec', Date.parse(a.recorded_start), Date.parse(a.recorded_end));
+    if (s != null && e != null && e > s) html += seg('win', s, e);
+    ed.cuts.forEach(([x, y]) => { html += seg('cut', x, y); });
+    bar.innerHTML = html;
+    const summary = ed.el('ed-summary');
+    if (s == null || e == null || e <= s) { summary.textContent = 'The end must be after the start'; return; }
+    let cut = 0;
+    ed.cuts.forEach(([x, y]) => { cut += Math.max(0, Math.min(y, e) - Math.max(x, s)); });
+    summary.textContent = `${fmtClock(s)} – ${fmtClock(e)} · ${fmtDuration(Math.round((e - s - cut) / 1000))}`;
+}
+function renderCuts() {
+    const box = ed.el('ed-cuts');
+    box.innerHTML = '';
+    ed.cuts.forEach((c, i) => {
+        const row = document.createElement('div');
+        row.className = 'ad-cut';
+        const mk = (k) => {
+            const inp = document.createElement('input');
+            inp.type = 'datetime-local'; inp.step = 1; inp.className = 'form-control';
+            inp.value = toLocalInput(c[k]);
+            inp.setAttribute('aria-label', k ? 'Cut ends' : 'Cut starts');
+            inp.addEventListener('change', () => {
+                const t = fromLocalInput(inp.value);
+                if (t != null) { ed.cuts[i][k] = t; drawBar(); previewEdit(); }
+            });
+            return inp;
+        };
+        const del = document.createElement('button');
+        del.type = 'button'; del.className = 'btn btn-outline btn-sm'; del.textContent = 'Remove';
+        del.title = 'Put this section back';
+        del.addEventListener('click', () => { ed.cuts.splice(i, 1); renderCuts(); drawBar(); previewEdit(); });
+        row.append(mk(0), mk(1), del);
+        box.appendChild(row);
+    });
+}
+ed.el('ed-add-cut').addEventListener('click', () => {
+    const [s, e] = edWindow();
+    if (s == null || e == null || e <= s) return;
+    const mid = (s + e) / 2, half = Math.max(30e3, (e - s) * 0.05);
+    ed.cuts.push([Math.round(mid - half), Math.round(mid + half)]);
+    renderCuts(); drawBar(); previewEdit();
+});
+['start', 'end'].forEach(k => {
+    ed.el(`ed-${k}-r`).addEventListener('input', ev => {
+        ed.el(`ed-${k}`).value = toLocalInput(ed.span[0] + Number(ev.target.value) * 1000);
+        drawBar(); previewEdit();
+    });
+    ed.el(`ed-${k}`).addEventListener('change', () => { syncSliders(); previewEdit(); });
+});
+async function saveEdit() {
+    const [s, e] = edWindow();
+    if (s == null || e == null || e <= s) {
+        window.roamlyToast('The end must be after the start', { type: 'error' });
+        return;
+    }
+    const body = {
+        title: ed.el('ed-title').value.trim(),
+        kind: ed.el('ed-kind').value,
+        notes: ed.el('ed-notes').value,
+        start: new Date(s).toISOString(),
+        end: new Date(e).toISOString(),
+        cuts: ed.cuts.filter(([x, y]) => y > x)
+                     .map(([x, y]) => ({ start: new Date(x).toISOString(), end: new Date(y).toISOString() })),
+    };
     try {
-        await window.roamlyFetch(`/api/activities/${ACTIVITY_ID}/update/`, {
-            method: 'POST', json: { title: next }, toast: false,
+        const d = await window.roamlyFetch(`/api/activities/${ACTIVITY_ID}/update/`, {
+            method: 'POST', json: body, toast: false, busy: ed.el('ed-save'),
         });
-        document.getElementById('ad-title').textContent = next || 'Activity';
         forgetActivityList();
-        window.roamlyToast('Renamed', { type: 'success' });
-    } catch (e) {
-        window.roamlyToast(e.message || 'Could not rename', { type: 'error' });
+        closeEditor();
+        window.roamlyToast(d.changed ? 'Saved, figures recomputed' : 'Nothing changed', { type: 'success' });
+        if (d.changed) reloadAll();
+    } catch (err) {
+        window.roamlyToast(err.message || 'Could not save', { type: 'error' });
     }
 }
-
+async function loadVersions() {
+    const wrap = ed.el('ed-versions-wrap'), list = ed.el('ed-versions');
+    try {
+        const d = await window.roamlyFetch(`/api/activities/${ACTIVITY_ID}/versions/`, { toast: false });
+        list.innerHTML = '';
+        (d.versions || []).forEach(v => {
+            const li = document.createElement('li');
+            const when = new Date(v.created_at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
+            const what = [v.title || LABEL[v.kind] || 'Activity',
+                          v.distance_km != null ? toDist(v.distance_km).toFixed(2) + ' ' + distUnit() : null,
+                          v.elapsed_seconds ? fmtDuration(v.elapsed_seconds) : null].filter(Boolean).join(' · ');
+            li.innerHTML = `<div><div>${escapeHtml(what)}</div><div class="meta">v${v.number} · saved ${escapeHtml(when)}` +
+                `${v.reason === 'restore' ? ' before a restore' : ''}</div></div>`;
+            const btn = document.createElement('button');
+            btn.type = 'button'; btn.className = 'btn btn-outline btn-sm'; btn.textContent = 'Restore';
+            btn.addEventListener('click', () => restoreVersion(v));
+            li.appendChild(btn);
+            list.appendChild(li);
+        });
+        wrap.hidden = !(d.versions || []).length;
+    } catch (e) { wrap.hidden = true; }
+}
+async function restoreVersion(v) {
+    const ok = await window.roamlyConfirm(
+        `Put version ${v.number} back? What you have now is kept as a version too.`,
+        { title: 'Restore version', confirmText: 'Restore' });
+    if (!ok) return;
+    try {
+        await window.roamlyFetch(`/api/activities/${ACTIVITY_ID}/versions/${v.id}/restore/`, {
+            method: 'POST', json: {}, toast: false,
+        });
+        forgetActivityList();
+        closeEditor();
+        window.roamlyToast('Version restored', { type: 'success' });
+        reloadAll();
+    } catch (err) {
+        window.roamlyToast(err.message || 'Could not restore', { type: 'error' });
+    }
+}
+/** While editing, grey out the parts of the drawn line the edit would drop. */
+function previewEdit() {
+    if (!amap || !amapLoaded || !lastTrack) return;
+    const feats = [];
+    if (ed.open) {
+        const [s, e] = edWindow();
+        const out = t => (s != null && t * 1000 < s) || (e != null && t * 1000 > e) ||
+                         ed.cuts.some(([x, y]) => t * 1000 >= x && t * 1000 <= y);
+        (lastTrack.segments || []).forEach((seg, si) => {
+            const ts = (lastTrack.times || [])[si] || [];
+            for (let i = 1; i < seg.length; i++) {
+                if (ts[i] != null && (out(ts[i - 1]) || out(ts[i]))) {
+                    feats.push({ type: 'Feature', properties: {},
+                                 geometry: { type: 'LineString', coordinates: [seg[i - 1], seg[i]] } });
+                }
+            }
+        });
+    }
+    const data = { type: 'FeatureCollection', features: feats };
+    if (amap.getSource('dropped')) amap.getSource('dropped').setData(data);
+    else {
+        amap.addSource('dropped', { type: 'geojson', data });
+        amap.addLayer({ id: 'ad-dropped', type: 'line', source: 'dropped',
+            layout: { 'line-join': 'round', 'line-cap': 'round' },
+            paint: { 'line-color': '#8a8a8a', 'line-width': 5 } });
+    }
+}
+ed.el('ed-save').addEventListener('click', saveEdit);
+ed.el('ed-cancel').addEventListener('click', closeEditor);
 async function remove() {
     const ok = await window.roamlyConfirm(
         'Delete this activity? Its recorded track is removed; the copy in your location ' +
@@ -477,28 +742,37 @@ async function remove() {
     }
 }
 
-document.getElementById('ad-rename').addEventListener('click', rename);
+document.getElementById('ad-rename').addEventListener('click', () => ed.open ? closeEditor() : openEditor());
 document.getElementById('ad-delete').addEventListener('click', remove);
 
 // Both on-load fetches had no .catch() and no r.ok check, so any failure left
 // the page rendered empty with nothing to explain it.
-(async function loadDetail() {
+let lastTrack = null;
+async function loadDetail() {
     try {
         const d = await window.roamlyFetch(`/api/activities/${ACTIVITY_ID}/`,
                                            {errorMessage: "Couldn't load this activity"});
         if (d.activity) renderActivity(d.activity);
     } catch (e) { /* roamlyFetch has already toasted */ }
-})();
-
-(async function loadTrack() {
+}
+async function loadTrack() {
     try {
         const d = await window.roamlyFetch(`/api/activities/${ACTIVITY_ID}/track/`,
                                            {errorMessage: "Couldn't load the track"});
+        lastTrack = d;
+        // The dropped-part preview sits on top of the line; drop it before redrawing.
+        if (amap && amap.getLayer('ad-dropped')) { amap.removeLayer('ad-dropped'); amap.removeSource('dropped'); }
         renderTrack(d);
         drawCharts(d);
-        let rt = null;
-        window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => drawCharts(d), 150); });
     } catch (e) { /* roamlyFetch has already toasted */ }
-})();
+}
+function reloadAll() { loadDetail(); loadTrack(); }
+let resizeTimer = null;
+window.addEventListener('resize', () => {
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(() => { if (lastTrack) drawCharts(lastTrack); }, 150);
+});
+loadDetail();
+loadTrack();
 </script>
 {% endblock %}
