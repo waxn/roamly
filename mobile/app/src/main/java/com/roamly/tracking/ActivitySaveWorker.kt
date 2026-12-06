@@ -4,11 +4,15 @@ import android.content.Context
 import android.util.Log
 import androidx.hilt.work.HiltWorker
 import androidx.work.*
+import com.roamly.data.activity.PendingActivityStore
 import com.roamly.data.api.ActivityCreateRequest
+import com.roamly.data.api.ActivityRangeDto
 import com.roamly.data.api.ActivityTrackChunkRequest
 import com.roamly.data.api.RoamlyApi
 import com.roamly.data.prefs.ActivitySession
 import com.roamly.data.prefs.UserPreferences
+import com.roamly.data.prefs.decodePauses
+import com.roamly.data.prefs.encodePauses
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 import kotlinx.coroutines.delay
@@ -45,6 +49,7 @@ class ActivitySaveWorker @AssistedInject constructor(
     private val api: RoamlyApi,
     private val prefs: UserPreferences,
     private val db: TrackingDatabase,
+    private val pending: PendingActivityStore,
 ) : CoroutineWorker(appContext, params) {
 
     override suspend fun doWork(): Result {
@@ -65,7 +70,15 @@ class ActivitySaveWorker @AssistedInject constructor(
         }
 
         val dao = db.activityPointDao()
-        val pointCount = awaitSettledCount(dao, clientId)
+        // Post the envelope first — the overview after Stop is waiting for the
+        // server id — and only wait for the recorder's last write before the
+        // *track*. Rows already on disk mean a track follows; with none yet (a
+        // ride of a second or two) wait to find out.
+        val pointCount = dao.count(clientId).takeIf { it > 0 } ?: awaitSettledCount(dao, clientId)
+        val pauses = decodePauses(inputData.getString(KEY_PAUSES)).map {
+            ActivityRangeDto(ISO.format(Instant.ofEpochMilli(it.startMs)),
+                             ISO.format(Instant.ofEpochMilli(it.endMs)), keep = it.keep)
+        }
 
         val body = ActivityCreateRequest(
             clientId = clientId,
@@ -76,6 +89,7 @@ class ActivitySaveWorker @AssistedInject constructor(
             start = ISO.format(Instant.ofEpochMilli(startedAt)),
             end = ISO.format(Instant.ofEpochMilli(endedAt)),
             hasTrack = pointCount > 0,
+            pauses = pauses,
         )
 
         return try {
@@ -83,7 +97,11 @@ class ActivitySaveWorker @AssistedInject constructor(
             when {
                 resp.isSuccessful -> {
                     Log.i(TAG, "Saved activity $clientId (created=${resp.body()?.created})")
-                    if (pointCount > 0) uploadTrack(dao, clientId) else Result.success()
+                    resp.body()?.activity?.id?.takeIf { it > 0 }?.let { pending.setServerId(clientId, it) }
+                    if (pointCount > 0) {
+                        awaitSettledCount(dao, clientId)
+                        uploadTrack(dao, clientId)
+                    } else Result.success()
                 }
                 // Auth and malformed-envelope failures do not fix themselves by being
                 // asked again; anything else might, so let WorkManager back off.
@@ -181,6 +199,7 @@ class ActivitySaveWorker @AssistedInject constructor(
         private const val KEY_ENDED_AT   = "ended_at"
         private const val KEY_TITLE      = "title"
         private const val KEY_NOTES      = "notes"
+        private const val KEY_PAUSES     = "pauses"
 
         const val TAG_SAVE = "roamly_activity_save"
 
@@ -205,6 +224,7 @@ class ActivitySaveWorker @AssistedInject constructor(
                 .putLong(KEY_ENDED_AT, endedAtMs)
                 .putString(KEY_TITLE, title)
                 .putString(KEY_NOTES, notes)
+                .putString(KEY_PAUSES, encodePauses(session.pauses))
                 .build()
 
             WorkManager.getInstance(context).enqueueUniqueWork(
