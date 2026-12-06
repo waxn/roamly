@@ -846,6 +846,51 @@ data class ActivityCreateRequest(
     /** A recorded track follows via [ActivityTrackChunkRequest]; the server waits
      *  for it rather than scoring the (empty) history window. */
     @SerializedName("has_track") val hasTrack: Boolean = false,
+    /** Stretches the recorder was paused. [ActivityRangeDto.keep] asks the server to
+     *  fill one from normal tracking; otherwise it is a gap. */
+    val pauses: List<ActivityRangeDto> = emptyList(),
+)
+
+/** A time range on an activity (ISO-8601): a pause, or a cut-out section. */
+data class ActivityRangeDto(
+    val start: String,
+    val end: String,
+    val keep: Boolean? = null,
+)
+
+/** An edit. Null fields are left as they are; [cuts] replaces the whole list. */
+data class ActivityUpdateRequest(
+    val title: String? = null,
+    val notes: String? = null,
+    val kind: String? = null,
+    val start: String? = null,
+    val end: String? = null,
+    val cuts: List<ActivityRangeDto>? = null,
+)
+
+data class ActivityUpdateResponse(
+    val status: String = "",
+    val changed: Boolean = false,
+    val activity: ActivityDto? = null,
+    val error: String? = null,
+)
+
+/** An earlier state of an edited activity, kept so the edit can be undone. */
+data class ActivityVersionDto(
+    val id: Int = 0,
+    val number: Int = 0,
+    val reason: String = "edit",
+    @SerializedName("created_at") val createdAt: String = "",
+    val title: String = "",
+    val kind: String = "other",
+    val start: String = "",
+    val end: String = "",
+    @SerializedName("distance_km") val distanceKm: Double? = null,
+    @SerializedName("elapsed_seconds") val elapsedSeconds: Int? = null,
+)
+
+data class ActivityVersionsResponse(
+    val versions: List<ActivityVersionDto> = emptyList(),
 )
 
 /**
@@ -891,6 +936,13 @@ data class ActivityDto(
     @SerializedName("created_at") val createdAt: String = "",
     /** Encoded polylines (precision 5), one per gap-split segment, for the list's mini map. Null while pending. */
     val thumb: List<String>? = null,
+    /** What the phone recorded; [start]/[end] are the edited window. Null without a track. */
+    @SerializedName("recorded_start") val recordedStart: String? = null,
+    @SerializedName("recorded_end") val recordedEnd: String? = null,
+    val cuts: List<ActivityRangeDto>? = null,
+    val pauses: List<ActivityRangeDto>? = null,
+    /** Moves on every edit. */
+    val revision: Int = 0,
 )
 
 data class ActivityCreateResponse(
@@ -915,6 +967,8 @@ data class ActivityDetailResponse(
 data class ActivityTrackResponse(
     val segments: List<List<List<Double>>> = emptyList(),
     val speeds: List<List<Double>> = emptyList(),
+    /** Epoch seconds per vertex, parallel to [segments]. */
+    val times: List<List<Double?>> = emptyList(),
     @SerializedName("point_count") val pointCount: Int = 0,
     val start: List<Double>? = null,
     val end: List<Double>? = null,

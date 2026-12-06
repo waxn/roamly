@@ -461,6 +461,16 @@ interface RoamlyApi {
     @POST("api/activities/{id}/delete/")
     suspend fun deleteActivity(@Path("id") id: Int): Response<Unit>
 
+    /** Edit: crop/expand, cuts, title, kind, notes. The server keeps the old state as a version. */
+    @POST("api/activities/{id}/update/")
+    suspend fun updateActivity(@Path("id") id: Int, @Body body: ActivityUpdateRequest): Response<ActivityUpdateResponse>
+
+    @GET("api/activities/{id}/versions/")
+    suspend fun getActivityVersions(@Path("id") id: Int): Response<ActivityVersionsResponse>
+
+    @POST("api/activities/{id}/versions/{versionId}/restore/")
+    suspend fun restoreActivityVersion(@Path("id") id: Int, @Path("versionId") versionId: Int): Response<ActivityUpdateResponse>
+
     /** hc_ids already on the server, so the browse list can mark rows as imported. */
     @GET("api/health/workouts/imported/")
     suspend fun getImportedWorkoutIds(
