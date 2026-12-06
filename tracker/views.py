@@ -8516,7 +8516,7 @@ def _write_backup_json(user, f, progress=None):
     # Overlap-hidden points ride in the locations stream (tagged, see below), so
     # they count toward its progress and its `counts` entry.
     hidden_qs = (TrashedLocation.objects.filter(user=user, reason='overlap')
-                 .select_related('device').order_by('timestamp'))
+                 .order_by('timestamp'))
     loc_total += hidden_qs.count()
 
     report('Collecting devices')
@@ -8592,22 +8592,32 @@ def _write_backup_json(user, f, progress=None):
     f.write(b'"locations":[')
     first = True
     written = 0
-    qs = (Location.objects.filter(device__user=user)
-          .select_related('device').order_by('timestamp').iterator(chunk_size=2000))
-    for loc in qs:
+    # Plain values, not model objects: building a Location (and its PostGIS
+    # geometry, which is not even exported) per row was costly.
+    columns = ('device__device_id', 'latitude', 'longitude', 'altitude', 'accuracy',
+               'speed', 'battery', 'timestamp', 'city', 'state', 'country',
+               'country_code', 'place_name')
+
+    def point(device_id, latitude, longitude, altitude, accuracy, speed, battery,
+              timestamp, city, state, country, country_code, place_name):
+        return {
+            'device_id': device_id,
+            'latitude': _jf(latitude), 'longitude': _jf(longitude),
+            'altitude': _jf(altitude), 'accuracy': _jf(accuracy),
+            'speed': _jf(speed), 'battery': _jf(battery),
+            'timestamp': timestamp,
+            'city': city, 'state': state,
+            'country': country, 'country_code': country_code,
+            'place_name': place_name,
+        }
+
+    qs = (Location.objects.filter(device__user=user).order_by('timestamp')
+          .values_list(*columns).iterator(chunk_size=5000))
+    for row in qs:
         if not first:
             f.write(b',')
         first = False
-        f.write(encoder.encode({
-            'device_id': loc.device.device_id,
-            'latitude': _jf(loc.latitude), 'longitude': _jf(loc.longitude),
-            'altitude': _jf(loc.altitude), 'accuracy': _jf(loc.accuracy),
-            'speed': _jf(loc.speed), 'battery': _jf(loc.battery),
-            'timestamp': loc.timestamp,
-            'city': loc.city, 'state': loc.state,
-            'country': loc.country, 'country_code': loc.country_code,
-            'place_name': loc.place_name,
-        }).encode())
+        f.write(encoder.encode(point(*row)).encode())
         written += 1
         if written % 5000 == 0:
             report('Writing locations', written, loc_total)
@@ -8615,21 +8625,13 @@ def _write_backup_json(user, f, progress=None):
     # live in TrashedLocation, not Location, but they are user data rather than
     # trash, so they travel here tagged with `hidden: "overlap"` and restore
     # straight back into the hidden table instead of becoming visible again.
-    for t in hidden_qs.iterator(chunk_size=2000):
+    for *row, overlap_id in (hidden_qs.values_list(*columns, 'overlap_id')
+                             .iterator(chunk_size=5000)):
         if not first:
             f.write(b',')
         first = False
-        f.write(encoder.encode({
-            'device_id': t.device.device_id,
-            'latitude': _jf(t.latitude), 'longitude': _jf(t.longitude),
-            'altitude': _jf(t.altitude), 'accuracy': _jf(t.accuracy),
-            'speed': _jf(t.speed), 'battery': _jf(t.battery),
-            'timestamp': t.timestamp,
-            'city': t.city, 'state': t.state,
-            'country': t.country, 'country_code': t.country_code,
-            'place_name': t.place_name,
-            'hidden': 'overlap', 'overlap_ref': t.overlap_id,
-        }).encode())
+        f.write(encoder.encode(
+            {**point(*row), 'hidden': 'overlap', 'overlap_ref': overlap_id}).encode())
         written += 1
         if written % 5000 == 0:
             report('Writing locations', written, loc_total)

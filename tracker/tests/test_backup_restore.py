@@ -7,8 +7,8 @@ import pytest
 from django.core.files.uploadedfile import SimpleUploadedFile
 
 from tracker.models import (
-    Adventure, AdventureBlurb, AdventureMilestone, Device, JournalEntry,
-    Location, TripBlog, UserProfile,
+    Adventure, AdventureBlurb, AdventureMilestone, Device, DeviceOverlap,
+    JournalEntry, Location, TrashedLocation, TripBlog, UserProfile,
 )
 
 pytestmark = pytest.mark.django_db
@@ -101,3 +101,52 @@ def test_round_trip_keeps_covers_timestamps_and_preferences(client, user, django
     profile = UserProfile.objects.get(user=other)
     assert (profile.distance_unit, profile.summary_weekly, profile.journal_auto_weather) == ('mph', True, False)
     assert profile.ai_api_key == '' and profile.totp_secret == ''
+
+
+def test_locations_stream_writes_every_field_in_order(user, django_user_model):
+    """The exact JSON of the locations section: field names, order and values."""
+    from tracker.views import _write_backup_json
+
+    phone = Device.objects.create(user=user, device_id='p1', name='Phone')
+    watch = Device.objects.create(user=user, device_id='w1', name='Watch')
+    stranger = django_user_model.objects.create_user('stranger', password='pw-123456')
+    theirs = Device.objects.create(user=stranger, device_id='x1')
+    when = WHEN.replace(microsecond=123456)
+
+    Location.objects.create(
+        device=watch, latitude=-33.5, longitude=151.25, timestamp=when + timedelta(minutes=1))
+    first = Location.objects.create(
+        device=phone, latitude=59.5, longitude=18.25, accuracy=4.5, speed=0.0, battery=80.0,
+        timestamp=when, city='Malmö', state='Skåne', country='Sverige', country_code='SE',
+        place_name='Café "Ä" \\ 東京\n2')
+    Location.objects.filter(pk=first.pk).update(altitude=float('nan'))
+    Location.objects.create(device=theirs, latitude=1.0, longitude=2.0, timestamp=when)
+    overlap = DeviceOverlap.objects.create(
+        user=user, device_a=phone, device_b=watch, start_time=WHEN, end_time=WHEN)
+    for reason, minute in (('overlap', -5), ('deleted', -4)):
+        TrashedLocation.objects.create(
+            user=user, device=watch, original_id=1, latitude=10.0, longitude=20.0,
+            altitude=3.0, timestamp=when + timedelta(minutes=minute), reason=reason,
+            overlap=overlap if reason == 'overlap' else None)
+
+    buf = io.BytesIO()
+    _write_backup_json(user, buf)
+    doc = dict(json.loads(buf.getvalue(), object_pairs_hook=list))
+
+    def expected(device_id, lat, lon, ts, altitude=None, accuracy=None, speed=None,
+                 battery=None, city='', state='', country='', code='', place=''):
+        return [('device_id', device_id), ('latitude', lat), ('longitude', lon),
+                ('altitude', altitude), ('accuracy', accuracy), ('speed', speed),
+                ('battery', battery), ('timestamp', ts), ('city', city), ('state', state),
+                ('country', country), ('country_code', code), ('place_name', place)]
+
+    # Visible points oldest first, then overlap-hidden ones; trash stays out.
+    assert doc['locations'] == [
+        expected('p1', 59.5, 18.25, '2024-05-01T12:00:00.123Z', accuracy=4.5, speed=0.0,
+                 battery=80.0, city='Malmö', state='Skåne', country='Sverige', code='SE',
+                 place='Café "Ä" \\ 東京\n2'),
+        expected('w1', -33.5, 151.25, '2024-05-01T12:01:00.123Z'),
+        expected('w1', 10.0, 20.0, '2024-05-01T11:55:00.123Z', altitude=3.0)
+        + [('hidden', 'overlap'), ('overlap_ref', overlap.id)],
+    ]
+    assert dict(doc['counts'])['locations'] == 3
