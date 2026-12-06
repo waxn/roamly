@@ -162,6 +162,23 @@
             };
         }
 
+        // ── roamlyRawFetch ─────────────────────────────────────────────────────
+        // fetch(), except that a network failure resolves to a 503 JSON Response
+        // ({error: 'Could not reach the server.'}) instead of rejecting. For the
+        // many call sites that already check r.ok and show d.error next to the
+        // control: without it, a dropped connection left their "Saving…" /
+        // "Working…" text up forever. New code should prefer roamlyFetch.
+        if (!window.roamlyRawFetch) {
+            window.roamlyRawFetch = function(url, opts) {
+                return fetch(url, opts).catch(function() {
+                    const msg = navigator.onLine ? 'Could not reach the server.'
+                                                 : "You're offline — this needs a connection.";
+                    return new Response(JSON.stringify({error: msg}), {
+                        status: 503, headers: {'Content-Type': 'application/json'}});
+                });
+            };
+        }
+
         // ── roamlyFetch ────────────────────────────────────────────────────────
         // One wrapper for the ~228 fetch() calls in this app. Roughly half had no
         // .catch() and half never checked response.ok, and because the error pages
