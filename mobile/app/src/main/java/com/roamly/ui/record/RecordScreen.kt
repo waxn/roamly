@@ -390,12 +390,14 @@ private fun Recording(
                     StatBlock(formatDuration(state.movingMs), "moving", small = true)
                 }
                 Spacer(Modifier.height(18.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    AtlasButton("Discard", onDiscard, Modifier.weight(1f), kind = ButtonKind.Secondary, compact = true)
-                    if (paused) AtlasButton("Resume", onResume, Modifier.weight(1.2f), kind = ButtonKind.Secondary, icon = Icons.Rounded.PlayArrow, feel = Feel.None)
-                    else AtlasButton("Pause", onPause, Modifier.weight(1.2f), kind = ButtonKind.Secondary, icon = Icons.Rounded.Pause, feel = Feel.None)
-                    AtlasButton("Save", onStop, Modifier.weight(1.2f), icon = Icons.Rounded.Stop, loading = state.saving, feel = Feel.None)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    if (paused) AtlasButton("Resume", onResume, Modifier.weight(1f), kind = ButtonKind.Secondary, icon = Icons.Rounded.PlayArrow, feel = Feel.None)
+                    else AtlasButton("Pause", onPause, Modifier.weight(1f), kind = ButtonKind.Secondary, icon = Icons.Rounded.Pause, feel = Feel.None)
+                    AtlasButton("Save", onStop, Modifier.weight(1f), icon = Icons.Rounded.Stop, loading = state.saving, feel = Feel.None)
                 }
+                Spacer(Modifier.height(8.dp))
+                // Its own full-size row: a real tap target, but quieter than Pause/Save.
+                AtlasButton("Discard", onDiscard, Modifier.fillMaxWidth(), kind = ButtonKind.Ghost, icon = Icons.Rounded.DeleteOutline)
             }
         }
     }
