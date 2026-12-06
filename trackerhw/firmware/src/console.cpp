@@ -34,9 +34,8 @@ static void help(Print& out) {
       "  trace on|off           print each point as it's stored\n"
       "  trace ble on|off       print advert and fix-window edges\n"
       "  erase                  delete ALL stored points\n"
+      "  format CONFIRM         wipe and re-create the flash log (after a storage error)\n"
       "  sleeptest <ms>         light-sleep once (USB will drop)\n"
-      "  shot                   dump the screen (host converts to PNG)\n"
-      "  btn up|sel|down|back   press a button\n"
       "  shot                   dump the screen (host converts to PNG)\n"
       "  btn up|sel|down|back   press a button\n"
       "  poweroff               power off (hold middle 3 s to turn on)\n"
@@ -79,7 +78,7 @@ static void status(Print& out) {
   out.printf("pwr: gauge=%s batt=%d %.3fV %.1f%% gaugeRate=%.2f measured=%.2f state=%u ext=%d usb=%d left=%.2fh (%s)\n",
                 p.gaugeName, p.batteryPresent, p.voltage, p.percent, p.gaugeRate, p.measuredRate, p.state, p.external,
                 p.usbHost, p.hoursLeft, p.estimateMeasured ? "measured" : "model");
-  out.printf("fs: pending=%lu quarantined=%lu corrupt=%lu segs=%lu free=%luK/%luK\n", (unsigned long)s.pending,
+  out.printf("fs: ok=%d pending=%lu quarantined=%lu corrupt=%lu segs=%lu free=%luK/%luK\n", s.ok, (unsigned long)s.pending,
                 (unsigned long)s.quarantined, (unsigned long)s.corrupt, (unsigned long)s.segments, (unsigned long)s.freeKb,
                 (unsigned long)s.totalKb);
   out.printf("net: server='%s' paired=%d name='%s' wifi=%u sync running=%d msg='%s' fails=%u unpaired=%d tz='%s' off=%ld\n",
@@ -205,7 +204,21 @@ void consoleExec(String cmd, Print& out) {
     if (arg.startsWith("ble")) bleTrace = arg.endsWith("on");
     else tracePoints = arg == "on";
   }
-  else if (head == "erase") { storageEraseAll(); out.println("erased"); }
+  else if (head == "erase") out.println(storageEraseAll() ? "erased" : "storage error: nothing to erase");
+  else if (head == "format") {
+    // Never automatic after a failed mount (it would wipe unsent points), so
+    // it takes the word in capitals.
+    if (syncStatus().running) {
+      out.println("a sync is running; try again when it ends");
+    } else if (arg != "CONFIRM") {
+      out.printf("storage %s. This WIPES the flash log (%lu points not uploaded). Type: format CONFIRM\n",
+                 storageOk() ? "is fine" : "error", (unsigned long)storageStats().pending);
+    } else {
+      bool ok = storageFormat();
+      if (ok) loggerReschedule();
+      out.println(ok ? "formatted; logging again" : "format failed");
+    }
+  }
   else if (head == "sleeptest") {
     uint32_t ms = arg.toInt() ? arg.toInt() : 3000;
     out.printf("sleeping %lums\n", (unsigned long)ms);

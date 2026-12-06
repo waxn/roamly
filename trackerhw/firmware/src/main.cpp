@@ -131,7 +131,12 @@ void setup() {
   powerBegin();
   uiBegin();
   uiBootMessage("Starting", "fw " FW_VERSION);
-  if (!storageBegin()) uiBootMessage("Storage error!", "LittleFS mount failed");
+  if (!storageBegin()) {
+    // Not formatted (that would wipe the points): the status screen keeps
+    // saying so until the user formats it from Menu > Storage or the console.
+    uiBootMessage("Storage error!", "not logging; see Menu > Storage");
+    delay(2000);
+  }
   netBegin();
   applyTimezone();
   uiBootMessage("Looking for GPS...", cfg.gpsRx >= 0 ? "" : "first boot: auto-detecting pins");

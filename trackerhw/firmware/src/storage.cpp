@@ -1,6 +1,8 @@
 #include "storage.h"
 #include "config.h"
+#include "settings.h"
 #include <LittleFS.h>
+#include <esp_partition.h>
 #include <freertos/semphr.h>
 
 // The logger (main loop) appends while the uploader (its own task) reads and
@@ -15,6 +17,8 @@ static uint32_t firstSeg = 0, lastSeg = 0;   // inclusive range; 0 = none
 static uint32_t cursor = 0;                  // records confirmed in firstSeg
 static uint32_t lastSegCount = 0;            // records in the active segment
 static uint32_t pendingCount = 0, quarantineCount = 0, corruptCount = 0;
+static bool mounted = false;   // false: storage error, every entry point is a no-op
+static const char* FS_LABEL = "spiffs";
 
 static String segPath(uint32_t id) {
   char b[24];
@@ -52,11 +56,10 @@ static void saveCursor() {
   f.close();
 }
 
-bool storageBegin() {
-  mtx = xSemaphoreCreateMutex();
-  if (!LittleFS.begin(true, "/littlefs", 10, "spiffs")) return false;
+// Rebuild the in-memory state from what is on flash. Caller holds the lock
+// (or runs before anything else can touch storage).
+static void scanLog() {
   LittleFS.mkdir("/p");
-  Lock l;
   firstSeg = lastSeg = 0;
   File dir = LittleFS.open("/p");
   for (File f = dir.openNextFile(); f; f = dir.openNextFile()) {
@@ -89,12 +92,68 @@ bool storageBegin() {
   File q = LittleFS.open("/quarantine.bin", "r");
   quarantineCount = q ? q.size() / sizeof(PointRec) : 0;
   if (q) q.close();
+  corruptCount = 0;
+}
+
+// True if the partition's first two blocks (where LittleFS keeps its
+// superblock pair) are erased flash: there is no filesystem to lose.
+static bool partitionBlank() {
+  const esp_partition_t* p = esp_partition_find_first(ESP_PARTITION_TYPE_DATA, ESP_PARTITION_SUBTYPE_ANY, FS_LABEL);
+  if (!p) return false;
+  uint8_t buf[256];
+  for (size_t off = 0; off < 8192 && off < p->size; off += sizeof buf) {
+    if (esp_partition_read(p, off, buf, sizeof buf) != ESP_OK) return false;
+    for (uint8_t b : buf) if (b != 0xFF) return false;
+  }
   return true;
+}
+
+static bool mountAndScan() {
+  if (!LittleFS.begin(false, "/littlefs", 10, FS_LABEL)) return false;
+  scanLog();
+  mounted = true;
+  markFsMounted();
+  return true;
+}
+
+bool storageBegin() {
+  if (!mtx) mtx = xSemaphoreCreateMutex();
+  Lock l;
+  mounted = false;
+  if (mountAndScan()) return true;
+  // Formatting wipes every stored point, so it is never the answer to a mount
+  // failure on a log that has worked before: that is reported instead
+  // ("Storage error" on screen, store.ok=false over Bluetooth) and only an
+  // explicit format clears it. The exceptions hold nothing to lose: the very
+  // first boot of a tracker that has never mounted a log (settingsLoad() has
+  // already counted this boot; the partition still holds Adafruit's FAT), and
+  // a partition whose superblocks are erased flash.
+  bool firstBoot = !fsEverMounted() && bootCount() == 1;
+  if (!firstBoot && !partitionBlank()) {
+    Serial.println("[fs] mount failed; NOT formatting (console: format CONFIRM)");
+    return false;
+  }
+  Serial.printf("[fs] mount failed on a %s; formatting\n", firstBoot ? "first boot" : "blank partition");
+  if (!LittleFS.format()) return false;
+  return mountAndScan();
+}
+
+bool storageOk() { return mounted; }
+
+bool storageFormat() {
+  if (!mtx) mtx = xSemaphoreCreateMutex();
+  Lock l;
+  mounted = false;
+  LittleFS.end();   // format() reuses the partition label storageBegin() set
+  Serial.println("[fs] formatting on request");
+  if (!LittleFS.format()) return false;
+  return mountAndScan();
 }
 
 bool storageAppend(PointRec& r) {
   r.crc = crc16((const uint8_t*)&r, sizeof(PointRec) - 2);
   Lock l;
+  if (!mounted) return false;
   if (lastSegCount >= (uint32_t)SEGMENT_RECORDS) { lastSeg++; lastSegCount = 0; }
   File f = LittleFS.open(segPath(lastSeg), "a");
   if (!f) return false;
@@ -109,6 +168,8 @@ bool storageAppend(PointRec& r) {
 StorageStats storageStats() {
   Lock l;
   StorageStats s{};
+  s.ok = mounted;
+  if (!mounted) return s;
   s.pending = pendingCount;
   s.quarantined = quarantineCount;
   s.corrupt = corruptCount;
@@ -135,12 +196,13 @@ static uint32_t peekCorrupt = 0;   // corrupt slots in the last peek, counted on
 
 int storagePeek(PointRec* out, int max, int& consumed) {
   Lock l;
+  consumed = 0;
+  peekCorrupt = 0;
+  if (!mounted) return 0;
   normalise();
   // A batch may span segments: every reboot starts a fresh one, and a tracker
   // that rebooted often would otherwise upload a handful of points per request.
   int filled = 0;
-  consumed = 0;
-  peekCorrupt = 0;
   uint32_t off = cursor;
   for (uint32_t seg = firstSeg; seg <= lastSeg && filled < max; seg++, off = 0) {
     File f = LittleFS.open(segPath(seg), "r");
@@ -163,6 +225,7 @@ int storagePeek(PointRec* out, int max, int& consumed) {
 
 bool storageCommit(int consumed, const PointRec* rejected, int nRejected) {
   Lock l;
+  if (!mounted) return false;
   if (nRejected > 0) {
     // Refused points are kept, not dropped: the server rejecting a point is
     // a bug somewhere, and the evidence should survive it.
@@ -210,6 +273,7 @@ bool storageCommit(int consumed, const PointRec* rejected, int nRejected) {
 
 bool storageEraseAll() {
   Lock l;
+  if (!mounted) return false;
   for (uint32_t id = firstSeg; id <= lastSeg; id++) LittleFS.remove(segPath(id));
   LittleFS.remove("/p/cursor");
   lastSeg++;
@@ -220,6 +284,7 @@ bool storageEraseAll() {
 
 bool storageClearQuarantine() {
   Lock l;
+  if (!mounted) return false;
   LittleFS.remove("/quarantine.bin");
   quarantineCount = 0;
   return true;
@@ -227,6 +292,7 @@ bool storageClearQuarantine() {
 
 void storageDump(Print& s, int maxRows) {
   Lock l;
+  if (!mounted) { s.println("storage error: log not mounted"); return; }
   s.println("seq,t,lat,lon,alt_m,acc_m,spd_ms,crs,sats,hdop,batt,flags,crc_ok");
   int rows = 0;
   for (uint32_t id = firstSeg; id <= lastSeg && rows < maxRows; id++) {

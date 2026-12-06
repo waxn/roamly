@@ -26,6 +26,7 @@ struct __attribute__((packed)) PointRec {
 static_assert(sizeof(PointRec) == 32, "PointRec must stay 32 bytes");
 
 struct StorageStats {
+  bool     ok;           // the flash log is mounted (false = "Storage error": nothing is logged)
   uint32_t pending;      // stored, not yet confirmed by the server
   uint32_t quarantined;  // refused by the server, kept in /quarantine.bin
   uint32_t corrupt;      // records that failed CRC (skipped, counted)
@@ -34,7 +35,14 @@ struct StorageStats {
   uint32_t totalKb;
 };
 
+// Mounts the log. Never formats a filesystem that may hold points: only a
+// blank partition, or the very first boot of a tracker that has never mounted
+// one (Adafruit ships that partition as FAT), is formatted here. Otherwise a
+// failed mount leaves storage off (storageOk() false, every call below a
+// no-op) until the user formats it on purpose (storageFormat()).
 bool storageBegin();
+bool storageOk();
+bool storageFormat();                     // explicit user action: wipes and remounts
 bool storageAppend(PointRec& r);          // fills crc
 StorageStats storageStats();
 

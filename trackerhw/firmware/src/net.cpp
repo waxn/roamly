@@ -286,6 +286,7 @@ static void syncTask(void*) {
 }
 
 bool netCanSync(char* why, size_t n) {
+  if (!storageOk()) { snprintf(why, n, "storage error"); return false; }
   if (!cfg.server[0]) { snprintf(why, n, "no server set"); return false; }
   if (!cfg.apiKey[0]) { snprintf(why, n, "not paired"); return false; }
   if (!cfg.wifiCount) { snprintf(why, n, "no Wi-Fi saved"); return false; }

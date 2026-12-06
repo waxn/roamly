@@ -159,8 +159,10 @@ uint32_t loggerNextWakeMs() {
 
 void loggerTick() {
   // Paused by the user, or handed off: the phone is near, holds a lease, and
-  // the tracker is set to let the phone record while they're together.
-  if (!cfg.recording || bleHandoffPaused()) {
+  // the tracker is set to let the phone record while they're together. Or the
+  // flash log failed to mount: nowhere to put a point, so the GPS rests too
+  // (the screen and Bluetooth status say "Storage error").
+  if (!cfg.recording || bleHandoffPaused() || !storageOk()) {
     if (!gpsInfo().asleep) gpsStandby();
     gpsWakeAtMs = 0;
     ls.collecting = false;

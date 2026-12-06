@@ -98,6 +98,7 @@ static String statusJson() {
   gj["ver"] = g.version;
   gj["aid"] = g.aid;
   JsonObject sj = d["store"].to<JsonObject>();
+  sj["ok"] = st.ok;               // false: the log didn't mount, nothing is being recorded
   sj["pending"] = st.pending;
   sj["held"] = st.quarantined;
   sj["corrupt"] = st.corrupt;
