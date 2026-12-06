@@ -94,4 +94,29 @@ class TripPostOutboxTest {
         assertFalse(p.skipFailedMedia)
         assertFalse(p.items.single().failed)
     }
+
+    @Test
+    fun aPostIsQueuedWithAllItsMediaOrNotAtAll() {
+        val root = tmp.newFolder("outbox")
+        val ok = TripPostOutbox.write(root, "a", 1, "t", null, null, null,
+            listOf(Triple("x", "image", "x.jpg"), Triple("y", "video", "y.mp4"))) { "bytes-$it".byteInputStream() }
+        assertEquals(2, ok.items.size)
+        assertEquals("bytes-y", File(File(root, "a"), ok.items[1].file).readText())
+
+        // One file can't be opened, another throws mid-read: nothing is queued.
+        val e = runCatching {
+            TripPostOutbox.write(root, "b", 1, "t", null, null, null,
+                listOf(Triple("x", "image", "x.jpg"), Triple("gone", "image", "g.jpg"), Triple("bad", "image", "b.jpg"))) {
+                when (it) {
+                    "gone" -> null
+                    "bad" -> object : java.io.InputStream() { override fun read(): Int = throw java.io.IOException("boom") }
+                    else -> "ok".byteInputStream()
+                }
+            }
+        }.exceptionOrNull()
+        assertTrue(e is TripPostOutbox.UnreadableMedia)
+        assertEquals(2, (e as TripPostOutbox.UnreadableMedia).count)
+        assertFalse(File(root, "b").exists())
+        assertEquals(listOf("a"), TripPostOutbox.summaries(root).map { it.clientId })
+    }
 }

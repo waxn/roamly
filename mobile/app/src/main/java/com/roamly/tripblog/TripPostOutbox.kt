@@ -153,26 +153,53 @@ object TripPostOutbox {
         }
     }
 
-    /** Copy the picked media in and write the manifest. Runs off the main thread. */
+    /** Some picked media could not be read; nothing was queued. */
+    class UnreadableMedia(val count: Int) : java.io.IOException("$count photo(s) or video(s) couldn't be read")
+
+    /**
+     * Copy the picked media in and write the manifest. Runs off the main thread.
+     * All or nothing: if any picked file can't be read (a revoked grant, a cloud
+     * item that won't download) the half-built folder is removed and
+     * [UnreadableMedia] thrown, so a post is never queued silently missing a photo.
+     */
     fun enqueue(
         context: Context, blogId: Int, text: String, lat: Double?, lon: Double?,
         takenAt: String?, media: List<Pair<Uri, String>>,
     ): Pending {
-        val clientId = UUID.randomUUID().toString()
-        val d = dir(context, clientId).apply { mkdirs() }
-        val items = mutableListOf<Item>()
-        media.forEachIndexed { i, (uri, kind) ->
-            val name = displayName(context, uri) ?: if (kind == "video") "video.mp4" else "photo.jpg"
-            val ext = name.substringAfterLast('.', if (kind == "video") "mp4" else "jpg").lowercase()
-            val out = File(d, "m$i.$ext")
-            context.contentResolver.openInputStream(uri)?.use { input ->
-                out.outputStream().use { input.copyTo(it, 64 * 1024) }
-            } ?: return@forEachIndexed
-            items += Item(file = out.name, kind = kind, name = name, order = i)
+        val picked = media.map { (uri, kind) ->
+            Triple(uri, kind, displayName(context, uri) ?: if (kind == "video") "video.mp4" else "photo.jpg")
         }
-        val p = Pending(blogId, clientId, text, lat, lon, takenAt, items)
-        save(context, p)
-        return p
+        return write(root(context), UUID.randomUUID().toString(), blogId, text, lat, lon, takenAt, picked) {
+            context.contentResolver.openInputStream(it)
+        }
+    }
+
+    /** [enqueue]'s copy-and-manifest step, apart from Android's content resolver so it is unit-tested. */
+    internal fun <T> write(
+        root: File, clientId: String, blogId: Int, text: String, lat: Double?, lon: Double?, takenAt: String?,
+        media: List<Triple<T, String, String>>, open: (T) -> java.io.InputStream?,
+    ): Pending {
+        val d = File(root, clientId).apply { mkdirs() }
+        try {
+            val items = mutableListOf<Item>()
+            var unreadable = 0
+            media.forEachIndexed { i, (src, kind, name) ->
+                val ext = name.substringAfterLast('.', if (kind == "video") "mp4" else "jpg").lowercase()
+                val out = File(d, "m$i.$ext")
+                val copied = runCatching {
+                    open(src)?.use { input -> out.outputStream().use { input.copyTo(it, 64 * 1024) } } != null
+                }.getOrDefault(false)
+                if (copied) items += Item(file = out.name, kind = kind, name = name, order = i) else unreadable++
+            }
+            if (unreadable > 0) throw UnreadableMedia(unreadable)
+            val p = Pending(blogId, clientId, text, lat, lon, takenAt, items)
+            save(root, p)
+            return p
+        } catch (e: Exception) {
+            // A post folder without a manifest is invisible to the worker and the UI alike.
+            d.deleteRecursively()
+            throw e
+        }
     }
 
     private fun displayName(context: Context, uri: Uri): String? = runCatching {

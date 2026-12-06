@@ -173,7 +173,7 @@ fun TripComposeScreen(viewModel: TripBlogViewModel, onDone: () -> Unit) {
                 Text("Videos are converted on the server after uploading so they play everywhere — it can take a few minutes.",
                     style = MaterialTheme.typography.bodySmall, color = a.textMuted)
             }
-            note?.let { ErrorNote(it) }
+            (c.error ?: note)?.let { ErrorNote(it) }
             Spacer(Modifier.height(24.dp))
         }
     }

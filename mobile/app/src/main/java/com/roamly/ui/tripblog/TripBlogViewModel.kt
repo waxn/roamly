@@ -50,6 +50,8 @@ data class ComposerState(
     val takenAt: String? = null,      // ISO with offset, from EXIF
     val takenLabel: String? = null,
     val busy: Boolean = false,
+    /** Why Post did not go through; the draft is kept so the user can fix it. */
+    val error: String? = null,
 )
 
 /**
@@ -281,11 +283,23 @@ class TripBlogViewModel @Inject constructor(
         val id = _state.value.blogId ?: return
         val c = _composer.value
         if (c.text.isBlank() && c.media.isEmpty()) return
-        _composer.update { it.copy(busy = true) }
+        _composer.update { it.copy(busy = true, error = null) }
         viewModelScope.launch {
-            withContext(Dispatchers.IO) {
-                TripPostOutbox.enqueue(context, id, c.text.trim(), c.lat, c.lon, c.takenAt,
-                    c.media.map { it.uri to it.kind })
+            val queued = runCatching {
+                withContext(Dispatchers.IO) {
+                    TripPostOutbox.enqueue(context, id, c.text.trim(), c.lat, c.lon, c.takenAt,
+                        c.media.map { it.uri to it.kind })
+                }
+            }
+            queued.exceptionOrNull()?.let { e ->
+                val msg = when (e) {
+                    is TripPostOutbox.UnreadableMedia ->
+                        if (e.count == 1) "One photo or video couldn't be read. Remove it, or pick it again, and post."
+                        else "${e.count} photos or videos couldn't be read. Remove them, or pick them again, and post."
+                    else -> "Couldn't save the post on this phone (${e.message ?: e.javaClass.simpleName}). It wasn't sent."
+                }
+                _composer.update { it.copy(busy = false, error = msg) }
+                return@launch
             }
             TripPostWorker.schedule(context)
             _composer.value = ComposerState()
