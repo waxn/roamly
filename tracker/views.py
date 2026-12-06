@@ -15132,6 +15132,8 @@ def _fetch_latest_mobile_release(force=False):
         'asset_name': apk.get('name'),
         'asset_url': apk.get('browser_download_url'),
         'size': apk.get('size') or 0,
+        # GitHub's own "sha256:<hex>" of the asset, when it provides one.
+        'digest': apk.get('digest') or '',
         'release_notes': data.get('body') or '',
     }
     cache.set(_MOBILE_RELEASE_CACHE_KEY, parsed, _MOBILE_RELEASE_TTL)
@@ -15196,11 +15198,16 @@ def mobile_download_apk(request):
 
     if not os.path.exists(apk_path):
         # First request for this version — pull it from GitHub to disk once.
-        tmp_path = apk_path + '.part'
+        # A private temp file per request (two first requests used to share one
+        # .part and interleave), renamed into place only once its size (and
+        # GitHub's digest, when given) match the release, so a cut-off download
+        # is never cached and served as the APK.
+        fd, tmp_path = tempfile.mkstemp(dir=apk_dir, prefix='.dl-', suffix='.part')
         try:
             req = urllib.request.Request(asset_url, headers={'User-Agent': 'Roamly-update-check'})
             written = 0
-            with urllib.request.urlopen(req, timeout=120) as resp, open(tmp_path, 'wb') as out:
+            sha = hashlib.sha256()
+            with os.fdopen(fd, 'wb') as out, urllib.request.urlopen(req, timeout=120) as resp:
                 while True:
                     chunk = resp.read(65536)
                     if not chunk:
@@ -15210,7 +15217,15 @@ def mobile_download_apk(request):
                     # and the endpoint is public, so the disk is not ours to fill.
                     if written > _APK_MAX_BYTES:
                         raise ValueError('APK asset exceeds the size limit')
+                    sha.update(chunk)
                     out.write(chunk)
+            want_size = release.get('size') or 0
+            if not written or (want_size and written != want_size):
+                raise ValueError(f'APK download is {written} bytes, the release says {want_size}')
+            digest = str(release.get('digest') or '')
+            if digest.startswith('sha256:') and digest[7:].lower() != sha.hexdigest():
+                raise ValueError('APK download does not match the release digest')
+            os.chmod(tmp_path, 0o644)
             os.replace(tmp_path, apk_path)
         except Exception:
             logger.exception('Failed to fetch APK asset from GitHub')
