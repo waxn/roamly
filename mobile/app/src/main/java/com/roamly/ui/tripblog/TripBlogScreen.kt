@@ -69,6 +69,7 @@ import com.roamly.data.api.TripMedia
 import com.roamly.data.api.TripPostDto
 import com.roamly.data.api.TripStatus
 import com.roamly.ui.kit.AtlasButton
+import com.roamly.ui.kit.ButtonKind
 import com.roamly.ui.kit.AtlasDialog
 import com.roamly.ui.kit.AtlasField
 import com.roamly.ui.kit.Dot
@@ -116,6 +117,16 @@ fun TripBlogScreen(viewModel: TripBlogViewModel, onBack: () -> Unit, onCompose: 
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
 
+    // Watch the outbox while this screen is open and something is still uploading:
+    // a delivered post then shows up in the feed, a stopped one turns into its card.
+    val uploading = state.outbox.any { !it.failed }
+    LaunchedEffect(uploading) {
+        while (uploading) {
+            kotlinx.coroutines.delay(4_000L)
+            viewModel.refreshOutbox()
+        }
+    }
+
     // Index of each post in the flattened list (header + pending slots, then day headers and posts).
     fun indexOfPost(id: Int): Int? {
         var i = 2
@@ -148,12 +159,20 @@ fun TripBlogScreen(viewModel: TripBlogViewModel, onBack: () -> Unit, onCompose: 
                 ) {
                     item(key = "header") { state.status?.let { Header(it) } ?: Spacer(Modifier.height(1.dp)) }
                     item(key = "pending") {
-                        if (state.pendingPosts > 0) {
-                            Row(Modifier.padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                                CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp, color = c.accent)
-                                Spacer(Modifier.width(8.dp))
-                                Text("${state.pendingPosts} post${if (state.pendingPosts == 1) "" else "s"} uploading — they appear once they're in.",
-                                    style = MaterialTheme.typography.bodySmall, color = c.accent)
+                        val uploading = state.outbox.count { !it.failed }
+                        Column {
+                            if (uploading > 0) {
+                                Row(Modifier.padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp, color = c.accent)
+                                    Spacer(Modifier.width(8.dp))
+                                    Text("$uploading post${if (uploading == 1) "" else "s"} uploading — they appear once they're in.",
+                                        style = MaterialTheme.typography.bodySmall, color = c.accent)
+                                }
+                            }
+                            state.outbox.filter { it.failed }.forEach { f ->
+                                FailedPostCard(f, onRetry = { viewModel.retryPost(f.clientId) },
+                                    onSendWithout = { viewModel.retryPost(f.clientId, withoutFailedMedia = true) },
+                                    onDiscard = { viewModel.discardPost(f.clientId) })
                             }
                         }
                     }
@@ -179,6 +198,45 @@ fun TripBlogScreen(viewModel: TripBlogViewModel, onBack: () -> Unit, onCompose: 
         if (state.blogId != null && page == 0) {
             AtlasButton("New post", onCompose, Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(20.dp), icon = Icons.Rounded.Edit)
         }
+    }
+}
+
+/** A post the outbox stopped on: what went wrong, and what the user can do about it. */
+@Composable
+private fun FailedPostCard(
+    f: com.roamly.tripblog.TripPostOutbox.Summary,
+    onRetry: () -> Unit,
+    onSendWithout: () -> Unit,
+    onDiscard: () -> Unit,
+) {
+    val c = Atlas.colors
+    var confirmDiscard by remember { mutableStateOf(false) }
+    Panel(Modifier.fillMaxWidth().padding(vertical = 6.dp), padding = PaddingValues(14.dp)) {
+        Text("Post not sent", style = MaterialTheme.typography.titleSmall, color = c.danger)
+        if (f.text.isNotBlank()) {
+            Text(f.text, style = MaterialTheme.typography.bodyMedium, color = c.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
+        val media = if (f.mediaCount > 0) "${f.mediaCount} photo${if (f.mediaCount == 1) "" else "s"} or video${if (f.mediaCount == 1) "" else "s"} · " else ""
+        Text(media + (f.error ?: "It couldn't be uploaded."), style = MaterialTheme.typography.bodySmall, color = c.textMuted)
+        Spacer(Modifier.height(10.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (!f.unreadable) AtlasButton("Retry", onRetry, compact = true, icon = Icons.Rounded.Refresh)
+            // Only when something would be left to post.
+            if (!f.unreadable && f.failedMedia > 0 && (f.failedMedia < f.mediaCount || f.text.isNotBlank())) {
+                AtlasButton("Post without it", onSendWithout, kind = ButtonKind.Secondary, compact = true)
+            }
+            AtlasButton("Discard", { confirmDiscard = true }, kind = ButtonKind.Ghost, compact = true, icon = Icons.Rounded.DeleteOutline)
+        }
+    }
+    if (confirmDiscard) {
+        AtlasDialog(
+            title = "Discard this post?",
+            onDismiss = { confirmDiscard = false },
+            confirmText = "Discard",
+            onConfirm = { confirmDiscard = false; onDiscard() },
+            destructive = true,
+            body = { Text("Its text and the copies of its photos and videos on this phone are deleted. The originals in your gallery stay.") },
+        )
     }
 }
 

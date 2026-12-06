@@ -41,6 +41,23 @@ object TripPostOutbox {
         val items: MutableList<Item>,
         var draftId: Int? = null,
         var error: String? = null,
+        /** Stopped for good until the user acts: the server refused the post or a
+         *  file, or it never got through. The worker skips it; [retry] clears it. */
+        var failed: Boolean = false,
+        /** The user chose to publish without the media the server refused. */
+        var skipFailedMedia: Boolean = false,
+    )
+
+    /** What the trip-blog screen shows for one waiting post. */
+    data class Summary(
+        val clientId: String,
+        val text: String,
+        val mediaCount: Int,
+        val failedMedia: Int,
+        val failed: Boolean,
+        val error: String?,
+        /** The manifest is there but this build cannot read it: it can only be discarded. */
+        val unreadable: Boolean = false,
     )
 
     private val gson = Gson()
@@ -49,17 +66,49 @@ object TripPostOutbox {
 
     fun dir(context: Context, clientId: String) = File(root(context), clientId)
 
-    fun all(context: Context): List<Pending> =
-        root(context).listFiles()?.mapNotNull { d -> load(File(d, "post.json")) }
+    fun all(context: Context): List<Pending> = all(root(context))
+
+    internal fun all(root: File): List<Pending> =
+        root.listFiles()?.mapNotNull { d -> load(File(d, "post.json")) }
             ?.sortedBy { it.clientId } ?: emptyList()
 
-    fun count(context: Context): Int = root(context).listFiles()?.count { File(it, "post.json").exists() } ?: 0
+    /**
+     * Every post folder with a manifest, readable or not. One this build cannot
+     * read is reported as failed rather than skipped, so it can be discarded
+     * instead of sitting behind an "uploading" line forever.
+     */
+    fun summaries(context: Context): List<Summary> = summaries(root(context))
 
-    fun save(context: Context, p: Pending) {
-        val d = dir(context, p.clientId).apply { mkdirs() }
+    internal fun summaries(root: File): List<Summary> =
+        root.listFiles()?.filter { File(it, "post.json").exists() }?.sortedBy { it.name }?.map { d ->
+            val p = load(File(d, "post.json"))
+            if (p == null) Summary(d.name, "", 0, 0, failed = true, unreadable = true,
+                error = "This post can't be read by this version of the app.")
+            else Summary(p.clientId, p.text, p.items.size, p.items.count { it.failed }, p.failed, p.error)
+        } ?: emptyList()
+
+    fun save(context: Context, p: Pending) = save(root(context), p)
+
+    internal fun save(root: File, p: Pending) {
+        val d = File(root, p.clientId).apply { mkdirs() }
         val tmp = File(d, "post.json.tmp")
         tmp.writeText(gson.toJson(p))
-        tmp.renameTo(File(d, "post.json"))
+        if (!tmp.renameTo(File(d, "post.json"))) throw java.io.IOException("Could not write the post manifest")
+    }
+
+    /** Clear a failed post's failure so the worker tries it again. False if it is gone or unreadable. */
+    fun retry(context: Context, clientId: String, skipFailedMedia: Boolean = false): Boolean =
+        retry(root(context), clientId, skipFailedMedia)
+
+    internal fun retry(root: File, clientId: String, skipFailedMedia: Boolean): Boolean {
+        val p = load(File(File(root, clientId), "post.json")) ?: return false
+        p.failed = false
+        p.error = null
+        if (skipFailedMedia) p.skipFailedMedia = true
+        // A refused file gets another go unless the user chose to post without it.
+        else p.items.forEach { it.failed = false }
+        save(root, p)
+        return true
     }
 
     /** Drop every waiting post and its copied media (sign-out). */
@@ -69,6 +118,13 @@ object TripPostOutbox {
 
     fun remove(context: Context, clientId: String) {
         dir(context, clientId).deleteRecursively()
+    }
+
+    /** Throw away one post the user gave up on (from the failed card). */
+    fun discard(context: Context, clientId: String) {
+        // Only ever a direct child: the id comes back from the UI.
+        if (clientId.isBlank() || clientId.contains('/') || clientId.startsWith(".")) return
+        remove(context, clientId)
     }
 
     private fun load(f: File): Pending? = runCatching {

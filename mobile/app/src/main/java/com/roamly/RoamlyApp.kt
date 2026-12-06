@@ -75,6 +75,7 @@ class RoamlyApp : Application(), Configuration.Provider {
             }
         )
         QuickNoteReminder.createChannel(manager)
+        com.roamly.notify.AppNotices.createChannel(manager)
     }
 
     companion object {
