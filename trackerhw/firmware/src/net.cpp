@@ -502,11 +502,13 @@ const char* portalSsid() { return apSsid; }
 const char* portalPass() { return apPass; }
 bool netPortalActive() { return web != nullptr; }
 
+// HTML-escapes text for an element body or an attribute in either quote
+// style (the server URL sits in value='...').
 static String esc(const String& s) {
   String o;
   for (char c : s) {
     if (c == '<') o += "&lt;"; else if (c == '>') o += "&gt;"; else if (c == '&') o += "&amp;";
-    else if (c == '"') o += "&quot;"; else o += c;
+    else if (c == '"') o += "&quot;"; else if (c == '\'') o += "&#39;"; else o += c;
   }
   return o;
 }
