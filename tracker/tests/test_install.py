@@ -291,3 +291,13 @@ def test_readme_quick_start_downloads_the_example_into_an_empty_folder():
     example = _example()
     assert 'image: postgis/postgis:16-3.5' in example and 'PostGIS 3.5' in readme
     assert 'image: redis:8.10-alpine' in example and 'Redis 8.10' in readme
+
+
+@pytest.mark.django_db
+def test_docs_page_install_matches_the_example(client):
+    page = client.get('/docs/').content.decode()
+    assert f'curl -fsSL {EXAMPLE_URL} -o docker-compose.yml' in page
+    assert 'tracker/migrations' not in page
+    assert 'redis:7' not in page and '16-3.4' not in page
+    assert 'curl -O' not in page
+    assert 'pg_dump' in page and 'exec db pg_dump' not in page   # always with -T

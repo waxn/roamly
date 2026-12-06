@@ -869,7 +869,7 @@
             <h2>tech stack</h2>
             <ul>
                 <li><strong>backend:</strong> django + python, gunicorn; background work in threads (geocoding, backups, poi download)</li>
-                <li><strong>database:</strong> sqlite by default; postgresql + postgis when <code>DATABASE_URL</code> is set (enables vector tiles)</li>
+                <li><strong>database:</strong> postgresql + postgis (required in docker; enables vector tiles). sqlite only for local development</li>
                 <li><strong>frontend:</strong> vanilla javascript, maplibre gl, canvas charts</li>
                 <li><strong>deployment:</strong> docker compose</li>
             </ul>
@@ -882,89 +882,44 @@
 
             <h2>prerequisites</h2>
             <ul>
-                <li><a href="https://docs.docker.com/get-docker/" target="_blank">docker</a> and <a href="https://docs.docker.com/compose/install/" target="_blank">docker compose</a></li>
+                <li><a href="https://docs.docker.com/get-docker/" target="_blank">docker</a> with the <a href="https://docs.docker.com/compose/install/" target="_blank">compose plugin</a></li>
                 <li>2 gb ram minimum, 1 gb free disk</li>
-                <li>port 8001 available (and optionally 5433 for db access)</li>
+                <li>port 8001 free on 127.0.0.1 (and 5433 for optional db access)</li>
             </ul>
 
             <h2>install &amp; run</h2>
-            <p>grab the compose file and a minimal <code>.env</code>, then bring everything up:</p>
-            <pre><code># pull the compose file
-curl -O https://raw.githubusercontent.com/waxn/roamly/main/docker-compose.yml
+            <p>from an empty folder: download the compose file, write a two-line <code>.env</code>, start it.</p>
+            <pre><code>mkdir roamly &amp;&amp; cd roamly
 
-# minimal .env (set your own password!)
+# the compose file (it runs the published image, postgis and redis)
+curl -fsSL https://raw.githubusercontent.com/waxn/roamly/main/docker-compose.yml.example -o docker-compose.yml
+
+# the only two required settings
 cat &gt; .env &lt;&lt;EOF
-POSTGRES_PASSWORD=changeme
-DATABASE_URL=postgis://roamly:changeme@db:5432/roamly
 SECRET_KEY=$(openssl rand -hex 32)
-DEBUG=False
-ALLOWED_HOSTS=localhost,127.0.0.1
-CSRF_TRUSTED_ORIGINS=http://localhost:8001,http://127.0.0.1:8001
+POSTGRES_PASSWORD=$(openssl rand -hex 16)
 EOF
 
-# start everything (pulls waxn/roamly image automatically)
 docker compose up -d</code></pre>
 
             <div class="callout success">
                 <div class="callout-icon"></div>
-                <div><strong>that's it.</strong> roamly is now running at <code>http://localhost:8001</code>. migrations and static files are handled automatically on startup.</div>
+                <div><strong>that's it.</strong> roamly is now running at <code>http://localhost:8001</code>. the image applies database migrations and collects static files itself every time it starts; <code>docker compose logs -f web</code> shows it.</div>
+            </div>
+
+            <div class="callout warning">
+                <div class="callout-icon"></div>
+                <div><strong>postgis is required in docker.</strong> the image refuses to start without a postgis <code>DATABASE_URL</code>; the compose file builds one from <code>POSTGRES_PASSWORD</code>. sqlite is for local development only. coming from an older image that ran on sqlite? read <a href="https://github.com/waxn/roamly/blob/main/docs/upgrading.md" target="_blank">the upgrade guide</a> before you pull anything.</div>
             </div>
 
             <h2>the docker-compose.yml</h2>
-            <p>for reference, here's the full compose file you just downloaded:</p>
-            <pre><code>services:
-  redis:
-    image: redis:7-alpine
-    container_name: roamly_redis
-    restart: unless-stopped
-    volumes:
-      - ./data/redis:/data
-
-  db:
-    image: postgis/postgis:16-3.4
-    container_name: roamly_db
-    restart: unless-stopped
-    environment:
-      POSTGRES_DB: roamly
-      POSTGRES_USER: roamly
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
-    volumes:
-      - ./data/postgres:/var/lib/postgresql/data
-      - ./docker-init:/docker-entrypoint-initdb.d
-    ports:
-      - "5433:5432"
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U roamly -d roamly"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
-
-  web:
-    image: waxn/roamly:latest
-    # To build locally instead of pulling the published image:
-    #   build: .
-    container_name: roamly_web
-    restart: unless-stopped
-    depends_on:
-      - redis
-      - db
-    command: &gt;
-      sh -c "python manage.py migrate --noinput &amp;&amp;
-             python manage.py collectstatic --noinput &amp;&amp;
-             gunicorn roamly.wsgi:application --bind 0.0.0.0:8000 --workers 3 --timeout 300"
-    volumes:
-      - ./staticfiles:/app/staticfiles
-      - ./media:/app/media
-      - ./tracker/migrations:/app/tracker/migrations
-    ports:
-      - "8001:8000"
-    environment:
-      - DEBUG=${DEBUG:-True}
-      - SECRET_KEY=${SECRET_KEY:-django-insecure-change-me-in-production}
-      - DATABASE_URL=${DATABASE_URL}
-      - ALLOWED_HOSTS=${ALLOWED_HOSTS:-localhost,127.0.0.1}
-      - CSRF_TRUSTED_ORIGINS=${CSRF_TRUSTED_ORIGINS:-http://localhost,http://127.0.0.1}
-      - REDIS_URL=redis://redis:6379/1</code></pre>
+            <p>the file you downloaded is <a href="https://github.com/waxn/roamly/blob/main/docker-compose.yml.example" target="_blank"><code>docker-compose.yml.example</code></a> in the repository, with a comment on every choice. in short:</p>
+            <ul>
+                <li><code>web</code> runs <code>waxn/roamly:${ROAMLY_VERSION:-1.0}</code>: the 1.0 release line, so a pull brings 1.0.x fixes. set <code>ROAMLY_VERSION</code> in <code>.env</code> to pin an exact release. <code>latest</code> follows the main branch, not releases</li>
+                <li>no <code>command:</code> — the image's entrypoint migrates, collects static files and starts gunicorn, and the image carries its own healthcheck (<code>/healthz/</code>)</li>
+                <li>the app is published on <code>127.0.0.1:8001</code> only, for a reverse proxy on the same host. <code>ROAMLY_BIND=0.0.0.0</code> opens it to your lan, <code>ROAMLY_PORT</code> changes the port</li>
+                <li>only <code>./media</code> and <code>./staticfiles</code> are mounted into <code>web</code>. never mount a host folder over the app's code inside <code>/app</code>: an empty folder over the migrations hides them, and no tables get created</li>
+            </ul>
 
             <h2>what gets started</h2>
             <div class="table-wrap">
@@ -975,21 +930,21 @@ docker compose up -d</code></pre>
                     <tbody>
                         <tr>
                             <td><code>db</code></td>
-                            <td>postgis/postgis:16-3.4</td>
-                            <td>5433 → 5432</td>
+                            <td>postgis/postgis:16-3.5</td>
+                            <td>127.0.0.1:5433 → 5432</td>
                             <td>postgresql with postgis spatial extensions</td>
                         </tr>
                         <tr>
                             <td><code>redis</code></td>
-                            <td>redis:7-alpine</td>
+                            <td>redis:8.10-alpine</td>
                             <td>internal</td>
                             <td>cache backend for tiles, stats, and api responses</td>
                         </tr>
                         <tr>
                             <td><code>web</code></td>
-                            <td>waxn/roamly:latest</td>
-                            <td>8001 → 8000</td>
-                            <td>django app served by gunicorn (3 workers)</td>
+                            <td>waxn/roamly:1.0</td>
+                            <td>127.0.0.1:8001 → 8000</td>
+                            <td>django app served by gunicorn (3 processes × 8 threads, <code>WEB_WORKERS</code> / <code>WEB_THREADS</code>)</td>
                         </tr>
                     </tbody>
                 </table>
@@ -1005,8 +960,9 @@ docker compose up -d</code></pre>
             </ul>
 
             <h2>updating</h2>
-            <p>no git pull, no rebuild — just pull the latest image:</p>
-            <pre><code>docker compose pull
+            <p>no git pull, no rebuild — back up, then pull the image:</p>
+            <pre><code>docker compose exec -T db pg_dump -U roamly roamly &gt; backup.sql
+docker compose pull
 docker compose up -d</code></pre>
 
             <h2>useful commands</h2>
@@ -1020,7 +976,7 @@ docker compose down
 docker compose exec db psql -U roamly -d roamly
 
 # back up the database
-docker compose exec db pg_dump -U roamly roamly &gt; backup.sql
+docker compose exec -T db pg_dump -U roamly roamly &gt; backup.sql
 
 # restore
 docker compose exec -T db psql -U roamly roamly &lt; backup.sql</code></pre>
@@ -1094,28 +1050,38 @@ docker compose exec -T db psql -U roamly roamly &lt; backup.sql</code></pre>
                         </tr>
                         <tr>
                             <td><code>SECRET_KEY</code></td>
-                            <td>django secret key. <strong>change this in production.</strong></td>
-                            <td><code>change-me-in-production</code></td>
+                            <td>django secret key. <strong>required:</strong> the app refuses to start without it.</td>
+                            <td><em>none</em></td>
                         </tr>
                         <tr>
                             <td><code>POSTGRES_PASSWORD</code></td>
-                            <td>database password.</td>
-                            <td><code>roamly_secret</code></td>
+                            <td>password of the bundled postgis container. <strong>required.</strong> letters and digits only (it goes into the database url).</td>
+                            <td><em>none</em></td>
                         </tr>
                         <tr>
                             <td><code>ALLOWED_HOSTS</code></td>
-                            <td>comma-separated hostnames. <strong>set to your domain in production.</strong></td>
+                            <td>comma-separated hostnames. <strong>required for a real domain</strong> (any other name gets 400).</td>
                             <td><code>localhost,127.0.0.1</code></td>
                         </tr>
                         <tr>
                             <td><code>CSRF_TRUSTED_ORIGINS</code></td>
-                            <td>comma-separated urls with protocol. <strong>must include your https url.</strong></td>
-                            <td><code>http://localhost</code></td>
+                            <td>comma-separated urls with protocol. <strong>required for a real domain:</strong> must include your https url.</td>
+                            <td><code>http://localhost:8001</code></td>
                         </tr>
                         <tr>
                             <td><code>DATABASE_URL</code></td>
-                            <td>full db connection string. auto-configured in docker compose.</td>
+                            <td>full db connection string. built from <code>POSTGRES_PASSWORD</code> for the bundled <code>db</code>; set it only for a postgis server you run elsewhere.</td>
                             <td><code>postgis://roamly:...@db:5432/roamly</code></td>
+                        </tr>
+                        <tr>
+                            <td><code>ROAMLY_VERSION</code></td>
+                            <td>image tag. <code>1.0</code> follows 1.0.x releases; pin e.g. <code>1.0.2</code>.</td>
+                            <td><code>1.0</code></td>
+                        </tr>
+                        <tr>
+                            <td><code>ROAMLY_BIND</code> / <code>ROAMLY_PORT</code></td>
+                            <td>where the app is published. <code>0.0.0.0</code> opens it to your lan; sign-in then needs https (secure cookies).</td>
+                            <td><code>127.0.0.1</code> / <code>8001</code></td>
                         </tr>
                         <tr>
                             <td><code>ADMIN_SIGNUP_KEY</code></td>
@@ -1639,11 +1605,11 @@ roamly.yourdomain.com {
             <pre><code>docker compose pull
 docker compose up -d</code></pre>
 
-            <p>pulls the latest <code>waxn/roamly</code> image and restarts the web container. migrations run automatically on startup. no git pull, no rebuild.</p>
+            <p>pulls the newest image of the release line you follow (<code>ROAMLY_VERSION</code>, default <code>1.0</code>) and restarts the web container, which applies any new migrations before it serves. no git pull, no rebuild. moving to a new release line, or running a backup server: follow <a href="https://github.com/waxn/roamly/blob/main/docs/upgrading.md" target="_blank">the upgrade guide</a>.</p>
 
             <div class="callout info">
                 <div class="callout-icon"></div>
-                <div>back up before updating:<br><code>docker compose exec db pg_dump -U roamly roamly &gt; backup_$(date +%Y%m%d).sql</code></div>
+                <div>back up before updating — migrations only go forward, so the dump is the way back:<br><code>docker compose exec -T db pg_dump -U roamly roamly &gt; backup_$(date +%Y%m%d).sql</code></div>
             </div>
         </section>
 
@@ -1895,7 +1861,7 @@ background threads
             <h3>how do i migrate to a new server?</h3>
             <ol>
                 <li>export a full backup: settings → export backup (json)</li>
-                <li>or dump postgres: <code>docker compose exec db pg_dump -U roamly roamly > backup.sql</code></li>
+                <li>or dump postgres: <code>docker compose exec -T db pg_dump -U roamly roamly > backup.sql</code></li>
                 <li>set up roamly on the new server</li>
                 <li>import the backup or restore the sql dump</li>
             </ol>
