@@ -3,6 +3,7 @@ package com.roamly.data
 import android.content.Context
 import androidx.work.WorkManager
 import com.roamly.data.cache.JournalDrafts
+import com.roamly.data.prefs.UserPreferences
 import com.roamly.health.HealthSyncWorker
 import com.roamly.tracking.ActivitySaveWorker
 import com.roamly.tracking.TrackingDatabase
@@ -26,6 +27,7 @@ class AccountData @Inject constructor(
     @ApplicationContext private val context: Context,
     private val db: TrackingDatabase,
     private val drafts: JournalDrafts,
+    private val prefs: UserPreferences,
 ) {
     suspend fun discardQueued() = withContext(Dispatchers.IO) {
         val work = WorkManager.getInstance(context)
@@ -34,6 +36,9 @@ class AccountData @Inject constructor(
         work.cancelUniqueWork(HealthSyncWorker.ONETIME_TAG)
         work.cancelAllWorkByTag(ActivitySaveWorker.TAG_SAVE)
         TripPostWorker.cancel(context)
+        // A ride being recorded belongs to the account too: left set, the service
+        // would keep recording it and the next account would save it as its own.
+        prefs.clearActivity()
         db.pointDao().deleteAll()
         db.cellDao().deleteAll()
         db.activityPointDao().deleteAll()
