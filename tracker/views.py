@@ -6601,14 +6601,14 @@ def flagged_locations_api(request):
     ?date=YYYY-MM-DD  — defaults to today
     ?group=day|week   — defaults to day
     Returns both the flagged-only list and a minimal all-points list for the map."""
-    from datetime import date as _date, timedelta as _td, datetime as _dt, timezone as _tz
+    from datetime import timedelta as _td, datetime as _dt
 
     group    = request.GET.get('group', 'day')
     date_str = request.GET.get('date', '')
     try:
-        current = _dt.strptime(date_str, '%Y-%m-%d').date() if date_str else _date.today()
+        current = _dt.strptime(date_str, '%Y-%m-%d').date() if date_str else timezone.localdate()
     except ValueError:
-        current = _date.today()
+        current = timezone.localdate()
 
     if group == 'week':
         start_d = current - _td(days=current.weekday())
@@ -6619,8 +6619,10 @@ def flagged_locations_api(request):
         end_d   = current + _td(days=1)
         label   = current.strftime('%b %-d, %Y')
 
-    t0 = _dt.combine(start_d, _dt.min.time()).replace(tzinfo=_tz.utc)
-    t1 = _dt.combine(end_d,   _dt.min.time()).replace(tzinfo=_tz.utc)
+    # The user's local day (the middleware activated their zone), the same
+    # boundary .dates() below draws the prev/next days with.
+    t0 = timezone.make_aware(_dt.combine(start_d, _dt.min.time()))
+    t1 = timezone.make_aware(_dt.combine(end_d,   _dt.min.time()))
     qs = Location.objects.filter(device__user=request.user, timestamp__gte=t0, timestamp__lt=t1)
 
     flagged_rows = list(
@@ -11918,7 +11920,7 @@ def _search_local_pois(query, user_locations_qs, radius_m=150):
             for v in visits:
                 if v.poi_id not in matching_ids:
                     continue
-                date_str = v.start_time.date().isoformat()
+                date_str = timezone.localtime(v.start_time).date().isoformat()
                 dur = (v.end_time - v.start_time).total_seconds()
                 poi_days[v.poi_id][date_str]['count'] += v.point_count
                 poi_days[v.poi_id][date_str]['time_spent'] += dur
@@ -12099,7 +12101,7 @@ def _group_by_day(qs, in_place=False):
     )
 
     for ts, city, state, device_name, lat, lon in rows.iterator(chunk_size=5000):
-        day_str = ts.date().isoformat()
+        day_str = timezone.localtime(ts).date().isoformat()
         day = by_day.get(day_str)
         if day is None:
             day = {
@@ -12217,7 +12219,7 @@ def _group_by_day_dicts(locs):
     by_day = {}
     for loc in locs:
         ts = loc['timestamp']
-        day_str = ts.date().isoformat()
+        day_str = timezone.localtime(ts).date().isoformat()
         day = by_day.get(day_str)
         if day is None:
             day = {
@@ -12886,7 +12888,7 @@ def _compute_place_detail(user, place):
         if first_ts is None:
             first_ts = ts
         last_ts = ts
-        d = ts.date().isoformat()
+        d = timezone.localtime(ts).date().isoformat()
         day = by_day.get(d)
         if day is None:
             day = {'date': d, 'count': 0, 'time_spent': 0, 'prev': None}
