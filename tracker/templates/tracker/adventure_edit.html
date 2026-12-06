@@ -1115,6 +1115,12 @@ let currentPhotoBlockIndex = null;
 // Runs before base.js (content block), so it can't use window.escHtml.
 function esc(s){ return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 function uid(){ return Math.random().toString(36).slice(2,10); }
+// Toast why a request that wasn't ok failed (the server's own error when it
+// sent one). Several saves here used to do nothing at all on a failure.
+async function failToast(r, what){
+    let d = {}; try { d = await r.json(); } catch(e) {}
+    roamlyToast(`${what}: ${d.error || (r.status >= 500 ? 'the server had a problem' : 'request failed (' + r.status + ')')}`, {type:'error'});
+}
 
 function autoResize(el){
     el.style.height = 'auto';
@@ -1702,10 +1708,9 @@ document.getElementById('photo-file-input').addEventListener('change', async fun
     formData.append('longitude', '');
     formData.append('text', PHOTO_CONTAINER_SENTINEL);
     try {
-        const r = await fetch(`/api/trips/${TRIP_ID}/blurbs/create/`, {
-            method:'POST', headers:{'X-CSRFToken':CSRF}, body: formData
+        const d = await roamlyFetch(`/api/trips/${TRIP_ID}/blurbs/create/`, {
+            method:'POST', body: formData, errorMessage: "Couldn't upload the photos"
         });
-        const d = await r.json();
         // Attach the new photos to this block so they actually render.
         if(block && Array.isArray(d.photo_ids)){
             block.content = block.content || {};
@@ -1751,8 +1756,8 @@ document.getElementById('cover-change-btn').addEventListener('click', e => {
 });
 document.getElementById('cover-remove-btn').addEventListener('click', async e => {
     e.stopPropagation();
-    await fetch(`/api/trips/${TRIP_ID}/cover/delete/`, {method:'POST',headers:{'X-CSRFToken':CSRF}});
-    hideCoverPreview();
+    const r = await roamlyRawFetch(`/api/trips/${TRIP_ID}/cover/delete/`, {method:'POST',headers:{'X-CSRFToken':CSRF}});
+    if(r.ok) hideCoverPreview(); else failToast(r, "Couldn't remove the cover");
 });
 heroEl.addEventListener('dragover', e => { e.preventDefault(); heroEl.classList.add('drag-over'); });
 heroEl.addEventListener('dragleave', () => heroEl.classList.remove('drag-over'));
@@ -1769,11 +1774,11 @@ document.getElementById('cover-file-input').addEventListener('change', function(
 async function uploadCover(file){
     const fd = new FormData();
     fd.append('cover', file);
-    const r = await fetch(`/api/trips/${TRIP_ID}/cover/`, {method:'POST',headers:{'X-CSRFToken':CSRF},body:fd});
+    const r = await roamlyRawFetch(`/api/trips/${TRIP_ID}/cover/`, {method:'POST',headers:{'X-CSRFToken':CSRF},body:fd});
     if(r.ok){
         const d = await r.json();
         showCoverPreview(d.cover_image);
-    }
+    } else failToast(r, "Couldn't upload the cover");
 }
 
 // ── Save button + title/subtitle auto-save ─────────────────────────────────
@@ -1912,7 +1917,8 @@ document.getElementById('drop-poi-btn').addEventListener('click', function(){
 function closeMapPopups(){ document.querySelectorAll('.maplibregl-popup').forEach(p=>p.remove()); }
 
 async function reloadBlurbs(){
-    const tr = await fetch(`/api/trips/${TRIP_ID}/timeline/`);
+    const tr = await roamlyRawFetch(`/api/trips/${TRIP_ID}/timeline/`);
+    if(!tr.ok){ failToast(tr, "Couldn't reload the notes"); return; }
     const td = await tr.json();
     allNotes = (td.events||[]).filter(e=>e.type==='blurb' && e.text!==PHOTO_CONTAINER_SENTINEL);
     blurbs = allNotes.filter(e=>e.latitude&&e.longitude);
@@ -1971,13 +1977,13 @@ async function savePOI(){
     if(!title && !notes){ await roamlyAlert('add a title or some notes'); return; }
     let r;
     if(poiEditId){
-        r = await fetch(`/api/trips/${TRIP_ID}/places/${poiEditId}/update/`, {
+        r = await roamlyRawFetch(`/api/trips/${TRIP_ID}/places/${poiEditId}/update/`, {
             method:'POST', headers:{'Content-Type':'application/json','X-CSRFToken':CSRF},
             body: JSON.stringify({name: title, notes, rating, category})
         });
     } else {
         if(!poiDropCoords) return;
-        r = await fetch(`/api/trips/${TRIP_ID}/places/create/`, {
+        r = await roamlyRawFetch(`/api/trips/${TRIP_ID}/places/create/`, {
             method:'POST', headers:{'Content-Type':'application/json','X-CSRFToken':CSRF},
             body: JSON.stringify({name: title, notes, rating, category, latitude: poiDropCoords.lat, longitude: poiDropCoords.lng})
         });
@@ -2006,7 +2012,7 @@ async function savePOI(){
         poiEditId = null; poiDropCoords = null;
         renderPOIMarkers();
         if(document.getElementById('settings-overlay').classList.contains('open')) renderSettingsNotes();
-    }
+    } else if(r) failToast(r, "Couldn't save the place");   // the modal stays open with the typed text
 }
 
 // ── POI detail popup ────────────────────────────────────────────────────────
@@ -2032,7 +2038,7 @@ window.openPOIPopupEdit = function(id){
 };
 window.deletePOI = async function(id){
     if(!await roamlyConfirm('delete this POI?', {danger:true})) return;
-    const r = await fetch(`/api/trips/${TRIP_ID}/places/${id}/delete/`, {method:'POST',headers:{'X-CSRFToken':CSRF}});
+    const r = await roamlyRawFetch(`/api/trips/${TRIP_ID}/places/${id}/delete/`, {method:'POST',headers:{'X-CSRFToken':CSRF}});
     if(r.ok){
         document.getElementById('poi-popup-overlay').classList.remove('open');
         blurbs = blurbs.filter(x => x.id !== id);
@@ -2040,7 +2046,7 @@ window.deletePOI = async function(id){
         places = places.filter(x => x.id !== id);
         renderPOIMarkers();
         if(document.getElementById('settings-overlay').classList.contains('open')) renderSettingsNotes();
-    }
+    } else failToast(r, "Couldn't delete the place");
 };
 document.getElementById('poi-popup-close').addEventListener('click', () =>
     document.getElementById('poi-popup-overlay').classList.remove('open'));
@@ -2089,7 +2095,8 @@ document.getElementById('blocks-area').addEventListener('click', async e => {
 
 // ── Load trip data ─────────────────────────────────────────────────────────
 async function loadTrip(){
-    const r = await fetch(`/api/trips/${TRIP_ID}/`);
+    const r = await roamlyRawFetch(`/api/trips/${TRIP_ID}/`);
+    if(!r.ok){ await failToast(r, "Couldn't load the adventure"); throw new Error('trip load failed: ' + r.status); }
     tripData = await r.json();
     blocks = (tripData.body||[]).map(b=>({...b, _id:uid()}));
     places = (tripData.places||[]).map(p=>({id:p.id,name:p.name,latitude:p.latitude,longitude:p.longitude,notes:p.notes||'',rating:p.rating,category:p.category||''}));
@@ -2178,18 +2185,19 @@ function renderSettingsMembers(){
 }
 
 document.getElementById('st-public-toggle').addEventListener('click', async function(){
-    const r = await fetch(`/api/trips/${TRIP_ID}/toggle-public/`, {method:'POST',headers:{'X-CSRFToken':CSRF}});
+    const r = await roamlyRawFetch(`/api/trips/${TRIP_ID}/toggle-public/`, {method:'POST',headers:{'X-CSRFToken':CSRF}});
     if(r.ok){ const d = await r.json(); tripData.is_public = d.is_public; tripData.public_slug = d.public_slug; populateSettings(); }
+    else failToast(r, "Couldn't change sharing");
 });
 
 document.getElementById('st-slug-save').addEventListener('click', async function(){
     const slug = document.getElementById('st-slug').value.trim();
     const msg = document.getElementById('st-share-msg');
-    const r = await fetch(`/api/trips/${TRIP_ID}/update/`, {
+    const r = await roamlyRawFetch(`/api/trips/${TRIP_ID}/update/`, {
         method:'POST', headers:{'Content-Type':'application/json','X-CSRFToken':CSRF},
         body: JSON.stringify({public_slug: slug})
     });
-    const d = await r.json();
+    let d = {}; try { d = await r.json(); } catch(e) {}
     if(r.ok){ tripData.public_slug = d.public_slug; populateSettings(); msg.textContent = 'link saved'; msg.className = 'settings-msg ok'; }
     else { msg.textContent = d.error || 'error'; msg.className = 'settings-msg err'; }
     setTimeout(()=>{ msg.textContent=''; }, 3000);
@@ -2203,12 +2211,12 @@ document.getElementById('st-copy-link').addEventListener('click', function(){
 document.getElementById('st-pin-save').addEventListener('click', async function(){
     const pin = document.getElementById('st-pin').value.trim();
     const msg = document.getElementById('st-pin-msg');
-    const r = await fetch(`/api/trips/${TRIP_ID}/update/`, {
+    const r = await roamlyRawFetch(`/api/trips/${TRIP_ID}/update/`, {
         method:'POST', headers:{'Content-Type':'application/json','X-CSRFToken':CSRF},
         body: JSON.stringify({access_pin: pin})
     });
     if(r.ok){ tripData.access_pin = pin; msg.textContent = 'pin saved'; msg.className='settings-msg ok'; }
-    else { msg.textContent = 'error saving'; msg.className='settings-msg err'; }
+    else { let d = {}; try { d = await r.json(); } catch(e) {} msg.textContent = d.error || 'Error saving'; msg.className='settings-msg err'; }
     setTimeout(()=>{ msg.textContent=''; }, 3000);
 });
 
@@ -2216,11 +2224,11 @@ document.getElementById('st-add-member-btn').addEventListener('click', async fun
     const username = document.getElementById('st-add-member').value.trim();
     const msg = document.getElementById('st-member-msg');
     if(!username) return;
-    const r = await fetch(`/api/trips/${TRIP_ID}/members/add/`, {
+    const r = await roamlyRawFetch(`/api/trips/${TRIP_ID}/members/add/`, {
         method:'POST', headers:{'Content-Type':'application/json','X-CSRFToken':CSRF},
         body: JSON.stringify({username})
     });
-    const d = await r.json();
+    let d = {}; try { d = await r.json(); } catch(e) {}
     if(r.ok){ document.getElementById('st-add-member').value=''; await loadTrip(); renderSettingsMembers(); msg.textContent='member added'; msg.className='settings-msg ok'; }
     else { msg.textContent = d.error || 'user not found'; msg.className='settings-msg err'; }
     setTimeout(()=>{ msg.textContent=''; }, 3000);
@@ -2228,14 +2236,16 @@ document.getElementById('st-add-member-btn').addEventListener('click', async fun
 
 async function removeMember(userId){
     if(!await roamlyConfirm('remove this member?', {danger:true})) return;
-    const r = await fetch(`/api/trips/${TRIP_ID}/members/${userId}/remove/`, {method:'POST',headers:{'X-CSRFToken':CSRF}});
+    const r = await roamlyRawFetch(`/api/trips/${TRIP_ID}/members/${userId}/remove/`, {method:'POST',headers:{'X-CSRFToken':CSRF}});
     if(r.ok){ await loadTrip(); renderSettingsMembers(); }
+    else failToast(r, "Couldn't remove the member");
 }
 
 document.getElementById('st-delete-btn').addEventListener('click', async function(){
     if(!await roamlyConfirm('permanently delete this adventure? this cannot be undone.', {danger:true})) return;
-    const r = await fetch(`/api/trips/${TRIP_ID}/delete/`, {method:'POST',headers:{'X-CSRFToken':CSRF}});
+    const r = await roamlyRawFetch(`/api/trips/${TRIP_ID}/delete/`, {method:'POST',headers:{'X-CSRFToken':CSRF}});
     if(r.ok) location.href = '/adventures/';
+    else failToast(r, "Couldn't delete the adventure");
 });
 
 // ── Init ───────────────────────────────────────────────────────────────────
@@ -2512,29 +2522,33 @@ function upsertDayNote(note){
     if(i >= 0) dayNotes[i] = note; else dayNotes.push(note);
 }
 window.addDayEntry = async function(ds){
-    const r = await fetch(`/api/trips/${TRIP_ID}/days/${ds}/create/`, {method:'POST', headers:{'X-CSRFToken':CSRF}});
+    const r = await roamlyRawFetch(`/api/trips/${TRIP_ID}/days/${ds}/create/`, {method:'POST', headers:{'X-CSRFToken':CSRF}});
     if(r.ok){
         const note = (await r.json()).day_note;
         upsertDayNote(note);
         renderDayLog();
         setTimeout(() => { const el = document.getElementById('dn-title-' + note.id); if(el) el.focus(); }, 30);
-    }
+    } else failToast(r, "Couldn't add the entry");
 };
 window.deleteDayEntry = async function(id){
     if(!await roamlyConfirm('delete this entry?', {danger:true})) return;
-    const r = await fetch(`/api/trips/${TRIP_ID}/days/note/${id}/delete/`, {method:'POST', headers:{'X-CSRFToken':CSRF}});
+    const r = await roamlyRawFetch(`/api/trips/${TRIP_ID}/days/note/${id}/delete/`, {method:'POST', headers:{'X-CSRFToken':CSRF}});
     if(r.ok){ dayNotes = dayNotes.filter(n => n.id !== id); renderDayLog(); }
+    else failToast(r, "Couldn't delete the entry");
 };
 window.uploadDayPhotos = async function(id, input){
     if(!input.files || !input.files.length) return;
     const fd = new FormData();
     [...input.files].forEach(f => fd.append('photos', f));
-    const r = await fetch(`/api/trips/${TRIP_ID}/days/note/${id}/photos/`, {method:'POST', headers:{'X-CSRFToken':CSRF}, body:fd});
+    const r = await roamlyRawFetch(`/api/trips/${TRIP_ID}/days/note/${id}/photos/`, {method:'POST', headers:{'X-CSRFToken':CSRF}, body:fd});
     if(r.ok){ upsertDayNote((await r.json()).day_note); renderDayLog(); }
+    else failToast(r, "Couldn't upload the photos");
+    input.value = '';
 };
 window.deleteDayPhoto = async function(photoId){
-    const r = await fetch(`/api/trips/${TRIP_ID}/days/photos/${photoId}/delete/`, {method:'POST', headers:{'X-CSRFToken':CSRF}});
+    const r = await roamlyRawFetch(`/api/trips/${TRIP_ID}/days/photos/${photoId}/delete/`, {method:'POST', headers:{'X-CSRFToken':CSRF}});
     if(r.ok){ await loadDayLog(); }
+    else failToast(r, "Couldn't delete the photo");
 };
 window.focusDayOnMap = function(ds){
     if(!editMap) return;
