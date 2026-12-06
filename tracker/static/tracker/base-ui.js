@@ -443,6 +443,8 @@
                         input.type = f.type || 'text';
                         input.name = f.name;
                         if (f.placeholder) input.placeholder = f.placeholder;
+                        if (f.value != null) input.value = f.value;
+                        if (f.readOnly) { input.readOnly = true; input.addEventListener('focus', function() { input.select(); }); }
                         if (f.autocomplete) input.autocomplete = f.autocomplete;
                         if (f.inputmode) input.inputMode = f.inputmode;
                         wrap.appendChild(span);

@@ -937,7 +937,7 @@ html[data-layout="hearth"] {
         }).catch(function () { box.removeAttribute('aria-busy'); clear(box); box.appendChild(errorNode('Workouts didn’t load.', loadWorkouts)); });
     }
     function removeWorkout(id) {
-        var ask = window.roamlyConfirm ? window.roamlyConfirm('Remove this workout from Roamly? It stays in Health Connect on your phone, and you can import it again.', { danger: true, confirmText: 'Remove' }) : Promise.resolve(window.confirm('Remove this workout from Roamly?'));
+        var ask = window.roamlyConfirm('Remove this workout from Roamly? It stays in Health Connect on your phone, and you can import it again.', { danger: true, confirmText: 'Remove' });
         ask.then(function (ok) {
             if (!ok) return;
             fetch('/api/health/workouts/' + id + '/delete/', { method: 'POST', credentials: 'same-origin', headers: { 'X-CSRFToken': CSRF } })

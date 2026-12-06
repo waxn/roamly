@@ -767,7 +767,13 @@
     }
     async function copy(text) {
         try { await navigator.clipboard.writeText(text); toast('Link copied'); }
-        catch (_) { window.prompt('Copy this link', text); }
+        catch (_) {
+            // No clipboard access (insecure context, denied permission): show the
+            // link in a themed dialog, selected, instead of a native prompt().
+            if (window.roamlyPrompt) window.roamlyPrompt('Copy this link', {title: 'Copy link', confirmText: 'Done', cancelText: 'Close',
+                fields: [{name: 'link', label: 'Link', value: text, readOnly: true}]});
+            else toast("Couldn't copy the link");
+        }
     }
     function linkCard(l) {
         const bits = [];

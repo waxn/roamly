@@ -1658,9 +1658,7 @@ html[data-layout="chronicle"][data-motion="calm"] .lx-ch-pl-view .maplibregl-ctr
 
     async function deletePlace(id, name) {
         const msg = 'Delete "' + name + '"? This only removes the place, not your location data.';
-        const yes = window.roamlyConfirm
-            ? await window.roamlyConfirm(msg, { danger: true, confirmText: 'Delete' })
-            : window.confirm(msg);
+        const yes = await roamlyConfirm(msg, { danger: true, confirmText: 'Delete' });
         if (!yes) return;
         try {
             await rfetch('/api/places/' + id + '/delete/', { method: 'POST', errorMessage: "Couldn't delete the place" });

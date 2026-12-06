@@ -705,12 +705,10 @@ html[data-layout="hearth"] {
         if (window.roamlyToast) { try { window.roamlyToast(msg, { type: type || 'info' }); } catch (e) {} }
     }
     function alertMsg(msg) {
-        if (window.roamlyAlert) return window.roamlyAlert(msg);
-        window.alert(msg); return Promise.resolve();
+        return roamlyAlert(msg);
     }
     function confirmDanger(msg) {
-        if (window.roamlyConfirm) return window.roamlyConfirm(msg, { danger: true });
-        return Promise.resolve(window.confirm(msg));
+        return roamlyConfirm(msg, { danger: true });
     }
     function isNum(v) { return typeof v === 'number' && isFinite(v); }
     function safeColor(c) {

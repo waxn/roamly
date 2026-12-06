@@ -1875,7 +1875,7 @@ html[data-layout="chronicle"][data-motion="calm"] .lx-ch-j *::after { transition
         $('lx-ch-j-delete').addEventListener('click', async () => {
             entryPop.set(false);
             if (!loaded) return;
-            const ok = window.roamlyConfirm ? await window.roamlyConfirm('Delete this journal entry? This cannot be undone.', { danger: true }) : window.confirm('Delete this journal entry?');
+            const ok = await roamlyConfirm('Delete this journal entry? This cannot be undone.', { danger: true });
             if (!ok) return;
             const date = currentDate;
             clearTimeout(saveTimer); dirty = false;       // or the pending autosave recreates it

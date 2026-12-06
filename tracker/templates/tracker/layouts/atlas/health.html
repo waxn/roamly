@@ -1211,9 +1211,7 @@ function loadWorkouts() {
 
 async function removeWorkout(id) {
     const msg = 'Remove this workout from Roamly? It stays in Health Connect on your phone, and you can import it again.';
-    let ok;
-    if (window.roamlyConfirm) ok = await window.roamlyConfirm(msg, { danger: true, confirmText: 'Remove' });
-    else ok = window.confirm(msg);
+    const ok = await roamlyConfirm(msg, { danger: true, confirmText: 'Remove' });
     if (!ok) return;
     fetch(`/api/health/workouts/${encodeURIComponent(id)}/delete/`, {
         method: 'POST', headers: { 'X-CSRFToken': csrfToken },

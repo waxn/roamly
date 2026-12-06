@@ -1005,7 +1005,7 @@ html[data-layout="hearth"] {
     $('jr-delete').addEventListener('click', function () {
         if (!currentDate || !loaded) return;
         var ds = currentDate;
-        var ask = window.roamlyConfirm ? window.roamlyConfirm('Delete this journal entry? This cannot be undone.', { danger: true, confirmText: 'Delete' }) : Promise.resolve(window.confirm('Delete this journal entry?'));
+        var ask = window.roamlyConfirm('Delete this journal entry? This cannot be undone.', { danger: true, confirmText: 'Delete' });
         ask.then(function (ok) {
             if (!ok) return;
             clearTimeout(saveTimer); dirty = false;      // or the pending autosave recreates it

@@ -1243,9 +1243,7 @@ html[data-layout="chronicle"][data-motion="calm"] .lx-ch-h * { transition: none 
                 });
         }
         async function removeWorkout(id) {
-            const ok = window.roamlyConfirm
-                ? await window.roamlyConfirm('Remove this workout from Roamly? It stays in Health Connect on your phone, and you can import it again.', { danger: true, confirmText: 'Remove' })
-                : window.confirm('Remove this workout from Roamly?');
+            const ok = await roamlyConfirm('Remove this workout from Roamly? It stays in Health Connect on your phone, and you can import it again.', { danger: true, confirmText: 'Remove' });
             if (!ok) return;
             fetch('/api/health/workouts/' + encodeURIComponent(id) + '/delete/', { method: 'POST', headers: { 'X-CSRFToken': csrfToken } })
                 .then(r => { if (!r.ok) throw new Error('delete'); return r.json(); })

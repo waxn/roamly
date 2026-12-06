@@ -1231,7 +1231,7 @@ html[data-layout="atlas"][data-motion="calm"] .lx-at-j * { transition-duration: 
 
     function deleteEntry() {
         var date = currentDate;
-        var go = window.roamlyConfirm ? window.roamlyConfirm('Delete this journal entry? This cannot be undone.', { danger: true, confirmText: 'Delete entry' }) : Promise.resolve(window.confirm('Delete this journal entry? This cannot be undone.'));
+        var go = window.roamlyConfirm('Delete this journal entry? This cannot be undone.', { danger: true, confirmText: 'Delete entry' });
         go.then(function (yes) {
             if (!yes) return;
             clearTimeout(saveTimer); dirty = false;      // or the pending autosave recreates it
