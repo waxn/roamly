@@ -401,7 +401,7 @@ async function saveStop(){
     };
     if(stopDropCoords){ payload.latitude = stopDropCoords.lat; payload.longitude = stopDropCoords.lng; }
     const url = stopEditId ? `/api/trips/${TRIP_ID}/plan/${stopEditId}/update/` : `/api/trips/${TRIP_ID}/plan/create/`;
-    const r = await fetch(url, {method:'POST', headers:{'Content-Type':'application/json','X-CSRFToken':CSRF}, body: JSON.stringify(payload)});
+    const r = await roamlyRawFetch(url, {method:'POST', headers:{'Content-Type':'application/json','X-CSRFToken':CSRF}, body: JSON.stringify(payload)});
     if(r.ok){
         const d = await r.json();
         const idx = plannedStops.findIndex(x=>x.id===d.stop.id);
@@ -415,8 +415,9 @@ async function saveStop(){
 
 async function deleteStop(id){
     if(!await roamlyConfirm('delete this stop?', {danger:true})) return;
-    const r = await fetch(`/api/trips/${TRIP_ID}/plan/${id}/delete/`, {method:'POST', headers:{'X-CSRFToken':CSRF}});
+    const r = await roamlyRawFetch(`/api/trips/${TRIP_ID}/plan/${id}/delete/`, {method:'POST', headers:{'X-CSRFToken':CSRF}});
     if(r.ok){ plannedStops = plannedStops.filter(x=>x.id!==id); refreshPlan(); }
+    else roamlyToastFailure(r, "Couldn't delete the stop");
 }
 
 async function moveStop(id, dir){
@@ -461,7 +462,7 @@ async function addMember(){
     const msg = document.getElementById('add-member-msg');
     const username = inp.value.trim();
     if(!username) return;
-    const r = await fetch(`/api/trips/${TRIP_ID}/members/add/`, {
+    const r = await roamlyRawFetch(`/api/trips/${TRIP_ID}/members/add/`, {
         method:'POST', headers:{'Content-Type':'application/json','X-CSRFToken':CSRF}, body: JSON.stringify({username})
     });
     const d = await r.json().catch(()=>({}));
@@ -471,8 +472,9 @@ async function addMember(){
 
 async function removeMember(userId, username){
     if(!await roamlyConfirm(`remove ${username} from this trip?`, {danger:true})) return;
-    const r = await fetch(`/api/trips/${TRIP_ID}/members/${userId}/remove/`, {method:'POST', headers:{'X-CSRFToken':CSRF}});
+    const r = await roamlyRawFetch(`/api/trips/${TRIP_ID}/members/${userId}/remove/`, {method:'POST', headers:{'X-CSRFToken':CSRF}});
     if(r.ok) await load();
+    else roamlyToastFailure(r, "Couldn't remove the member");
 }
 
 // ── Invite link ─────────────────────────────────────────────────────────────
@@ -483,17 +485,18 @@ function renderInvite(){
     if(has) document.getElementById('invite-url').value = tripData.invite_url;
 }
 async function createInvite(rotate){
-    const r = await fetch(`/api/trips/${TRIP_ID}/invite/`, {
+    const r = await roamlyRawFetch(`/api/trips/${TRIP_ID}/invite/`, {
         method:'POST', headers:{'Content-Type':'application/json','X-CSRFToken':CSRF}, body: JSON.stringify({rotate: !!rotate})
     });
     if(r.ok){ const d = await r.json(); tripData.invite_url = d.invite_url; tripData.invite_token = d.invite_token; renderInvite(); }
+    else roamlyToastFailure(r, "Couldn't create the invite link");
 }
 async function emailInvite(){
     const inp = document.getElementById('invite-email-in');
     const msg = document.getElementById('invite-msg');
     const email = inp.value.trim();
     if(!email){ return; }
-    const r = await fetch(`/api/trips/${TRIP_ID}/invite/email/`, {
+    const r = await roamlyRawFetch(`/api/trips/${TRIP_ID}/invite/email/`, {
         method:'POST', headers:{'Content-Type':'application/json','X-CSRFToken':CSRF}, body: JSON.stringify({email})
     });
     const d = await r.json().catch(()=>({}));
@@ -551,7 +554,7 @@ async function saveTrip(){
         end_time: end ? end + 'T23:59:59' : '',   // blank end → server sets the ongoing sentinel
     };
     if(start) payload.start_time = start + 'T00:00:00';
-    const r = await fetch(`/api/trips/${TRIP_ID}/update/`, {
+    const r = await roamlyRawFetch(`/api/trips/${TRIP_ID}/update/`, {
         method:'POST', headers:{'Content-Type':'application/json','X-CSRFToken':CSRF}, body: JSON.stringify(payload)
     });
     if(r.ok){

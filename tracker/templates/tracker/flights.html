@@ -886,7 +886,7 @@ async function deleteTrkPoints(ids) {
     const n = ids.length;
     if (!await roamlyConfirm(`Delete ${n === 1 ? 'this point' : n + ' points'} from the track? ${n === 1 ? 'It moves' : 'They move'} to the Trash, where ${n === 1 ? 'it' : 'they'} can be restored for 30 days.`,
                              { danger: true, confirmText: 'Delete' })) { setTrkPoints(trkPts); return; }
-    const r = await fetch('/api/editor/delete/', { method: 'POST',
+    const r = await roamlyRawFetch('/api/editor/delete/', { method: 'POST',
         headers: { 'X-CSRFToken': CSRF, 'Content-Type': 'application/json' }, body: JSON.stringify({ ids }) });
     if (!r.ok) { roamlyToast('Could not delete the points.', { type: 'error' }); setTrkPoints(trkPts); return; }
     roamlyToast(n === 1 ? 'Point moved to the Trash.' : `${n} points moved to the Trash.`, { type: 'success' });
@@ -1069,7 +1069,7 @@ F('f-kml-file').addEventListener('change', async e => {
         if (body) { delete body.track_token; delete body.track_remove; fd.append('flight', JSON.stringify(body)); }
     }
     F('f-trk-src').textContent = 'Reading the file…';
-    const r = await fetch('/api/flights/track/preview-file/', { method: 'POST', headers: { 'X-CSRFToken': CSRF }, body: fd });
+    const r = await roamlyRawFetch('/api/flights/track/preview-file/', { method: 'POST', headers: { 'X-CSRFToken': CSRF }, body: fd });
     const d = await r.json().catch(() => ({}));
     if (!r.ok) { roamlyToast(d.error || 'Could not read that file.', { type: 'error' }); renderTrack(); return; }
     // A Flightradar24 file says which flight it is: fill an empty form from it.
@@ -1129,7 +1129,7 @@ function adoptFlight(flight) {
 }
 async function removePass() {
     if (!editing || !await roamlyConfirm('Remove the boarding pass photo?', { danger: true, confirmText: 'Remove' })) return;
-    const r = await fetch(`/api/flights/${editing.id}/pass/delete/`, { method: 'POST', headers: { 'X-CSRFToken': CSRF } });
+    const r = await roamlyRawFetch(`/api/flights/${editing.id}/pass/delete/`, { method: 'POST', headers: { 'X-CSRFToken': CSRF } });
     const d = await r.json().catch(() => ({}));
     if (!r.ok) { roamlyToast(d.error || 'Could not remove the photo.', { type: 'error' }); return; }
     adoptFlight(d.flight);
@@ -1140,7 +1140,7 @@ F('f-pass-file').addEventListener('change', async e => {
     if (!file || !editing) return;
     const fd = new FormData();
     fd.append('image', file);
-    const r = await fetch(`/api/flights/${editing.id}/pass/`, { method: 'POST', headers: { 'X-CSRFToken': CSRF }, body: fd });
+    const r = await roamlyRawFetch(`/api/flights/${editing.id}/pass/`, { method: 'POST', headers: { 'X-CSRFToken': CSRF }, body: fd });
     const d = await r.json().catch(() => ({}));
     if (!r.ok) { roamlyToast(d.error || 'Could not upload the photo.', { type: 'error' }); return; }
     adoptFlight(d.flight);
@@ -1275,7 +1275,7 @@ async function saveFlight() {
 async function deleteFlight() {
     if (!editing) return;
     if (!await roamlyConfirm('Delete this flight from your log?', { danger: true, confirmText: 'Delete' })) return;
-    const r = await fetch(`/api/flights/${editing.id}/delete/`, { method: 'POST', headers: { 'X-CSRFToken': CSRF } });
+    const r = await roamlyRawFetch(`/api/flights/${editing.id}/delete/`, { method: 'POST', headers: { 'X-CSRFToken': CSRF } });
     if (!r.ok) { roamlyToast('Could not delete the flight.', { type: 'error' }); return; }
     closeFlight();
     roamlyToast('Flight deleted.');

@@ -1314,11 +1314,11 @@ function load() {
 }
 $('ach-rescan').onclick = () => {
     $('ach-rescan').disabled = true;
-    fetch('/api/achievements/rescan/', { method: 'POST', headers: { 'X-CSRFToken': CSRF } })
-        .then(r => r.json()).then(st => { wasRunning = true; showJob(st); }).catch(() => { $('ach-rescan').disabled = false; });
+    roamlyFetch('/api/achievements/rescan/', { method: 'POST', errorMessage: "Couldn't start the scan" })
+        .then(st => { wasRunning = true; showJob(st); }).catch(() => { $('ach-rescan').disabled = false; });
 };
 $('ach-stop').onclick = () => {
-    fetch('/api/achievements/rescan/stop/', { method: 'POST', headers: { 'X-CSRFToken': CSRF } }).then(() => poll());
+    roamlyFetch('/api/achievements/rescan/stop/', { method: 'POST', errorMessage: "Couldn't stop the scan" }).catch(() => {}).finally(() => poll());
 };
 // Canvases are sized to their box when drawn, so a real width change redraws
 // the canvas-backed sections from the data already here (maps resize on their own).

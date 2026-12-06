@@ -179,6 +179,19 @@
             };
         }
 
+        // roamlyToastFailure(response, 'Couldn't save the stop') toasts why a
+        // response that wasn't ok failed: the server's {error} when it sent one,
+        // else a line for the status. For the `if (r.ok) {…}` sites that had no else.
+        if (!window.roamlyToastFailure) {
+            window.roamlyToastFailure = async function(r, what) {
+                let d = {};
+                try { d = await r.clone().json(); } catch (e) { /* HTML error page */ }
+                const why = (d && d.error) || (r.status >= 500 ? 'the server had a problem'
+                                                               : 'request failed (' + r.status + ')');
+                if (window.roamlyToast) window.roamlyToast(what + ': ' + why, {type: 'error'});
+            };
+        }
+
         // ── roamlyFetch ────────────────────────────────────────────────────────
         // One wrapper for the ~228 fetch() calls in this app. Roughly half had no
         // .catch() and half never checked response.ok, and because the error pages

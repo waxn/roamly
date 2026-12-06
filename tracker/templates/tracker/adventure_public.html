@@ -463,7 +463,7 @@ function copyLink(){ navigator.clipboard.writeText(location.href).then(()=>windo
 // ── PIN gate ────────────────────────────────────────────────────────────────
 async function verifyPin(){
     const pin = document.getElementById('pin-input').value.trim();
-    const r = await fetch(`/api/trip/${SLUG}/verify-pin/`, {
+    const r = await roamlyRawFetch(`/api/trip/${SLUG}/verify-pin/`, {
         method:'POST', headers:{'Content-Type':'application/json','X-CSRFToken':CSRF},
         body: JSON.stringify({pin})
     });
@@ -703,11 +703,12 @@ async function postComment(blurbId){
     const text = input.value.trim();
     if(!text) return;
     if(!guestName){ document.getElementById('name-gate').style.display = 'flex'; return; }
-    const r = await fetch(`/api/trip/${SLUG}/blurbs/${blurbId}/comments/create/`, {
+    const r = await roamlyRawFetch(`/api/trip/${SLUG}/blurbs/${blurbId}/comments/create/`, {
         method:'POST', headers:{'Content-Type':'application/json','X-CSRFToken':CSRF},
         body: JSON.stringify({text, guest_name: guestName})
     });
     if(r.ok){ input.value = ''; loadComments(blurbId); }
+    else roamlyToastFailure(r, "Couldn't post the comment");
 }
 
 // ── Map embed activation ──────────────────────────────────────────────────────

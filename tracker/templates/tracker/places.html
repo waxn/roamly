@@ -1017,9 +1017,10 @@ async function streamDetailPoints(id, token) {
 
 async function deletePlace(id, name) {
     if (!await roamlyConfirm(`delete "${name}"? this only removes the place, not your location data.`, {danger:true})) return;
-    const res = await fetch(`/api/places/${id}/delete/`, { method: 'POST', headers: { 'X-CSRFToken': '{{ csrf_token }}' } });
+    const res = await roamlyRawFetch(`/api/places/${id}/delete/`, { method: 'POST', headers: { 'X-CSRFToken': '{{ csrf_token }}' } });
     // Deleting a place can re-expose the cluster it was covering as a suggestion.
     if (res.ok) { closeDetail(); await Promise.all([loadPlaces(), loadSuggestions()]); }
+    else roamlyToastFailure(res, "Couldn't delete the place");
 }
 
 // Close modals on overlay click / escape
