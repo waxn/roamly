@@ -246,3 +246,12 @@ def test_example_passes_the_new_container_settings_through():
     for name in ('WEB_WORKERS', 'WEB_THREADS', 'ROAMLY_SKIP_MIGRATE'):
         assert f'- {name}=${{{name}:-' in web, name
 
+
+def test_standby_override_starts_gunicorn_small_and_still_migrates():
+    standby = (BASE_DIR / 'docker-compose.standby.yml').read_text()
+    web = _service(standby, 'web')
+    # A gunicorn command: it replaces a base file's own `command:` (3 x 8), and
+    # the entrypoint migrates before any command that starts with gunicorn.
+    assert 'command: ["gunicorn", "--config", "/app/docker/gunicorn.conf.py"' in web
+    assert '- WEB_WORKERS=1' in web and '- WEB_THREADS=4' in web
+    assert '- ROAMLY_HA_ROLE=standby' in web
