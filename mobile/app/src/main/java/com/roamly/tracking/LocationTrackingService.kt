@@ -400,6 +400,7 @@ class LocationTrackingService : Service() {
                 runBlocking {
                     prefs.setTrackingEnabled(false)
                     prefs.setAutoStartTracking(false)
+                    prefs.setTrackingPaused(false)
                 }
                 cancelNextFix()
                 TrackingAlarmReceiver.cancel(applicationContext)
@@ -410,6 +411,7 @@ class LocationTrackingService : Service() {
             ACTION_PAUSE  -> {
                 trackerLink.phoneTracking = false
                 isPaused = true; filter.reset(); driftAnchor.reset(); CellScanner.reset(); cancelNextFix()
+                scope.launch { prefs.setTrackingPaused(true) }
                 stillRef = null; stillParked = false
                 recorder.stop()
                 stopLocationUpdates(); streamArmed = false; pinWakeLock = false; releaseWakeLock()
@@ -419,6 +421,7 @@ class LocationTrackingService : Service() {
             ACTION_RESUME -> {
                 trackerLink.phoneTracking = true
                 isPaused = false
+                scope.launch { prefs.setTrackingPaused(false) }
                 currentConfig?.let { applyCapture(it) }
                 updateNotification()
                 return START_STICKY
@@ -502,6 +505,11 @@ class LocationTrackingService : Service() {
             (getSystemService(Context.POWER_SERVICE) as PowerManager).isInteractive
         }.getOrDefault(true)
         powerSave = readPowerSave()
+        // A pause the user set before this service (or process) was restarted still
+        // holds: it used to live only in memory, so a restart quietly resumed capture.
+        // One read at start-up, before the first config applies capture.
+        isPaused = runCatching { runBlocking { prefs.trackingPaused.first() } }.getOrDefault(false)
+        if (isPaused) trackerLink.phoneTracking = false
         startPointWriter()
         startStreamConsumer()
         startCellScanner()

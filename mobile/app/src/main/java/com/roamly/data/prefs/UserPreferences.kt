@@ -96,6 +96,9 @@ class UserPreferences @Inject constructor(
         // Tracking state
         private val KEY_TRACKING_ACTIVE        = booleanPreferencesKey("tracking_active")
         private val KEY_TRACKING_ENABLED       = booleanPreferencesKey("tracking_enabled")
+        // The notification's Pause: survives the service (and the process) being
+        // restarted, which used to resume capture the user had paused.
+        private val KEY_TRACKING_PAUSED        = booleanPreferencesKey("tracking_paused")
         private val KEY_TRACKING_INTERVAL_SECS = intPreferencesKey("tracking_interval_secs")
         private val KEY_MAX_ACCURACY_M         = intPreferencesKey("max_accuracy_m")
         private val KEY_MIN_DISTANCE_M         = intPreferencesKey("min_distance_m")
@@ -213,6 +216,8 @@ class UserPreferences @Inject constructor(
     val isTrackingActive:      Flow<Boolean> = context.dataStore.data.map { it[KEY_TRACKING_ACTIVE] ?: false }
     /** User intent — tracking should be on (survives reboots and OS kills). */
     val trackingEnabled:       Flow<Boolean> = context.dataStore.data.map { it[KEY_TRACKING_ENABLED] ?: false }
+    /** The user paused tracking from the notification; capture stays off until Resume. */
+    val trackingPaused:        Flow<Boolean> = context.dataStore.data.map { it[KEY_TRACKING_PAUSED] ?: false }
     val trackingIntervalSecs:  Flow<Int>     = context.dataStore.data.map { it[KEY_TRACKING_INTERVAL_SECS] ?: 30 }
     val maxAccuracyM:          Flow<Int>     = context.dataStore.data.map { it[KEY_MAX_ACCURACY_M] ?: 100 }
     /** Minimum metres of movement before a new point is recorded (0 = record every fix). */
@@ -393,6 +398,10 @@ class UserPreferences @Inject constructor(
 
     suspend fun setApiKey(key: String) {
         context.dataStore.edit { it[KEY_API_KEY] = key }
+    }
+
+    suspend fun setTrackingPaused(paused: Boolean) {
+        context.dataStore.edit { it[KEY_TRACKING_PAUSED] = paused }
     }
 
     suspend fun setTrackingActive(active: Boolean) {
