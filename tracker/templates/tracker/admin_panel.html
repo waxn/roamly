@@ -1394,10 +1394,28 @@ function setRange(r, btn){
     loadMonitoring(true);
 }
 
+// A failed load used to `return` silently, leaving every "Loading…" placeholder
+// (and the skeleton tiles) up forever. Show the error with a Retry instead.
+function monLoadError(id, cols, msg, retry){
+    const el=document.getElementById(id); if(!el) return;
+    el.removeAttribute('aria-busy');
+    const body=`<span role="alert">${esc(msg)}</span> <button type="button" class="btn btn-outline btn-sm" onclick="${retry}">Retry</button>`;
+    el.innerHTML = cols ? `<tr><td colspan="${cols}" class="mon-empty">${body}</td></tr>` : `<div class="mon-empty">${body}</div>`;
+}
+
 async function loadMonitoring(force){
-    const r = await fetch('/api/admin/overview/?range='+encodeURIComponent(monRange));
-    if (!r.ok) return;
-    monData = await r.json();
+    try {
+        monData = await roamlyFetch('/api/admin/overview/?range='+encodeURIComponent(monRange), {toast:false});
+    } catch (e) {
+        const msg = "Couldn't load monitoring data: "+e.message;
+        // Keep the last good render on a failed refresh; only the first load
+        // still has placeholders to replace.
+        if (monData) { roamlyToast(msg, {type:'error'}); return; }
+        ['status-bars','path-bars','ip-bars','country-bars'].forEach(id=>monLoadError(id, 0, msg, 'loadMonitoring(true)'));
+        monLoadError('recent-tbody', 1, msg, 'loadMonitoring(true)');
+        document.querySelectorAll('.mon-tile-val.skel-statval').forEach(el=>{ el.textContent='—'; el.classList.remove('skeleton','skel-statval'); });
+        return;
+    }
     renderMonitoring();
 }
 
@@ -1488,9 +1506,10 @@ async function loadAccess(page){
     const user=document.getElementById('al-user').value.trim(); if(user)p.set('user',user);
     const hours=document.getElementById('al-hours').value; if(hours)p.set('hours',hours);
     document.getElementById('al-tbody').innerHTML='<tr><td colspan="7" class="mon-empty">Loading…</td></tr>';
-    const r=await fetch('/api/admin/access-logs/?'+p.toString());
-    if(!r.ok) return;
-    const d=await r.json(); alTotal=d.total;
+    let d;
+    try { d=await roamlyFetch('/api/admin/access-logs/?'+p.toString(), {toast:false}); }
+    catch(e){ monLoadError('al-tbody', 7, "Couldn't load requests: "+e.message, 'loadAccess('+alPage+')'); return; }
+    alTotal=d.total;
     const stColor=(s)=> s>=500?'var(--clay-coral)': s>=400?'var(--clay-amber)': s>=300?'var(--clay-sky)':'var(--clay-mint)';
     document.getElementById('al-tbody').innerHTML = d.rows.length ? d.rows.map(r=>
         `<tr class="al-row"><td style="white-space:nowrap;color:var(--text-muted);font-size:0.72rem;">${fmtTime(r.timestamp)}</td>`+
@@ -1512,9 +1531,10 @@ async function loadEvents(page){
     const action=document.getElementById('ev-action').value; if(action)p.set('action',action);
     const hours=document.getElementById('ev-hours').value; if(hours)p.set('hours',hours);
     document.getElementById('ev-tbody').innerHTML='<tr><td colspan="5" class="mon-empty">Loading…</td></tr>';
-    const r=await fetch('/api/admin/action-logs/?'+p.toString());
-    if(!r.ok) return;
-    const d=await r.json(); evTotal=d.total;
+    let d;
+    try { d=await roamlyFetch('/api/admin/action-logs/?'+p.toString(), {toast:false}); }
+    catch(e){ monLoadError('ev-tbody', 5, "Couldn't load events: "+e.message, 'loadEvents('+evPage+')'); return; }
+    evTotal=d.total;
     document.getElementById('ev-tbody').innerHTML = d.rows.length ? d.rows.map(r=>{
         const isErr = r.action==='error';
         const detail = (r.description||'');
@@ -1573,9 +1593,9 @@ async function saveRetention(){
 
 // ── Users ──────────────────────────────────────────────────────────────────
 async function loadUsers() {
-    const r = await fetch('/api/admin/users/');
-    if (!r.ok) return;
-    const d = await r.json();
+    let d;
+    try { d = await roamlyFetch('/api/admin/users/', {toast:false}); }
+    catch (e) { monLoadError('users-tbody', 8, "Couldn't load users: "+e.message, 'loadUsers()'); return; }
     document.getElementById('users-tbody').innerHTML = d.users.map(u=>
         `<tr class="al-row" id="user-row-${u.id}" data-username="${esc(u.username)}">
             <td style="font-weight:600;">${esc(u.username)}${u.is_self ? ' <span style="color:var(--text-muted);font-weight:400;">(you)</span>' : ''}${u.is_active ? '' : ' <span style="color:var(--danger);font-weight:400;font-size:0.7rem;">inactive</span>'}</td>
