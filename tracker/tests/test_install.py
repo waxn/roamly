@@ -6,6 +6,7 @@ checked by importing settings in a fresh interpreter, and the gunicorn config is
 plain Python.
 """
 import os
+import re
 import runpy
 import subprocess
 import sys
@@ -178,3 +179,70 @@ def test_host_lists_ignore_spaces_and_empty_items():
         "['example.com', 'www.example.com']",
         "['https://example.com', 'https://www.example.com']",
     ]
+
+
+# ── docker-compose.yml.example ──────────────────────────────────────────────
+# The file the README tells people to download into an empty folder. No YAML
+# parser in the dependencies, so these read it as text, by service block.
+
+def _example():
+    return (BASE_DIR / 'docker-compose.yml.example').read_text()
+
+
+def _service(text, name):
+    block = text.split(f'\n  {name}:\n', 1)[1]
+    return re.split(r'\n  [a-z]+:\n', block, maxsplit=1)[0]
+
+
+def _settings(block):
+    """The block's lines with comments dropped."""
+    return [line for line in block.splitlines() if not line.strip().startswith('#')]
+
+
+def test_example_runs_the_published_image_without_a_command():
+    web = '\n'.join(_settings(_service(_example(), 'web')))
+    assert 'image: waxn/roamly:${ROAMLY_VERSION:-' in web
+    # The entrypoint migrates; a `command:` would only duplicate or skip it.
+    assert 'command:' not in web
+    # Host-specific build and DNS settings belong in an override file.
+    assert 'build:' not in web and 'dns:' not in web
+
+
+def test_example_does_not_mount_over_the_images_code():
+    # An empty host folder mounted onto tracker/migrations hides the image's
+    # own migrations, and migrate then creates no tables.
+    text = '\n'.join(_settings(_example()))
+    assert 'tracker/migrations' not in text
+    assert ':/app/tracker' not in text
+    assert './media:/app/media' in text
+
+
+def test_example_publishes_the_app_on_loopback_by_default():
+    web = _service(_example(), 'web')
+    ports = re.findall(r'^\s+- "(.*:8000)"$', web, re.M)
+    assert ports == ['${ROAMLY_BIND:-127.0.0.1}:${ROAMLY_PORT:-8001}:8000']
+    db = _service(_example(), 'db')
+    assert re.findall(r'^\s+- "(.*:5432)"$', db, re.M) == ['127.0.0.1:5433:5432']
+
+
+def test_example_waits_for_a_healthy_database():
+    web = _service(_example(), 'web')
+    assert re.search(r'db:\n(\s+#.*\n)*\s+condition: service_healthy', web)
+
+
+def test_example_needs_only_the_secret_key_and_database_password():
+    # Every ${VAR} without a default (bare, or :? required) must be one the
+    # quick start writes into .env.
+    text = '\n'.join(_settings(_example()))
+    required = set(re.findall(r'\$\{([A-Z_]+)(?:\}|:\?)', text))
+    assert required == {'POSTGRES_PASSWORD', 'SECRET_KEY'}
+    assert 'DATABASE_URL=${DATABASE_URL:-postgis://roamly:${POSTGRES_PASSWORD}@db:5432/roamly}' in text
+
+
+def test_example_passes_the_new_container_settings_through():
+    # The environment list names every variable; one set only in .env never
+    # reaches the container.
+    web = _service(_example(), 'web')
+    for name in ('WEB_WORKERS', 'WEB_THREADS', 'ROAMLY_SKIP_MIGRATE'):
+        assert f'- {name}=${{{name}:-' in web, name
+
