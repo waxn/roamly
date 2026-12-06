@@ -163,11 +163,24 @@ def clean(points, kind, max_accuracy_m=MAX_ACCURACY_M):
     return [p for i, p in enumerate(pts) if i in fwd and i in bwd]
 
 
-def split_segments(points, gap_s=SEGMENT_GAP_S):
+def split_segments(points, gap_s=SEGMENT_GAP_S, breaks=None):
+    """Split a time-ordered track into runs at gaps longer than ``gap_s``.
+
+    ``breaks`` (sorted epoch seconds) forces a split wherever one falls between
+    two consecutive points: the edges of a cut-out section or a pause. Without
+    it a 30-second cut would be bridged by a chord and its distance counted.
+    """
     segs = []
     cur = []
+    bi = 0
+    nb = len(breaks) if breaks else 0
     for p in points:
-        if cur and p[0] - cur[-1][0] > gap_s:
+        split = bool(cur) and p[0] - cur[-1][0] > gap_s
+        while bi < nb and breaks[bi] <= p[0]:
+            if cur and breaks[bi] > cur[-1][0]:
+                split = True
+            bi += 1
+        if split:
             segs.append(cur)
             cur = []
         cur.append(p)
@@ -326,11 +339,11 @@ def _smooth_altitude(ts, alts):
     return out
 
 
-def smooth(points, kind):
+def smooth(points, kind, breaks=None):
     """Clean -> per-segment gated RTS smoothing. Returns smoothed point lists."""
     q = sport(kind)['q']
     out = []
-    for seg_no, seg in enumerate(split_segments(points)):
+    for seg_no, seg in enumerate(split_segments(points, breaks=breaks)):
         n = len(seg)
         if n == 1:
             p = seg[0]
@@ -360,9 +373,128 @@ def smooth(points, kind):
     return out
 
 
-def process(points, kind, max_accuracy_m=MAX_ACCURACY_M):
+def process(points, kind, max_accuracy_m=MAX_ACCURACY_M, breaks=None):
     """The whole pipeline: raw fixes in, smoothed points out."""
-    return smooth(clean(points, kind, max_accuracy_m), kind)
+    return smooth(clean(points, kind, max_accuracy_m), kind, breaks=breaks)
+
+
+# ── edits: windows, cuts and pauses ──────────────────────────────────────────
+# An edited activity is an *overlay* on data that never changes: the recorded
+# track (ActivityTrack.raw) and ordinary Location history. All intervals here
+# are ``(start, end)`` pairs in epoch seconds, half-open in spirit but treated
+# as closed: a point exactly on an edge belongs to the interval.
+
+def merge_intervals(iv):
+    """Sorted, non-overlapping copy of ``iv`` (empty and inverted pairs dropped)."""
+    out = []
+    for a, b in sorted((float(a), float(b)) for a, b in iv if b > a):
+        if out and a <= out[-1][1]:
+            out[-1][1] = max(out[-1][1], b)
+        else:
+            out.append([a, b])
+    return [(a, b) for a, b in out]
+
+
+def subtract_intervals(base, remove):
+    """``base`` minus every interval in ``remove``, both lists of pairs."""
+    rem = merge_intervals(remove)
+    out = []
+    for a, b in merge_intervals(base):
+        cur = a
+        for ra, rb in rem:
+            if rb <= cur or ra >= b:
+                continue
+            if ra > cur:
+                out.append((cur, ra))
+            cur = max(cur, rb)
+            if cur >= b:
+                break
+        if cur < b:
+            out.append((cur, b))
+    return out
+
+
+def intersect_intervals(xs, ys):
+    """Pairwise intersection of two interval lists."""
+    out = []
+    xs, ys = merge_intervals(xs), merge_intervals(ys)
+    i = j = 0
+    while i < len(xs) and j < len(ys):
+        a = max(xs[i][0], ys[j][0])
+        b = min(xs[i][1], ys[j][1])
+        if b > a:
+            out.append((a, b))
+        if xs[i][1] < ys[j][1]:
+            i += 1
+        else:
+            j += 1
+    return out
+
+
+def total_seconds(iv):
+    return sum(b - a for a, b in merge_intervals(iv))
+
+
+def in_any(t, iv):
+    """Is ``t`` inside one of the merged, sorted intervals ``iv``? (binary search)"""
+    lo, hi = 0, len(iv)
+    while lo < hi:
+        m = (lo + hi) // 2
+        if iv[m][1] < t:
+            lo = m + 1
+        else:
+            hi = m
+    return lo < len(iv) and iv[lo][0] <= t <= iv[lo][1]
+
+
+def edit_plan(window, cuts=(), recorded=None, pauses=()):
+    """Where an activity's points come from, once edited.
+
+    * ``window`` — the activity's (start, end) as it stands now.
+    * ``cuts`` — sections the user removed.
+    * ``recorded`` — the (start, end) the phone actually recorded, or None for
+      an activity with no dedicated track (it then reads history throughout).
+    * ``pauses`` — ``(start, end, keep)``: the recorder was off; ``keep`` means
+      the user chose to keep the path from normal tracking for that stretch,
+      otherwise it is a gap like a cut.
+
+    Returns a dict of merged interval lists:
+
+    * ``excluded`` — no points at all (cuts + discarded pauses).
+    * ``recorded`` — the recorded track is read here (inside the window, inside
+      the recording, outside every pause and every exclusion).
+    * ``history`` — ordinary history fills in here: everything else in the
+      window. The recording's own span is never read from history, because the
+      thinned copy of the recording mirrored into history lives there.
+    * ``breaks`` — sorted edges where the track must split into segments.
+    * ``active_s`` — seconds of the window that count as elapsed time.
+    """
+    ws, we = float(window[0]), float(window[1])
+    win = [(ws, we)] if we > ws else []
+    dropped = [(a, b) for a, b, keep in pauses if not keep]
+    kept = [(a, b) for a, b, keep in pauses if keep]
+    excluded = intersect_intervals(merge_intervals(list(cuts) + dropped), win)
+    usable = subtract_intervals(win, excluded)
+    if recorded is not None and recorded[1] > recorded[0]:
+        cover = subtract_intervals([(float(recorded[0]), float(recorded[1]))],
+                                   [(a, b) for a, b, _k in pauses])
+        rec = intersect_intervals(usable, cover)
+        hist = subtract_intervals(usable, subtract_intervals(
+            [(float(recorded[0]), float(recorded[1]))], kept))
+    else:
+        rec = []
+        hist = usable
+    edges = set()
+    for a, b in excluded + [(a, b) for a, b in kept]:
+        edges.add(a)
+        edges.add(b)
+    return {
+        'excluded': excluded,
+        'recorded': rec,
+        'history': hist,
+        'breaks': sorted(edges),
+        'active_s': total_seconds(usable),
+    }
 
 
 # ── stats ────────────────────────────────────────────────────────────────────

@@ -2303,6 +2303,22 @@ class Activity(models.Model):
     elevation_gain_m = models.FloatField(null=True, blank=True)
     elevation_loss_m = models.FloatField(null=True, blank=True)
 
+    # ── Edits (an overlay; the recording and history are never rewritten) ──
+    # What the phone actually recorded. start_time/end_time are the *edited*
+    # window and may be cropped inside this or expanded past it, where ordinary
+    # history fills in. NULL for activities without a dedicated track.
+    recorded_start = models.DateTimeField(null=True, blank=True)
+    recorded_end = models.DateTimeField(null=True, blank=True)
+    # [[start_s, end_s, keep], ...] epoch seconds: the recorder was paused. keep
+    # means "use my normal tracking for this stretch", otherwise it is a gap.
+    pauses = models.JSONField(default=list, blank=True)
+    # [[start_s, end_s], ...] epoch seconds: sections the user cut out.
+    cuts = models.JSONField(default=list, blank=True)
+    # Bumped by every edit or restore. Part of every cache key for this
+    # activity, so an edit is never served stale (stats_computed_at alone is a
+    # whole second wide and does not move on a rename).
+    revision = models.IntegerField(default=0)
+
     class Meta:
         unique_together = ['user', 'client_id']
         indexes = [
@@ -2327,6 +2343,29 @@ class Activity(models.Model):
             timestamp__gte=self.start_time,
             timestamp__lte=self.end_time,
         ).order_by('timestamp', 'id')
+
+
+class ActivityVersion(models.Model):
+    """One earlier state of an edited Activity, kept so any edit can be undone.
+
+    ``snapshot`` holds the editable fields as they were *before* the edit
+    (title, notes, kind, start/end as ISO strings, cuts) plus the figures they
+    produced, for the version list. The recording itself needs no copy: it is
+    never modified, so restoring a snapshot reproduces that version exactly.
+    """
+    activity = models.ForeignKey(Activity, on_delete=models.CASCADE, related_name='versions')
+    number = models.IntegerField()
+    created_at = models.DateTimeField(auto_now_add=True)
+    # 'edit' (saved before an edit) or 'restore' (saved before restoring another).
+    reason = models.CharField(max_length=16, default='edit')
+    snapshot = models.JSONField(default=dict)
+
+    class Meta:
+        ordering = ['-number']
+        unique_together = ['activity', 'number']
+
+    def __str__(self):
+        return f"v{self.number} of activity {self.activity_id}"
 
 
 class ActivityTrack(models.Model):

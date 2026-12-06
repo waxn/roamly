@@ -62,7 +62,7 @@ from .models import (
     InferredLocation, EditBatch, TrashedLocation, RoadSegment, Boundary, ROADS_AVAILABLE_CACHE_KEY,
     RailSegment, RailStation, DismissedSubwayGap, SUBWAY_AVAILABLE_CACHE_KEY,
     DownloadedRegion, HealthSample, HealthWorkout, HEALTH_KINDS,
-    Activity, ACTIVITY_KINDS, ActivityTrack,
+    Activity, ACTIVITY_KINDS, ActivityTrack, ActivityVersion,
     FamilyCircle, FamilyMembership, FamilyPlace, FamilyPlaceAlert,
     CellSample, CELL_RATS, CELL_ROLES,
     HardwareTracker, Flight, FLIGHT_SEAT_CLASSES, FLIGHT_SEAT_TYPES, FLIGHT_REASONS,
@@ -17688,6 +17688,10 @@ _ACT_CACHE_TTL = 300
 # this much wall time per list request spent building ones not cached yet.
 _ACT_THUMB_POINTS = 96
 _ACT_THUMB_BUDGET_S = 2.5
+# Edits: an activity's window may be at most this long (expanding pulls in
+# ordinary history), with at most this many cuts or pauses.
+_ACT_EDIT_MAX_S = 48 * 3600
+_ACT_MAX_RANGES = 100
 
 
 def _activity_thumbs(user_id, rows):
@@ -17705,7 +17709,7 @@ def _activity_thumbs(user_id, rows):
     for a in rows:
         if a.stats_computed_at is not None:
             stamp = int(a.stats_computed_at.timestamp())
-            keys[a.id] = f"act:thumb:v1:{user_id}:{a.id}:{stamp}:{a.stats_point_count}"
+            keys[a.id] = f"act:thumb:v1:{user_id}:{a.id}:{stamp}:{a.stats_point_count}:{a.revision}"
     got = cache.get_many(list(keys.values())) if keys else {}
     out, fresh, complete = {}, {}, True
     t0 = time.monotonic()
@@ -17753,7 +17757,18 @@ def _activity_payload(act):
         'source': 'track' if track is not None and track.complete else 'history',
         'computed_at': act.stats_computed_at.isoformat() if act.stats_computed_at else None,
         'created_at': act.created_at.isoformat(),
+        # Edits: what was recorded, what was cut, where it was paused.
+        'recorded_start': act.recorded_start.isoformat() if act.recorded_start else None,
+        'recorded_end': act.recorded_end.isoformat() if act.recorded_end else None,
+        'cuts': [{'start': _epoch_iso(a), 'end': _epoch_iso(b)} for a, b in _act_pairs(act.cuts)],
+        'pauses': [{'start': _epoch_iso(a), 'end': _epoch_iso(b), 'keep': k}
+                   for a, b, k in _act_pairs(act.pauses, keep=True)],
+        'revision': act.revision,
     }
+
+
+def _epoch_iso(t):
+    return datetime.fromtimestamp(t, tz=dt_timezone.utc).isoformat()
 
 
 def _activity_complete_track(act):
@@ -17777,28 +17792,115 @@ def _activity_point_count(act):
     ).count()
 
 
-def _activity_raw_points(act):
-    """``(points, max_accuracy)`` in activity_track's input shape, from either source."""
+def _act_epoch(dt):
+    return dt.timestamp() if dt is not None else None
+
+
+def _act_pairs(raw, keep=False):
+    """Parse a stored ``cuts`` / ``pauses`` JSON list defensively."""
+    out = []
+    for item in raw or []:
+        try:
+            a, b = float(item[0]), float(item[1])
+        except (TypeError, ValueError, IndexError):
+            continue
+        if b > a:
+            out.append((a, b, bool(item[2]) if len(item) > 2 else False) if keep else (a, b))
+    return out
+
+
+def _activity_plan(act):
+    """activity_track.edit_plan for ``act``: where each stretch's points come from."""
+    track = _activity_complete_track(act)
+    recorded = None
+    if track is not None:
+        rs = _act_epoch(act.recorded_start) or _act_epoch(act.start_time)
+        re_ = _act_epoch(act.recorded_end) or _act_epoch(act.end_time)
+        recorded = (rs, re_)
+    return activity_track.edit_plan(
+        (_act_epoch(act.start_time), _act_epoch(act.end_time)),
+        cuts=_act_pairs(act.cuts), recorded=recorded,
+        pauses=_act_pairs(act.pauses, keep=True))
+
+
+def _activity_history_qs(act, a, b):
+    return Location.objects.filter(
+        device=act.device,
+        timestamp__gte=datetime.fromtimestamp(a, tz=dt_timezone.utc),
+        timestamp__lte=datetime.fromtimestamp(b, tz=dt_timezone.utc),
+    )
+
+
+def _activity_history_points(act, intervals):
+    """History fixes inside ``intervals`` (merged pairs), in pipeline input shape."""
+    if not intervals:
+        return []
+    rows = _activity_history_qs(act, intervals[0][0], intervals[-1][1]).exclude(
+        flag='suspect').order_by('timestamp', 'id').values_list(
+        'timestamp', 'latitude', 'longitude', 'altitude', 'accuracy', 'speed')
+    out = []
+    for ts, lat, lon, alt, acc, sp in rows.iterator(chunk_size=5000):
+        t = ts.timestamp()
+        if activity_track.in_any(t, intervals):
+            out.append((t, lat, lon, alt, acc, sp))
+    return out
+
+
+def _activity_source_count(act, plan):
+    """The staleness key: how many source fixes the activity's stats were built on.
+
+    A dedicated track's raw count never changes once complete; history that
+    fills an expanded window or a kept pause can still be arriving (the phone
+    uploads offline-first), so its COUNT is added. Without a track this is the
+    original whole-window count, so unedited activities keep their old key.
+    """
+    track = _activity_complete_track(act)
+    if track is None:
+        return _activity_point_count(act)
+    n = track.raw_count
+    for a, b in plan['history']:
+        n += _activity_history_qs(act, a, b).count()
+    return n
+
+
+def _activity_raw_points(act, recorded_only=False):
+    """``(points, max_accuracy, breaks)`` in activity_track's input shape.
+
+    An edited activity is assembled from data that is never rewritten: the
+    recorded track inside the kept window, plus ordinary history wherever the
+    window reaches past the recording or a pause was kept. ``recorded_only``
+    leaves history out (the history mirror must never copy history back into
+    history).
+    """
+    plan = _activity_plan(act)
     track = _activity_complete_track(act)
     if track is not None:
+        rec = plan['recorded']
         pts = [(r[0] / 1000.0, r[1], r[2], r[3], r[4], r[5])
                for r in activity_track.unpack(track.raw)]
-        return pts, activity_track.MAX_ACCURACY_M
-    rows = act.locations.exclude(flag='suspect').values_list(
-        'timestamp', 'latitude', 'longitude', 'altitude', 'accuracy', 'speed')
-    pts = [(ts.timestamp(), lat, lon, alt, acc, sp)
-           for ts, lat, lon, alt, acc, sp in rows.iterator(chunk_size=5000)]
-    return pts, _ACT_HISTORY_MAX_ACC_M
+        pts = [p for p in pts if activity_track.in_any(p[0], rec)]
+        if not recorded_only and plan['history']:
+            pts.extend(_activity_history_points(act, plan['history']))
+            pts.sort(key=lambda p: p[0])
+        return pts, activity_track.MAX_ACCURACY_M, plan['breaks']
+    return (_activity_history_points(act, plan['history']), _ACT_HISTORY_MAX_ACC_M,
+            plan['breaks'])
 
 
-def _activity_smoothed(act):
-    """The smoothed track, from the ActivityTrack cache when it is current."""
+def _activity_smoothed(act, refresh=False):
+    """The smoothed track, from the ActivityTrack cache when it is current.
+
+    ``refresh`` rebuilds it even so — after an edit, or when history filling
+    part of the window has changed.
+    """
     track = _activity_complete_track(act)
-    if (track is not None and track.smoothed
+    if (not refresh and track is not None and track.smoothed
             and track.algo_version == activity_track.ALGO_VERSION):
         return activity_track.unpack(track.smoothed)
-    pts, max_acc = _activity_raw_points(act)
-    sm = activity_track.round_smoothed(activity_track.process(pts, act.kind, max_acc))
+    pts, max_acc, breaks = _activity_raw_points(act)
+    act._used_points = len(pts)
+    sm = activity_track.round_smoothed(
+        activity_track.process(pts, act.kind, max_acc, breaks=breaks))
     if track is not None:
         track.smoothed = activity_track.pack(sm)
         track.algo_version = activity_track.ALGO_VERSION
@@ -17806,28 +17908,28 @@ def _activity_smoothed(act):
     return sm
 
 
-def _compute_activity_stats(act):
+def _compute_activity_stats(act, refresh=False):
     """Recompute an activity's cached stats through activity_track, and save them."""
     track = _activity_complete_track(act)
-    sm = _activity_smoothed(act)
+    plan = _activity_plan(act)
+    sm = _activity_smoothed(act, refresh=refresh)
     st = activity_track.stats(sm, act.kind)
 
     act.distance_km = st['distance_m'] / 1000.0
     act.moving_seconds = int(st['moving_s'])
-    act.elapsed_seconds = max(0, int((act.end_time - act.start_time).total_seconds()))
+    # The window, less what was cut out and any pause whose path was dropped.
+    act.elapsed_seconds = max(0, int(plan['active_s']))
     act.avg_speed_kmh = st['avg_speed_mps'] * 3.6 if st['avg_speed_mps'] is not None else None
     act.max_speed_kmh = st['max_speed_mps'] * 3.6 if st['max_speed_mps'] is not None else None
     act.elevation_gain_m = st['elevation_gain_m']
     act.elevation_loss_m = st['elevation_loss_m']
+    used = getattr(act, '_used_points', None)
     if track is not None:
-        act.point_count = track.raw_count
-        act.stats_point_count = track.raw_count
+        act.point_count = used if used is not None else (act.point_count or track.raw_count)
     else:
-        # Staleness key for the history fallback: the raw window count, which is
-        # what _activity_point_count compares against.
-        n = _activity_point_count(act)
-        act.point_count = n
-        act.stats_point_count = n
+        act.point_count = used if used is not None else _activity_point_count(act)
+    # Staleness key (see _activity_source_count).
+    act.stats_point_count = _activity_source_count(act, plan)
     act.stats_algo_version = activity_track.ALGO_VERSION
     act.stats_computed_at = timezone.now()
     act.save(update_fields=[
@@ -17842,10 +17944,12 @@ def _activity_stats(act, force=False):
     """Ensure ``act``'s cached stats are current, recomputing only when they aren't.
 
     Lazy rather than computed-on-save. A dedicated track is scored when its
-    final chunk lands and only again if the algorithm changes. The history
-    fallback keeps the original staleness rule — the phone uploads
-    offline-first, so a window can still be filling when it is first read, and
-    stats_point_count against a live COUNT is what notices.
+    final chunk lands and only again if the algorithm changes, it is edited, or
+    history filling part of its window (an expansion, a kept pause) changes
+    within the settle window. The history fallback keeps the original staleness
+    rule — the phone uploads offline-first, so a window can still be filling
+    when it is first read, and stats_point_count against a live COUNT is what
+    notices.
     """
     _activity_complete_track(act)  # memoises the track row, complete or not
     pending = act._track_cache is not None and not act._track_cache.complete
@@ -17856,13 +17960,20 @@ def _activity_stats(act, force=False):
         return act
     if (force or act.stats_computed_at is None
             or act.stats_algo_version != activity_track.ALGO_VERSION):
-        return _compute_activity_stats(act)
+        return _compute_activity_stats(act, refresh=force)
+    settled = act.stats_computed_at >= act.end_time + timedelta(seconds=_ACTIVITY_SETTLE_S)
     track = _activity_complete_track(act)
     if track is not None:
-        if track.raw_count != act.stats_point_count:
-            return _compute_activity_stats(act)
+        plan = _activity_plan(act)
+        if not plan['history']:
+            if track.raw_count != act.stats_point_count:
+                return _compute_activity_stats(act, refresh=True)
+            return act
+        if settled:
+            return act
+        if _activity_source_count(act, plan) != act.stats_point_count:
+            return _compute_activity_stats(act, refresh=True)
         return act
-    settled = act.stats_computed_at >= act.end_time + timedelta(seconds=_ACTIVITY_SETTLE_S)
     if settled:
         return act
     if _activity_point_count(act) != act.stats_point_count:
@@ -17880,6 +17991,9 @@ def _mirror_activity_to_history(act, sm):
     tracking. Goes through editor_tasks._make_location so the PostGIS column is
     set (bulk_create bypasses Location.save()), and ignore_conflicts makes a
     re-run harmless.
+
+    ``sm`` must be the *recording only* (_activity_recorded_smoothed): a kept
+    pause is already history, and copying it back would duplicate it.
     """
     from .editor_tasks import _make_location
     rows = activity_track.history_rows(sm, _ACT_MIRROR_EVERY_S)
@@ -17894,6 +18008,12 @@ def _mirror_activity_to_history(act, sm):
         _bust_user_cache(act.user_id)
         ensure_auto_geocode(act.user_id)
     return len(objs)
+
+
+def _activity_recorded_smoothed(act):
+    """The recorded track alone, smoothed — what gets mirrored into history."""
+    pts, max_acc, breaks = _activity_raw_points(act, recorded_only=True)
+    return activity_track.process(pts, act.kind, max_acc, breaks=breaks)
 
 
 @login_required
@@ -17984,6 +18104,7 @@ def activities_api(request):
     # legitimately be saved before its first point has landed.
     device, _ = Device.objects.get_or_create(user=user, device_id=device_id)
 
+    has_track = bool(data.get('has_track'))
     act, created = Activity.objects.get_or_create(
         user=user, client_id=client_id,
         defaults={
@@ -17991,12 +18112,16 @@ def activities_api(request):
             'title': str(data.get('title') or '')[:200],
             'notes': str(data.get('notes') or ''),
             'start_time': start, 'end_time': end,
+            # What the phone recorded; edits move start/end, never these.
+            'recorded_start': start if has_track else None,
+            'recorded_end': end if has_track else None,
+            'pauses': _parse_activity_pauses(data.get('pauses'), start, end),
         },
     )
     # A phone that says a track follows: don't score the (empty) history window
     # now — the final chunk scores it. Older builds don't send the flag and get
     # the history fallback exactly as before.
-    if data.get('has_track'):
+    if has_track:
         ActivityTrack.objects.get_or_create(activity=act)
     else:
         _activity_stats(act, force=created)
@@ -18004,6 +18129,28 @@ def activities_api(request):
     return JsonResponse({'status': 'ok', 'created': created,
                          'activity': _activity_payload(act)},
                         status=201 if created else 200)
+
+
+def _parse_activity_pauses(raw, start, end):
+    """The phone's ``pauses`` (``[{start, end, keep}]``, ISO times) as stored pairs.
+
+    Clipped to the recording and merged; at most _ACT_MAX_RANGES of them. An
+    unparseable entry is skipped rather than failing the save — the ride
+    matters more than one pause.
+    """
+    lo, hi = start.timestamp(), end.timestamp()
+    out = []
+    for p in (raw if isinstance(raw, list) else [])[:_ACT_MAX_RANGES]:
+        if not isinstance(p, dict):
+            continue
+        a, b = _parse_timestamp(p.get('start')), _parse_timestamp(p.get('end'))
+        if not a or not b:
+            continue
+        a, b = max(lo, a.timestamp()), min(hi, b.timestamp())
+        if b > a:
+            out.append([round(a, 3), round(b, 3), bool(p.get('keep'))])
+    out.sort()
+    return out
 
 
 def _clean_track_row(r):
@@ -18109,7 +18256,7 @@ def activity_track_upload_api(request):
         if track.raw_count:
             _activity_stats(act, force=True)
             if not track.mirrored:
-                mirrored = _mirror_activity_to_history(act, _activity_smoothed(act))
+                mirrored = _mirror_activity_to_history(act, _activity_recorded_smoothed(act))
                 track.mirrored = True
                 track.save(update_fields=['mirrored', 'updated_at'])
         else:
@@ -18176,7 +18323,9 @@ def activity_detail_api(request, activity_id):
     # Content-addressed: the key changes exactly when the numbers behind it do,
     # so there is nothing to invalidate by hand.
     stamp = int(act.stats_computed_at.timestamp()) if act.stats_computed_at else 0
-    key = f"act:detail:{request.user.id}:{act.id}:{stamp}:{act.kind}"
+    # ``revision`` moves on every edit, including a rename, which the stats
+    # stamp does not.
+    key = f"act:detail:{request.user.id}:{act.id}:{stamp}:{act.kind}:{act.revision}"
     payload = cache.get(key)
     if payload is None:
         payload = {'activity': _activity_payload(act)}
@@ -18207,7 +18356,7 @@ def activity_track_api(request, activity_id):
     stamp = int(act.stats_computed_at.timestamp()) if act.stats_computed_at else 0
     # ``c2``: the payload gained ``chart``. ``c3``: segments are every smoothed
     # point, no longer Douglas-Peucker'd — older cached copies are thinned.
-    key = f"act:track:c3:{request.user.id}:{act.id}:{stamp}:{act.stats_point_count}"
+    key = f"act:track:c3:{request.user.id}:{act.id}:{stamp}:{act.stats_point_count}:{act.revision}"
     cached = cache.get(key)
     if cached is not None:
         return JsonResponse(cached)
@@ -18237,9 +18386,10 @@ def activity_gpx_api(request, activity_id):
         return JsonResponse({'error': 'Not found'}, status=404)
     raw = request.GET.get('raw') == '1'
     if raw:
-        pts, _ = _activity_raw_points(act)
+        pts, _, breaks = _activity_raw_points(act)
         segs = [[(p[0], p[1], p[2], p[3]) for p in s]
-                for s in activity_track.split_segments(sorted(pts, key=lambda p: p[0]))]
+                for s in activity_track.split_segments(sorted(pts, key=lambda p: p[0]),
+                                                       breaks=breaks)]
     else:
         by_seg = {}
         for p in _activity_smoothed(act):
@@ -18279,41 +18429,195 @@ def activity_gpx_api(request, activity_id):
     return response
 
 
+def _activity_snapshot(act):
+    """The editable state of ``act`` plus the figures it produced, for a version."""
+    return {
+        'title': act.title,
+        'notes': act.notes,
+        'kind': act.kind,
+        'start': act.start_time.isoformat(),
+        'end': act.end_time.isoformat(),
+        'cuts': [list(c) for c in _act_pairs(act.cuts)],
+        'distance_km': _jf(act.distance_km),
+        'moving_seconds': act.moving_seconds,
+        'elapsed_seconds': act.elapsed_seconds,
+    }
+
+
+def _save_activity_version(act, reason, snapshot):
+    """Keep ``snapshot`` (``act`` as it was before a change) as its next version."""
+    last = act.versions.order_by('-number').values_list('number', flat=True).first() or 0
+    return ActivityVersion.objects.create(
+        activity=act, number=last + 1, reason=reason, snapshot=snapshot)
+
+
+def _parse_activity_cuts(raw, start, end):
+    """``[{start, end}]`` (ISO) -> merged ``[[a, b], ...]`` clipped to the window, or None if malformed."""
+    if not isinstance(raw, list) or len(raw) > _ACT_MAX_RANGES:
+        return None
+    pairs = []
+    for c in raw:
+        if not isinstance(c, dict):
+            return None
+        a, b = _parse_timestamp(c.get('start')), _parse_timestamp(c.get('end'))
+        if not a or not b:
+            return None
+        pairs.append((a.timestamp(), b.timestamp()))
+    clipped = activity_track.intersect_intervals(pairs, [(start.timestamp(), end.timestamp())])
+    return [[round(a, 3), round(b, 3)] for a, b in clipped]
+
+
+def _apply_activity_edit(act, data):
+    """Apply editable fields from ``data`` to ``act`` (unsaved).
+
+    Returns ``(changed_fields, error)``. Start and end may move anywhere — inside
+    the recording to crop it, past it to take in ordinary history — as long as
+    the window stays positive and under _ACT_EDIT_MAX_S.
+    """
+    changed = []
+    if 'title' in data:
+        title = str(data.get('title') or '')[:200]
+        if title != act.title:
+            act.title = title
+            changed.append('title')
+    if 'notes' in data:
+        notes = str(data.get('notes') or '')
+        if notes != act.notes:
+            act.notes = notes
+            changed.append('notes')
+    if 'kind' in data:
+        kind = str(data.get('kind') or '').strip().lower()
+        if kind not in dict(ACTIVITY_KINDS):
+            return [], 'Unknown kind'
+        if kind != act.kind:
+            act.kind = kind
+            changed.append('kind')
+    start, end = act.start_time, act.end_time
+    if 'start' in data:
+        start = _parse_timestamp(data.get('start'))
+        if not start:
+            return [], 'Invalid start'
+    if 'end' in data:
+        end = _parse_timestamp(data.get('end'))
+        if not end:
+            return [], 'Invalid end'
+    if end <= start:
+        return [], 'The end must be after the start'
+    if (end - start).total_seconds() > _ACT_EDIT_MAX_S:
+        return [], f'An activity can be at most {_ACT_EDIT_MAX_S // 3600} hours long'
+    if start != act.start_time:
+        act.start_time = start
+        changed.append('start_time')
+    if end != act.end_time:
+        act.end_time = end
+        changed.append('end_time')
+    if 'cuts' in data:
+        cuts = _parse_activity_cuts(data.get('cuts'), start, end)
+        if cuts is None:
+            return [], 'Invalid cuts'
+    else:
+        # A crop can leave old cuts hanging outside the window; trim them to it.
+        cuts = [[round(a, 3), round(b, 3)] for a, b in activity_track.intersect_intervals(
+            _act_pairs(act.cuts), [(start.timestamp(), end.timestamp())])]
+    if cuts != [list(c) for c in _act_pairs(act.cuts)]:
+        act.cuts = cuts
+        changed.append('cuts')
+    return changed, None
+
+
+def _rescore_after_edit(act, fields):
+    """Save an edited activity, re-smooth and re-score it if its track changed."""
+    act.revision += 1
+    act.save(update_fields=list(fields) + ['revision'])
+    if set(fields) & {'kind', 'start_time', 'end_time', 'cuts'}:
+        # The sport sets the speed ceiling, smoothing strength and pause
+        # threshold; the window and cuts decide which points are in. Either
+        # way the smoothed cache is wrong now.
+        ActivityTrack.objects.filter(activity=act).update(algo_version=0)
+        if hasattr(act, '_track_cache'):
+            del act._track_cache
+        _activity_complete_track(act)
+        pending = act._track_cache is not None and not act._track_cache.complete
+        if not pending:
+            _activity_stats(act, force=True)
+    _bust_activity_cache(act.user_id)
+
+
 @login_required
+@csrf_exempt
 @require_http_methods(["POST"])
 def activity_update_api(request, activity_id):
-    """Rename / re-categorise. A kind change re-scores; nothing else touches stats."""
+    """Edit an activity: title, notes, kind, start/end (crop or expand) and cuts.
+
+    Every change keeps the previous state as an ActivityVersion first, and any
+    change to which points are in re-smooths and re-scores it. The recording
+    and history are never touched, so every version stays reproducible.
+    """
+    err = _require_api_intent(request) or _require_json(request)
+    if err:
+        return err
     act = _get_activity(request, activity_id)
     if not act:
         return JsonResponse({'error': 'Not found'}, status=404)
-    err = _require_json(request)
-    if err:
-        return err
     try:
         data = json.loads(request.body.decode('utf-8') or '{}')
     except (json.JSONDecodeError, ValueError, UnicodeDecodeError):
         return JsonResponse({'error': 'Invalid JSON'}, status=400)
+    if not isinstance(data, dict):
+        return JsonResponse({'error': 'Invalid JSON'}, status=400)
 
-    fields = []
-    if 'title' in data:
-        act.title = str(data.get('title') or '')[:200]
-        fields.append('title')
-    if 'notes' in data:
-        act.notes = str(data.get('notes') or '')
-        fields.append('notes')
-    if 'kind' in data:
-        kind = str(data.get('kind') or '').strip().lower()
-        if kind in dict(ACTIVITY_KINDS):
-            act.kind = kind
-            fields.append('kind')
-    if fields:
-        act.save(update_fields=fields)
-        if 'kind' in fields:
-            # The sport sets the speed ceiling, smoothing strength and pause
-            # threshold, so a re-categorised ride is re-smoothed and re-scored.
-            ActivityTrack.objects.filter(activity=act).update(algo_version=0)
-            _activity_stats(act, force=True)
-        _bust_activity_cache(request.user.id)
+    with transaction.atomic():
+        act = Activity.objects.select_for_update().select_related('device').get(pk=act.pk)
+        before = _activity_snapshot(act)
+        changed, problem = _apply_activity_edit(act, data)
+        if problem:
+            return JsonResponse({'error': problem}, status=400)
+        if changed:
+            _save_activity_version(act, 'edit', before)
+            _rescore_after_edit(act, changed)
+    return JsonResponse({'status': 'ok', 'changed': bool(changed), 'activity': _activity_payload(act)})
+
+
+@login_required
+@require_http_methods(["GET"])
+def activity_versions_api(request, activity_id):
+    """Earlier versions of an edited activity, newest first."""
+    act = _get_activity(request, activity_id)
+    if not act:
+        return JsonResponse({'error': 'Not found'}, status=404)
+    return JsonResponse({'versions': [
+        {'id': v.id, 'number': v.number, 'reason': v.reason,
+         'created_at': v.created_at.isoformat(), **v.snapshot}
+        for v in act.versions.all()[:200]
+    ], 'revision': act.revision})
+
+
+@login_required
+@csrf_exempt
+@require_http_methods(["POST"])
+def activity_version_restore_api(request, activity_id, version_id):
+    """Put an earlier version back. The current state is kept as a version first."""
+    err = _require_api_intent(request)
+    if err:
+        return err
+    act = _get_activity(request, activity_id)
+    if not act:
+        return JsonResponse({'error': 'Not found'}, status=404)
+    ver = ActivityVersion.objects.filter(pk=version_id, activity=act).first()
+    if ver is None:
+        return JsonResponse({'error': 'Not found'}, status=404)
+    snap = ver.snapshot or {}
+    data = {k: snap[k] for k in ('title', 'notes', 'kind', 'start', 'end') if k in snap}
+    data['cuts'] = [{'start': _epoch_iso(a), 'end': _epoch_iso(b)} for a, b in _act_pairs(snap.get('cuts'))]
+    with transaction.atomic():
+        act = Activity.objects.select_for_update().select_related('device').get(pk=act.pk)
+        before = _activity_snapshot(act)
+        changed, problem = _apply_activity_edit(act, data)
+        if problem:
+            return JsonResponse({'error': problem}, status=400)
+        if changed:
+            _save_activity_version(act, 'restore', before)
+            _rescore_after_edit(act, changed)
     return JsonResponse({'status': 'ok', 'activity': _activity_payload(act)})
 
 

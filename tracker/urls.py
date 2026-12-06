@@ -348,6 +348,8 @@ urlpatterns = [
     path('api/activities/<int:activity_id>/update/', views.activity_update_api, name='activity_update_api'),
     path('api/activities/<int:activity_id>/delete/', views.activity_delete_api, name='activity_delete_api'),
     path('api/activities/<int:activity_id>/recompute/', views.activity_recompute_api, name='activity_recompute_api'),
+    path('api/activities/<int:activity_id>/versions/', views.activity_versions_api, name='activity_versions_api'),
+    path('api/activities/<int:activity_id>/versions/<int:version_id>/restore/', views.activity_version_restore_api, name='activity_version_restore_api'),
 
     # Cell coverage (tower logging from the mobile app)
     # All literal — no <str:...> capture to shadow, unlike the health and
