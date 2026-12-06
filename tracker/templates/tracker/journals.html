@@ -1070,7 +1070,7 @@ function openEntry(dateStr) {
     document.getElementById('j-save-pill').onclick = null;
     setFav(false);
 
-    fetch(`/api/journals/${dateStr}/?tz=${new Date().getTimezoneOffset()}`).then(r=>r.json()).then(data=>{
+    roamlyFetch(`/api/journals/${dateStr}/?tz=${new Date().getTimezoneOffset()}`, {errorMessage: "Couldn't open this entry"}).then(data=>{
         currentEntry = data.entry;
         document.getElementById('j-title').value = data.entry.title || '';
         if (!(dateStr === todayStr() && miniReady)) document.getElementById('j-body').value = data.entry.body || '';
@@ -1084,6 +1084,12 @@ function openEntry(dateStr) {
         updateWordCount();
         renderDayMap(data.track);
         fillWeather(dateStr);
+    }).catch(()=>{
+        // Close rather than leave a blank editor open: typing into it would
+        // autosave over the stored entry that failed to load.
+        clearTimeout(saveTimer); dirty = false;
+        document.getElementById('j-modal-overlay').classList.remove('open');
+        document.body.style.overflow = '';
     });
 }
 
