@@ -4,6 +4,8 @@ import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
 import com.google.gson.Gson
+import com.google.gson.JsonObject
+import com.google.gson.JsonParser
 import java.io.File
 import java.util.UUID
 
@@ -70,8 +72,30 @@ object TripPostOutbox {
     }
 
     private fun load(f: File): Pending? = runCatching {
-        if (!f.exists()) null else gson.fromJson(f.readText(), Pending::class.java)
+        if (!f.exists()) return@runCatching null
+        val obj = JsonParser.parseString(f.readText()).asJsonObject
+        if (!obj.has("clientId")) unminify(obj)
+        // The folder is named after the clientId: anything that disagrees is a
+        // manifest this build cannot read, left on disk rather than half-sent.
+        gson.fromJson(obj, Pending::class.java)?.takeIf { it.clientId == f.parentFile?.name }
     }.getOrNull()
+
+    /**
+     * Manifests written before the R8 keep rule carry R8's field names, which it
+     * hands out in declaration order. Map them back so posts queued by those
+     * builds still go out; the clientId check in [load] catches a wrong guess.
+     */
+    private fun unminify(obj: JsonObject) {
+        fun rename(o: JsonObject, names: List<String>) = names.forEachIndexed { i, n ->
+            val k = ('a' + i).toString()
+            if (o.has(k)) o.add(n, o.remove(k))
+        }
+        rename(obj, listOf("blogId", "clientId", "text", "lat", "lon", "takenAt", "items", "draftId", "error"))
+        obj.getAsJsonArray("items")?.forEach { el ->
+            if (el.isJsonObject) rename(el.asJsonObject,
+                listOf("file", "kind", "name", "order", "done", "failed", "mediaId", "nextChunk"))
+        }
+    }
 
     /** Copy the picked media in and write the manifest. Runs off the main thread. */
     fun enqueue(

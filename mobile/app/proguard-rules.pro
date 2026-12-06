@@ -53,6 +53,11 @@
 # The pending-activity snapshot is stored as Gson JSON on disk: its field names
 # must survive minification and stay the same from one release to the next.
 -keep class com.roamly.data.activity.** { *; }
+# Same for the trip-blog outbox manifest (post.json). Without this R8 strips the
+# List<Item> signature off Pending.items, Gson reads the items back as maps, and
+# the worker's loop throws a ClassCastException, so a post never uploads.
+-keep class com.roamly.tripblog.TripPostOutbox$Pending { *; }
+-keep class com.roamly.tripblog.TripPostOutbox$Item { *; }
 
 # ── OkHttp ──────────────────────────────────────────────────────────────────
 -dontwarn okhttp3.**
