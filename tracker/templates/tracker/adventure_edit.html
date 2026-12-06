@@ -791,7 +791,7 @@ video.grid-thumb { width: 90px; height: 90px; object-fit: cover; }
 </div>
 
 <!-- Pin popup overlay (inline map pin refs) -->
-<div class="pin-popup-overlay" id="pin-popup-overlay">
+<div class="pin-popup-overlay" id="pin-popup-overlay" data-rly-modal="#pin-popup-close">
     <div class="pin-popup-card">
         <button class="popup-close-btn" id="pin-popup-close">
             <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
@@ -803,7 +803,7 @@ video.grid-thumb { width: 90px; height: 90px; object-fit: cover; }
 </div>
 
 <!-- POI detail popup (themed, on star marker click) -->
-<div class="pin-popup-overlay" id="poi-popup-overlay">
+<div class="pin-popup-overlay" id="poi-popup-overlay" data-rly-modal="#poi-popup-close">
     <div class="pin-popup-card poi-popup-card">
         <button class="popup-close-btn" id="poi-popup-close">
             <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
@@ -818,7 +818,7 @@ video.grid-thumb { width: 90px; height: 90px; object-fit: cover; }
 </div>
 
 <!-- POI create/edit modal -->
-<div class="block-modal-overlay" id="poi-modal">
+<div class="block-modal-overlay" id="poi-modal" data-rly-modal=".bm-cancel-btn">
     <div class="block-modal">
         <h3 id="poi-modal-title">add POI</h3>
         <div class="bm-field">
@@ -873,7 +873,7 @@ video.grid-thumb { width: 90px; height: 90px; object-fit: cover; }
 </div>
 
 <!-- Block edit modals -->
-<div class="block-modal-overlay" id="heading-modal">
+<div class="block-modal-overlay" id="heading-modal" data-rly-modal=".bm-cancel-btn">
     <div class="block-modal">
         <h3>heading block</h3>
         <div class="bm-field">
@@ -895,7 +895,7 @@ video.grid-thumb { width: 90px; height: 90px; object-fit: cover; }
     </div>
 </div>
 
-<div class="block-modal-overlay" id="callout-modal">
+<div class="block-modal-overlay" id="callout-modal" data-rly-modal=".bm-cancel-btn">
     <div class="block-modal">
         <h3>callout block</h3>
         <div class="bm-field">
@@ -928,7 +928,7 @@ video.grid-thumb { width: 90px; height: 90px; object-fit: cover; }
     </div>
 </div>
 
-<div class="block-modal-overlay" id="map-embed-modal">
+<div class="block-modal-overlay" id="map-embed-modal" data-rly-modal=".bm-cancel-btn">
     <div class="block-modal">
         <h3>map embed</h3>
         <div class="bm-row">
@@ -962,7 +962,7 @@ video.grid-thumb { width: 90px; height: 90px; object-fit: cover; }
     </div>
 </div>
 
-<div class="block-modal-overlay" id="location-card-modal">
+<div class="block-modal-overlay" id="location-card-modal" data-rly-modal=".bm-cancel-btn">
     <div class="block-modal">
         <h3>place card</h3>
         <div class="bm-field">
@@ -976,7 +976,7 @@ video.grid-thumb { width: 90px; height: 90px; object-fit: cover; }
     </div>
 </div>
 
-<div class="block-modal-overlay" id="timeline-modal">
+<div class="block-modal-overlay" id="timeline-modal" data-rly-modal=".bm-cancel-btn">
     <div class="block-modal" style="max-width:560px;">
         <h3>timeline</h3>
         <div class="bm-field">
@@ -996,7 +996,7 @@ video.grid-thumb { width: 90px; height: 90px; object-fit: cover; }
 </div>
 
 <!-- Settings panel -->
-<div class="settings-overlay" id="settings-overlay">
+<div class="settings-overlay" id="settings-overlay" data-rly-modal="closeSettings">
     <div class="settings-panel">
         <div class="settings-header">
             <span class="settings-title">adventure settings</span>
@@ -1058,7 +1058,7 @@ video.grid-thumb { width: 90px; height: 90px; object-fit: cover; }
 </div>
 
 <!-- Media lightbox (photo or video) -->
-<div class="lightbox-overlay" id="lightbox">
+<div class="lightbox-overlay" id="lightbox" data-rly-modal="">
     <button class="lightbox-close" onclick="closeLightbox()" title="close">×</button>
     <button class="lightbox-prev" onclick="lightboxStep(-1)" title="previous">‹</button>
     <div id="lightbox-media" class="lightbox-media"></div>

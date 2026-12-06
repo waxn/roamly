@@ -574,7 +574,7 @@
 </button>
 
 <!-- ── Create Adventure Modal ── -->
-<div class="adv-modal-overlay" id="create-modal-overlay" onclick="if(event.target===this)closeCreateModal()">
+<div class="adv-modal-overlay" id="create-modal-overlay" data-rly-modal="closeCreateModal" onclick="if(event.target===this)closeCreateModal()">
     <div class="adv-modal adv-modal-md">
         <div class="adv-modal-header">
             <h2 class="adv-modal-title">new adventure</h2>
@@ -789,7 +789,7 @@
 </div>
 
 <!-- ── Post View Modal ── -->
-<div class="adv-modal-overlay" id="post-modal-overlay" onclick="if(event.target===this)closePost()">
+<div class="adv-modal-overlay" id="post-modal-overlay" data-rly-modal="closePost" onclick="if(event.target===this)closePost()">
     <div class="adv-modal adv-post-modal">
         <div class="adv-modal-header" style="margin-bottom:0;">
             <span id="post-modal-label" style="font-size:0.75rem;font-weight:600;color:var(--text-muted);">post</span>
@@ -800,7 +800,7 @@
 </div>
 
 <!-- ── Settings Modal ── -->
-<div class="adv-modal-overlay" id="settings-modal-overlay" onclick="if(event.target===this)closeSettings()">
+<div class="adv-modal-overlay" id="settings-modal-overlay" data-rly-modal="closeSettings" onclick="if(event.target===this)closeSettings()">
     <div class="adv-modal adv-modal-sm">
         <div class="adv-modal-header">
             <h2 class="adv-modal-title">adventure settings</h2>

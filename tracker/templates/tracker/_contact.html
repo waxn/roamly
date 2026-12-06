@@ -6,7 +6,7 @@ mailto: link instead and never includes this. Uses shared CSS vars present in
 both base.html and landing.html, square-cornered to match the sharp UI.
 {% endcomment %}
 {% if CONTACT_EMAIL and EMAIL_ENABLED %}
-<div class="rly-contact-overlay" id="rlyContactOverlay" aria-hidden="true">
+<div class="rly-contact-overlay" id="rlyContactOverlay" data-rly-modal="" aria-hidden="true">
   <div class="rly-contact-modal" role="dialog" aria-modal="true" aria-labelledby="rlyContactTitle">
     <button type="button" class="rly-contact-close" onclick="closeContactForm()" aria-label="Close">&times;</button>
     <h2 class="rly-contact-title" id="rlyContactTitle">Contact</h2>

@@ -547,6 +547,131 @@
             window.roamlyPrompt = window.RoamlyDialog.prompt;
         })();
 
+        // RoamlyModal — gives a page's own modal RoamlyDialog's keyboard behaviour.
+        // Declarative: put data-rly-modal on the overlay and every time the page
+        // shows it, it is opened as below. The attribute's value says what Escape
+        // does: the name of a global close function ("closeSettings"), a selector
+        // for a button inside to click (".bm-cancel-btn"), or empty when the page
+        // already handles Escape itself.
+        // Or call RoamlyModal.open(overlayEl, {onClose, focus}) right after the page
+        // shows its modal. It marks the overlay role="dialog" aria-modal (named by
+        // its first heading), moves focus inside, keeps Tab inside, and makes Escape
+        // call onClose — the page's own close function, so its clean-up still runs.
+        // When the overlay is hidden again, by whatever code path, the trap is
+        // released and focus returns to the control that opened it. A RoamlyDialog
+        // opened on top (a confirm inside the modal) keeps the keyboard to itself.
+        (function() {
+            if (window.RoamlyModal) return;
+            const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), ' +
+                              'select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+            const stack = [];
+
+            function shown(el) {
+                if (!el.isConnected || el.hidden) return false;
+                if (!(el.offsetWidth || el.offsetHeight || el.getClientRects().length)) return false;
+                const cs = getComputedStyle(el);
+                return cs.visibility !== 'hidden' && cs.pointerEvents !== 'none';
+            }
+            function focusables(el) {
+                return Array.prototype.filter.call(el.querySelectorAll(FOCUSABLE), function(f) {
+                    return f.offsetWidth || f.offsetHeight || f.getClientRects().length;
+                });
+            }
+            function release(entry, restoreFocus) {
+                const i = stack.indexOf(entry);
+                if (i < 0) return;
+                stack.splice(i, 1);
+                entry.observer.disconnect();
+                if (restoreFocus && entry.opener && entry.opener.isConnected && entry.opener.focus) {
+                    try { entry.opener.focus(); } catch (e) { /* opener can't take focus */ }
+                }
+            }
+            function sweep() {
+                stack.slice().forEach(function(e) { if (!shown(e.el)) release(e, true); });
+            }
+
+            document.addEventListener('keydown', function(ev) {
+                sweep();
+                const top = stack[stack.length - 1];
+                if (!top || ev.defaultPrevented) return;
+                if (document.querySelector('.rly-dialog-overlay.open')) return;
+                if (ev.key === 'Escape' && top.onClose) {
+                    ev.preventDefault();
+                    top.onClose();
+                    return;
+                }
+                if (ev.key !== 'Tab') return;
+                const f = focusables(top.el);
+                if (!f.length) { ev.preventDefault(); return; }
+                const first = f[0], last = f[f.length - 1];
+                if (!top.el.contains(document.activeElement)) { ev.preventDefault(); first.focus(); }
+                else if (ev.shiftKey && document.activeElement === first) { ev.preventDefault(); last.focus(); }
+                else if (!ev.shiftKey && document.activeElement === last) { ev.preventDefault(); first.focus(); }
+            });
+
+            let seq = 0;
+            window.RoamlyModal = {
+                open: function(el, opts) {
+                    if (!el) return;
+                    opts = opts || {};
+                    const old = stack.find(function(e) { return e.el === el; });
+                    if (old) release(old, false);
+                    if (!el.querySelector('[role="dialog"],[role="alertdialog"]') && !el.getAttribute('role')) {
+                        el.setAttribute('role', 'dialog');
+                    }
+                    const box = el.getAttribute('role') ? el : el.querySelector('[role="dialog"],[role="alertdialog"]');
+                    if (box) {
+                        box.setAttribute('aria-modal', 'true');
+                        if (!box.hasAttribute('aria-label') && !box.hasAttribute('aria-labelledby')) {
+                            const h = box.querySelector('h1, h2, h3, h4');
+                            if (h) {
+                                if (!h.id) h.id = 'rly-modal-h-' + (++seq);
+                                box.setAttribute('aria-labelledby', h.id);
+                            }
+                        }
+                    }
+                    const entry = {
+                        el: el, onClose: opts.onClose || null,
+                        opener: document.activeElement && document.activeElement !== document.body ? document.activeElement : null,
+                        observer: new MutationObserver(function() {
+                            if (!shown(el)) release(entry, true);
+                        }),
+                    };
+                    entry.observer.observe(el, { attributes: true, attributeFilter: ['class', 'style', 'hidden'] });
+                    stack.push(entry);
+                    setTimeout(function() {
+                        if (el.contains(document.activeElement)) return; // the page focused something itself
+                        const target = opts.focus || focusables(el)[0];
+                        if (target) { try { target.focus({ preventScroll: true }); } catch (e) { target.focus(); } }
+                    }, 60);
+                },
+                close: function(el) {
+                    const entry = stack.find(function(e) { return e.el === el; });
+                    if (entry) release(entry, true);
+                },
+            };
+
+            function escapeAction(el) {
+                const v = (el.getAttribute('data-rly-modal') || '').trim();
+                if (!v) return null;
+                if (/^[A-Za-z_$][\w$]*$/.test(v)) {
+                    return function() { if (typeof window[v] === 'function') window[v](); };
+                }
+                return function() { const b = el.querySelector(v); if (b) b.click(); };
+            }
+            function bind(el) {
+                if (el._rlyModalBound) return;
+                el._rlyModalBound = true;
+                let was = shown(el);
+                new MutationObserver(function() {
+                    const now = shown(el);
+                    if (now && !was) window.RoamlyModal.open(el, { onClose: escapeAction(el) });
+                    was = now;
+                }).observe(el, { attributes: true, attributeFilter: ['class', 'style', 'hidden'] });
+            }
+            document.querySelectorAll('[data-rly-modal]').forEach(bind);
+        })();
+
         // RoamlyToast — non-blocking success/error confirmation, styled to match RoamlyDialog.
         // window.roamlyToast(message, {type: 'success'|'error', duration}) -> dismiss()
         // duration: 0 disables auto-dismiss (caller must call the returned dismiss()).
