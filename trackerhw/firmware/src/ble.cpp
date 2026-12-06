@@ -99,6 +99,8 @@ static String statusJson() {
   gj["aid"] = g.aid;
   JsonObject sj = d["store"].to<JsonObject>();
   sj["ok"] = st.ok;               // false: the log didn't mount, nothing is being recorded
+  sj["low"] = storageLow(st);     // under 5% of the flash free
+  sj["werr"] = ls.writeErrors;    // points that failed to write this boot (lost)
   sj["pending"] = st.pending;
   sj["held"] = st.quarantined;
   sj["corrupt"] = st.corrupt;

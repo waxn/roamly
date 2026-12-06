@@ -192,6 +192,10 @@ StorageStats storageStats() {
   return s;
 }
 
+bool storageLow(const StorageStats& s) {
+  return s.ok && s.totalKb && s.freeKb * 20 < s.totalKb;
+}
+
 // Skip past segments that are fully confirmed (or empty) so the cursor always
 // points at something real. Caller holds the lock.
 static void normalise() {

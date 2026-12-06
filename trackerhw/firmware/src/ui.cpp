@@ -267,9 +267,13 @@ static String dateStr() {
   return b;
 }
 
-// A flash problem that loses points: the log didn't mount. Empty when all is well.
+// A flash problem that loses points: the log didn't mount, it is nearly full,
+// or appends have failed this boot. Empty when all is well.
 static String storageAlert(const StorageStats& s) {
   if (!s.ok) return "Storage error!";
+  if (storageLow(s)) return "Flash nearly full!";
+  uint32_t we = loggerState().writeErrors;
+  if (we) return String(we) + (we == 1 ? " point lost" : " points lost");
   return "";
 }
 

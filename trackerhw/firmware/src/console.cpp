@@ -78,7 +78,7 @@ static void status(Print& out) {
   out.printf("pwr: gauge=%s batt=%d %.3fV %.1f%% gaugeRate=%.2f measured=%.2f state=%u ext=%d usb=%d left=%.2fh (%s)\n",
                 p.gaugeName, p.batteryPresent, p.voltage, p.percent, p.gaugeRate, p.measuredRate, p.state, p.external,
                 p.usbHost, p.hoursLeft, p.estimateMeasured ? "measured" : "model");
-  out.printf("fs: ok=%d pending=%lu quarantined=%lu corrupt=%lu segs=%lu free=%luK/%luK\n", s.ok, (unsigned long)s.pending,
+  out.printf("fs: ok=%d low=%d pending=%lu quarantined=%lu corrupt=%lu segs=%lu free=%luK/%luK\n", s.ok, storageLow(s), (unsigned long)s.pending,
                 (unsigned long)s.quarantined, (unsigned long)s.corrupt, (unsigned long)s.segments, (unsigned long)s.freeKb,
                 (unsigned long)s.totalKb);
   out.printf("net: server='%s' paired=%d name='%s' wifi=%u sync running=%d msg='%s' fails=%u unpaired=%d tz='%s' off=%ld\n",

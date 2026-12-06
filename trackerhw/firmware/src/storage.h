@@ -47,6 +47,7 @@ bool storageFormat();                     // explicit user action: wipes and rem
 // segment, so a torn record can't misalign the ones after it.
 bool storageAppend(PointRec& r);
 StorageStats storageStats();
+bool storageLow(const StorageStats& s);   // < 5% of the flash free
 
 // Upload interface. storagePeek fills up to `max` records starting at the
 // cursor, skipping corrupt ones; it returns how many it filled and sets

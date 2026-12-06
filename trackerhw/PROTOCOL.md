@@ -129,7 +129,7 @@ encrypted, MITM-authenticated bond (passkey shown on the tracker).
 
 | UUID suffix | Props | Content |
 |---|---|---|
-| `0002` status | read, notify (every 2 s while connected) | JSON: `fw`, `batt{pct,v,state,hours,measured}`, `rec{user,phone_paused,handoff,lease_s,interval,adaptive,motion,recorded,missed}`, `gps{fix,sats,view,gps,bds,glo,hdop,acc,lat,lon,age,snr,asleep,duty,ver,aid}`, `store{pending,held,corrupt,free_kb}`, `sync{msg,running,last_ok,paired,auto}`, `boots`, `crashes`, `last_reset` |
+| `0002` status | read, notify (every 2 s while connected) | JSON: `fw`, `batt{pct,v,state,hours,measured}`, `rec{user,phone_paused,handoff,lease_s,interval,adaptive,motion,recorded,missed}`, `gps{fix,sats,view,gps,bds,glo,hdop,acc,lat,lon,age,snr,asleep,duty,ver,aid}`, `store{ok,low,werr,pending,held,corrupt,free_kb}` (`ok` false = the flash log didn't mount and nothing is recorded; `low` = under 5% free; `werr` = points that failed to write since boot), `sync{msg,running,last_ok,paired,auto}`, `boots`, `crashes`, `last_reset` |
 | `0003` settings | read, write, notify | JSON of console keys; write `{"key": value, ...}` (same keys and ranges as `set` on the serial console) |
 | `0004` command | write, notify | `{"cmd": "sync"\|"pause"\|"resume"\|"restart"\|"poweroff"\|"forget"}`, or `{"cmd":"lease","ttl":300,"t":<unix>}`; reply `{"ok","cmd","msg"}` |
 | `0005` console | write, notify | one console line; output in MTU-sized chunks, `0x04` ends it |
