@@ -1,6 +1,8 @@
 # Backup-server (HA standby) override for a small VPS (1 vCPU, 512 MB RAM).
 #
-#   sudo docker compose -f docker-compose.yml -f docker-compose.standby.yml up -d --build
+#   sudo docker compose -f docker-compose.yml -f docker-compose.standby.yml up -d
+#
+# (add --build if your docker-compose.yml builds from source).
 #
 # Set ROAMLY_HA_ROLE=standby in .env as well (this file sets it too, as a
 # safety net). Setup walkthrough: Admin Panel -> Backup server.
@@ -25,9 +27,12 @@ services:
               "-c", "max_connections=40"]
 
   web:
-    command: >
-      sh -c "python manage.py migrate --noinput &&
-             python manage.py collectstatic --noinput &&
-             gunicorn roamly.wsgi:application --bind 0.0.0.0:8000 --worker-class gthread --workers 1 --threads 4 --timeout 120 --graceful-timeout 30 --max-requests 10000 --max-requests-jitter 500"
+    # gunicorn at 1 process x 4 threads. The image's CMD, spelled out rather than
+    # left out, so this file also replaces the `command:` of a base compose file
+    # that still has one (with its 3 x 8 flags). The entrypoint still migrates
+    # first, because the command starts with gunicorn.
+    command: ["gunicorn", "--config", "/app/docker/gunicorn.conf.py", "roamly.wsgi:application"]
     environment:
       - ROAMLY_HA_ROLE=standby
+      - WEB_WORKERS=1
+      - WEB_THREADS=4

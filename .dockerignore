@@ -28,6 +28,19 @@ media/
 .idea/
 .vscode/
 *.log
+.claude/
+.codegraph/
+.ruff_cache/
+.pytest_cache/
+
+# A local development database. The image runs on PostGIS only, and a copied
+# db.sqlite3 would ship someone's data inside the image.
+*.sqlite3
+**/*.sqlite3
+
+# ESP32 firmware for the hardware tracker. Built and flashed separately; the
+# server only names the directory in comments and reads nothing from it.
+trackerhw/
 
 # Rust build output (the Docker build compiles roadmatch/ itself)
 roadmatch/target/

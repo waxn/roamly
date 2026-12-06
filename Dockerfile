@@ -49,9 +49,26 @@ RUN mkdir -p /app/staticfiles /app/media
 RUN python -m tracker.road_match_parity
 
 EXPOSE 8000
-# Kept in step with docker-compose.yml.example. gthread rather than the
-# default sync worker: 3 sync workers is 3 concurrent requests for the whole
-# app, and one slow streaming download takes a third of that.
-CMD ["gunicorn", "roamly.wsgi:application", "--bind", "0.0.0.0:8000", \
-     "--worker-class", "gthread", "--workers", "3", "--threads", "8", \
-     "--timeout", "120", "--graceful-timeout", "30"]
+
+# Docker runs on PostgreSQL + PostGIS only: with this set, settings.py refuses
+# to start without DATABASE_URL, and so does the entrypoint (with directions).
+# Set after the build steps above, none of which have a database to point at.
+ENV ROAMLY_IN_CONTAINER=1
+
+# Talks to gunicorn from inside the container, so the request comes from
+# loopback and HealthzMiddleware answers it before the Host check and the HTTPS
+# redirect: ALLOWED_HOSTS set to a real domain (400) or SSL_REDIRECT=True (301)
+# no longer make a healthy container read as unhealthy. Python rather than
+# curl, which the slim base image does not have. The start period covers the
+# migrations the entrypoint runs on the first start after an update.
+HEALTHCHECK --interval=30s --timeout=10s --start-period=120s --retries=3 \
+    CMD ["python", "-c", "import sys, urllib.request; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/healthz/', timeout=5).status == 200 else 1)"]
+
+# The entrypoint migrates and collects static files before gunicorn starts,
+# and passes any other command through untouched (docker/entrypoint.sh).
+# Run with sh rather than relying on the file's exec bit, which a checkout on
+# a filesystem without one (Windows) would lose.
+ENTRYPOINT ["/bin/sh", "/app/docker/entrypoint.sh"]
+# Worker class, counts and timeouts live in docker/gunicorn.conf.py
+# (WEB_WORKERS / WEB_THREADS size it).
+CMD ["gunicorn", "--config", "/app/docker/gunicorn.conf.py", "roamly.wsgi:application"]

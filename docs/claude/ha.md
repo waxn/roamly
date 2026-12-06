@@ -44,7 +44,7 @@ If anything fails before step 4, `control {undrain}` puts the standby back to `a
 
 **Admin API.** `GET`/`POST /api/site/ha/` returns status or saves settings. `POST /api/site/ha/action/` takes `test | bootstrap | sync | promote` (standby) or `check_dns | failback` (primary). Long actions run in a `db_thread` and log to `HANodeConfig.events`.
 
-**Standby sizing.** `docker-compose.standby.yml` is force-added past the `docker-compose.*.yml` ignore rule so a fresh clone has it. It sets gunicorn to 1×4, Postgres `shared_buffers=96MB` (plus small work_mem and connection limits), Redis `--maxmemory 32mb`, and `ROAMLY_HA_ROLE=standby`, and its header comment explains adding 2 GB of swap.
+**Standby sizing.** `docker-compose.standby.yml` is force-added past the `docker-compose.*.yml` ignore rule so a fresh clone has it. It sets gunicorn to 1×4 (`WEB_WORKERS=1`, `WEB_THREADS=4`, plus a `command:` that is the image's own gunicorn CMD, so it also replaces the `command:` of a base compose file that still has one), Postgres `shared_buffers=96MB` (plus small work_mem and connection limits), Redis `--maxmemory 32mb`, and `ROAMLY_HA_ROLE=standby`, and its header comment explains adding 2 GB of swap.
 
 **The standby's tunnel must route the public name.** After the CNAME flip, requests reach the standby's tunnel with `Host: example.com`, and cloudflared only serves the hostnames in its ingress. The dashboard won't add a hostname whose DNS record exists, so the guide uses a locally managed tunnel (`config.yml` ingress for both `example.com` and `backup.example.com`, with `route dns` only for the backup name).
 

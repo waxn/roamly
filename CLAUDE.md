@@ -16,7 +16,7 @@ This project uses [Semantic Versioning](https://semver.org/) via git tags (`v1.2
 | New feature, new model/field, new endpoint | minor (`1.x.0`) | `v1.3.0` |
 | Breaking change to backup format, API contract, or non-rollback migration | major (`x.0.0`) | `v2.0.0` |
 
-After finishing a set of changes, first set `__version__` in `roamly/__init__.py` to the new version (it is what the web footer shows, and it is not derived from the tag), commit that, then `git tag v1.2.3 && git push origin v1.2.3`.
+After finishing a set of changes, first set `__version__` in `roamly/__init__.py` to the new version (it is what the web footer shows, and it is not derived from the tag), move `CHANGELOG.md`'s `## [Unreleased]` entries under a `## [1.2.3] - YYYY-MM-DD` heading (Keep a Changelog; a breaking change goes under **Breaking** and gets a step in `docs/upgrading.md`), and, when the release starts a new minor or major line, bump the default image tag `waxn/roamly:${ROAMLY_VERSION:-X.Y}` in `docker-compose.yml.example` to that line (the publish workflow pushes `X.Y.Z` and `X.Y` tags; `latest` is the head of `main`). Commit that, then `git tag v1.2.3 && git push origin v1.2.3`.
 
 **Android releases (`mobile-vX.Y.Z`):** before tagging, bump `versionCode` (+1) and `versionName` (`X.Y.Z`) in `mobile/app/build.gradle.kts` (CI only names the APK from the tag, and Android and the in-app updater reject a build that is not newer), then write `mobile/changelog/X.Y.Z.md` — a short plain-language summary of what changed for the user (a `## heading` and `- bullets`). CI puts it at the top of the release body and appends the commit list; the in-app updater shows both (summary, then an expandable "All changes").
 
@@ -60,7 +60,7 @@ sudo docker compose exec web python manage.py shell
 
 ## Tests and CI
 
-`tracker/tests/` (pytest-django) needs PostGIS. Locally: `sudo docker compose exec web pytest` (dev requirements are not in the image). `.github/workflows/tests.yml` installs the GeoDjango libraries, starts `postgis/postgis:16-3.5` + Redis, runs `ruff check --select E9,F63,F7,F82` (syntax and undefined names only — `pyproject.toml`'s wider rule set still has ~140 existing findings) and `pytest --create-db`. `docker-publish.yml` calls it as a reusable workflow and **pushes no image unless it passes**.
+`tracker/tests/` (pytest-django) needs PostGIS. Dev requirements are not in the image, so `exec web pytest` fails. On a staging copy only (it creates a test database on that Postgres), with the stack up: `sudo docker compose run --rm --no-deps web sh -c "pip install -q -c constraints.txt -r requirements-dev.txt && python manage.py collectstatic --noinput -v 0 && pytest --create-db"` (the entrypoint only migrates before `gunicorn`, so this runs as given). Without Docker, see `TESTING.md`. `.github/workflows/tests.yml` installs the GeoDjango libraries, starts `postgis/postgis:16-3.5` + Redis, runs `ruff check --select E9,F63,F7,F82` (syntax and undefined names only — `pyproject.toml`'s wider rule set still has ~140 existing findings) and `pytest --create-db`. `docker-publish.yml` calls it as a reusable workflow and **pushes no image unless it passes**.
 
 ## Architecture
 

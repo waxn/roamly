@@ -1,3 +1,15 @@
+# Roamly: the web app, a PostGIS database and a Redis cache.
+#
+# From an empty folder:
+#
+#   curl -fsSL https://raw.githubusercontent.com/waxn/roamly/main/docker-compose.yml.example -o docker-compose.yml
+#   printf 'SECRET_KEY=%s\nPOSTGRES_PASSWORD=%s\n' "$(openssl rand -hex 32)" "$(openssl rand -hex 16)" > .env
+#   docker compose up -d
+#
+# Then open http://localhost:8001. Those two .env lines are all it needs; every
+# other setting is optional and explained in .env.example. Running from a
+# source checkout instead of the published image, a custom DNS, a database you
+# already run: see the README.
 services:
   redis:
     # Pinned to a minor line, not bare `8`: 8.10.x carries the fixes for the
@@ -30,9 +42,12 @@ services:
     environment:
       POSTGRES_DB: roamly
       POSTGRES_USER: roamly
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env (see .env.example)}
     volumes:
       - ./data/postgres:/var/lib/postgresql/data
+      # docker-init/ in the repository holds `CREATE EXTENSION postgis`. From an
+      # empty folder Docker creates it empty, which is fine too: Roamly creates
+      # the extension itself on its first migrate.
       - ./docker-init:/docker-entrypoint-initdb.d
     # Loopback only. The app reaches Postgres over the compose network as
     # db:5432 and needs no published port at all; this one exists for psql from
@@ -48,13 +63,11 @@ services:
       retries: 5
 
   web:
-    build:
-      context: .
-      # RUN steps use the host's network directly during build, so pip install
-      # resolves DNS the same way the host shell does — sidesteps whatever is
-      # blocking the container bridge network from reaching the `dns:` servers
-      # below (which only take effect once the container is actually running).
-      network: host
+    # A release line, not `latest` (which follows the main branch): a pull
+    # follows 1.0.x patch releases. ROAMLY_VERSION in .env pins an exact
+    # release (e.g. 1.0.2) or moves to a newer line. Read docs/upgrading.md
+    # before moving between lines.
+    image: waxn/roamly:${ROAMLY_VERSION:-1.0}
     container_name: roamly_web
     # Lets the container reach a service on this machine (a local model server)
     # as http://host.docker.internal:<port>. localhost inside the container is
@@ -66,54 +79,40 @@ services:
       redis:
         condition: service_started
       db:
-        # `db` has a healthcheck; without waiting on it, `manage.py migrate`
-        # below races Postgres startup on a cold boot.
+        # `db` has a healthcheck; without waiting on it, the migrations the
+        # image runs on start race Postgres on a cold boot.
         condition: service_healthy
-    dns:
-      - 1.1.1.1
-      - 8.8.8.8
-    command: >
-      sh -c "python manage.py migrate --noinput &&
-             python manage.py collectstatic --noinput &&
-             gunicorn roamly.wsgi:application --bind 0.0.0.0:8000 --worker-class gthread --workers 3 --threads 8 --timeout 120 --graceful-timeout 30 --max-requests 10000 --max-requests-jitter 500"
-    # Two deliberate choices here:
-    #
-    #   --max-requests was 500. All background work (geocoding, imports, POI
-    #   matching, visit detection, backup export, the schedulers) runs in daemon
-    #   threads started from apps.ready(), so recycling a worker kills whatever
-    #   it was doing MID-FLIGHT. A phone pushing every 30s plus a browser polling
-    #   a status endpoint reaches 500 requests in minutes, and job recovery only
-    #   fires when someone polls that job's status — so an unattended run just
-    #   died. 10000 keeps the leak protection the flag is for without shredding
-    #   jobs several times an hour.
-    #
-    #   --worker-class gthread. With the default sync worker, 3 workers meant 3
-    #   concurrent requests for the entire app, and a single blocking call took a
-    #   third of it: mobile_download_apk streams a ~40MB APK from GitHub with a
-    #   120s timeout, unauthenticated. Three of those and the site is down.
-    #
-    # Do NOT add --preload. apps.ready() would run in the master pre-fork,
-    # threads do not survive fork(), and each module's `_scheduler_thread` guard
-    # would then see a non-None object in the children and skip starting them —
-    # every background job would silently stop.
+    # No `command:`. The image's entrypoint applies migrations and collects
+    # static files, then starts gunicorn with docker/gunicorn.conf.py, sized by
+    # WEB_WORKERS x WEB_THREADS below. The image also carries the healthcheck
+    # (GET /healthz/ from inside the container).
     volumes:
       - ./staticfiles:/app/staticfiles
       - ./media:/app/media
-      - ./tracker/migrations:/app/tracker/migrations
+    # Published on 127.0.0.1 only: put a reverse proxy on this machine in front
+    # (it is what gives you HTTPS). Docker writes its own iptables rules ahead
+    # of ufw, so a port published on every interface is reachable from outside
+    # whatever the host firewall says. To use it straight from other machines
+    # on your LAN, set ROAMLY_BIND=0.0.0.0 in .env; note that with DEBUG off
+    # the sign-in cookie is Secure, which browsers only keep over HTTPS or on
+    # localhost.
     ports:
-      - "8001:8000"
-    healthcheck:
-      test: ["CMD-SHELL", "python -c \"import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/healthz/', timeout=5).status==200 else 1)\""]
-      interval: 30s
-      timeout: 10s
-      retries: 3
-      start_period: 60s
+      - "${ROAMLY_BIND:-127.0.0.1}:${ROAMLY_PORT:-8001}:8000"
     environment:
       - DEBUG=${DEBUG:-False}
-      - SECRET_KEY=${SECRET_KEY}
-      - DATABASE_URL=${DATABASE_URL}
+      - SECRET_KEY=${SECRET_KEY:?Set SECRET_KEY in .env (see .env.example)}
+      # Built from POSTGRES_PASSWORD for the db service above. Set DATABASE_URL
+      # only for a PostGIS server you run elsewhere (see .env.example).
+      - DATABASE_URL=${DATABASE_URL:-postgis://roamly:${POSTGRES_PASSWORD}@db:5432/roamly}
+      # Required for a real domain: its hostname here, and its https:// origin
+      # in CSRF_TRUSTED_ORIGINS.
       - ALLOWED_HOSTS=${ALLOWED_HOSTS:-localhost,127.0.0.1}
-      - CSRF_TRUSTED_ORIGINS=${CSRF_TRUSTED_ORIGINS:-http://localhost,http://127.0.0.1}
+      - CSRF_TRUSTED_ORIGINS=${CSRF_TRUSTED_ORIGINS:-http://localhost:${ROAMLY_PORT:-8001},http://127.0.0.1:${ROAMLY_PORT:-8001}}
+      # gunicorn processes and threads per process. 1 and 4 suit a 512 MB VPS.
+      - WEB_WORKERS=${WEB_WORKERS:-3}
+      - WEB_THREADS=${WEB_THREADS:-8}
+      # 1 starts gunicorn without running migrations and collectstatic first.
+      - ROAMLY_SKIP_MIGRATE=${ROAMLY_SKIP_MIGRATE:-}
       # How many reverse proxies sit in front of this container. Decides which
       # X-Forwarded-For entry is trusted as the client IP, which is what every
       # auth rate limit keys on. See .env.example.
@@ -137,7 +136,7 @@ services:
       - LEGAL_OPERATOR_NAME=${LEGAL_OPERATOR_NAME:-}
       - LEGAL_GOVERNING_LAW=${LEGAL_GOVERNING_LAW:-}
       # Optional email/SMTP — leave EMAIL_HOST blank to disable all email features.
-      - SITE_URL=${SITE_URL:-http://localhost:8001}
+      - SITE_URL=${SITE_URL:-http://localhost:${ROAMLY_PORT:-8001}}
       - EMAIL_HOST=${EMAIL_HOST:-}
       - EMAIL_PORT=${EMAIL_PORT:-587}
       - EMAIL_HOST_USER=${EMAIL_HOST_USER:-}

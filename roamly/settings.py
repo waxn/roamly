@@ -26,8 +26,18 @@ if not SECRET_KEY:
             '  python -c "import secrets; print(secrets.token_urlsafe(64))"'
         )
 
-ALLOWED_HOSTS = os.environ.get('ALLOWED_HOSTS', 'localhost,127.0.0.1').split(',')
-CSRF_TRUSTED_ORIGINS = os.environ.get('CSRF_TRUSTED_ORIGINS', 'http://localhost,http://127.0.0.1').split(',')
+
+def _env_list(name, default):
+    """A comma-separated env var as a list, tolerating spaces and empty items.
+
+    `ALLOWED_HOSTS=example.com, www.example.com` used to yield ' www.example.com',
+    which matches no Host header, so the site answered 400 on that name.
+    """
+    return [item.strip() for item in os.environ.get(name, default).split(',') if item.strip()]
+
+
+ALLOWED_HOSTS = _env_list('ALLOWED_HOSTS', 'localhost,127.0.0.1')
+CSRF_TRUSTED_ORIGINS = _env_list('CSRF_TRUSTED_ORIGINS', 'http://localhost,http://127.0.0.1')
 
 INSTALLED_APPS = [
     'django.contrib.admin',
@@ -42,11 +52,25 @@ INSTALLED_APPS = [
 
 # Add GeoDjango when using PostGIS
 DATABASE_URL = os.environ.get('DATABASE_URL')
+# SQLite is for development only. In the Docker image (which sets
+# ROAMLY_IN_CONTAINER) its file would live in the container's writable layer and
+# be deleted with the container on the next update, so refuse to start instead.
+# The entrypoint checks this first with fuller directions; this catches the
+# image run with its entrypoint overridden.
+if not DATABASE_URL and os.environ.get('ROAMLY_IN_CONTAINER') == '1':
+    from django.core.exceptions import ImproperlyConfigured
+    raise ImproperlyConfigured(
+        'DATABASE_URL must point at PostgreSQL + PostGIS in the Docker image; '
+        'SQLite is for local development only. See docs/upgrading.md.'
+    )
 if DATABASE_URL:
     INSTALLED_APPS.insert(-1, 'django.contrib.gis')
     INSTALLED_APPS.insert(-1, 'django.contrib.postgres')
 
 MIDDLEWARE = [
+    # First: answers the container's own GET /healthz/ (loopback only) before
+    # the Host check and the HTTPS redirect can refuse it.
+    'tracker.healthz_middleware.HealthzMiddleware',
     'django.middleware.security.SecurityMiddleware',
     'django.middleware.gzip.GZipMiddleware',
     'whitenoise.middleware.WhiteNoiseMiddleware',
@@ -158,7 +182,8 @@ else:
 # the client wrote, which is exactly what defeats every rate limit in the app.
 TRUSTED_PROXY_COUNT = int(os.environ.get('TRUSTED_PROXY_COUNT', '1'))
 
-SITE_URL = os.environ.get('SITE_URL', 'http://localhost:8000')
+# Default matches the port docker-compose.yml.example publishes.
+SITE_URL = os.environ.get('SITE_URL', 'http://localhost:8001')
 
 # ── Legal pages: hosted service vs. self-hosted ─────────────────────────────
 # /terms/ and /privacy/ come in two editions. The default is the SELF-HOSTED
@@ -270,6 +295,10 @@ if not DEBUG:
         SECURE_HSTS_SECONDS > 0
         and os.environ.get('HSTS_PRELOAD', 'False').lower() in ('true', '1'))
     SECURE_SSL_REDIRECT = os.environ.get('SSL_REDIRECT', 'False').lower() in ('true', '1')
+    # An external monitor probing /healthz/ over plain http gets the answer,
+    # not a redirect (the container's own check is answered before this
+    # middleware runs; see tracker/healthz_middleware.py).
+    SECURE_REDIRECT_EXEMPT = [r'^healthz/$']
 
 # Allow the server to make outbound requests to private/LAN addresses. OFF by
 # default: without it, any account could point its AI base URL at
