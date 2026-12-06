@@ -1260,14 +1260,15 @@ function confirmSubwayGap(k) {
 function dismissSubwayGap(k) {
     const g = subwayGaps.find(x => gapKey(x) === k);
     if (!g) return;
-    fetch('/api/subway/gaps/dismiss/', {
-        method: 'POST', headers: { 'X-CSRFToken': CSRF, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ start_id: g.start_id, end_id: g.end_id }),
-    }).then(r => r.json()).then(() => {
+    // Drop the row only once the server has recorded the dismissal.
+    roamlyFetch('/api/subway/gaps/dismiss/', {
+        method: 'POST', json: { start_id: g.start_id, end_id: g.end_id },
+        errorMessage: "Couldn't dismiss the gap",
+    }).then(() => {
         subwayGaps = subwayGaps.filter(x => gapKey(x) !== k);
         if (selGapKey === k) { selGapKey = null; clearSubwayMap(); }
         renderSubwayGaps();
-    });
+    }).catch(() => {});
 }
 
 function loadSubwayFills() {
