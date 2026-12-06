@@ -43,7 +43,9 @@ struct StorageStats {
 bool storageBegin();
 bool storageOk();
 bool storageFormat();                     // explicit user action: wipes and remounts
-bool storageAppend(PointRec& r);          // fills crc
+// Fills crc. A short or failed write returns false and moves appends to a new
+// segment, so a torn record can't misalign the ones after it.
+bool storageAppend(PointRec& r);
 StorageStats storageStats();
 
 // Upload interface. storagePeek fills up to `max` records starting at the
