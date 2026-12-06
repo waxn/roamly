@@ -14,6 +14,7 @@ import threading
 import time
 import uuid
 import zipfile
+import contextvars
 import urllib.parse
 import urllib.request
 
@@ -8877,19 +8878,15 @@ _RESTORE_MAX_JSON_BYTES = 2 * 1024 * 1024 * 1024    # 2 GiB of backup.json
 def _restore_media_dest(name):
     """Where a `media/...` zip entry may be written, or None to skip it.
 
-    Three checks, each blocking a different attack:
+    Two checks, each blocking a different attack:
 
     * **Extension allow-list.** Without it a `media/x.html` entry lands in
       MEDIA_ROOT and comes back as HTML on this origin — the same stored-XSS
       hole as a spoofed video upload, reached through the restore instead.
     * **Zip-slip.** The normalized, resolved path must stay inside MEDIA_ROOT.
-    * **No overwriting.** Entry paths are absolute *within* MEDIA_ROOT (the
-      restored DB rows reference them verbatim, so they cannot be re-rooted per
-      user), which means a crafted archive could otherwise clobber another
-      account's profile picture or adventure cover. Refusing to replace an
-      existing file closes that without breaking anything: the disaster-recovery
-      case writes into an empty MEDIA_ROOT, and a name that is already present
-      is uuid4-derived, so it is already the same file.
+
+    Whether an existing file may be replaced is _RestoreMedia.claim's call: it
+    refuses any name another row already references.
     """
     rel = name[len('media/'):]
     if not rel or os.path.splitext(rel)[1].lower() not in _RESTORE_MEDIA_EXTS:
@@ -8901,9 +8898,45 @@ def _restore_media_dest(name):
     dest = os.path.realpath(os.path.join(root, norm))
     if not (dest == root or dest.startswith(root + os.sep)):
         return None
-    if os.path.exists(dest):
-        return None
     return dest
+
+
+class _RestoreMedia:
+    """The media names one restore may put on its rows, and so must extract.
+
+    A name in a backup used to be accepted whenever it had the right folder and
+    shape, so a hand-made archive could point its own row at another account's
+    file, which a later "remove cover" then deleted. A name is now accepted only
+    when this archive carries the file itself, and either nothing is at that
+    path yet or what is there belongs to no row (a leftover from an earlier,
+    interrupted restore, which this one replaces). Only accepted names are
+    extracted: an archive cannot drop files that no restored row points at.
+    """
+
+    def __init__(self, entries=()):
+        self.entries = {}
+        for zi in entries:
+            self.entries.setdefault(zi.filename[len('media/'):], zi)
+        self.accepted = {}   # name -> ZipInfo
+
+    def claim(self, name):
+        if name in self.accepted:
+            return True
+        zi = self.entries.get(name)
+        if zi is None:
+            return False
+        dest = _restore_media_dest(zi.filename)
+        if dest is None:
+            return False
+        from .media_cleanup import name_referenced
+        if os.path.exists(dest) and name_referenced(name):
+            return False
+        self.accepted[name] = zi
+        return True
+
+
+# The running restore's _RestoreMedia (None outside a restore: accept nothing).
+_restore_media_ctx = contextvars.ContextVar('roamly_restore_media', default=None)
 
 
 # Characters Django's own storage ever produces in a saved name
@@ -8922,7 +8955,8 @@ def _restored_media(model, field_name, name):
     next export. A name must therefore sit under that field's own upload_to
     folder, with no '..' segment, only storage-safe characters (a quote in a
     name also became script in templates that build onclick handlers from
-    photo URLs) and an extension the media restore itself would accept.
+    photo URLs) and an extension the media restore itself would accept, and
+    the archive must carry the file (see _RestoreMedia).
     """
     if not name or not isinstance(name, str) or len(name) > 255:
         return ''
@@ -8932,6 +8966,9 @@ def _restored_media(model, field_name, name):
     if '..' in name.split('/') or '//' in name:
         return ''
     if os.path.splitext(name)[1].lower() not in _RESTORE_MEDIA_EXTS:
+        return ''
+    media = _restore_media_ctx.get()
+    if media is None or not media.claim(name):
         return ''
     return name
 
@@ -9249,6 +9286,8 @@ def restore_backup(request):
     cell_lo = loc_end + w_other * unit_pct
     cell_hi = cell_lo + n_cell * unit_pct
 
+    restore_media = _RestoreMedia(media_entries)
+    media_token = _restore_media_ctx.set(restore_media)
     try:
         with transaction.atomic():
             progress.stage('Restoring devices', 0, 0)
@@ -10144,7 +10183,7 @@ def restore_backup(request):
                         # only the exact shape resize_photo writes: anything else
                         # could point this flight at another account's media.
                         img = row.get('boarding_pass_image') or ''
-                        if _BOARDING_PASS_PATH_RE.match(img):
+                        if _BOARDING_PASS_PATH_RE.match(img) and _restored_media(Flight, 'boarding_pass_image', img):
                             flight.boarding_pass_image.name = img
                         # Track link (v23+), resolved through this restore's own
                         # devices so it can only ever point at the user's points.
@@ -10221,17 +10260,22 @@ def restore_backup(request):
     except Exception as e:
         logger.error(f"Backup restore failed: {e}")
         return JsonResponse({'error': f'Restore failed: {e}'}, status=500)
+    finally:
+        _restore_media_ctx.reset(media_token)
 
     # Media files (only present in the current .zip format). Extracted after
     # the DB transaction commits, at the same relative paths the just-restored
     # rows reference (Adventure.cover_image.name etc.), so the ImageField/
     # FileField values already written above resolve on disk without any
-    # further linking. Guards against zip-slip: an entry whose normalized path
-    # would land outside MEDIA_ROOT is skipped rather than followed.
-    if zf and media_entries:
-        progress.stage('Restoring media', data_end, 100, len(media_entries), 'files')
+    # further linking. Only the entries a restored row claimed are written
+    # (see _RestoreMedia); _restore_media_dest guards against zip-slip.
+    claimed_entries = list(restore_media.accepted.values())
+    if zf and not claimed_entries:
+        zf.close()
+    if zf and claimed_entries:
+        progress.stage('Restoring media', data_end, 100, len(claimed_entries), 'files')
         try:
-            for media_i, zi in enumerate(media_entries, 1):
+            for media_i, zi in enumerate(claimed_entries, 1):
                 progress.tick(media_i)
                 # A wildly compressible entry is a zip bomb, not a photo.
                 if zi.compress_size and zi.file_size / zi.compress_size > _RESTORE_MAX_RATIO:
