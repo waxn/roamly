@@ -58,6 +58,9 @@ if DATABASE_URL:
     INSTALLED_APPS.insert(-1, 'django.contrib.postgres')
 
 MIDDLEWARE = [
+    # First: answers the container's own GET /healthz/ (loopback only) before
+    # the Host check and the HTTPS redirect can refuse it.
+    'tracker.healthz_middleware.HealthzMiddleware',
     'django.middleware.security.SecurityMiddleware',
     'django.middleware.gzip.GZipMiddleware',
     'whitenoise.middleware.WhiteNoiseMiddleware',
@@ -281,6 +284,10 @@ if not DEBUG:
         SECURE_HSTS_SECONDS > 0
         and os.environ.get('HSTS_PRELOAD', 'False').lower() in ('true', '1'))
     SECURE_SSL_REDIRECT = os.environ.get('SSL_REDIRECT', 'False').lower() in ('true', '1')
+    # An external monitor probing /healthz/ over plain http gets the answer,
+    # not a redirect (the container's own check is answered before this
+    # middleware runs; see tracker/healthz_middleware.py).
+    SECURE_REDIRECT_EXEMPT = [r'^healthz/$']
 
 # Allow the server to make outbound requests to private/LAN addresses. OFF by
 # default: without it, any account could point its AI base URL at
