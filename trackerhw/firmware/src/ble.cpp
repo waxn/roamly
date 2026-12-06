@@ -108,7 +108,7 @@ static String statusJson() {
   sj["corrupt"] = st.corrupt;
   sj["free_kb"] = st.freeKb;
   JsonObject yj = d["sync"].to<JsonObject>();
-  yj["msg"] = sy.msg;
+  yj["msg"] = syncMessage();
   yj["running"] = (bool)sy.running;
   yj["last_ok"] = sy.lastOkUnix;
   yj["paired"] = isPaired();
@@ -323,7 +323,7 @@ static void runCommand(const String& text) {
     reply(true, "lease", bleHandoffPaused() ? "phone records" : "tracker records");
   } else if (cmd == "sync") {
     bool ok = netStartSync(true);
-    reply(ok, "sync", ok ? "started" : syncStatus().msg);
+    reply(ok, "sync", ok ? "started" : syncMessage());
   } else if (cmd == "pause" || cmd == "resume") {
     cfg.recording = cmd == "resume";
     settingsSave();

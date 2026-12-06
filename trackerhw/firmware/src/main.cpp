@@ -167,6 +167,7 @@ void loop() {
   powerPoll();
   consolePoll();
   netPortalPoll();
+  netApplyResults();
   loggerTick();
   gpsPoll();
   uiPoll();

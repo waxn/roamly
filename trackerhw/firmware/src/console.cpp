@@ -86,7 +86,7 @@ static void status(Print& out) {
   out.printf("pair: %s %s\n", ps == PAIR_RUNNING ? "running" : ps == PAIR_OK ? "ok" : ps == PAIR_FAIL ? "failed" : "idle",
              pairMessage());
   out.printf("net: server='%s' paired=%d name='%s' wifi=%u sync running=%d msg='%s' fails=%u unpaired=%d tz='%s' off=%ld\n",
-                cfg.server, isPaired(), cfg.deviceName, cfg.wifiCount, sy.running, sy.msg, sy.fails, sy.unpaired,
+                cfg.server, isPaired(), cfg.deviceName, cfg.wifiCount, sy.running, syncMessage(), sy.fails, sy.unpaired,
                 cfg.tzPosix, (long)cfg.tzOffsetS);
 }
 
@@ -206,7 +206,7 @@ void consoleExec(String cmd, Print& out) {
     else out.println("ble pair | ble forget");
   } else if (head == "sync") {
     if (syncStatus().running) { out.println("a sync is already running; see 'status'"); return; }
-    if (!netStartSync(true)) { out.printf("can't: %s\n", syncStatus().msg); return; }
+    if (!netStartSync(true)) { out.printf("can't: %s\n", syncMessage()); return; }
     out.println("sync started; 'status' shows progress (net: ... msg=)");
   } else if (head == "dump") storageDump(Serial, arg.length() ? arg.toInt() : 50);
   else if (head == "trace") {

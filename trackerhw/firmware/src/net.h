@@ -11,7 +11,6 @@ struct SyncStatus {
   bool     lastOk = false;
   uint8_t  fails = 0;                // consecutive failed runs (drives backoff)
   bool     unpaired = false;         // server said 401: key revoked
-  char     msg[64] = "never";
   int      rssi = 0;
 };
 
@@ -21,7 +20,11 @@ void netBegin();
 const char* hwId();                  // 12 upper-hex chars (Wi-Fi MAC)
 bool netStartSync(bool manual);      // false if one is already running / impossible
 SyncStatus& syncStatus();
+const char* syncMessage();           // last sync message (main loop: a copy taken under a lock)
 bool netCanSync(char* why, size_t n);
+// Applies what a network task brought back (API key, time zone, name, clock)
+// on the main loop, which owns cfg, NVS and the TZ environment. Call often.
+void netApplyResults();
 
 void netStartPair(const char* code);
 PairState pairState();

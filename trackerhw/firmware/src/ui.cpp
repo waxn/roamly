@@ -412,7 +412,7 @@ static void drawStatusSync() {
   String alert = storageAlert(s);
   if (alert.length()) { txt(6, y, alert, C_BAD); y += 18; }
   if (s.quarantined) { snprintf(b, sizeof b, "%lu refused by server (kept)", (unsigned long)s.quarantined); txt(6, y, b, C_BAD); y += 18; }
-  String last = String("Last: ") + sy.msg;
+  String last = String("Last: ") + syncMessage();
   if (sy.lastOkUnix && clockValid()) last += ", ok " + agoShort(time(nullptr) - sy.lastOkUnix) + " ago";
   txt(6, y, last, sy.lastOk || !sy.lastAttemptMs ? C_TEXT : C_WARN); y += 18;
   txt(6, y, isPaired() ? String("As ") + (cfg.deviceName[0] ? cfg.deviceName : "tracker") : String("Not paired"),
@@ -713,7 +713,7 @@ static void onMenuSelect() {
   switch (menuSel) {
     case M_SYNC:
       if (netStartSync(true)) showToast("Sync started");
-      else showToast(syncStatus().running ? "Already syncing" : syncStatus().msg);
+      else showToast(syncStatus().running ? "Already syncing" : syncMessage());
       enterScreen(SCR_STATUS);
       statusPage = 3;
       break;
