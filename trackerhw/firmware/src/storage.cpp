@@ -205,12 +205,9 @@ static void normalise() {
   }
 }
 
-static uint32_t peekCorrupt = 0;   // corrupt slots in the last peek, counted on commit
-
-int storagePeek(PointRec* out, int max, int& consumed) {
+int storagePeek(PointRec* out, int max, int& consumed, uint16_t* slotEnd) {
   Lock l;
   consumed = 0;
-  peekCorrupt = 0;
   if (!mounted) return 0;
   normalise();
   // A batch may span segments: every reboot starts a fresh one, and a tracker
@@ -231,8 +228,10 @@ int storagePeek(PointRec* out, int max, int& consumed) {
         // past an unread slot would retire it unsent.
         if (f.read((uint8_t*)&r, sizeof r) != sizeof r) { shortRead = true; break; }
         consumed++;
-        if (recValid(r)) out[filled++] = r;
-        else peekCorrupt++;
+        if (recValid(r)) {
+          if (slotEnd) slotEnd[filled] = (uint16_t)consumed;
+          out[filled++] = r;
+        }
       }
     }
     f.close();
@@ -240,7 +239,7 @@ int storagePeek(PointRec* out, int max, int& consumed) {
   return filled;
 }
 
-bool storageCommit(int consumed, const PointRec* rejected, int nRejected) {
+bool storageCommit(int consumed, int valid, const PointRec* rejected, int nRejected) {
   Lock l;
   if (!mounted) return false;
   if (nRejected > 0) {
@@ -254,8 +253,7 @@ bool storageCommit(int consumed, const PointRec* rejected, int nRejected) {
     if (w != want) return false;
     quarantineCount += nRejected;
   }
-  corruptCount += peekCorrupt;
-  peekCorrupt = 0;
+  if (consumed > valid) corruptCount += consumed - valid;
   // Walk the cursor forward over `consumed` slots, retiring each segment it
   // passes — the same path storagePeek read them along.
   uint32_t left = consumed;

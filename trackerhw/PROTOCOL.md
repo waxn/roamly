@@ -82,11 +82,18 @@ Response:
 * **Idempotent.** If the response is lost and the tracker re-sends, the rows
   are already there: `Location.unique_together = (device, lat, lon, timestamp)`
   makes the insert a no-op and the read-back confirms them again.
-* **All-or-nothing per batch.** The tracker requires every `seq` it sent to come
-  back in `confirmed` ∪ `rejected`. Anything missing → retry (×3), then abort the
-  sync with everything still on flash.
+* **Only an accounted-for prefix leaves flash.** The log is retired strictly in
+  order, so the tracker walks the batch until the first `seq` that is in
+  neither `confirmed` nor `rejected`, commits everything before it, and sends
+  again from there. A batch whose *first* point is unaccounted is retried (×3),
+  then the sync stops with everything still on flash.
+* **One bad point can't block the queue forever.** If the same point is the
+  unaccounted head of the queue in 3 sync runs in a row (runs that got a valid
+  reply; a network or server error doesn't count), it is moved to
+  `/quarantine.bin` (kept, like a rejected point) and the points behind it flow.
+  The count lives in RAM, so a reboot starts it over.
 * **The cursor moves only after that check.** `/p/cursor` (segment id + offset)
-  is written after the batch is accounted for; whole segment files are deleted
+  is written after the prefix is accounted for; whole segment files are deleted
   only once fully behind the cursor.
 * **Rejections are kept.** Only impossible data is rejected (`bad_coords`,
   `bad_time` — before 2020 or more than a day in the future, `missing_field`),

@@ -172,8 +172,22 @@ static void startNetTask(TaskFunction_t fn, const char* name) {
 // ── Sync task ───────────────────────────────────────────────────────────────
 static PointRec batchBuf[UPLOAD_BATCH];
 static PointRec rejBuf[UPLOAD_BATCH];
+static uint16_t slotEnd[UPLOAD_BATCH];
 
-static bool uploadBatch(int n, uint32_t batchId, int& nRej, bool& fatal) {
+// A point the server keeps leaving unaccounted for (neither confirmed nor
+// rejected) would otherwise hold back everything recorded after it, forever.
+// After STUCK_SYNCS sync runs that each ended on it, it is moved to the
+// quarantine file (kept on flash, like a refused point) and the queue moves on.
+static constexpr uint8_t STUCK_SYNCS = 3;
+static uint32_t stuckSeq = 0;
+static uint8_t stuckRuns = 0;
+
+// Sends batchBuf[0..n). On a usable reply, `accounted` is how many points from
+// the start of the batch the server confirmed or rejected without a gap (only
+// that prefix can leave flash: the log is retired in order), and the rejected
+// ones among them are in rejBuf[0..nRej). Returns false if the request itself
+// failed.
+static bool uploadBatch(int n, uint32_t batchId, int& accounted, int& nRej, bool& fatal) {
   JsonDocument doc;
   doc["batch_id"] = batchId;
   statusJson(doc["status"].to<JsonObject>());
@@ -201,6 +215,7 @@ static bool uploadBatch(int n, uint32_t batchId, int& nRej, bool& fatal) {
   String resp;
   int code = request("POST", "/api/hw/upload/", body, resp, true);
   nRej = 0;
+  accounted = 0;
   if (code == 401) { ss.unpaired = true; fatal = true; setMsg("unpaired by server"); return false; }
   if (code != 200) { setMsg("upload HTTP %d", code); return false; }
   JsonDocument rd;
@@ -209,7 +224,6 @@ static bool uploadBatch(int n, uint32_t batchId, int& nRej, bool& fatal) {
   // Every point we sent must come back as confirmed or rejected. Anything
   // else means the server can't vouch for it, and it stays on flash.
   JsonArray conf = rd["confirmed"], rej = rd["rejected"];
-  int accounted = 0;
   for (int i = 0; i < n; i++) {
     uint32_t seq = batchBuf[i].seq;
     bool ok = false;
@@ -220,9 +234,10 @@ static bool uploadBatch(int n, uint32_t batchId, int& nRej, bool& fatal) {
         rejBuf[nRej++] = batchBuf[i]; ok = true; break;
       }
     }
-    if (ok) accounted++;
+    if (!ok) break;   // the first gap ends what can be committed
+    accounted++;
   }
-  if (accounted != n) { setMsg("server confirmed %d/%d", accounted, n); return false; }
+  if (accounted != n) setMsg("server confirmed %d/%d", accounted, n);
   return true;
 }
 
@@ -250,27 +265,46 @@ static void syncTask(void*) {
     bool sentAny = false;
     for (;;) {
       int consumed = 0;
-      int n = storagePeek(batchBuf, UPLOAD_BATCH, consumed);
+      int n = storagePeek(batchBuf, UPLOAD_BATCH, consumed, slotEnd);
       if (consumed == 0) break;
-      if (n == 0) { storageCommit(consumed, nullptr, 0); continue; }   // only corrupt records
-      bool done = false, fatal = false;
-      int nRej = 0;
-      for (int attempt = 0; attempt < 3 && !done && !fatal; attempt++) {
-        setMsg("uploading %lu/%lu", (unsigned long)ss.sent, (unsigned long)ss.total);
-        done = uploadBatch(n, batchId, nRej, fatal);
-        if (!done && !fatal) delay(1500 * (attempt + 1));
+      if (n == 0) {   // only corrupt records
+        if (!storageCommit(consumed, 0, nullptr, 0)) { setMsg("flash commit failed"); failed = true; break; }
+        continue;
       }
-      if (!done) { failed = true; break; }
-      if (!storageCommit(consumed, rejBuf, nRej)) { setMsg("flash commit failed"); failed = true; break; }
-      ss.sent += n;
-      sentAny = true;
+      bool fatal = false, replied = false;
+      int accounted = 0, nRej = 0;
+      for (int attempt = 0; attempt < 3 && !fatal; attempt++) {
+        setMsg("uploading %lu/%lu", (unsigned long)ss.sent, (unsigned long)ss.total);
+        replied = uploadBatch(n, batchId, accounted, nRej, fatal);
+        // Any progress is committed below and the rest re-sent from there;
+        // only a batch whose very first point is unaccounted is retried as is.
+        if (replied && accounted > 0) break;
+        if (!fatal && attempt < 2) delay(1500 * (attempt + 1));
+      }
       batchId++;
+      if (fatal || !replied) { failed = true; break; }   // a network or server fault, not this point
+      if (accounted == 0) {
+        uint32_t seq = batchBuf[0].seq;
+        if (seq == stuckSeq) stuckRuns++;
+        else { stuckSeq = seq; stuckRuns = 1; }
+        if (stuckRuns < STUCK_SYNCS) { failed = true; break; }
+        // Set it aside (kept in /quarantine.bin) so the points behind it flow.
+        Serial.printf("[sync] seq %lu unaccounted in %u syncs: quarantined\n", (unsigned long)seq, STUCK_SYNCS);
+        if (!storageCommit(slotEnd[0], 1, &batchBuf[0], 1)) { setMsg("flash commit failed"); failed = true; break; }
+        stuckSeq = 0;
+        stuckRuns = 0;
+        continue;
+      }
+      // Commit only the accounted-for prefix; the rest is read again next.
+      if (!storageCommit(slotEnd[accounted - 1], accounted, rejBuf, nRej)) { setMsg("flash commit failed"); failed = true; break; }
+      ss.sent += accounted;
+      sentAny = true;
     }
     if (failed) break;
     if (!sentAny) {
       // Nothing to send: still report status so Settings shows the battery.
-      int nRej; bool fatal = false;
-      uploadBatch(0, batchId, nRej, fatal);
+      int accounted, nRej; bool fatal = false;
+      uploadBatch(0, batchId, accounted, nRej, fatal);
     }
     ok = true;
     setMsg(ss.sent ? "uploaded %lu" : "up to date", (unsigned long)ss.sent);

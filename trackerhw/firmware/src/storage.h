@@ -50,10 +50,13 @@ StorageStats storageStats();
 
 // Upload interface. storagePeek fills up to `max` records starting at the
 // cursor, skipping corrupt ones; it returns how many it filled and sets
-// `consumed` to how many *slots* that covered (corrupt ones included), which is
-// what storageCommit advances by.
-int  storagePeek(PointRec* out, int max, int& consumed);
-bool storageCommit(int consumed, const PointRec* rejected, int nRejected);
+// `consumed` to how many *slots* that covered (corrupt ones included).
+// slotEnd[i], when given, is the slot count up to and including out[i], so a
+// prefix of the batch can be committed on its own.
+int  storagePeek(PointRec* out, int max, int& consumed, uint16_t* slotEnd = nullptr);
+// Retires `consumed` slots, of which `valid` held records (the rest were
+// corrupt and are counted as such); `rejected` go to /quarantine.bin first.
+bool storageCommit(int consumed, int valid, const PointRec* rejected, int nRejected);
 
 bool storageEraseAll();
 bool storageClearQuarantine();
