@@ -890,7 +890,7 @@
     document.getElementById('tbl-cancel').onclick = () => { form.hidden = true; };
     form.addEventListener('submit', async (e) => {
         e.preventDefault();
-        const r = await fetch('/api/tripblog/', {method: 'POST', credentials: 'same-origin',
+        const r = await roamlyRawFetch('/api/tripblog/', {method: 'POST', credentials: 'same-origin',
             headers: {'Content-Type': 'application/json', 'X-CSRFToken': '{{ csrf_token }}'},
             body: JSON.stringify({name: form.name.value, start_date: form.start_date.value, end_date: form.end_date.value || null,
                 share_location: form.share_location.checked, featured: true})});
@@ -1309,13 +1309,13 @@ function openSettings(){
 function closeSettings(){ document.getElementById('settings-modal-overlay').classList.remove('active'); }
 
 function settingsTogglePublic(){
-    fetch(`/api/trips/${currentTripId}/toggle-public/`,{method:'POST',headers:{'X-CSRFToken':csrfToken}}).then(r=>r.json()).then(data=>{
+    roamlyFetch(`/api/trips/${currentTripId}/toggle-public/`,{method:'POST',errorMessage:"Couldn't change sharing"}).then(data=>{
         if(currentTripData)Object.assign(currentTripData,{is_public:data.is_public,public_slug:data.public_slug});
         renderSharingOptions(currentTripData);
         const btn=document.getElementById('settings-public-btn'),la=document.getElementById('settings-link-area');
         if(data.is_public){btn.textContent='make private';btn.classList.remove('btn-outline');btn.classList.add('btn-primary');la.style.display='';document.getElementById('settings-slug-input').value=data.public_slug||'';}
         else{btn.textContent='make public';btn.classList.add('btn-outline');btn.classList.remove('btn-primary');la.style.display='none';}
-    });
+    }).catch(()=>{});
 }
 
 async function saveAllSettings(){
@@ -1327,8 +1327,8 @@ async function saveAllSettings(){
     const slug=document.getElementById('settings-slug-input').value.trim();
     if(slug)body.public_slug=slug;
     body.access_pin=document.getElementById('settings-pin-input').value.trim();
-    fetch(`/api/trips/${currentTripId}/update/`,{method:'POST',headers:{'Content-Type':'application/json','X-CSRFToken':csrfToken},body:JSON.stringify(body)})
-    .then(r=>r.json()).then(data=>{if(data.error){roamlyAlert(data.error);return;}closeSettings();loadTripDetail(currentTripId);});
+    roamlyFetch(`/api/trips/${currentTripId}/update/`,{method:'POST',json:body,errorMessage:"Couldn't save the settings"})
+    .then(data=>{if(data.error){roamlyAlert(data.error);return;}closeSettings();loadTripDetail(currentTripId);}).catch(()=>{});
 }
 
 function copyShareLinkSettings(){
@@ -1374,19 +1374,19 @@ function cancelPlaceForm(){
 
 function savePlace(lat,lng){
     const name=document.getElementById('pf-name').value.trim()||'Pin';
-    fetch(`/api/trips/${currentTripId}/places/create/`,{method:'POST',headers:{'Content-Type':'application/json','X-CSRFToken':csrfToken},body:JSON.stringify({name,latitude:lat,longitude:lng,radius:100,notes:''})})
-    .then(r=>r.json()).then(data=>{if(data.status==='ok'){cancelPlaceForm();loadTripDetail(currentTripId);}else roamlyAlert(data.error||'Error creating place');});
+    roamlyFetch(`/api/trips/${currentTripId}/places/create/`,{method:'POST',json:{name,latitude:lat,longitude:lng,radius:100,notes:''},errorMessage:"Couldn't create the place"})
+    .then(data=>{if(data.status==='ok'){cancelPlaceForm();loadTripDetail(currentTripId);}else roamlyAlert(data.error||'Error creating place');}).catch(()=>{});
 }
 
 async function deletePlace(placeId){
     if(!await roamlyConfirm('Delete this place?', {danger:true}))return;
-    fetch(`/api/trips/${currentTripId}/places/${placeId}/delete/`,{method:'POST',headers:{'X-CSRFToken':csrfToken}}).then(()=>loadTripDetail(currentTripId));
+    roamlyFetch(`/api/trips/${currentTripId}/places/${placeId}/delete/`,{method:'POST',errorMessage:"Couldn't delete the place"}).then(()=>loadTripDetail(currentTripId)).catch(()=>{});
 }
 
 // ─── Timeline ─────────────────────────────────────────────────
 
 function loadTimeline(id,page){
-    fetch(`/api/trips/${id}/timeline/?page=${page}`).then(r=>r.json()).then(data=>{
+    roamlyFetch(`/api/trips/${id}/timeline/?page=${page}`,{errorMessage:"Couldn't load the timeline"}).then(data=>{
         timelineHasMore=data.has_more;
         document.getElementById('timeline-load-more').style.display=data.has_more?'block':'none';
         if(page===1){
@@ -1406,7 +1406,7 @@ function loadTimeline(id,page){
         const html=data.events.map(ev=>ev.type==='milestone'?renderMilestoneInline(ev):renderPostCard(ev)).join('');
         if(page===1)document.getElementById('timeline-list').innerHTML=html;
         else document.getElementById('timeline-list').insertAdjacentHTML('beforeend',html);
-    });
+    }).catch(()=>{});
 }
 
 function loadMoreTimeline(){timelinePage++;loadTimeline(currentTripId,timelinePage);}
@@ -1436,9 +1436,9 @@ function renderPostCard(ev){
 async function deleteBlurb(blurbId){
     if(!await roamlyConfirm('Delete this post?', {danger:true}))return;
     closePost();
-    fetch(`/api/trips/${currentTripId}/blurbs/${blurbId}/delete/`,{method:'POST',headers:{'X-CSRFToken':csrfToken}}).then(()=>{timelinePage=1;loadTimeline(currentTripId,1);});
+    roamlyFetch(`/api/trips/${currentTripId}/blurbs/${blurbId}/delete/`,{method:'POST',errorMessage:"Couldn't delete the post"}).then(()=>{timelinePage=1;loadTimeline(currentTripId,1);}).catch(()=>{});
 }
-async function deleteMilestone(msId){if(!await roamlyConfirm('Delete this milestone?', {danger:true}))return;fetch(`/api/trips/${currentTripId}/milestones/${msId}/delete/`,{method:'POST',headers:{'X-CSRFToken':csrfToken}}).then(()=>{timelinePage=1;loadTimeline(currentTripId,1);});}
+async function deleteMilestone(msId){if(!await roamlyConfirm('Delete this milestone?', {danger:true}))return;roamlyFetch(`/api/trips/${currentTripId}/milestones/${msId}/delete/`,{method:'POST',errorMessage:"Couldn't delete the milestone"}).then(()=>{timelinePage=1;loadTimeline(currentTripId,1);}).catch(()=>{});}
 
 // ─── Post view modal ──────────────────────────────────────────
 
@@ -1476,28 +1476,28 @@ function closePost(){
 function loadPostComments(blurbId){
     const list=document.getElementById('post-comments-list');
     if(!list)return;
-    fetch(`/api/trips/${currentTripId}/blurbs/${blurbId}/comments/`).then(r=>r.json()).then(data=>{
+    roamlyFetch(`/api/trips/${currentTripId}/blurbs/${blurbId}/comments/`,{toast:false}).then(data=>{
         if(!list)return;
         list.innerHTML=data.comments.map(c=>{const d=c.can_delete?`<button style="background:none;border:none;color:var(--danger);cursor:pointer;font-size:0.7rem;padding:0 2px;" onclick="deletePostComment(${c.id})">&times;</button>`:'';return `<div class="comment-item"><span class="comment-author">${escHtml(c.author)}</span><span class="comment-text">${escHtml(c.text)}</span>${d}</div>`;}).join('')||'<div style="font-size:0.75rem;color:var(--text-muted);padding:2px 0;">no comments yet</div>';
-    });
+    }).catch(()=>{list.textContent="Couldn't load the comments.";});
 }
 
 function submitPostComment(blurbId){
     const input=document.getElementById('post-comment-input');
     const text=input.value.trim();if(!text)return;
-    fetch(`/api/trips/${currentTripId}/blurbs/${blurbId}/comments/create/`,{method:'POST',headers:{'Content-Type':'application/json','X-CSRFToken':csrfToken},body:JSON.stringify({text})}).then(()=>{
+    roamlyFetch(`/api/trips/${currentTripId}/blurbs/${blurbId}/comments/create/`,{method:'POST',json:{text},errorMessage:"Couldn't post the comment"}).then(()=>{
         input.value='';loadPostComments(blurbId);
         if(timelineEventsMap[blurbId]){
             timelineEventsMap[blurbId].comment_count=(timelineEventsMap[blurbId].comment_count||0)+1;
             const card=document.getElementById(`post-card-${blurbId}`);
             if(card)card.outerHTML=renderPostCard(timelineEventsMap[blurbId]);
         }
-    });
+    }).catch(()=>{});   // the typed comment stays in the box
 }
 
 async function deletePostComment(commentId){
     if(!await roamlyConfirm('Delete comment?', {danger:true}))return;
-    fetch(`/api/trips/${currentTripId}/comments/${commentId}/delete/`,{method:'POST',headers:{'X-CSRFToken':csrfToken}}).then(()=>{if(currentPostId)loadPostComments(currentPostId);});
+    roamlyFetch(`/api/trips/${currentTripId}/comments/${commentId}/delete/`,{method:'POST',errorMessage:"Couldn't delete the comment"}).then(()=>{if(currentPostId)loadPostComments(currentPostId);}).catch(()=>{});
 }
 
 // ─── Panel side toggle ────────────────────────────────────────
@@ -1565,8 +1565,8 @@ function toggleMilestoneForm(){const f=document.getElementById('milestone-form')
 
 async function saveMilestone(){
     const title=document.getElementById('ms-title').value.trim();if(!title){await roamlyAlert('Title required');return;}
-    fetch(`/api/trips/${currentTripId}/milestones/create/`,{method:'POST',headers:{'Content-Type':'application/json','X-CSRFToken':csrfToken},body:JSON.stringify({title,emoji:document.getElementById('ms-emoji').value||'🏁',description:document.getElementById('ms-desc').value,date:document.getElementById('ms-date').value})})
-    .then(r=>r.json()).then(data=>{if(data.status==='ok'){toggleMilestoneForm();document.getElementById('ms-title').value='';document.getElementById('ms-desc').value='';timelinePage=1;loadTimeline(currentTripId,1);}});
+    roamlyFetch(`/api/trips/${currentTripId}/milestones/create/`,{method:'POST',json:{title,emoji:document.getElementById('ms-emoji').value||'🏁',description:document.getElementById('ms-desc').value,date:document.getElementById('ms-date').value},errorMessage:"Couldn't save the milestone"})
+    .then(data=>{if(data.status==='ok'){toggleMilestoneForm();document.getElementById('ms-title').value='';document.getElementById('ms-desc').value='';timelinePage=1;loadTimeline(currentTripId,1);}else roamlyAlert(data.error||"Couldn't save the milestone");}).catch(()=>{});
 }
 
 // ─── Blurb compose (modal) ────────────────────────────────────
@@ -1655,13 +1655,13 @@ function submitBlurb(){
     if(composeLocation){formData.append('latitude',composeLocation.lat);formData.append('longitude',composeLocation.lng);formData.append('location_name',document.getElementById('compose-location-display').textContent);}
     const pi=document.getElementById('compose-photos');
     if(pi)Array.from(pi.files).slice(0,5).forEach(f=>formData.append('photos',f));
-    fetch(`/api/trips/${currentTripId}/blurbs/create/`,{method:'POST',headers:{'X-CSRFToken':csrfToken},body:formData}).then(r=>r.json()).then(data=>{
+    roamlyFetch(`/api/trips/${currentTripId}/blurbs/create/`,{method:'POST',body:formData,toast:false}).then(data=>{
         if(data.status==='ok'){
             closePost();
             clearComposeLocation();
             timelinePage=1;loadTimeline(currentTripId,1);
         }else roamlyAlert(data.error||'Error posting');
-    });
+    }).catch(e=>roamlyAlert("Couldn't post: "+e.message));
 }
 
 // ─── Members ──────────────────────────────────────────────────
@@ -1678,9 +1678,9 @@ function renderMembers(members){
 }
 
 function addMember(){const input=document.getElementById('add-member-input'),username=input.value.trim();if(!username)return;const e=document.getElementById('add-member-error');e.textContent='';fetch(`/api/trips/${currentTripId}/members/add/`,{method:'POST',headers:{'Content-Type':'application/json','X-CSRFToken':csrfToken},body:JSON.stringify({username})}).then(r=>r.json()).then(data=>{if(data.status==='ok'){input.value='';loadTripDetail(currentTripId);window.roamlyToast('Invitation sent — they join from their own account.',{type:'success'});}else e.textContent=data.error||'Error';}).catch(()=>{e.textContent='Could not send the invitation.';});}
-async function removeMember(userId){if(!await roamlyConfirm('Remove this member?', {danger:true}))return;fetch(`/api/trips/${currentTripId}/members/${userId}/remove/`,{method:'POST',headers:{'X-CSRFToken':csrfToken}}).then(()=>loadTripDetail(currentTripId));}
+async function removeMember(userId){if(!await roamlyConfirm('Remove this member?', {danger:true}))return;roamlyFetch(`/api/trips/${currentTripId}/members/${userId}/remove/`,{method:'POST',errorMessage:"Couldn't remove the member"}).then(()=>loadTripDetail(currentTripId)).catch(()=>{});}
 
-async function uploadAdventurePhotos(input){const files=Array.from(input.files).slice(0,10);if(!files.length)return;document.getElementById('adv-photos-grid').innerHTML='<span class="adv-no-photos">uploading...</span>';const fd=new FormData();fd.append('text','📷');files.forEach(f=>fd.append('photos',f));await fetch(`/api/trips/${currentTripId}/blurbs/create/`,{method:'POST',headers:{'X-CSRFToken':csrfToken},body:fd});input.value='';timelinePage=1;loadTimeline(currentTripId,1);}
+async function uploadAdventurePhotos(input){const files=Array.from(input.files).slice(0,10);if(!files.length)return;document.getElementById('adv-photos-grid').innerHTML='<span class="adv-no-photos">uploading...</span>';const fd=new FormData();fd.append('text','📷');files.forEach(f=>fd.append('photos',f));try{await roamlyFetch(`/api/trips/${currentTripId}/blurbs/create/`,{method:'POST',body:fd,errorMessage:"Couldn't upload the photos"});}catch(e){}input.value='';timelinePage=1;loadTimeline(currentTripId,1);}
 
 // ─── Sharing ──────────────────────────────────────────────────
 
@@ -1690,10 +1690,10 @@ function renderSharingOptions(data){
     else{cr.style.display='none';if(data.is_public){ml.style.display='';document.getElementById('share-link-input').value=`${window.location.origin}/adventure/${data.public_slug}/`;}else ml.style.display='none';}
 }
 
-function togglePublic(){fetch(`/api/trips/${currentTripId}/toggle-public/`,{method:'POST',headers:{'X-CSRFToken':csrfToken}}).then(r=>r.json()).then(data=>{currentTripData=Object.assign(currentTripData||{},{is_public:data.is_public,public_slug:data.public_slug});renderSharingOptions(currentTripData);});}
+function togglePublic(){roamlyFetch(`/api/trips/${currentTripId}/toggle-public/`,{method:'POST',errorMessage:"Couldn't change sharing"}).then(data=>{currentTripData=Object.assign(currentTripData||{},{is_public:data.is_public,public_slug:data.public_slug});renderSharingOptions(currentTripData);}).catch(()=>{});}
 
 let slugSaveTimeout=null;
-function saveSlug(value){clearTimeout(slugSaveTimeout);const slug=value.trim();if(!slug||slug===(currentTripData&&currentTripData.public_slug))return;slugSaveTimeout=setTimeout(()=>{fetch(`/api/trips/${currentTripId}/update/`,{method:'POST',headers:{'Content-Type':'application/json','X-CSRFToken':csrfToken},body:JSON.stringify({public_slug:slug})}).then(r=>r.json()).then(data=>{if(data.error){roamlyAlert(data.error);document.getElementById('share-slug-input').value=currentTripData.public_slug||'';}else{currentTripData.public_slug=data.public_slug;flashShareSaved();}});},600);}
+function saveSlug(value){clearTimeout(slugSaveTimeout);const slug=value.trim();if(!slug||slug===(currentTripData&&currentTripData.public_slug))return;slugSaveTimeout=setTimeout(()=>{roamlyFetch(`/api/trips/${currentTripId}/update/`,{method:'POST',json:{public_slug:slug},toast:false}).then(data=>{currentTripData.public_slug=data.public_slug;flashShareSaved();}).catch(e=>{roamlyAlert(e.message);document.getElementById('share-slug-input').value=currentTripData.public_slug||'';});},600);}
 
 let pinSaveTimeout=null;
 function savePin(value){clearTimeout(pinSaveTimeout);const pin=value.trim();if(pin===(currentTripData&&currentTripData.access_pin))return;pinSaveTimeout=setTimeout(()=>{roamlyFetch(`/api/trips/${currentTripId}/update/`,{method:'POST',json:{access_pin:pin},errorMessage:"Couldn't save the PIN"}).then(()=>{if(currentTripData)currentTripData.access_pin=pin;flashShareSaved();}).catch(()=>{});},600);}
@@ -1707,10 +1707,10 @@ function switchVisitsTab(tab,btn){btn.parentElement.querySelectorAll('button').f
 
 function loadVisits(){
     if(visitsLoaded)return;visitsLoaded=true;
-    fetch(`/api/trips/${currentTripId}/visits/`).then(r=>r.json()).then(data=>{
+    roamlyFetch(`/api/trips/${currentTripId}/visits/`,{errorMessage:"Couldn't load the visits"}).then(data=>{
         document.getElementById('visits-countries-body').innerHTML=data.countries.map(c=>`<tr><td>${escHtml(c.country)}</td><td>${c.city_count}</td><td>${formatDuration(c.time_spent)}</td></tr>`).join('')||'<tr><td colspan="3" style="color:var(--text-muted)">no data</td></tr>';
         document.getElementById('visits-cities-body').innerHTML=data.cities.map(c=>`<tr><td>${escHtml(c.city)}</td><td>${escHtml(c.country)}</td><td>${formatDuration(c.time_spent)}</td></tr>`).join('')||'<tr><td colspan="3" style="color:var(--text-muted)">no data</td></tr>';
-    });
+    }).catch(()=>{visitsLoaded=false;});
 }
 
 function formatDuration(s){if(!s)return'-';if(s<60)return`${s}s`;const d=Math.floor(s/86400),h=Math.floor((s%86400)/3600),m=Math.floor((s%3600)/60);if(d>0)return`${d}d ${h}h`;if(h>0)return`${h}h ${m}m`;return`${m}m`;}
@@ -1725,7 +1725,7 @@ function setMapStyle(btn){
 
 // ─── Delete & tabs ────────────────────────────────────────────
 
-async function deleteTripFromDetail(){if(!await roamlyConfirm('Delete this adventure? This cannot be undone.', {danger:true}))return;closeSettings();fetch(`/api/trips/${currentTripId}/delete/`,{method:'POST',headers:{'X-CSRFToken':csrfToken}}).then(()=>closeTrip());}
+async function deleteTripFromDetail(){if(!await roamlyConfirm('Delete this adventure? This cannot be undone.', {danger:true}))return;closeSettings();roamlyFetch(`/api/trips/${currentTripId}/delete/`,{method:'POST',errorMessage:"Couldn't delete the adventure"}).then(()=>closeTrip()).catch(()=>{});}
 
 function switchAdvTab(tab,btn){
     document.querySelectorAll('.adv-tab').forEach(b=>b.classList.remove('active'));btn.classList.add('active');
