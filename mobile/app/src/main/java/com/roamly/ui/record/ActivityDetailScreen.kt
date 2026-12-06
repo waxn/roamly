@@ -76,6 +76,10 @@ data class ActivityDetailState(
     val error: String? = null,
     /** Showing the phone's own figures for a save the server has not scored yet. */
     val pending: Boolean = false,
+    /** That save stopped (see [com.roamly.data.activity.PendingActivity.failed]): why, for the Retry note. */
+    val saveError: String? = null,
+    /** Stopped checking for the server's copy; pull to refresh looks again. */
+    val pendingStalled: Boolean = false,
 )
 
 /** Bumped when an activity is edited or restored, so open screens reload it. */
@@ -105,14 +109,19 @@ class ActivityDetailViewModel @Inject constructor(
      * once, then wait for the server's copy and switch to it when it is scored.
      */
     fun loadPending(clientId: String) {
-        if (pendingClient == clientId) return
+        if (pendingClient == clientId && pendingJob?.isActive == true) return
         pendingClient = clientId
+        pendingJob?.cancel()
         pendingStore.get(clientId)?.let { _state.value = fromPending(it) }
         pendingJob = viewModelScope.launch {
-            var round = 0
-            while (true) {
+            // Every 3 s for about five minutes: long enough for a normal save to be
+            // scored, short of polling forever behind a save that is waiting for a
+            // connection. Pull to refresh starts another round.
+            for (round in 0 until PENDING_POLL_LIMIT) {
                 val p = pendingStore.get(clientId)
-                if (p != null && _state.value.activity == null) _state.value = fromPending(p)
+                if (p != null && (_state.value.activity == null || _state.value.pending)) _state.value = fromPending(p)
+                // A failed save waits for Retry; there is nothing to poll for.
+                if (p?.failed == true) return@launch
                 // The worker records the id when the envelope is accepted; failing
                 // that (an older save, a cleared cache) look for it in the list.
                 val sid = p?.serverId ?: if (round % 3 == 0) runCatching {
@@ -127,9 +136,29 @@ class ActivityDetailViewModel @Inject constructor(
                         return@launch
                     }
                 }
-                round++
                 kotlinx.coroutines.delay(3_000L)
             }
+            _state.update { it.copy(pendingStalled = true) }
+        }
+    }
+
+    /** Queue a stopped save again; the screen goes back to "Saving". */
+    fun retrySave(context: android.content.Context) {
+        val clientId = pendingClient ?: return
+        val p = pendingStore.get(clientId) ?: return
+        viewModelScope.launch {
+            com.roamly.tracking.ActivityCoordinator.retrySave(context, pendingStore, p)
+            loadPending(clientId)
+        }
+    }
+
+    /** Give up on a stopped save: the recorded track is deleted from the phone. */
+    fun discardSave(context: android.content.Context, onDone: () -> Unit) {
+        val clientId = pendingClient ?: return
+        pendingJob?.cancel()
+        viewModelScope.launch {
+            com.roamly.tracking.ActivityCoordinator.discardSave(context, pendingStore, clientId)
+            onDone()
         }
     }
 
@@ -147,6 +176,7 @@ class ActivityDetailViewModel @Inject constructor(
             segments = p.segments.map { seg -> seg.map { GeoPoint(it[0], it[1]) } }.filter { it.size >= 2 },
             loading = false,
             pending = true,
+            saveError = if (p.failed) p.error ?: "The upload stopped." else null,
         )
     }
 
@@ -197,6 +227,8 @@ class ActivityDetailViewModel @Inject constructor(
     /** Pull-to-refresh: fetch again, keeping what is on screen meanwhile. */
     fun reload(id: Int) {
         if (pendingJob?.isActive == true) return
+        // A pending save the poll gave up on: look again rather than doing nothing.
+        if (loadedId <= 0) { pendingClient?.let { _state.update { s -> s.copy(pendingStalled = false) }; loadPending(it) }; return }
         val target = if (loadedId > 0) loadedId else id
         if (target <= 0) return
         if (_state.value.activity == null && _state.value.segments.isEmpty()) _state.value = ActivityDetailState()
@@ -212,6 +244,8 @@ class ActivityDetailViewModel @Inject constructor(
         }
     }
 }
+
+private const val PENDING_POLL_LIMIT = 100
 
 @Composable
 fun ActivityDetailScreen(
@@ -256,9 +290,32 @@ Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(hori
                     }
                 }
             }
-            if (state.pending) {
+            if (state.pending && state.saveError != null) {
+                val context = androidx.compose.ui.platform.LocalContext.current
+                var confirmDiscard by remember { mutableStateOf(false) }
                 Panel(Modifier.fillMaxWidth(), padding = PaddingValues(horizontal = 16.dp, vertical = 12.dp)) {
-                    Text("Saving. These are the phone's figures; the cleaned-up ones replace them as soon as the upload is processed.",
+                    Text("Not saved", style = MaterialTheme.typography.titleSmall, color = c.danger)
+                    Text("${state.saveError} The recorded track is safe on this phone.",
+                        style = MaterialTheme.typography.bodySmall, color = c.textMuted)
+                    Spacer(Modifier.height(10.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        com.roamly.ui.kit.AtlasButton("Retry", { viewModel.retrySave(context) }, compact = true)
+                        com.roamly.ui.kit.AtlasButton("Discard", { confirmDiscard = true }, kind = com.roamly.ui.kit.ButtonKind.Ghost, compact = true)
+                    }
+                }
+                if (confirmDiscard) AtlasDialog(
+                    title = "Discard this recording?",
+                    onDismiss = { confirmDiscard = false },
+                    confirmText = "Discard",
+                    onConfirm = { confirmDiscard = false; viewModel.discardSave(context, onBack) },
+                    destructive = true,
+                    body = { Text("Its recorded track is deleted from this phone and can't be uploaded later.") },
+                )
+            } else if (state.pending) {
+                Panel(Modifier.fillMaxWidth(), padding = PaddingValues(horizontal = 16.dp, vertical = 12.dp)) {
+                    Text(
+                        if (state.pendingStalled) "Still uploading. It may be waiting for a connection; pull down to check again."
+                        else "Saving. These are the phone's figures; the cleaned-up ones replace them as soon as the upload is processed.",
                         style = MaterialTheme.typography.bodySmall, color = c.textMuted)
                 }
             }

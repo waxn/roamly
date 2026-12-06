@@ -23,6 +23,8 @@ class RoamlyApp : Application(), Configuration.Provider {
 
     @Inject lateinit var workerFactory: HiltWorkerFactory
     @Inject lateinit var prefs: UserPreferences
+    // Lazy: the store reads its file when built, which must not happen on the main thread.
+    @Inject lateinit var pendingActivities: dagger.Lazy<com.roamly.data.activity.PendingActivityStore>
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     override val workManagerConfiguration: Configuration
@@ -47,6 +49,14 @@ class RoamlyApp : Application(), Configuration.Provider {
             // Re-arm the evening note reminder: an app update or a force-stop
             // drops pending alarms, and this is the one place that always runs.
             QuickNoteReminder.scheduleFromPrefs(this@RoamlyApp, prefs)
+            // Recorded rides whose save is gone (pruned, cancelled, or killed between
+            // Stop and enqueue in an older build) get queued again.
+            runCatching {
+                com.roamly.tracking.ActivityRecovery.sweep(
+                    this@RoamlyApp, prefs, com.roamly.tracking.TrackingDatabase.getInstance(this@RoamlyApp),
+                    pendingActivities.get(),
+                )
+            }.onFailure { android.util.Log.w("RoamlyApp", "Activity recovery sweep failed", it) }
         }
     }
 

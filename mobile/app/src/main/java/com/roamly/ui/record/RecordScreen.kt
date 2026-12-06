@@ -302,7 +302,8 @@ private fun PendingCard(p: com.roamly.data.activity.PendingActivity, is24: Boole
                 String.format(Locale.US, "%.1f %s · %s", Units.dist(p.distanceM / 1000.0), Units.distUnit, formatDuration(p.movingMs)),
                 style = MaterialTheme.typography.labelLarge, color = c.text, maxLines = 1,
             )
-            Text("Saving…", style = MaterialTheme.typography.labelSmall, color = c.textMuted, maxLines = 1)
+            if (p.failed) Text("Not saved · tap to retry", style = MaterialTheme.typography.labelSmall, color = c.danger, maxLines = 1)
+            else Text("Saving…", style = MaterialTheme.typography.labelSmall, color = c.textMuted, maxLines = 1)
         }
     }
 }

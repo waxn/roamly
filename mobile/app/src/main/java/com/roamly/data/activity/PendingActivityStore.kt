@@ -22,8 +22,10 @@ import javax.inject.Singleton
  * when they land ([serverId] is filled in by the worker the moment the envelope is
  * accepted).
  *
- * Persisted in the per-account [DiskCache] (wiped at sign-out). It is only a
- * display hint: the recording itself is in Room until it uploads.
+ * Persisted in the per-account [DiskCache] (wiped at sign-out). The recording
+ * itself is in Room until it uploads; this entry also carries what the save
+ * worker needs to be queued again ([pauses]), because WorkManager forgets a
+ * failed job's input, and the [failed] state the list shows with Retry.
  */
 data class PendingActivity(
     val clientId: String,
@@ -38,6 +40,11 @@ data class PendingActivity(
     val segments: List<List<List<Double>>> = emptyList(),
     val serverId: Int? = null,
     val savedAtMs: Long = System.currentTimeMillis(),
+    /** The session's finished pauses, [com.roamly.data.prefs.encodePauses] format. */
+    val pauses: String? = null,
+    /** The save stopped and will not go on by itself: the user retries or discards. */
+    val failed: Boolean = false,
+    val error: String? = null,
 )
 
 @Singleton
@@ -48,7 +55,7 @@ class PendingActivityStore @Inject constructor(private val disk: DiskCache) {
 
     private fun load(): List<PendingActivity> =
         runCatching { disk.get<List<PendingActivity>>(KEY, type) }.getOrNull().orEmpty()
-            .filter { System.currentTimeMillis() - it.savedAtMs < MAX_AGE_MS }
+            .filter { keep(it, System.currentTimeMillis()) }
 
     private fun save(list: List<PendingActivity>) { disk.put(KEY, list) }
 
@@ -62,6 +69,25 @@ class PendingActivityStore @Inject constructor(private val disk: DiskCache) {
     fun setServerId(clientId: String, id: Int) {
         _items.update { list ->
             list.map { if (it.clientId == clientId && it.serverId != id) it.copy(serverId = id) else it }.also(::save)
+        }
+    }
+
+    /**
+     * The save worker gave up: keep the card, say why, and offer Retry. [fallback]
+     * stands in when there is no entry (a ride stopped by the service's safety
+     * valve, or recovered from orphaned rows), so a failure is never invisible.
+     */
+    fun markFailed(clientId: String, error: String, fallback: () -> PendingActivity) {
+        _items.update { list ->
+            val cur = list.firstOrNull { it.clientId == clientId } ?: fallback()
+            (listOf(cur.copy(failed = true, error = error)) + list.filter { it.clientId != clientId }).also(::save)
+        }
+    }
+
+    /** Retry: back to "Saving…" until the worker says otherwise. */
+    fun clearFailed(clientId: String) {
+        _items.update { list ->
+            list.map { if (it.clientId == clientId) it.copy(failed = false, error = null) else it }.also(::save)
         }
     }
 
@@ -84,9 +110,18 @@ class PendingActivityStore @Inject constructor(private val disk: DiskCache) {
         _items.update { list -> list.filter { it.clientId !in done }.also(::save) }
     }
 
-    private companion object {
+    internal companion object {
         const val KEY = "pending_activities"
-        /** A save still pending after a week is stuck; the list stops advertising it. */
+        /** How long a card lingers once the server has the envelope but the list never
+         *  showed it scored (it may have scrolled past the newest page). */
         const val MAX_AGE_MS = 7L * 24 * 3600 * 1000
+
+        /**
+         * Only a card the server already has may age out. One it never received is
+         * a ride that exists nowhere else, so it stays until it is sent or the
+         * user discards it; a failed one stays until the user acts on it.
+         */
+        fun keep(p: PendingActivity, nowMs: Long): Boolean =
+            p.serverId == null || p.failed || nowMs - p.savedAtMs < MAX_AGE_MS
     }
 }
