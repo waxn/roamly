@@ -7049,7 +7049,10 @@ def _trip_detail_inner(request, trip_id):
         "is_creator": is_creator,
         "is_public": bool(trip.public_slug),
         "public_slug": trip.public_slug,
-        "access_pin": trip.access_pin,
+        # The PIN is stored hashed, so the form gets a placeholder that a
+        # save sends back unchanged (see _ADVENTURE_PIN_PLACEHOLDER).
+        "access_pin": _ADVENTURE_PIN_PLACEHOLDER if trip.access_pin else '',
+        "has_pin": bool(trip.access_pin),
         "invite_token": trip.invite_token,
         "invite_url": request.build_absolute_uri(f"/adventure/join/{trip.invite_token}/") if trip.invite_token else None,
         "members": members,
@@ -7130,8 +7133,12 @@ def update_trip(request, trip_id):
             else:
                 return JsonResponse({"error": "That link is already taken"}, status=400)
     if 'access_pin' in data:
-        raw_pin = (data['access_pin'] or '').strip()
-        trip.access_pin = raw_pin[:20]
+        raw_pin = data['access_pin']
+        if raw_pin is not None and not isinstance(raw_pin, str):
+            return JsonResponse({"error": "access_pin must be a string"}, status=400)
+        raw_pin = (raw_pin or '').strip()
+        if raw_pin != _ADVENTURE_PIN_PLACEHOLDER:
+            _set_adventure_pin(trip, raw_pin[:20])
     trip.save()
     resp = {"status": "ok", "public_slug": trip.public_slug}
     if ignored:
@@ -8091,12 +8098,49 @@ def trip_visits_api(request, trip_id):
 # Public Trip API (no auth required)
 # ---------------------------------------------------------------------------
 
+# What the adventure payload shows in place of a set PIN. The settings forms
+# echo the field back on every save, so update_trip reads this value as "keep
+# the current PIN". Bullets, which nobody types as a PIN, within maxlength 20.
+_ADVENTURE_PIN_PLACEHOLDER = '\u2022' * 6
+
+
+def _set_adventure_pin(trip, raw_pin):
+    """Store a new public-page PIN (blank removes it), hashed. A new hash also
+    changes _adventure_pin_marker, so every browser unlocked with the old PIN
+    has to enter the new one."""
+    from django.contrib.auth.hashers import make_password
+    trip.access_pin = make_password(raw_pin) if raw_pin else ''
+
+
+def _adventure_pin_marker(trip):
+    """What an unlocked session remembers: derived from the stored hash, so a
+    PIN change (new salt, new hash) revokes every earlier unlock."""
+    return hashlib.sha256(f"advpin:{trip.id}:{trip.access_pin}".encode()).hexdigest()[:24]
+
+
+def _adventure_pin_matches(trip, submitted):
+    from django.contrib.auth.hashers import check_password, identify_hasher
+    try:
+        identify_hasher(trip.access_pin)
+    except ValueError:
+        # Not migrated yet (0127 hashes every plain PIN). Compare as bytes:
+        # compare_digest on str raises for non-ASCII input.
+        return secrets.compare_digest(submitted.encode(), trip.access_pin.encode())
+    return check_password(submitted, trip.access_pin)
+
+
 def _check_public_pin(request, trip):
     """Return True if the request may access this public adventure."""
     if not trip.access_pin:
         return True
     session_key = f'adv_pin_ok_{trip.public_slug}'
-    return request.session.get(session_key) is True
+    return request.session.get(session_key) == _adventure_pin_marker(trip)
+
+
+# Wrong-PIN lockout, as for location share links: per IP, and across every IP
+# for one adventure so a botnet cannot spread a 4-digit search over addresses.
+_ADV_PIN_FAIL_IP = (5, 900)
+_ADV_PIN_FAIL_ALL = (30, 3600)
 
 
 @csrf_exempt
@@ -8107,16 +8151,31 @@ def trip_verify_pin(request, slug):
         return JsonResponse({"status": "ok"})
     try:
         data = json.loads(request.body)
-    except json.JSONDecodeError:
+    except (json.JSONDecodeError, UnicodeDecodeError):
         return JsonResponse({"error": "Invalid JSON"}, status=400)
-    # Unauthenticated and unthrottled, this was a 4-digit secret anyone could
-    # walk in seconds. compare_digest keeps the check off the timing channel.
+    if not isinstance(data, dict):
+        return JsonResponse({"error": "Invalid JSON"}, status=400)
+    # Unauthenticated, so throttled per IP on every attempt and locked out on
+    # repeated failures per IP and per adventure across all IPs.
     if _rate_limited(request, f'advpin:{slug}', 5, 900):
         return JsonResponse({"error": "Too many attempts. Try again later."}, status=429)
+    ip_key = f"advpinfail:{trip.id}:{_client_ip(request)}"
+    all_key = f"advpinfail_all:{trip.id}"
+    if ((cache.get(ip_key) or 0) >= _ADV_PIN_FAIL_IP[0]
+            or (cache.get(all_key) or 0) >= _ADV_PIN_FAIL_ALL[0]):
+        return JsonResponse({"error": "Too many wrong PINs. Try again in a while."}, status=429)
     submitted = str(data.get('pin', '')).strip()
-    if secrets.compare_digest(submitted, trip.access_pin):
-        request.session[f'adv_pin_ok_{slug}'] = True
+    if submitted and _adventure_pin_matches(trip, submitted):
+        request.session[f'adv_pin_ok_{slug}'] = _adventure_pin_marker(trip)
         return JsonResponse({"status": "ok"})
+    for key, ttl in ((ip_key, _ADV_PIN_FAIL_IP[1]), (all_key, _ADV_PIN_FAIL_ALL[1])):
+        try:
+            cache.add(key, 0, ttl)
+            cache.incr(key)
+        except ValueError:
+            cache.set(key, 1, ttl)
+        except Exception:
+            pass
     return JsonResponse({"error": "Incorrect PIN"}, status=403)
 
 
@@ -8522,7 +8581,7 @@ def _write_backup_json(user, f, progress=None):
     loc_total += hidden_qs.count()
 
     report('Collecting devices')
-    meta = {'version': 28, 'exported_at': timezone.now().isoformat(), 'username': user.username}
+    meta = {'version': 29, 'exported_at': timezone.now().isoformat(), 'username': user.username}
     devices = [{'device_id': d.device_id, 'name': d.name}
                for d in Device.objects.filter(user=user)]
     # The single backup builder: the scheduled S3 backup calls this too, so the
@@ -9201,6 +9260,19 @@ def _restore_bulk(model, rows, **kwargs):
     return failed
 
 
+def _restored_adventure_pin(value):
+    """A backup's adventure PIN as stored: format 29+ carries the hash, older
+    formats the plain PIN, which is hashed here."""
+    if not value or not isinstance(value, str):
+        return ''
+    from django.contrib.auth.hashers import identify_hasher, make_password
+    try:
+        identify_hasher(value)
+        return value[:128]
+    except ValueError:
+        return make_password(value.strip()[:20]) if value.strip() else ''
+
+
 def _restore_created_at(obj, record):
     """Put back a row's original creation time (auto_now_add ignores it on create)."""
     when = _parse_timestamp(record.get('created_at'))
@@ -9568,7 +9640,7 @@ def restore_backup(request):
                             defaults={
                                 'description': a.get('description', ''),
                                 'subtitle': a.get('subtitle', ''),
-                                'access_pin': a.get('access_pin', ''),
+                                'access_pin': _restored_adventure_pin(a.get('access_pin')),
                                 'end_time': end,
                                 'creator': creator,
                                 'public_slug': a.get('public_slug') or None,

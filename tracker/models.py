@@ -324,7 +324,9 @@ class Adventure(models.Model):
     start_time = models.DateTimeField()
     end_time = models.DateTimeField()
     public_slug = models.SlugField(max_length=64, unique=True, null=True, blank=True)
-    access_pin = models.CharField(max_length=20, blank=True)
+    # make_password() hash of the public-page PIN, or blank for none (never
+    # the PIN itself: see _set_adventure_pin in views.py).
+    access_pin = models.CharField(max_length=128, blank=True)
     # Open-join invite token — anyone with the link can log in / sign up and be
     # added as a member. Distinct from public_slug (read-only page) + access_pin.
     invite_token = models.CharField(max_length=32, unique=True, null=True, blank=True)
