@@ -96,6 +96,12 @@ kotlin {
     jvmToolchain(17)
 }
 
+// Room writes each database version's schema here (committed), so the next
+// migration can be checked against the exact shape it starts from.
+ksp {
+    arg("room.schemaLocation", "$projectDir/schemas")
+}
+
 dependencies {
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)

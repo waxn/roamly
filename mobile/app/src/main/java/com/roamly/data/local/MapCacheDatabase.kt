@@ -36,7 +36,7 @@ import com.roamly.tracking.SyncedLocationDao
 // v3 widened the (lat, lng) index to cover timestampMs, so have-I-been-here never touches the table.
 // v2 added flag + transportMode (the map's outlier and transport filters);
 // the destructive fallback below just re-syncs the cache to fill them.
-@Database(entities = [SyncedLocation::class], version = 3, exportSchema = false)
+@Database(entities = [SyncedLocation::class], version = 3, exportSchema = true)
 abstract class MapCacheDatabase : RoomDatabase() {
     abstract fun syncedLocationDao(): SyncedLocationDao
 
