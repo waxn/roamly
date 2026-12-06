@@ -10,6 +10,7 @@ import math
 import os
 import re
 import shutil
+import tempfile
 import threading
 import time
 import uuid
@@ -8935,6 +8936,29 @@ class _RestoreMedia:
         return True
 
 
+def _extract_media_entry(zf, zi, dest):
+    """Write one zip entry to ``dest`` all-or-nothing.
+
+    Copied to a temp file in the same folder and renamed into place, so a
+    restore that dies mid-file (disk full, corrupt entry, killed worker) never
+    leaves a truncated photo at the path its row names.
+    """
+    folder = os.path.dirname(dest)
+    os.makedirs(folder, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(dir=folder, prefix='.restore-', suffix='.part')
+    try:
+        with os.fdopen(fd, 'wb') as out, zf.open(zi) as src:
+            shutil.copyfileobj(src, out)
+        os.chmod(tmp, 0o644)
+        os.replace(tmp, dest)
+    except BaseException:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
+
+
 # The running restore's _RestoreMedia (None outside a restore: accept nothing).
 _restore_media_ctx = contextvars.ContextVar('roamly_restore_media', default=None)
 
@@ -10286,11 +10310,9 @@ def restore_backup(request):
                     errors += 1
                     continue
                 try:
-                    os.makedirs(os.path.dirname(dest), exist_ok=True)
-                    with zf.open(zi) as src, open(dest, 'wb') as out:
-                        shutil.copyfileobj(src, out)
+                    _extract_media_entry(zf, zi, dest)
                     counts['media_files'] += 1
-                except OSError as e:
+                except (OSError, zipfile.BadZipFile, EOFError) as e:
                     errors += 1
                     logger.warning(f"Backup restore media file error: {e}")
         finally:

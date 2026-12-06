@@ -201,3 +201,29 @@ def test_restore_extracts_only_files_its_rows_use(client, user, settings):
     assert JournalEntry.objects.get(user=user).photos.get().image.name == 'journals/kept.jpg'
     assert os.path.exists(os.path.join(settings.MEDIA_ROOT, 'journals', 'kept.jpg'))
     assert not os.path.exists(os.path.join(settings.MEDIA_ROOT, 'journals', 'stray.jpg'))
+
+
+def test_interrupted_media_write_leaves_no_truncated_file(client, user, settings, monkeypatch):
+    """A file cut short mid-restore used to stay at its final path, and the
+    next restore refused to replace it: a broken photo forever."""
+    import shutil
+    doc = {'meta': {'version': 28},
+           'journals': [{'date': '2024-05-01', 'photos': [{'image': 'journals/p.jpg'}]}]}
+    real_copy = shutil.copyfileobj
+
+    def dies_halfway(src, dst, *a, **k):
+        dst.write(src.read(2))
+        raise OSError('disk full')
+
+    monkeypatch.setattr(shutil, 'copyfileobj', dies_halfway)
+    r = _restore(client, user, doc, media={'journals/p.jpg': b'full-photo'})
+    assert r.status_code == 200 and r.json()['errors'] == 1
+    folder = os.path.join(settings.MEDIA_ROOT, 'journals')
+    assert os.listdir(folder) == []
+
+    monkeypatch.setattr(shutil, 'copyfileobj', real_copy)
+    JournalEntry.objects.all().delete()
+    r = _restore(client, user, doc, media={'journals/p.jpg': b'full-photo'})
+    assert r.status_code == 200 and r.json()['errors'] == 0, r.content
+    with open(os.path.join(folder, 'p.jpg'), 'rb') as fh:
+        assert fh.read() == b'full-photo'
