@@ -163,10 +163,14 @@ static void statusJson(JsonObject st) {
 // that starved core 0's idle task, and the task watchdog rebooted the tracker
 // mid-handshake on every sync. Network tasks therefore run at idle priority
 // (time-sliced with IDLE0, so the watchdog stays fed) and at full clock, which
-// only costs battery during a sync — and syncs only run on external power.
-static void startNetTask(TaskFunction_t fn, const char* name) {
+// only costs battery during a sync (automatic syncs only run on external power).
+// False if the task couldn't be created (out of heap): nothing runs then.
+static bool startNetTask(TaskFunction_t fn, const char* name) {
   setCpuFrequencyMhz(240);
-  xTaskCreatePinnedToCore(fn, name, 16384, nullptr, tskIDLE_PRIORITY, nullptr, 0);
+  if (xTaskCreatePinnedToCore(fn, name, 16384, nullptr, tskIDLE_PRIORITY, nullptr, 0) == pdPASS) return true;
+  setCpuFrequencyMhz(80);
+  Serial.printf("[net] couldn't start the %s task (free heap %lu)\n", name, (unsigned long)ESP.getFreeHeap());
+  return false;
 }
 
 // ── Sync task ───────────────────────────────────────────────────────────────
@@ -337,7 +341,14 @@ bool netStartSync(bool manual) {
   if (!netCanSync(why, sizeof why)) { if (manual) setMsg("%s", why); return false; }
   ss.running = true;
   ss.lastAttemptMs = millis();
-  startNetTask(syncTask, "sync");
+  if (!startNetTask(syncTask, "sync")) {
+    // Counted as a failed run, so the automatic retry backs off.
+    setMsg("out of memory");
+    ss.lastOk = false;
+    if (ss.fails < 250) ss.fails++;
+    ss.running = false;
+    return false;
+  }
   return true;
 }
 
@@ -385,7 +396,10 @@ void netStartPair(const char* code) {
     return;
   }
   pState = PAIR_RUNNING;
-  startNetTask(pairTask, "pair");
+  if (!startNetTask(pairTask, "pair")) {
+    snprintf(pMsg, sizeof pMsg, "out of memory, try again");
+    pState = PAIR_FAIL;
+  }
 }
 
 // ── Setup hotspot ───────────────────────────────────────────────────────────
