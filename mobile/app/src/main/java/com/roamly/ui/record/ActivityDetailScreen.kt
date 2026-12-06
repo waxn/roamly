@@ -18,6 +18,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material3.MaterialTheme
@@ -73,25 +74,91 @@ data class ActivityDetailState(
     val chartElev: List<Double?> = emptyList(),
     val loading: Boolean = true,
     val error: String? = null,
+    /** Showing the phone's own figures for a save the server has not scored yet. */
+    val pending: Boolean = false,
 )
+
+/** Bumped when an activity is edited or restored, so open screens reload it. */
+object ActivityEdits {
+    private val _version = MutableStateFlow(0)
+    val version: StateFlow<Int> = _version.asStateFlow()
+    fun bump() { _version.update { it + 1 }; RecordViewModel.clearRecentCache() }
+}
 
 @HiltViewModel
 class ActivityDetailViewModel @Inject constructor(
     private val api: RoamlyApi,
     private val disk: com.roamly.data.cache.DiskCache,
+    private val pendingStore: com.roamly.data.activity.PendingActivityStore,
 ) : ViewModel() {
     private val _state = MutableStateFlow(ActivityDetailState())
     val state: StateFlow<ActivityDetailState> = _state.asStateFlow()
     private var loadedId = -1
+    private var pendingClient: String? = null
+    private var pendingJob: kotlinx.coroutines.Job? = null
 
-    fun load(id: Int) {
-        if (loadedId == id) return
+    /** The server id once known — for a pending save, once the envelope has landed. */
+    val serverId: Int get() = loadedId
+
+    /**
+     * Open a just-saved activity by its client id: paint the phone's snapshot at
+     * once, then wait for the server's copy and switch to it when it is scored.
+     */
+    fun loadPending(clientId: String) {
+        if (pendingClient == clientId) return
+        pendingClient = clientId
+        pendingStore.get(clientId)?.let { _state.value = fromPending(it) }
+        pendingJob = viewModelScope.launch {
+            var round = 0
+            while (true) {
+                val p = pendingStore.get(clientId)
+                if (p != null && _state.value.activity == null) _state.value = fromPending(p)
+                // The worker records the id when the envelope is accepted; failing
+                // that (an older save, a cleared cache) look for it in the list.
+                val sid = p?.serverId ?: if (round % 3 == 0) runCatching {
+                    api.getActivities(limit = 20).body()?.activities?.firstOrNull { it.clientId == clientId }?.id
+                }.getOrNull() else null
+                if (sid != null) {
+                    val act = runCatching { api.getActivity(sid).body()?.activity }.getOrNull()
+                    if (act?.computedAt != null) {
+                        pendingStore.remove(clientId)
+                        loadedId = -1
+                        load(sid)
+                        return@launch
+                    }
+                }
+                round++
+                kotlinx.coroutines.delay(3_000L)
+            }
+        }
+    }
+
+    private fun fromPending(p: com.roamly.data.activity.PendingActivity): ActivityDetailState {
+        val km = p.distanceM / 1000.0
+        val movingS = (p.movingMs / 1000L).toInt()
+        return ActivityDetailState(
+            activity = ActivityDto(
+                clientId = p.clientId, kind = p.kind,
+                start = msToIso(p.startMs), end = msToIso(p.endMs),
+                elapsedSeconds = (p.activeMs / 1000L).toInt(), movingSeconds = movingS,
+                distanceKm = km, avgSpeedKmh = if (movingS > 0) km / (movingS / 3600.0) else 0.0,
+                maxSpeedKmh = p.maxSpeedMps * 3.6,
+            ),
+            segments = p.segments.map { seg -> seg.map { GeoPoint(it[0], it[1]) } }.filter { it.size >= 2 },
+            loading = false,
+            pending = true,
+        )
+    }
+
+    fun load(id: Int, force: Boolean = false) {
+        if (loadedId == id && !force) return
         if (loadedId != -1 || _state.value.activity != null) { /* refresh: keep what is shown */ } else _state.value = ActivityDetailState()
         loadedId = id
         viewModelScope.launch {
-            // Last-seen copy first (a finished activity never changes), then refresh.
-            val cAct = disk.get<ActivityDto>("activity_$id", ActivityDto::class.java)
-            val cTrack = disk.get<com.roamly.data.api.ActivityTrackResponse>("activity_track_$id", com.roamly.data.api.ActivityTrackResponse::class.java)
+            // Last-seen copy first, then refresh. After an edit ([force]) the copy is
+            // the old version, so it is not painted; the fresh one overwrites it.
+            val cAct = if (force) null else disk.get<ActivityDto>("activity_$id", ActivityDto::class.java)
+            val cTrack = if (force) null else disk.get<com.roamly.data.api.ActivityTrackResponse>("activity_track_$id", com.roamly.data.api.ActivityTrackResponse::class.java)
             if (cAct != null || cTrack != null) _state.value = build(cAct, cTrack, loading = false)
             val act = runCatching { api.getActivity(id).body()?.activity }.getOrNull()
             if (act != null) disk.put("activity_$id", act)
@@ -128,7 +195,13 @@ class ActivityDetailViewModel @Inject constructor(
     }
 
     /** Pull-to-refresh: fetch again, keeping what is on screen meanwhile. */
-    fun reload(id: Int) { if (_state.value.activity == null && _state.value.segments.isEmpty()) _state.value = ActivityDetailState(); loadedId = -1; load(id) }
+    fun reload(id: Int) {
+        if (pendingJob?.isActive == true) return
+        val target = if (loadedId > 0) loadedId else id
+        if (target <= 0) return
+        if (_state.value.activity == null && _state.value.segments.isEmpty()) _state.value = ActivityDetailState()
+        load(target, force = true)
+    }
 
     fun delete(onDone: () -> Unit) {
         val id = loadedId
@@ -141,20 +214,34 @@ class ActivityDetailViewModel @Inject constructor(
 }
 
 @Composable
-fun ActivityDetailScreen(id: Int, onBack: () -> Unit, viewModel: ActivityDetailViewModel = hiltViewModel()) {
+fun ActivityDetailScreen(
+    id: Int,
+    onBack: () -> Unit,
+    onEdit: (Int) -> Unit = {},
+    /** Set when opened straight after Stop: the save the server has not scored yet. */
+    clientId: String? = null,
+    viewModel: ActivityDetailViewModel = hiltViewModel(),
+) {
     val state by viewModel.state.collectAsState()
-    LaunchedEffect(id) { viewModel.load(id) }
+    LaunchedEffect(id, clientId) { if (clientId != null) viewModel.loadPending(clientId) else viewModel.load(id) }
+    // Back from the editor (or a restore): show the new figures.
+    val edits by ActivityEdits.version.collectAsState()
+    var seenEdits by remember { mutableStateOf(edits) }
+    LaunchedEffect(edits) { if (edits != seenEdits) { seenEdits = edits; viewModel.reload(id) } }
     var confirmDelete by remember { mutableStateOf(false) }
     val c = Atlas.colors
     val act = state.activity
     val kind = KINDS.firstOrNull { it.slug == act?.kind }?.label ?: "Activity"
+    val is24 = is24Hour()
+    val canEdit = act != null && !state.pending && act.id > 0 && act.computedAt != null
 
     PushedScreen(
         title = act?.title?.ifBlank { null } ?: kind,
-        subtitle = act?.let { shortDate(it.start) },
+        subtitle = act?.let { a -> isoToMs(a.start)?.let { whenLabel(it, isoToMs(a.end), is24) } ?: shortDate(a.start) },
         onBack = onBack,
         actions = {
-            if (act != null) IconAction(Icons.Rounded.DeleteOutline, "Delete", { confirmDelete = true }, container = c.surfaceHigh)
+            if (canEdit) IconAction(Icons.Rounded.Edit, "Edit", { onEdit(act!!.id) }, container = c.surfaceHigh)
+            if (act != null && !state.pending) IconAction(Icons.Rounded.DeleteOutline, "Delete", { confirmDelete = true }, container = c.surfaceHigh)
         },
     ) {
         RefreshBox(onRefresh = {viewModel.reload(id)}, modifier = Modifier.fillMaxSize()) {
@@ -169,6 +256,12 @@ Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(hori
                     }
                 }
             }
+            if (state.pending) {
+                Panel(Modifier.fillMaxWidth(), padding = PaddingValues(horizontal = 16.dp, vertical = 12.dp)) {
+                    Text("Saving. These are the phone's figures; the cleaned-up ones replace them as soon as the upload is processed.",
+                        style = MaterialTheme.typography.bodySmall, color = c.textMuted)
+                }
+            }
             if (act != null) {
                 Panel(Modifier.fillMaxWidth(), padding = PaddingValues(20.dp)) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceAround) {
@@ -179,10 +272,10 @@ Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(hori
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceAround) {
                         StatBlock(String.format(Locale.US, "%.1f", Units.speed(act.avgSpeedKmh ?: 0.0)), "avg ${Units.speedUnit}", small = true)
                         StatBlock(String.format(Locale.US, "%.1f", Units.speed(act.maxSpeedKmh ?: 0.0)), "max ${Units.speedUnit}", small = true)
-                        StatBlock(String.format(Locale.US, "%.0f", act.elevationGainM ?: 0.0), "climb m", small = true)
+                        if (!state.pending) StatBlock(String.format(Locale.US, "%.0f", act.elevationGainM ?: 0.0), "climb m", small = true)
                     }
                 }
-                Panel(Modifier.fillMaxWidth(), padding = PaddingValues(horizontal = 20.dp, vertical = 14.dp)) {
+                if (!state.pending) Panel(Modifier.fillMaxWidth(), padding = PaddingValues(horizontal = 20.dp, vertical = 14.dp)) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceAround) {
                         StatBlock(formatDuration(act.elapsedSeconds * 1000L), "elapsed", small = true)
                         StatBlock(String.format(Locale.US, "%.0f", act.elevationLossM ?: 0.0), "descent m", small = true)

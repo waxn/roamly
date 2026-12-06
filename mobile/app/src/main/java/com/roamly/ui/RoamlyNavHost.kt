@@ -71,6 +71,7 @@ import com.roamly.ui.map.MapScreen
 import com.roamly.ui.map.MapViewModel
 import com.roamly.ui.notes.QuickNotesViewModel
 import com.roamly.ui.record.ActivityDetailScreen
+import com.roamly.ui.record.ActivityEditScreen
 import com.roamly.ui.record.RecordLaunch
 import com.roamly.ui.record.RecordScreen
 import com.roamly.ui.search.SearchTabScreen
@@ -109,6 +110,9 @@ object Routes {
     // on in the foreground service either way (the notification says so).
     const val ASK = "ask"
     const val ACTIVITY = "activity/{id}"
+    /** A just-saved activity, by client id, before the server has scored it. */
+    const val ACTIVITY_PENDING = "activity_pending/{clientId}"
+    const val ACTIVITY_EDIT = "activity_edit/{id}"
     const val TRACKER = "tracker"
     const val FLIGHT_SCAN = "flights/scan?uri={uri}"
     const val FLIGHT_EDIT = "flights/edit"
@@ -328,12 +332,32 @@ fun RoamlyNavHost() {
 
                 // ── Pushed ───────────────────────────────────────────────
                 composable(Tab.Record.route) {
-                    RecordScreen(onBack = toMap, onOpenActivity = { id -> open("activity/$id") })
+                    RecordScreen(
+                        onBack = toMap,
+                        onOpenActivity = { id -> open("activity/$id") },
+                        // Stop lands here: the overview, over the Activity list, so a
+                        // swipe back shows the list with the new activity already in it.
+                        onOpenPending = { cid -> open("activity_pending/" + android.net.Uri.encode(cid)) },
+                    )
                 }
                 composable(
                     route = Routes.ACTIVITY,
                     arguments = listOf(navArgument("id") { type = NavType.IntType }),
-                ) { entry -> ActivityDetailScreen(id = entry.arguments!!.getInt("id"), onBack = back) }
+                ) { entry ->
+                    ActivityDetailScreen(id = entry.arguments!!.getInt("id"), onBack = back,
+                        onEdit = { id -> open("activity_edit/$id") })
+                }
+                composable(
+                    route = Routes.ACTIVITY_PENDING,
+                    arguments = listOf(navArgument("clientId") { type = NavType.StringType }),
+                ) { entry ->
+                    ActivityDetailScreen(id = -1, clientId = entry.arguments!!.getString("clientId"), onBack = back,
+                        onEdit = { id -> open("activity_edit/$id") })
+                }
+                composable(
+                    route = Routes.ACTIVITY_EDIT,
+                    arguments = listOf(navArgument("id") { type = NavType.IntType }),
+                ) { entry -> ActivityEditScreen(id = entry.arguments!!.getInt("id"), onBack = back) }
                 composable(
                     route = Routes.TRIP_DETAIL,
                     arguments = listOf(navArgument("tripId") { type = NavType.IntType }),
