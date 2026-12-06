@@ -474,6 +474,12 @@ class LocationTrackingService : Service() {
         // Defensive #2.
         goForeground()
 
+        // A repeat start is usually the 15-min heartbeat: the one wake-up that
+        // reaches us in Doze while a hand-off has the GPS resting. Let presence
+        // expire now; if the tracker is gone, phoneShouldPause drops and the
+        // collector in onCreate restarts capture.
+        if (initialized && handoffPaused) runCatching { trackerLink.reevaluate() }
+
         if (!initialized) {
             initTracking()
         } else if (!capturePaused) {

@@ -294,6 +294,15 @@ class TrackerLink @Inject constructor(
         updateScan()
     }
 
+    /**
+     * Re-check presence now. The tick loop is a coroutine delay, which Doze
+     * freezes — and while the hand-off rests the phone's GPS the service has no
+     * fix alarms of its own to wake it — so a tracker that left (or stopped)
+     * would keep the phone paused until something else woke the CPU. The
+     * tracking service calls this from the Doze-piercing heartbeat.
+     */
+    fun reevaluate() = evaluate()
+
     // ── Session (the Tracker tab) ───────────────────────────────────────────
 
     fun startSession() {
