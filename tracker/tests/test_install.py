@@ -274,3 +274,20 @@ def test_env_example_offers_no_database_option_that_cannot_work():
     assert '--profile' not in env_example
     # Derived from POSTGRES_PASSWORD unless the operator really means another server.
     assert not re.search(r'^DATABASE_URL=', env_example, re.M)
+
+
+# ── install instructions ────────────────────────────────────────────────────
+
+EXAMPLE_URL = 'https://raw.githubusercontent.com/waxn/roamly/main/docker-compose.yml.example'
+
+
+def test_readme_quick_start_downloads_the_example_into_an_empty_folder():
+    readme = (BASE_DIR / 'README.md').read_text()
+    assert f'curl -fsSL {EXAMPLE_URL} -o docker-compose.yml' in readme
+    assert 'migrations:/app' not in readme
+    assert '</content>' not in readme
+    assert 'perfect for trying it out' not in readme
+    # The stack versions it names are the ones the example runs.
+    example = _example()
+    assert 'image: postgis/postgis:16-3.5' in example and 'PostGIS 3.5' in readme
+    assert 'image: redis:8.10-alpine' in example and 'Redis 8.10' in readme
