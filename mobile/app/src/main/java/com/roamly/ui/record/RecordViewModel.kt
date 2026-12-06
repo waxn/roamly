@@ -304,7 +304,13 @@ class RecordViewModel @Inject constructor(
 
     /** [keepPath]: fill the paused stretch from normal tracking, or leave a gap. */
     fun resume(keepPath: Boolean) {
-        viewModelScope.launch { ActivityCoordinator.resume(context, prefs, keepPath) }
+        viewModelScope.launch {
+            val ok = ActivityCoordinator.resume(context, prefs, keepPath)
+            _state.update {
+                it.copy(error = if (ok) null else
+                    "Tracking is off, so this recording can't resume. Start tracking on the You tab, or save it now.")
+            }
+        }
     }
 
     /** At most [SNAPSHOT_POINTS] vertices across all stretches, for the stored snapshot. */

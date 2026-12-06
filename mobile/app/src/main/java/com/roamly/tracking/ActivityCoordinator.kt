@@ -90,12 +90,21 @@ object ActivityCoordinator {
 
     /**
      * Resume. [keepPath] decides what the paused stretch becomes on the server:
-     * filled from normal tracking, or left as a gap.
+     * filled from normal tracking, or left as a gap. False, and nothing changes,
+     * when tracking is off (see the body).
      */
-    suspend fun resume(context: Context, prefs: UserPreferences, keepPath: Boolean) {
+    suspend fun resume(context: Context, prefs: UserPreferences, keepPath: Boolean): Boolean {
+        // The recorder lives in the tracking service, and starting the service
+        // turns all-day tracking back on. After a full Stop the user said "off";
+        // resuming a ride must not quietly overrule that.
+        if (!prefs.trackingEnabled.first()) {
+            Log.w(TAG, "Not resuming: tracking is off")
+            return false
+        }
         prefs.resumeActivity(System.currentTimeMillis(), keepPath)
         LocationTrackingService.start(context)
         Log.i(TAG, "Recording resumed (keep paused path: $keepPath)")
+        return true
     }
 
     /**

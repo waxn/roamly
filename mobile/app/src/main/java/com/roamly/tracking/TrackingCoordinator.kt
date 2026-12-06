@@ -56,11 +56,17 @@ object TrackingCoordinator {
      *  - cancels the recurring background upload worker (one final flush is kicked
      *    off so already-recorded points still make it to the server)
      *  - stops the foreground service
+     *  - ends and saves an activity being recorded
      *
      * Safe to call whether or not the service is currently running.
      */
     suspend fun stopCompletely(context: Context, prefs: UserPreferences) {
         Log.i("TrackingCoordinator", "Full stop requested — disabling everything")
+        // A ride being recorded (or paused) ends here and is saved, rather than
+        // left as a live session with no service to record it — which Resume
+        // could only revive by turning all-day tracking back on.
+        runCatching { ActivityCoordinator.stop(context, prefs) }
+            .onFailure { Log.e("TrackingCoordinator", "Could not save the recording at full stop", it) }
         prefs.setTrackingEnabled(false)
         prefs.setAutoStartTracking(false)
         prefs.setTrackingActive(false)
