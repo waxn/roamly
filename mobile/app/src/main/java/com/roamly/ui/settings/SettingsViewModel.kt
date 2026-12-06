@@ -55,6 +55,8 @@ data class SettingsUiState(
     val isRefreshing: Boolean = false,
     /** Points logged locally but not yet uploaded. */
     val cachedPointCount: Int = 0,
+    /** Everything sign-out would delete; read when the sign-out dialog opens. */
+    val unsent: com.roamly.data.Unsent? = null,
     // API key (mandatory for tracking) — prompt shown when starting without one
     val apiKeyRequired: Boolean = false,
     val apiKeyBusy: Boolean = false,
@@ -192,6 +194,16 @@ class SettingsViewModel @Inject constructor(
      *  opens and the same account keeps everything still waiting to upload. */
     fun signInAgain() {
         viewModelScope.launch { prefs.clearSession() }
+    }
+
+    fun checkUnsent() {
+        viewModelScope.launch { _state.update { it.copy(unsent = accountData.unsent()) } }
+    }
+
+    /** Sign-out's "Upload now": push points and trip posts, then count again. */
+    fun uploadBeforeSignOut() {
+        syncNow()
+        com.roamly.tripblog.TripPostWorker.schedule(context)
     }
 
     fun syncNow() {

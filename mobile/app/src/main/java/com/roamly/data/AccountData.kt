@@ -22,6 +22,11 @@ import javax.inject.Singleton
  * None of it is tagged with an owner, so it has to go when the account does:
  * whoever signs in next would otherwise receive it.
  */
+/** What sign-out would delete, by kind. */
+data class Unsent(val points: Int, val recordings: Int, val posts: Int, val drafts: Int) {
+    val any: Boolean get() = points + recordings + posts + drafts > 0
+}
+
 @Singleton
 class AccountData @Inject constructor(
     @ApplicationContext private val context: Context,
@@ -44,6 +49,16 @@ class AccountData @Inject constructor(
         db.activityPointDao().deleteAll()
         TripPostOutbox.clear(context)
         drafts.clearAll()
+    }
+
+    /** Count everything still waiting on this phone, for the sign-out warning. */
+    suspend fun unsent(): Unsent = withContext(Dispatchers.IO) {
+        Unsent(
+            points = runCatching { db.pointDao().unsyncedCount() }.getOrDefault(0),
+            recordings = runCatching { db.activityPointDao().activityIds().size }.getOrDefault(0),
+            posts = runCatching { TripPostOutbox.summaries(context).size }.getOrDefault(0),
+            drafts = runCatching { drafts.dates().size }.getOrDefault(0),
+        )
     }
 
     /** A sign-in went through: drop the "sign in again" flag and restart what it held up. */
