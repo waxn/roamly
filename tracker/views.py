@@ -960,13 +960,19 @@ def error_500(request):
 # API Key Auth
 # ---------------------------------------------------------------------------
 
-def get_api_key_user(request):
-    """Extract and validate API key from request."""
+def get_api_key_user(request, allow_query=False):
+    """Extract and validate API key from request.
+
+    ``allow_query`` admits ``?api_key=`` in the URL, which ends up in proxy and
+    access logs and browser history. Only /api/push/ sets it: OwnTracks' HTTP
+    mode can put the key nowhere else. Everything else takes the Bearer
+    header (or a body field).
+    """
     auth_header = request.headers.get('Authorization', '')
     if auth_header.startswith('Bearer '):
         key = auth_header[7:]
     else:
-        key = request.GET.get('api_key') or request.POST.get('api_key')
+        key = (request.GET.get('api_key') if allow_query else None) or request.POST.get('api_key')
         if not key and request.body:
             try:
                 data = json.loads(request.body.decode('utf-8'))
@@ -3326,7 +3332,7 @@ def _parse_push_timestamp(value):
 @require_http_methods(["POST", "GET"])
 def push_location(request):
     """Receive location data from mobile devices (OwnTracks + standard format)."""
-    user = get_api_key_user(request)
+    user = get_api_key_user(request, allow_query=True)
     if not user:
         return JsonResponse({"error": "Invalid or missing API key"}, status=401)
 

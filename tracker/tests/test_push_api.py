@@ -84,6 +84,22 @@ def test_read_only_node_checks_get_pushes_too(client, auth, monkeypatch, reason,
     assert r.status_code == status
 
 
+def test_api_key_in_the_query_only_works_on_the_owntracks_endpoint(client, auth):
+    key = auth['HTTP_AUTHORIZATION'][7:]
+    r = client.post(f'/api/push/?api_key={key}', data=json.dumps(_point()),
+                    content_type='application/json')
+    assert r.status_code == 200, r.content
+    r = client.post(f'/api/push/batch/?api_key={key}', data=json.dumps([_point(latitude=51.6)]),
+                    content_type='application/json')
+    assert r.status_code == 401
+
+
+def test_inactive_user_key_is_refused(client, auth, django_user_model):
+    django_user_model.objects.filter(username='pusher').update(is_active=False)
+    assert _post(client, '/api/push/', _point(), auth).status_code == 401
+    assert _post(client, '/api/push/batch/', [_point()], auth).status_code == 401
+
+
 def test_last_used_is_stamped_at_most_every_five_minutes(client, auth, django_assert_max_num_queries):
     from django.db import connection
     from django.test.utils import CaptureQueriesContext
