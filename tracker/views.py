@@ -17723,7 +17723,7 @@ def _activity_thumbs(user_id, rows):
     keys = {}
     for a in rows:
         if a.stats_computed_at is not None:
-            stamp = int(a.stats_computed_at.timestamp())
+            stamp = int(a.stats_computed_at.timestamp() * 1000)
             keys[a.id] = f"act:thumb:v1:{user_id}:{a.id}:{stamp}:{a.stats_point_count}:{a.revision}"
     got = cache.get_many(list(keys.values())) if keys else {}
     out, fresh, complete = {}, {}, True
@@ -18337,7 +18337,7 @@ def activity_detail_api(request, activity_id):
     _activity_stats(act)
     # Content-addressed: the key changes exactly when the numbers behind it do,
     # so there is nothing to invalidate by hand.
-    stamp = int(act.stats_computed_at.timestamp()) if act.stats_computed_at else 0
+    stamp = int(act.stats_computed_at.timestamp() * 1000) if act.stats_computed_at else 0
     # ``revision`` moves on every edit, including a rename, which the stats
     # stamp does not.
     key = f"act:detail:{request.user.id}:{act.id}:{stamp}:{act.kind}:{act.revision}"
@@ -18368,7 +18368,7 @@ def activity_track_api(request, activity_id):
         return JsonResponse({'error': 'Not found'}, status=404)
     _activity_stats(act)
 
-    stamp = int(act.stats_computed_at.timestamp()) if act.stats_computed_at else 0
+    stamp = int(act.stats_computed_at.timestamp() * 1000) if act.stats_computed_at else 0
     # ``c2``: the payload gained ``chart``. ``c3``: segments are every smoothed
     # point, no longer Douglas-Peucker'd — older cached copies are thinned.
     key = f"act:track:c3:{request.user.id}:{act.id}:{stamp}:{act.stats_point_count}:{act.revision}"
