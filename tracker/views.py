@@ -707,6 +707,13 @@ def _media_sig_ok(request, name):
     return secrets.compare_digest(sig.encode(), Signer(salt=_MEDIA_SIG_SALT).signature(name).encode())
 
 
+def _invite_cover_url(trip):
+    """The cover for an invite landing, signed: the invitee holds the invite
+    token but is not a member yet, so the plain /media/ URL would 404."""
+    f = trip.cover_image_thumbnail or trip.cover_image
+    return signed_media_url(f.name) if f else ''
+
+
 def _media_adventure_ok(request, trip):
     user = request.user
     if user.is_authenticated and _is_trip_member(trip, user):
@@ -7788,13 +7795,13 @@ def trip_join_view(request, token):
             'trip': trip,
             'confirm': True,
             'next': f"/adventure/join/{token}/",
-            'cover': trip.cover_image_thumbnail.url if trip.cover_image_thumbnail else (trip.cover_image.url if trip.cover_image else ''),
+            'cover': _invite_cover_url(trip),
         })
     # Anonymous: show a small landing with login/signup carrying ?next back here.
     return render(request, 'tracker/adventure_join.html', {
         'trip': trip,
         'next': f"/adventure/join/{token}/",
-        'cover': trip.cover_image_thumbnail.url if trip.cover_image_thumbnail else (trip.cover_image.url if trip.cover_image else ''),
+        'cover': _invite_cover_url(trip),
     })
 
 
