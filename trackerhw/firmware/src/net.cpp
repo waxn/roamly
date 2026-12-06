@@ -538,7 +538,7 @@ static void sendPage(const String& note = "") {
   for (int i = 0; i < n; i++) h += "<option value=\"" + esc(WiFi.SSID(i)) + "\">";
   h += F("</datalist><h2>Pairing</h2><p class=m>");
   h += cfg.apiKey[0] ? "Paired as " + esc(cfg.deviceName) : String("Not paired. After saving the above, exit this hotspot on the tracker and choose Pair with Roamly.");
-  h += F("</p><p class=m>Up to 5 networks are kept; the tracker uses them only while charging.</p>");
+  h += F("</p><p class=m>Up to 5 networks are kept; the tracker syncs on its own while charging, and whenever you choose Sync now.</p>");
   web->send(200, "text/html", h);
 }
 

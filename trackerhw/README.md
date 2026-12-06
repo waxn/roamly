@@ -2,7 +2,8 @@
 
 A pocket GPS logger for the days you don't want to carry your phone. It records
 a point every 30 seconds to its own flash, and uploads to your Roamly server
-over Wi-Fi **only while it's charging** — deleting each point from flash only
+over Wi-Fi **on its own while it's charging** (or on battery whenever you
+choose Sync now) — deleting each point from flash only
 after the server has confirmed, by reading it back out of the database, that
 the point is stored.
 
