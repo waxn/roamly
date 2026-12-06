@@ -1279,8 +1279,8 @@ document.getElementById('trip-notes').addEventListener('input',()=>{
 function saveNotes(){
     const notes=document.getElementById('trip-notes').value;
     document.getElementById('notes-status').textContent='saving...';
-    fetch(`/api/trips/${currentTripId}/update/`,{method:'POST',headers:{'Content-Type':'application/json','X-CSRFToken':csrfToken},body:JSON.stringify({description:notes})})
-    .then(r=>r.json()).then(()=>{document.getElementById('notes-status').textContent='saved';setTimeout(()=>{if(document.getElementById('notes-status').textContent==='saved')document.getElementById('notes-status').textContent='';},2000);})
+    roamlyFetch(`/api/trips/${currentTripId}/update/`,{method:'POST',json:{description:notes},toast:false})
+    .then(()=>{document.getElementById('notes-status').textContent='saved';setTimeout(()=>{if(document.getElementById('notes-status').textContent==='saved')document.getElementById('notes-status').textContent='';},2000);})
     .catch(()=>{document.getElementById('notes-status').textContent='error saving';});
 }
 
@@ -1696,7 +1696,7 @@ let slugSaveTimeout=null;
 function saveSlug(value){clearTimeout(slugSaveTimeout);const slug=value.trim();if(!slug||slug===(currentTripData&&currentTripData.public_slug))return;slugSaveTimeout=setTimeout(()=>{fetch(`/api/trips/${currentTripId}/update/`,{method:'POST',headers:{'Content-Type':'application/json','X-CSRFToken':csrfToken},body:JSON.stringify({public_slug:slug})}).then(r=>r.json()).then(data=>{if(data.error){roamlyAlert(data.error);document.getElementById('share-slug-input').value=currentTripData.public_slug||'';}else{currentTripData.public_slug=data.public_slug;flashShareSaved();}});},600);}
 
 let pinSaveTimeout=null;
-function savePin(value){clearTimeout(pinSaveTimeout);const pin=value.trim();if(pin===(currentTripData&&currentTripData.access_pin))return;pinSaveTimeout=setTimeout(()=>{fetch(`/api/trips/${currentTripId}/update/`,{method:'POST',headers:{'Content-Type':'application/json','X-CSRFToken':csrfToken},body:JSON.stringify({access_pin:pin})}).then(r=>r.json()).then(()=>{if(currentTripData)currentTripData.access_pin=pin;flashShareSaved();});},600);}
+function savePin(value){clearTimeout(pinSaveTimeout);const pin=value.trim();if(pin===(currentTripData&&currentTripData.access_pin))return;pinSaveTimeout=setTimeout(()=>{roamlyFetch(`/api/trips/${currentTripId}/update/`,{method:'POST',json:{access_pin:pin},errorMessage:"Couldn't save the PIN"}).then(()=>{if(currentTripData)currentTripData.access_pin=pin;flashShareSaved();}).catch(()=>{});},600);}
 
 function flashShareSaved(){const msg=document.getElementById('share-saved-msg');if(!msg)return;msg.style.display='';setTimeout(()=>{msg.style.display='none';},1500);}
 function copyShareLink(){const slug=currentTripData&&currentTripData.public_slug;if(slug)navigator.clipboard.writeText(`${window.location.origin}/adventure/${slug}/`).then(()=>flashShareSaved()).catch(()=>{});}
