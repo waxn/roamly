@@ -1,4 +1,5 @@
 """The stale-migrations-mount check (tracker.checks)."""
+import pytest
 from django.core.management import call_command
 from django.db.migrations.loader import MigrationLoader
 
@@ -26,9 +27,13 @@ def test_a_folder_without_the_newest_migration_is_an_error(tmp_path):
     assert checks.check_migrations_folder(folder=str(tmp_path)) == []
 
 
+@pytest.mark.django_db
 def test_a_stale_folder_stops_migrate(monkeypatch, tmp_path):
-    import pytest
     from django.core.management.base import SystemCheckError
     monkeypatch.setattr(checks, '_migrations_dir', lambda: str(tmp_path))
     with pytest.raises(SystemCheckError, match='tracker.E001'):
         call_command('check')
+    # What the entrypoint runs. skip_checks=False is the command line's
+    # default (call_command's is True).
+    with pytest.raises(SystemCheckError, match='tracker.E001'):
+        call_command('migrate', '--noinput', skip_checks=False)
