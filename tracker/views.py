@@ -73,6 +73,7 @@ from .dwell_utils import bridges_gap, credit_gap, credit_gap_in_place
 from .flight_points import exclude_flight_import, FLIGHT_KML_DEVICE
 from .tz_utils import aware_local
 from . import cell_utils
+from . import json_body
 from .layouts import layout_templates
 from . import activity_track
 from . import health_calc
@@ -7272,9 +7273,13 @@ def delete_trip(request, trip_id):
 def update_trip(request, trip_id):
     trip = _get_trip_for_user(trip_id, request.user)
     try:
-        data = json.loads(request.body)
-    except json.JSONDecodeError:
-        return JsonResponse({"error": "Invalid JSON"}, status=400)
+        data = json_body.object_body(request)
+        return _apply_trip_update(request, trip, data)
+    except json_body.BadBody as e:
+        return e.response()
+
+
+def _apply_trip_update(request, trip, data):
     # The window, the device and the public link/PIN decide whose track is
     # exposed and to whom, so only the owner of the adventure's device may
     # change them. Any member used to be able to: setting start_time to 1970
@@ -7292,19 +7297,20 @@ def update_trip(request, trip_id):
                 data.pop(key)
                 ignored.append(key)
     if 'description' in data:
-        trip.description = data['description']
+        trip.description = json_body.text(data, 'description')
     if 'name' in data:
-        trip.name = data['name']
+        trip.name = json_body.text(data, 'name', 200)
     if 'subtitle' in data:
-        trip.subtitle = data['subtitle'][:400]
+        trip.subtitle = json_body.text(data, 'subtitle', 400)
     if 'start_time' in data and data['start_time']:
+        raw = json_body.text(data, 'start_time')
         try:
-            start = datetime.fromisoformat(data['start_time'].replace('Z', '+00:00'))
+            start = datetime.fromisoformat(raw.replace('Z', '+00:00'))
             trip.start_time = aware_local(start) if timezone.is_naive(start) else start
         except (ValueError, TypeError):
             pass
     if 'end_time' in data:
-        raw = (data['end_time'] or '').strip()
+        raw = json_body.text(data, 'end_time', strip=True)
         if raw:
             try:
                 end = datetime.fromisoformat(raw.replace('Z', '+00:00'))
@@ -7315,12 +7321,12 @@ def update_trip(request, trip_id):
             trip.end_time = aware_local(datetime(2099, 12, 31, 23, 59, 59))
     if 'device_id' in data and data['device_id']:
         try:
-            device = Device.objects.get(user=request.user, device_id=data['device_id'])
+            device = Device.objects.get(user=request.user, device_id=json_body.text(data, 'device_id'))
             trip.device = device
         except Device.DoesNotExist:
             pass
     if 'public_slug' in data and trip.public_slug is not None:
-        new_slug = (data['public_slug'] or '').strip().lower()
+        new_slug = json_body.text(data, 'public_slug', strip=True).lower()
         new_slug = ''.join(c for c in new_slug if c.isalnum() or c in '-_')[:64]
         if new_slug and new_slug != trip.public_slug:
             if not Adventure.objects.filter(public_slug=new_slug).exclude(id=trip.id).exists():
@@ -7927,13 +7933,15 @@ def trip_create_blurb(request, trip_id):
     has_photos = bool(request.FILES.getlist('photos'))
     if not text and not title and not has_photos:
         return JsonResponse({"error": "Title, text, or a photo is required"}, status=400)
-    lat = request.POST.get('latitude')
-    lng = request.POST.get('longitude')
+    try:
+        lat = json_body.finite_float(request.POST.get('latitude'), 'latitude', -90, 90)
+        lng = json_body.finite_float(request.POST.get('longitude'), 'longitude', -180, 180)
+    except json_body.BadBody as e:
+        return e.response()
     blurb = AdventureBlurb.objects.create(
         adventure=trip, author=request.user, title=title[:200], text=text,
-        latitude=float(lat) if lat else None,
-        longitude=float(lng) if lng else None,
-        location_name=request.POST.get('location_name', ''),
+        latitude=lat, longitude=lng,
+        location_name=request.POST.get('location_name', '')[:300],
         rating=_clean_rating(request.POST.get('rating')),
         category=_clean_category(request.POST.get('category')),
     )
@@ -8253,19 +8261,19 @@ def trip_update_blurb(request, trip_id, blurb_id):
     if blurb.author != request.user and trip.device.user != request.user:
         return JsonResponse({"error": "Permission denied"}, status=403)
     try:
-        data = json.loads(request.body)
-    except json.JSONDecodeError:
-        return JsonResponse({"error": "Invalid JSON"}, status=400)
-    if 'title' in data:
-        blurb.title = (data['title'] or '')[:200]
-    if 'text' in data:
-        blurb.text = data['text']
-    if 'latitude' in data:
-        blurb.latitude = float(data['latitude']) if data['latitude'] is not None else None
-    if 'longitude' in data:
-        blurb.longitude = float(data['longitude']) if data['longitude'] is not None else None
-    if 'location_name' in data:
-        blurb.location_name = data['location_name']
+        data = json_body.object_body(request)
+        if 'title' in data:
+            blurb.title = json_body.text(data, 'title', 200)
+        if 'text' in data:
+            blurb.text = json_body.text(data, 'text')
+        if 'latitude' in data:
+            blurb.latitude = json_body.finite_float(data['latitude'], 'latitude', -90, 90)
+        if 'longitude' in data:
+            blurb.longitude = json_body.finite_float(data['longitude'], 'longitude', -180, 180)
+        if 'location_name' in data:
+            blurb.location_name = json_body.text(data, 'location_name', 300)
+    except json_body.BadBody as e:
+        return e.response()
     blurb.save()
     return JsonResponse({"status": "ok"})
 
@@ -14219,41 +14227,33 @@ def journal_save_api(request, date_str):
     if d is None:
         return JsonResponse({'error': 'Invalid date'}, status=400)
 
+    # Every field is checked before the row is fetched or created, so a body
+    # with a wrong type is a 400 and leaves no empty entry behind.
     try:
-        data = json.loads(request.body)
-    except json.JSONDecodeError:
-        return JsonResponse({'error': 'Invalid JSON'}, status=400)
+        data = json_body.object_body(request)
+        fields = {}
+        for key, max_len in (('title', 300), ('body', None), ('mood', 20),
+                             ('weather', 60), ('location_name', 300)):
+            if key in data:
+                fields[key] = json_body.text(data, key, max_len)
+        if 'quick_note' in data:
+            fields['quick_note'] = json_body.text(data, 'quick_note', strip=True)[:_QUICK_NOTE_MAX]
+        if 'is_favorite' in data:
+            fields['is_favorite'] = bool(data.get('is_favorite'))
+        if 'pin' in data:
+            pin = data.get('pin')
+            if pin and isinstance(pin, (list, tuple)) and len(pin) == 2:
+                fields['pin_longitude'] = json_body.finite_float(pin[0], 'pin', -180, 180)
+                fields['pin_latitude'] = json_body.finite_float(pin[1], 'pin', -90, 90)
+            else:
+                fields['pin_latitude'] = fields['pin_longitude'] = None
+    except json_body.BadBody as e:
+        return e.response()
 
     entry, _ = JournalEntry.objects.get_or_create(user=request.user, date=d)
-    touched = []
-    if 'title' in data:
-        entry.title = (data.get('title') or '')[:300]
-        touched.append('title')
-    if 'body' in data:
-        entry.body = data.get('body') or ''
-        touched.append('body')
-    if 'quick_note' in data:
-        entry.quick_note = str(data.get('quick_note') or '').strip()[:_QUICK_NOTE_MAX]
-        touched.append('quick_note')
-    if 'mood' in data:
-        entry.mood = (data.get('mood') or '')[:20]
-        touched.append('mood')
-    if 'weather' in data:
-        entry.weather = (data.get('weather') or '')[:60]
-        touched.append('weather')
-    if 'is_favorite' in data:
-        entry.is_favorite = bool(data.get('is_favorite'))
-        touched.append('is_favorite')
-    if 'location_name' in data:
-        entry.location_name = (data.get('location_name') or '')[:300]
-        touched.append('location_name')
-    if 'pin' in data:
-        pin = data.get('pin')
-        if pin and isinstance(pin, (list, tuple)) and len(pin) == 2:
-            entry.pin_longitude, entry.pin_latitude = float(pin[0]), float(pin[1])
-        else:
-            entry.pin_latitude = entry.pin_longitude = None
-        touched += ['pin_latitude', 'pin_longitude']
+    for key, value in fields.items():
+        setattr(entry, key, value)
+    touched = list(fields)
     # Only what this request carried: a full-row save wrote back every other
     # field as read above, so a quick-note save from the map and a journal
     # save from the editor racing each other lost one of the two.
