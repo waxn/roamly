@@ -594,11 +594,11 @@
 
         <div style="display:grid;grid-template-columns:2fr 1fr;gap:0.75rem;margin-bottom:0.75rem;">
             <div class="form-group" style="margin:0;">
-                <label>Name</label>
+                <label for="trip-name">Name</label>
                 <input type="text" id="trip-name" class="form-control" placeholder="e.g., Morning ride, Alps trip">
             </div>
             <div class="form-group" style="margin:0;">
-                <label>Device</label>
+                <label for="trip-device">Device</label>
                 <select id="trip-device" class="form-control">
                     {% for device in devices %}
                     <option value="{{ device.device_id }}">{{ device.name|default:device.device_id }}</option>
@@ -608,16 +608,16 @@
         </div>
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:0.75rem;margin-bottom:0.75rem;">
             <div class="form-group" style="margin:0;">
-                <label>Start date</label>
+                <label for="trip-start">Start date</label>
                 <input type="date" id="trip-start" class="form-control" required>
             </div>
             <div class="form-group" style="margin:0;">
-                <label>End date <span style="color:var(--text-muted);font-weight:400;">(optional)</span></label>
+                <label for="trip-end">End date <span style="color:var(--text-muted);font-weight:400;">(optional)</span></label>
                 <input type="date" id="trip-end" class="form-control">
             </div>
         </div>
         <div class="form-group" style="margin-bottom:1rem;">
-            <label>Description <span style="color:var(--text-muted);font-weight:400;">(optional)</span></label>
+            <label for="trip-description">Description <span style="color:var(--text-muted);font-weight:400;">(optional)</span></label>
             <input type="text" id="trip-description" class="form-control" placeholder="A few words about this adventure...">
         </div>
         <div style="display:flex;gap:0.5rem;">
@@ -809,16 +809,16 @@
 
         <div class="adv-settings-section">name &amp; dates</div>
         <div class="form-group">
-            <label>Name</label>
+            <label for="settings-name">Name</label>
             <input type="text" id="settings-name" class="form-control" placeholder="Adventure name">
         </div>
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:0.75rem;margin-bottom:1rem;">
             <div class="form-group" style="margin:0;">
-                <label>Start date</label>
+                <label for="settings-start">Start date</label>
                 <input type="date" id="settings-start" class="form-control">
             </div>
             <div class="form-group" style="margin:0;">
-                <label>End date <span style="color:var(--text-muted);font-weight:400;">(optional)</span></label>
+                <label for="settings-end">End date <span style="color:var(--text-muted);font-weight:400;">(optional)</span></label>
                 <input type="date" id="settings-end" class="form-control">
             </div>
         </div>
@@ -1357,7 +1357,7 @@ function showPlaceForm(lat,lng){
     tripMap.addSource('temp-place',{type:'geojson',data:{type:'Feature',geometry:{type:'Point',coordinates:[lng,lat]}}});
     tripMap.addLayer({id:'temp-place',type:'circle',source:'temp-place',paint:{'circle-color':'#cf9a44','circle-radius':8,'circle-stroke-width':2,'circle-stroke-color':'#fff'}});
     updateTempCircle(lng,lat,100);
-    document.getElementById('place-form-container').innerHTML=`<div class="adv-place-form"><div class="form-group"><label>Pin name</label><input type="text" id="pf-name" class="form-control" placeholder="e.g. Summit, Café, Hotel"></div><div style="font-size:0.7rem;color:var(--text-muted);margin-bottom:0.375rem;">${lat.toFixed(5)}, ${lng.toFixed(5)}</div><div style="display:flex;gap:0.375rem;"><button class="btn btn-primary btn-sm" onclick="savePlace(${lat},${lng})">drop pin</button><button class="btn btn-outline btn-sm" onclick="cancelPlaceForm()">cancel</button></div></div>`;
+    document.getElementById('place-form-container').innerHTML=`<div class="adv-place-form"><div class="form-group"><label for="pf-name">Pin name</label><input type="text" id="pf-name" class="form-control" placeholder="e.g. Summit, Café, Hotel"></div><div style="font-size:0.7rem;color:var(--text-muted);margin-bottom:0.375rem;">${lat.toFixed(5)}, ${lng.toFixed(5)}</div><div style="display:flex;gap:0.375rem;"><button class="btn btn-primary btn-sm" onclick="savePlace(${lat},${lng})">drop pin</button><button class="btn btn-outline btn-sm" onclick="cancelPlaceForm()">cancel</button></div></div>`;
 }
 
 function updateTempCircle(lng,lat,radiusM){

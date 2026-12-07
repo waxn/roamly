@@ -822,15 +822,15 @@ video.grid-thumb { width: 90px; height: 90px; object-fit: cover; }
     <div class="block-modal">
         <h3 id="poi-modal-title">add POI</h3>
         <div class="bm-field">
-            <label class="bm-label">title</label>
+            <label for="poi-title-in" class="bm-label">title</label>
             <input class="bm-input" id="poi-title-in" placeholder="name this point…" maxlength="200">
         </div>
         <div class="bm-field">
-            <label class="bm-label">notes</label>
+            <label for="poi-notes-in" class="bm-label">notes</label>
             <textarea class="bm-input" id="poi-notes-in" rows="3" placeholder="notes about this point…" style="resize:vertical;"></textarea>
         </div>
         <div class="bm-field">
-            <label class="bm-label">category</label>
+            <label for="poi-category-in" class="bm-label">category</label>
             <select class="bm-input" id="poi-category-in"></select>
         </div>
         <div class="bm-field">
@@ -877,7 +877,7 @@ video.grid-thumb { width: 90px; height: 90px; object-fit: cover; }
     <div class="block-modal">
         <h3>heading block</h3>
         <div class="bm-field">
-            <label class="bm-label">level</label>
+            <label for="hm-level" class="bm-label">level</label>
             <select class="bm-select" id="hm-level">
                 <option value="1">h1 — large title</option>
                 <option value="2" selected>h2 — section heading</option>
@@ -885,7 +885,7 @@ video.grid-thumb { width: 90px; height: 90px; object-fit: cover; }
             </select>
         </div>
         <div class="bm-field">
-            <label class="bm-label">text</label>
+            <label for="hm-text" class="bm-label">text</label>
             <input class="bm-input" id="hm-text" placeholder="heading text…">
         </div>
         <div class="bm-btns">
@@ -918,7 +918,7 @@ video.grid-thumb { width: 90px; height: 90px; object-fit: cover; }
             </div>
         </div>
         <div class="bm-field">
-            <label class="bm-label">text</label>
+            <label for="cm-text" class="bm-label">text</label>
             <textarea class="bm-input" id="cm-text" rows="3" placeholder="callout text…" style="resize:vertical;"></textarea>
         </div>
         <div class="bm-btns">
@@ -933,21 +933,21 @@ video.grid-thumb { width: 90px; height: 90px; object-fit: cover; }
         <h3>map embed</h3>
         <div class="bm-row">
             <div class="bm-field">
-                <label class="bm-label">height (px)</label>
+                <label for="mem-height" class="bm-label">height (px)</label>
                 <input class="bm-input" id="mem-height" type="number" value="360" min="200" max="800">
             </div>
             <div class="bm-field">
-                <label class="bm-label">zoom level</label>
+                <label for="mem-zoom" class="bm-label">zoom level</label>
                 <input class="bm-input" id="mem-zoom" type="number" value="10" min="2" max="18">
             </div>
         </div>
         <div class="bm-row">
             <div class="bm-field">
-                <label class="bm-label">center lat (optional)</label>
+                <label for="mem-lat" class="bm-label">center lat (optional)</label>
                 <input class="bm-input" id="mem-lat" type="number" step="any" placeholder="auto">
             </div>
             <div class="bm-field">
-                <label class="bm-label">center lng (optional)</label>
+                <label for="mem-lng" class="bm-label">center lng (optional)</label>
                 <input class="bm-input" id="mem-lng" type="number" step="any" placeholder="auto">
             </div>
         </div>
@@ -966,7 +966,7 @@ video.grid-thumb { width: 90px; height: 90px; object-fit: cover; }
     <div class="block-modal">
         <h3>place card</h3>
         <div class="bm-field">
-            <label class="bm-label">select a place</label>
+            <label for="lcm-place" class="bm-label">select a place</label>
             <select class="bm-select" id="lcm-place"></select>
         </div>
         <div class="bm-btns">
@@ -980,7 +980,7 @@ video.grid-thumb { width: 90px; height: 90px; object-fit: cover; }
     <div class="block-modal" style="max-width:560px;">
         <h3>timeline</h3>
         <div class="bm-field">
-            <label class="bm-label">title (optional)</label>
+            <label for="tlm-title" class="bm-label">title (optional)</label>
             <input class="bm-input" id="tlm-title" placeholder="e.g. trip highlights…">
         </div>
         <div class="bm-field">

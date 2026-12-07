@@ -384,7 +384,7 @@
                             Scan with your authenticator app, or enter this key manually:
                         </p>
                         <code id="totp-secret" style="display:block;background:var(--bg);padding:0.5rem 0.75rem;font-family:var(--font-mono);word-break:break-all;margin-bottom:0.85rem;"></code>
-                        <label style="font-size:0.8125rem;color:var(--text-muted);display:block;margin-bottom:0.25rem;">Enter the 6-digit code to confirm</label>
+                        <label for="totp-confirm-code" style="font-size:0.8125rem;color:var(--text-muted);display:block;margin-bottom:0.25rem;">Enter the 6-digit code to confirm</label>
                         <input type="text" id="totp-confirm-code" class="form-control" inputmode="numeric" maxlength="6" placeholder="123456" autocomplete="one-time-code" style="max-width:160px;">
                         <div class="settings-actions" style="margin-top:0.75rem;">
                             <button class="btn btn-primary btn-sm" onclick="totpConfirmSetup()">Confirm &amp; enable</button>
@@ -414,7 +414,7 @@
                     <button class="btn btn-outline btn-sm" onclick="totpToggle('totp-disable-panel')" style="color:var(--danger);border-color:var(--danger);">Disable</button>
                 </div>
                 <div id="totp-regen-panel" style="display:none;margin-top:0.85rem;">
-                    <label style="font-size:0.8125rem;color:var(--text-muted);display:block;margin-bottom:0.25rem;">Enter your current authenticator code to regenerate backup codes</label>
+                    <label for="totp-regen-code" style="font-size:0.8125rem;color:var(--text-muted);display:block;margin-bottom:0.25rem;">Enter your current authenticator code to regenerate backup codes</label>
                     <input type="text" id="totp-regen-code" class="form-control" inputmode="numeric" maxlength="6" placeholder="123456" style="max-width:160px;">
                     <div class="settings-actions" style="margin-top:0.5rem;">
                         <button class="btn btn-primary btn-sm" onclick="totpRegenerateBackupCodes()">Regenerate</button>
@@ -422,7 +422,7 @@
                     </div>
                 </div>
                 <div id="totp-disable-panel" style="display:none;margin-top:0.85rem;">
-                    <label style="font-size:0.8125rem;color:var(--text-muted);display:block;margin-bottom:0.25rem;">Enter your password to disable two-factor authentication</label>
+                    <label for="totp-disable-password" style="font-size:0.8125rem;color:var(--text-muted);display:block;margin-bottom:0.25rem;">Enter your password to disable two-factor authentication</label>
                     <input type="password" id="totp-disable-password" class="form-control" autocomplete="current-password" style="max-width:220px;">
                     <div class="settings-actions" style="margin-top:0.5rem;">
                         <button class="btn btn-primary btn-sm" onclick="totpDisable()" style="background:var(--danger);border-color:var(--danger);">Disable 2FA</button>
@@ -570,7 +570,7 @@
             <div class="card-header">General Preferences</div>
             <div class="pref-grid">
                 <div class="pref-form-group">
-                    <label class="pref-label">Theme</label>
+                    <label for="theme-select" class="pref-label">Theme</label>
                     <select id="theme-select" class="form-control" onchange="saveTheme(this.value)">
                         <option value="dark">Dark</option>
                         <option value="light">Light</option>
@@ -578,7 +578,7 @@
                 </div>
 
                 <div class="pref-form-group">
-                    <label class="pref-label">
+                    <label for="year-ago-pref" class="pref-label">
                         A year ago today
                         <div class="info-icon" data-tooltip="A one-line AI note about this date last year in the top bar (needs AI set up). Written once a day; shows nothing when you recorded nothing that day.">?</div>
                     </label>
@@ -589,7 +589,7 @@
                 </div>
 
                 <div class="pref-form-group">
-                    <label class="pref-label">Distance Unit</label>
+                    <label for="speed-unit" class="pref-label">Distance Unit</label>
                     <select id="speed-unit" class="form-control" onchange="saveSpeedUnit(this.value)">
                         <option value="kmh">Kilometers</option>
                         <option value="mph">Miles</option>
@@ -597,7 +597,7 @@
                 </div>
 
                 <div class="pref-form-group">
-                    <label class="pref-label">
+                    <label for="default-time-range" class="pref-label">
                         Default Map Time Range
                         <div class="info-icon" data-tooltip="Sets initial time range when opening the map">?</div>
                     </label>
@@ -626,7 +626,7 @@
             <div class="pref-grid">
                 {% if has_postgis %}
                 <div class="pref-form-group">
-                    <label class="pref-label">
+                    <label for="map-renderer" class="pref-label">
                         Map Rendering
                         <div class="info-icon" data-tooltip="Vector tiles load all data progressively. Classic uses clustered points with a limit.">?</div>
                     </label>
@@ -638,7 +638,7 @@
                 {% endif %}
 
                 <div class="pref-form-group">
-                    <label class="pref-label">
+                    <label for="speed-gradient" class="pref-label">
                         Speed Color Gradient
                         <div class="info-icon" data-tooltip="Color dots by speed: device color when stationary, blue→green→orange→red as speed increases">?</div>
                     </label>
@@ -649,7 +649,7 @@
                 </div>
 
                 <div class="pref-form-group">
-                    <label class="pref-label">
+                    <label for="connect-lines" class="pref-label">
                         Trip Lines Mode
                         <div class="info-icon" data-tooltip="Replace individual points on the main map with a selective, road-snapped travel line plus dwell blobs at your stops — a Google Timeline-style view instead of a point cloud. Reload the map page after changing this.">?</div>
                     </label>
@@ -660,7 +660,7 @@
                 </div>
 
                 <div class="pref-form-group">
-                    <label class="pref-label">
+                    <label for="dwell-blobs" class="pref-label">
                         Dwell Blobs
                         <div class="info-icon" data-tooltip="In Trip Lines mode, draw stops as a circle sized to how far you actually wandered while there instead of a squiggly tangle of lines. Click a blob to expand it into the raw points. Only applies when Trip Lines Mode is on.">?</div>
                     </label>
@@ -671,7 +671,7 @@
                 </div>
 
                 <div class="pref-form-group">
-                    <label class="pref-label">
+                    <label for="dwell-min-minutes" class="pref-label">
                         Dwell Minimum Duration
                         <div class="info-icon" data-tooltip="How long you need to stay somewhere before it counts as a dwell blob at all. Higher = fewer, more meaningful blobs (a coffee stop won't get one; an overnight stay will).">?</div>
                     </label>
@@ -684,7 +684,7 @@
                 </div>
 
                 <div class="pref-form-group">
-                    <label class="pref-label">
+                    <label for="dwell-min-points" class="pref-label">
                         Dwell Minimum Points
                         <div class="info-icon" data-tooltip="An additional, independent floor: a stay must also have at least this many recorded points, not just clear the duration bar. Catches a long-but-sparse stretch (e.g. a device that only pings every few minutes) that duration alone wouldn't filter out. Off = duration alone decides.">?</div>
                     </label>
@@ -697,7 +697,7 @@
                 </div>
 
                 <div class="pref-form-group">
-                    <label class="pref-label">
+                    <label for="dwell-radius" class="pref-label">
                         Dwell Cluster Radius
                         <div class="info-icon" data-tooltip="How close together points need to be to count as the same stop. Wider merges nearby stops (e.g. wandering around a large parking lot or campus) into one blob instead of several.">?</div>
                     </label>
@@ -709,7 +709,7 @@
                 </div>
 
                 <div class="pref-form-group" style="grid-column: 1 / -1;">
-                    <label class="pref-label">
+                    <label for="mapbox-token" class="pref-label">
                         Mapbox Access Token
                         <div class="info-icon" data-tooltip="Optional. Paste a Mapbox public token (pk.…) to unlock Mapbox Streets, Outdoors & Satellite basemaps on the main map. Leave blank to keep using the built-in free basemaps — nothing else changes.">?</div>
                     </label>
@@ -718,7 +718,7 @@
                 </div>
 
                 <div class="pref-form-group classic-only" style="display: none;">
-                    <label class="pref-label">
+                    <label for="point-limit" class="pref-label">
                         Map Point Limit
                         <div class="info-icon" data-tooltip="Higher values may affect performance">?</div>
                     </label>
@@ -731,7 +731,7 @@
                 </div>
 
                 <div class="pref-form-group classic-only" style="display: none;">
-                    <label class="pref-label">
+                    <label for="cluster-radius" class="pref-label">
                         Cluster Radius
                         <div class="info-icon" data-tooltip="How aggressively nearby points group">?</div>
                     </label>
@@ -749,7 +749,7 @@
             <div class="card-header">Map Point Display</div>
             <div class="pref-grid">
                 <div class="pref-form-group">
-                    <label class="pref-label">
+                    <label for="show-heatmap" class="pref-label">
                         Heatmap Layer
                         <div class="info-icon" data-tooltip="Show a density heatmap overlaid on location data">?</div>
                     </label>
@@ -760,7 +760,7 @@
                 </div>
 
                 <div class="pref-form-group">
-                    <label class="pref-label">
+                    <label for="heatmap-intensity" class="pref-label">
                         Heatmap Intensity
                         <div class="info-icon" data-tooltip="How strongly individual points contribute to the heatmap">?</div>
                     </label>
@@ -772,7 +772,7 @@
                 </div>
 
                 <div class="pref-form-group">
-                    <label class="pref-label">
+                    <label for="dot-size" class="pref-label">
                         Detail Point Size
                         <div class="info-icon" data-tooltip="Radius of individual GPS points when zoomed in">?</div>
                     </label>
@@ -784,7 +784,7 @@
                 </div>
 
                 <div class="pref-form-group">
-                    <label class="pref-label">
+                    <label for="line-gap" class="pref-label">
                         Line Gap Threshold
                         <div class="info-icon" data-tooltip="Gap in minutes that splits a connected line into separate segments">?</div>
                     </label>
@@ -797,7 +797,7 @@
                 </div>
 
                 <div class="pref-form-group">
-                    <label class="pref-label">
+                    <label for="detail-zoom" class="pref-label">
                         Detail Zoom Level
                         <div class="info-icon" data-tooltip="Minimum zoom level to start loading individual GPS points">?</div>
                     </label>
@@ -1107,15 +1107,15 @@
 
                 <div class="pref-grid" style="margin-bottom:0.75rem;">
                     <div>
-                        <label style="font-size:0.8125rem;color:var(--text-muted);display:block;margin-bottom:0.25rem;">App token</label>
+                        <label for="zepp-token" style="font-size:0.8125rem;color:var(--text-muted);display:block;margin-bottom:0.25rem;">App token</label>
                         <input type="password" id="zepp-token" class="form-control" placeholder="apptoken header value">
                     </div>
                     <div>
-                        <label style="font-size:0.8125rem;color:var(--text-muted);display:block;margin-bottom:0.25rem;">User ID</label>
+                        <label for="zepp-user-id" style="font-size:0.8125rem;color:var(--text-muted);display:block;margin-bottom:0.25rem;">User ID</label>
                         <input type="text" id="zepp-user-id" class="form-control" placeholder="numeric Zepp user id">
                     </div>
                     <div>
-                        <label style="font-size:0.8125rem;color:var(--text-muted);display:block;margin-bottom:0.25rem;">API host <span style="opacity:0.7;">(region)</span></label>
+                        <label for="zepp-host" style="font-size:0.8125rem;color:var(--text-muted);display:block;margin-bottom:0.25rem;">API host <span style="opacity:0.7;">(region)</span></label>
                         <select id="zepp-host" class="form-control"></select>
                     </div>
                 </div>
@@ -1169,21 +1169,21 @@
 
             <div class="pref-grid" style="margin-bottom:1rem;">
                 <div>
-                    <label style="font-size:0.8125rem;color:var(--text-muted);display:block;margin-bottom:0.25rem;">Base URL</label>
+                    <label for="ai-base-url" style="font-size:0.8125rem;color:var(--text-muted);display:block;margin-bottom:0.25rem;">Base URL</label>
                     <input type="url" id="ai-base-url" class="form-control" placeholder="https://api.openai.com/v1" value="{{ ai_base_url|default:'' }}">
                 </div>
                 <div>
-                    <label style="font-size:0.8125rem;color:var(--text-muted);display:block;margin-bottom:0.25rem;">API Key</label>
+                    <label for="ai-api-key" style="font-size:0.8125rem;color:var(--text-muted);display:block;margin-bottom:0.25rem;">API Key</label>
                     <input type="password" id="ai-api-key" class="form-control" placeholder="sk-..." value="{% if ai_api_key_set %}••••••••{% endif %}">
                 </div>
                 <div>
-                    <label style="font-size:0.8125rem;color:var(--text-muted);display:block;margin-bottom:0.25rem;">Model</label>
+                    <label for="ai-model" style="font-size:0.8125rem;color:var(--text-muted);display:block;margin-bottom:0.25rem;">Model</label>
                     <input type="text" id="ai-model" class="form-control" placeholder="gpt-4o-mini" value="{{ ai_model|default:'' }}">
                 </div>
             </div>
 
             <div>
-                <label style="font-size:0.8125rem;color:var(--text-muted);display:block;margin-bottom:0.25rem;">System prompt <span style="opacity:0.7;">(optional override)</span></label>
+                <label for="ai-system-prompt" style="font-size:0.8125rem;color:var(--text-muted);display:block;margin-bottom:0.25rem;">System prompt <span style="opacity:0.7;">(optional override)</span></label>
                 <textarea id="ai-system-prompt" class="form-control" rows="3" placeholder="Leave blank to use the built-in prompt." style="resize:vertical;">{{ ai_system_prompt|default:'' }}</textarea>
             </div>
 
@@ -1268,7 +1268,7 @@
 
             <div class="pref-grid" style="margin-bottom:0.85rem;">
                 <div>
-                    <label style="font-size:0.8125rem;color:var(--text-muted);display:block;margin-bottom:0.25rem;">Alert me after no data for</label>
+                    <label for="alert-no-data-hours" style="font-size:0.8125rem;color:var(--text-muted);display:block;margin-bottom:0.25rem;">Alert me after no data for</label>
                     <select id="alert-no-data-hours" class="form-control" onchange="saveAlertConfig()">
                         {% for choice in alert_hour_choices %}
                         <option value="{{ choice.value }}" {% if choice.selected %}selected{% endif %}>{{ choice.label }}</option>
@@ -1365,31 +1365,31 @@
 
             <div class="pref-grid" style="margin-bottom: 1rem;">
                 <div>
-                    <label style="font-size: 0.8125rem; color: var(--text-muted); display: block; margin-bottom: 0.25rem;">Endpoint URL</label>
+                    <label for="backup-endpoint" style="font-size: 0.8125rem; color: var(--text-muted); display: block; margin-bottom: 0.25rem;">Endpoint URL</label>
                     <input type="url" id="backup-endpoint" class="form-control" placeholder="https://s3.amazonaws.com" value="{{ backup_config.endpoint_url|default:'' }}">
                 </div>
                 <div>
-                    <label style="font-size: 0.8125rem; color: var(--text-muted); display: block; margin-bottom: 0.25rem;">Bucket Name</label>
+                    <label for="backup-bucket" style="font-size: 0.8125rem; color: var(--text-muted); display: block; margin-bottom: 0.25rem;">Bucket Name</label>
                     <input type="text" id="backup-bucket" class="form-control" placeholder="my-backups" value="{{ backup_config.bucket_name|default:'' }}">
                 </div>
                 <div>
-                    <label style="font-size: 0.8125rem; color: var(--text-muted); display: block; margin-bottom: 0.25rem;">Access Key</label>
+                    <label for="backup-access-key" style="font-size: 0.8125rem; color: var(--text-muted); display: block; margin-bottom: 0.25rem;">Access Key</label>
                     <input type="text" id="backup-access-key" class="form-control" placeholder="Access key ID" value="{{ backup_config.access_key|default:'' }}">
                 </div>
                 <div>
-                    <label style="font-size: 0.8125rem; color: var(--text-muted); display: block; margin-bottom: 0.25rem;">Secret Key</label>
+                    <label for="backup-secret-key" style="font-size: 0.8125rem; color: var(--text-muted); display: block; margin-bottom: 0.25rem;">Secret Key</label>
                     <input type="password" id="backup-secret-key" class="form-control" placeholder="Secret access key" value="{% if backup_config.secret_key %}••••••••{% endif %}">
                 </div>
                 <div>
-                    <label style="font-size: 0.8125rem; color: var(--text-muted); display: block; margin-bottom: 0.25rem;">Path Prefix</label>
+                    <label for="backup-prefix" style="font-size: 0.8125rem; color: var(--text-muted); display: block; margin-bottom: 0.25rem;">Path Prefix</label>
                     <input type="text" id="backup-prefix" class="form-control" placeholder="roamly-backups/" value="{{ backup_config.prefix|default:'roamly-backups/' }}">
                 </div>
                 <div>
-                    <label style="font-size: 0.8125rem; color: var(--text-muted); display: block; margin-bottom: 0.25rem;">Region</label>
+                    <label for="backup-region" style="font-size: 0.8125rem; color: var(--text-muted); display: block; margin-bottom: 0.25rem;">Region</label>
                     <input type="text" id="backup-region" class="form-control" placeholder="auto" value="{{ backup_config.region|default:'auto' }}">
                 </div>
                 <div>
-                    <label style="font-size: 0.8125rem; color: var(--text-muted); display: block; margin-bottom: 0.25rem;">Schedule</label>
+                    <label for="backup-interval" style="font-size: 0.8125rem; color: var(--text-muted); display: block; margin-bottom: 0.25rem;">Schedule</label>
                     <select id="backup-interval" class="form-control">
                         <option value="disabled" {% if backup_config.interval == 'disabled' or not backup_config %}selected{% endif %}>Disabled</option>
                         <option value="daily" {% if backup_config.interval == 'daily' %}selected{% endif %}>Daily</option>
@@ -1398,7 +1398,7 @@
                     </select>
                 </div>
                 <div>
-                    <label style="font-size: 0.8125rem; color: var(--text-muted); display: block; margin-bottom: 0.25rem;">Max Backups to Keep</label>
+                    <label for="backup-max-backups" style="font-size: 0.8125rem; color: var(--text-muted); display: block; margin-bottom: 0.25rem;">Max Backups to Keep</label>
                     <input type="number" id="backup-max-backups" class="form-control" placeholder="0 = unlimited" min="0" value="{{ backup_config.max_backups|default:'0' }}">
                 </div>
             </div>
