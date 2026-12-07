@@ -71,6 +71,69 @@ def test_one_export_at_a_time_per_user(client, user, monkeypatch):
     assert third['job_id'] != first['job_id'] and len(started) == 2
 
 
+def test_an_export_whose_worker_died_is_failed_and_replaced(client, user, monkeypatch):
+    """A job record nobody has refreshed for minutes belongs to a dead worker:
+    a new start takes the lock over instead of joining it for an hour."""
+    import time
+    from django.core.cache import cache
+    from tracker import views
+    cache.clear()
+    started = []
+    monkeypatch.setattr(views, 'db_thread', lambda fn: type('T', (), {'start': lambda self: started.append(fn)})())
+    client.force_login(user)
+    first = client.post('/api/export/backup/start/').json()['job_id']
+    key = f'backup_job:{user.id}:{first}'
+    assert client.get(f'/api/export/backup/status/{first}/').json()['status'] == 'running'
+
+    # Recently refreshed: still joined.
+    assert client.post('/api/export/backup/start/').json()['already_running']
+
+    job = cache.get(key)
+    old = time.time() - views._EXPORT_STALE_S - 5
+    cache.set(key, dict(job, started=old, updated=old))
+    assert client.get(f'/api/export/backup/status/{first}/').json() == {
+        'status': 'error', 'message': views._EXPORT_DIED_MESSAGE}
+
+    cache.set(key, dict(job, started=old, updated=old))
+    second = client.post('/api/export/backup/start/').json()
+    assert second['job_id'] != first and 'already_running' not in second
+    assert cache.get(key)['status'] == 'error'
+    assert cache.get(f'backup_export_lock:{user.id}') == second['job_id']
+    assert len(started) == 2
+
+
+def test_a_slow_build_step_keeps_its_export_alive(client, user, monkeypatch):
+    """A step with no progress callback still refreshes the record, so a long
+    healthy build is never mistaken for a dead one."""
+    import threading
+    import time
+    from django.core.cache import cache
+    from tracker import views
+    cache.clear()
+    started, release = [], threading.Event()
+    monkeypatch.setattr(views, '_EXPORT_BEAT_S', 0.05)
+    monkeypatch.setattr(views, 'db_thread', lambda fn: type('T', (), {'start': lambda self: started.append(fn)})())
+
+    def slow_build(*a, **k):
+        release.wait(5)
+        return {'size': 1, 'file_count': 0, 'warning': ''}
+
+    monkeypatch.setattr(views, 'build_backup_zip', slow_build)
+    client.force_login(user)
+    job_id = client.post('/api/export/backup/start/').json()['job_id']
+    key = f'backup_job:{user.id}:{job_id}'
+    runner = threading.Thread(target=started[0])
+    runner.start()
+    first = cache.get(key)['updated']
+    deadline = time.time() + 5
+    while cache.get(key)['updated'] == first and time.time() < deadline:
+        time.sleep(0.02)
+    assert cache.get(key)['updated'] > first and cache.get(key)['status'] == 'running'
+    release.set()
+    runner.join(5)
+    assert cache.get(key)['status'] == 'ready'
+
+
 def test_a_failed_build_leaves_no_partial_archive(user, tmp_path, monkeypatch):
     import os
     from tracker import views

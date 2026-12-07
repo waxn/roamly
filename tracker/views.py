@@ -9032,6 +9032,24 @@ def _backup_tmp_path(job_id):
     return os.path.join(_backup_tmp_dir(), f'roamly_backup_{job_id}.zip')
 
 
+# A running export refreshes its job record at least every _EXPORT_BEAT_S (a
+# heartbeat thread beside the build, since one step, such as deflating a
+# multi-GB backup.json, can go minutes without a progress callback). A record
+# not refreshed for _EXPORT_STALE_S belongs to a worker that died (restart,
+# OOM kill): its job is failed and its single-flight lock taken over, instead
+# of every new start joining a dead job for the lock's full hour.
+_EXPORT_BEAT_S = 60
+_EXPORT_STALE_S = 300
+_EXPORT_DIED_MESSAGE = 'The backup stopped (the server restarted while building it). Start it again.'
+
+
+def _export_job_dead(job, now=None):
+    if not isinstance(job, dict) or job.get('status') != 'running':
+        return False
+    seen = job.get('updated') or job.get('started') or 0
+    return (now or time.time()) - seen > _EXPORT_STALE_S
+
+
 @login_required
 @require_POST
 def export_backup_start(request):
@@ -9050,8 +9068,12 @@ def export_backup_start(request):
     lock_key = f'backup_export_lock:{request.user.id}'
     if not cache.add(lock_key, job_id, timeout=3600):
         running = cache.get(lock_key)
-        if running and cache.get(f'backup_job:{request.user.id}:{running}'):
+        running_key = f'backup_job:{request.user.id}:{running}'
+        job = cache.get(running_key) if running else None
+        if job and not _export_job_dead(job):
             return JsonResponse({'job_id': running, 'already_running': True})
+        if job:
+            cache.set(running_key, {'status': 'error', 'message': _EXPORT_DIED_MESSAGE}, timeout=3600)
         cache.set(lock_key, job_id, timeout=3600)
     try:
         from .backup_tasks import sweep_old_backup_files
@@ -9062,16 +9084,32 @@ def export_backup_start(request):
     key = f'backup_job:{request.user.id}:{job_id}'
     started = time.time()
 
+    put_lock = threading.Lock()
+    last = {}
+    done = threading.Event()
+
     def put(payload):
         # Refreshes the TTL on every update, so a multi-hour backup of a huge
         # history can't have its own job record expire out from under it.
-        cache.set(key, payload, timeout=3600)
+        # 'updated' is what _export_job_dead reads.
+        with put_lock:
+            last['payload'] = payload
+            cache.set(key, dict(payload, updated=time.time()), timeout=3600)
+
+    def heartbeat():
+        while not done.wait(_EXPORT_BEAT_S):
+            with put_lock:
+                payload = last.get('payload')
+                if not payload or payload.get('status') != 'running':
+                    return
+                cache.set(key, dict(payload, updated=time.time()), timeout=3600)
 
     put({'status': 'running', 'stage': 'Starting', 'pct': 0, 'started': started})
 
     user = request.user
 
     def generate():
+        threading.Thread(target=heartbeat, daemon=True, name='backup-export-beat').start()
         try:
             def progress(stage, pct, done, total):
                 put({'status': 'running', 'stage': stage, 'pct': round(pct, 1),
@@ -9089,6 +9127,7 @@ def export_backup_start(request):
             except OSError:
                 pass
         finally:
+            done.set()
             if cache.get(lock_key) == job_id:
                 cache.delete(lock_key)
 
@@ -9104,7 +9143,11 @@ def export_backup_status(request, job_id):
         return JsonResponse({'status': 'not_found'}, status=404)
     if not isinstance(job, dict):  # a job started before this deploy
         return JsonResponse({'status': job})
+    if _export_job_dead(job):
+        job = {'status': 'error', 'message': _EXPORT_DIED_MESSAGE}
+        cache.set(f'backup_job:{request.user.id}:{job_id}', job, timeout=3600)
     out = dict(job)
+    out.pop('updated', None)
     pct = out.get('pct') or 0
     if out['status'] == 'running' and pct > 1:
         elapsed = time.time() - out.get('started', time.time())
