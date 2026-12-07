@@ -9910,11 +9910,9 @@ def restore_backup(request):
                     errors += 1
                     logger.warning(f"Backup restore API key error: {e}")
 
-            # User model + datetime, used by the restore blocks below. (Legacy
+            # datetime, used by the restore blocks below. (Legacy
             # backups may carry a top-level "pals" key from the removed Pals
             # feature — it is deliberately ignored; everything else still restores.)
-            from django.contrib.auth import get_user_model
-            AuthUser = get_user_model()
             import datetime  # noqa: F401 (kept for parity with legacy restore paths)
 
             # Restore adventures (rich nested format, v4+). Legacy v2/v3 backups
