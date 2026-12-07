@@ -793,7 +793,7 @@ video.grid-thumb { width: 90px; height: 90px; object-fit: cover; }
 <!-- Pin popup overlay (inline map pin refs) -->
 <div class="pin-popup-overlay" id="pin-popup-overlay" data-rly-modal="#pin-popup-close">
     <div class="pin-popup-card">
-        <button class="popup-close-btn" id="pin-popup-close">
+        <button class="popup-close-btn" id="pin-popup-close" aria-label="Close">
             <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
         </button>
         <div class="pin-popup-name" id="pin-popup-name"></div>
@@ -805,7 +805,7 @@ video.grid-thumb { width: 90px; height: 90px; object-fit: cover; }
 <!-- POI detail popup (themed, on star marker click) -->
 <div class="pin-popup-overlay" id="poi-popup-overlay" data-rly-modal="#poi-popup-close">
     <div class="pin-popup-card poi-popup-card">
-        <button class="popup-close-btn" id="poi-popup-close">
+        <button class="popup-close-btn" id="poi-popup-close" aria-label="Close">
             <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
         </button>
         <div class="poi-popup-author" id="poi-popup-author"></div>
@@ -1000,7 +1000,7 @@ video.grid-thumb { width: 90px; height: 90px; object-fit: cover; }
     <div class="settings-panel">
         <div class="settings-header">
             <span class="settings-title">adventure settings</span>
-            <button class="popup-close-btn" id="settings-close">
+            <button class="popup-close-btn" id="settings-close" aria-label="Close settings">
                 <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
             </button>
         </div>
@@ -1010,7 +1010,7 @@ video.grid-thumb { width: 90px; height: 90px; object-fit: cover; }
                 <div class="settings-section-label">sharing</div>
                 <div class="settings-row">
                     <span style="font-size:0.8125rem;flex:1;">public link</span>
-                    <button class="settings-toggle" id="st-public-toggle"></button>
+                    <button class="settings-toggle" id="st-public-toggle" aria-label="Public page"></button>
                 </div>
                 <div id="st-public-url-row" style="display:none;margin-top:0.25rem;">
                     <div class="settings-row">
@@ -2447,9 +2447,9 @@ function renderDayLogCalendar(byDate){
     host.innerHTML = `
         <div class="dl-cal">
             <div class="dl-cal-head">
-                <button class="dl-cal-nav" onclick="calStep(-1)" ${cur<=minYM?'disabled':''}>‹</button>
+                <button class="dl-cal-nav" aria-label="Previous month" onclick="calStep(-1)" ${cur<=minYM?'disabled':''}>‹</button>
                 <span class="dl-cal-title">${MONTH_NAMES[calYM.m]} ${calYM.y}</span>
-                <button class="dl-cal-nav" onclick="calStep(1)" ${cur>=maxYM?'disabled':''}>›</button>
+                <button class="dl-cal-nav" aria-label="Next month" onclick="calStep(1)" ${cur>=maxYM?'disabled':''}>›</button>
             </div>
             <div class="dl-cal-grid">${dow}${cells}</div>
         </div>

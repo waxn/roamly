@@ -355,16 +355,16 @@
 
 <!-- Lightbox (photo or video) -->
 <div class="lightbox-overlay" id="lightbox" data-rly-modal="">
-    <button class="lightbox-close" onclick="closeLightbox()">×</button>
-    <button class="lightbox-prev" onclick="lightboxStep(-1)">‹</button>
+    <button class="lightbox-close" onclick="closeLightbox()" aria-label="Close">×</button>
+    <button class="lightbox-prev" onclick="lightboxStep(-1)" aria-label="Previous photo">‹</button>
     <div id="lightbox-media" class="lightbox-media"></div>
-    <button class="lightbox-next" onclick="lightboxStep(1)">›</button>
+    <button class="lightbox-next" onclick="lightboxStep(1)" aria-label="Next photo">›</button>
 </div>
 
 <!-- Pin popup -->
 <div class="pin-popup-overlay" id="pin-popup-overlay" data-rly-modal="#pin-popup-close">
     <div class="pin-popup-card">
-        <button class="pin-popup-close" id="pin-popup-close">×</button>
+        <button class="pin-popup-close" id="pin-popup-close" aria-label="Close">×</button>
         <div class="pin-popup-name" id="pin-popup-name"></div>
         <div class="pin-popup-notes" id="pin-popup-notes"></div>
         <div class="pin-popup-mini-map" id="pin-popup-mini-map"></div>
@@ -373,7 +373,7 @@
 
 <div class="pin-popup-overlay" id="poi-popup-overlay" data-rly-modal="#poi-popup-close">
     <div class="pin-popup-card poi-popup-card">
-        <button class="pin-popup-close" id="poi-popup-close">×</button>
+        <button class="pin-popup-close" id="poi-popup-close" aria-label="Close">×</button>
         <div class="poi-popup-author" id="poi-popup-author"></div>
         <div class="poi-popup-star"><svg viewBox="0 0 24 24" fill="currentColor"><polygon points="12 2 15 9 22 9.3 16.5 14 18.5 21 12 17 5.5 21 7.5 14 2 9.3 9 9"/></svg></div>
         <div class="pin-popup-name" id="poi-popup-title"></div>
