@@ -1645,7 +1645,7 @@ function previewPhotos(input){
     const p=document.getElementById('compose-photo-preview');
     if(!p)return;
     p.innerHTML='';
-    Array.from(input.files).slice(0,5).forEach(f=>{const img=document.createElement('img');img.src=URL.createObjectURL(f);p.appendChild(img);});
+    Array.from(input.files).slice(0,5).forEach(f=>{const img=document.createElement('img');img.alt=f.name;img.src=URL.createObjectURL(f);p.appendChild(img);});
 }
 
 function submitBlurb(){

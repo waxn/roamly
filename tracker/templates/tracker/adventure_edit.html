@@ -1230,7 +1230,7 @@ function buildBlockEl(block, index){
             if(!ph) return '';
             const media = ph.type === 'video'
                 ? `<video class="grid-thumb" src="${esc(ph.video||ph.url)}" controls preload="metadata"></video>`
-                : `<img class="grid-thumb" src="${esc(ph.thumb||ph.url)}" title="${esc(ph.name||'')}" loading="lazy">`;
+                : `<img class="grid-thumb" src="${esc(ph.thumb||ph.url)}" alt="${esc(ph.name||'Photo')}" title="${esc(ph.name||'')}" loading="lazy">`;
             return `<span class="grid-thumb-wrap">
                 ${media}
                 <button class="grid-thumb-remove" data-block-id="${block._id}" data-photo-id="${pid}" title="remove photo">&times;</button>
