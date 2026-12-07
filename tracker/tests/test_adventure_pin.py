@@ -128,3 +128,29 @@ def test_backup_exports_the_hash_as_format_29(owner, trip, client):
     doc = json.loads(buf.getvalue())
     assert doc['meta']['version'] == 29
     assert doc['adventures'][0]['access_pin'] == trip.access_pin
+
+
+@pytest.mark.parametrize('plain', ['argon2', 'scrypt', 'pbkdf2_sha256', 'md5'])
+def test_a_pin_spelled_like_a_hasher_is_still_a_plain_pin(client, django_user_model, owner, trip, plain):
+    """identify_hasher alone read these as already hashed: a restore stored
+    them unhashed and the PIN could never be entered."""
+    from django.contrib.auth.hashers import check_password, make_password
+    from django.core.files.uploadedfile import SimpleUploadedFile
+    from tracker.views import _is_pin_hash
+    assert not _is_pin_hash(plain) and _is_pin_hash(make_password(plain))
+
+    # Left plain at rest (0127 skips it): the plain comparison still unlocks.
+    Adventure.objects.filter(pk=trip.pk).update(access_pin=plain)
+    assert _verify(client, 'nope').status_code == 403
+    assert _verify(client, plain).status_code == 200
+
+    # An old-format backup carrying it: hashed on restore, then unlockable.
+    user = django_user_model.objects.create_user('restorer', password='pw-123456')
+    doc = {'meta': {'version': 28}, 'devices': [{'device_id': 'p2'}],
+           'adventures': [{'device_id': 'p2', 'name': 'Trip', 'start_time': WHEN.isoformat(),
+                           'end_time': WHEN.isoformat(), 'access_pin': plain}]}
+    client.force_login(user)
+    r = client.post('/api/import/backup/', {'file': SimpleUploadedFile('b.json', json.dumps(doc).encode())})
+    assert r.status_code == 200 and r.json()['errors'] == 0, r.content
+    adv = Adventure.objects.get(name='Trip')
+    assert adv.access_pin != plain and check_password(plain, adv.access_pin)

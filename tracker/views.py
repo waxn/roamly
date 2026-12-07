@@ -8363,13 +8363,28 @@ def _adventure_pin_marker(trip):
     return hashlib.sha256(f"advpin:{trip.id}:{trip.access_pin}".encode()).hexdigest()[:24]
 
 
-def _adventure_pin_matches(trip, submitted):
-    from django.contrib.auth.hashers import check_password, identify_hasher
+def _is_pin_hash(value):
+    """Whether a stored/restored access_pin is a make_password hash rather
+    than a plain PIN. identify_hasher alone takes the text before the first
+    '$' as the algorithm, so a plain PIN spelled like a hasher's name
+    ('argon2', 'scrypt') passed as "hashed" and could then never match; the
+    full encoded form ('algo$...') has to decode too."""
+    if not isinstance(value, str) or '$' not in value:
+        return False
+    from django.contrib.auth.hashers import identify_hasher
     try:
-        identify_hasher(trip.access_pin)
-    except ValueError:
-        # Not migrated yet (0127 hashes every plain PIN). Compare as bytes:
-        # compare_digest on str raises for non-ASCII input.
+        identify_hasher(value).decode(value)
+    except Exception:
+        return False
+    return True
+
+
+def _adventure_pin_matches(trip, submitted):
+    from django.contrib.auth.hashers import check_password
+    if not _is_pin_hash(trip.access_pin):
+        # Not migrated yet (0127 hashes every plain PIN; one spelled like a
+        # hasher's name it leaves plain). Compare as bytes: compare_digest on
+        # str raises for non-ASCII input.
         return secrets.compare_digest(submitted.encode(), trip.access_pin.encode())
     return check_password(submitted, trip.access_pin)
 
@@ -9637,12 +9652,10 @@ def _restored_adventure_pin(value):
     formats the plain PIN, which is hashed here."""
     if not value or not isinstance(value, str):
         return ''
-    from django.contrib.auth.hashers import identify_hasher, make_password
-    try:
-        identify_hasher(value)
+    from django.contrib.auth.hashers import make_password
+    if _is_pin_hash(value):
         return value[:128]
-    except ValueError:
-        return make_password(value.strip()[:20]) if value.strip() else ''
+    return make_password(value.strip()[:20]) if value.strip() else ''
 
 
 def _restore_created_at(obj, record):
