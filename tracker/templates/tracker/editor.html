@@ -163,21 +163,21 @@ body.ed-pencil .maplibregl-canvas { cursor:crosshair !important; }
 
             <div class="sidebar-section">
                 <div class="sidebar-label">time range</div>
-                <select id="time-range" class="form-control">
+                <select aria-label="Time range" id="time-range" class="form-control">
                     <option value="24">Last 24 hours</option>
                     <option value="168">Last week</option>
                     <option value="720">Last 30 days</option>
                     <option value="all">All time</option>
                 </select>
-                <input type="date" id="start-date" class="form-control">
-                <input type="date" id="end-date" class="form-control">
+                <input aria-label="Start date" type="date" id="start-date" class="form-control">
+                <input aria-label="End date" type="date" id="end-date" class="form-control">
                 <div id="date-hint" class="ed-hint"></div>
                 <button id="date-reset" class="tool-btn" type="button">reset dates</button>
             </div>
 
             <div class="sidebar-section">
                 <div class="sidebar-label">device</div>
-                <select id="device-filter" class="form-control">
+                <select aria-label="Device" id="device-filter" class="form-control">
                     <option value="">All devices</option>
                     {% for device in devices %}
                     <option value="{{ device.device_id }}">{{ device.name|default:device.device_id }}</option>
@@ -209,7 +209,7 @@ body.ed-pencil .maplibregl-canvas { cursor:crosshair !important; }
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>draw to select
                     </button>
                     <div class="ed-brush-size" id="brush-size-row" style="display:none;">
-                        <span>brush</span><input type="range" id="brush-size" min="6" max="80" step="2" value="24"><span id="brush-size-val">24px</span>
+                        <span>brush</span><input aria-label="Brush size" type="range" id="brush-size" min="6" max="80" step="2" value="24"><span id="brush-size-val">24px</span>
                     </div>
                     <button class="tool-btn" id="btn-clear-sel" type="button" disabled>clear selection</button>
                     <button class="tool-btn" id="btn-route" type="button" disabled>
@@ -272,7 +272,7 @@ body.ed-pencil .maplibregl-canvas { cursor:crosshair !important; }
                     <div class="ed-hint" id="route-hint">Pick the route you actually took.</div>
                     <div class="ed-field" id="field-gap" style="display:none;">
                         <div class="ed-range-label"><span>fill gaps longer than</span><span id="gap-label"></span></div>
-                        <input type="range" class="ed-range" id="gap-range" min="0" max="13" step="1">
+                        <input aria-label="Gap length" type="range" class="ed-range" id="gap-range" min="0" max="13" step="1">
                         <div class="ed-hint" id="gap-hint"></div>
                     </div>
                     <div class="sidebar-tools" id="route-list"></div>

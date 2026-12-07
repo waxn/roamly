@@ -1030,7 +1030,7 @@
                     <div class="sidebar-label">time range</div>
                     <div class="range-row">
                         <button class="range-step" id="range-prev" type="button" aria-label="Previous range"><span class="range-chev prev" aria-hidden="true"></span></button>
-                        <select id="time-range">
+                        <select aria-label="Time range" id="time-range">
                             <option value="1">Last hour</option>
                             <option value="6">Last 6 hours</option>
                             <option value="24">Last 24 hours</option>
@@ -1059,7 +1059,7 @@
 
                 <div class="sidebar-section">
                     <div class="sidebar-label">device</div>
-                    <select id="device-filter">
+                    <select aria-label="Device" id="device-filter">
                         <option value="">All devices</option>
                         {% for device in devices %}
                         <option value="{{ device.device_id }}">{{ device.name|default:device.device_id }}</option>
@@ -1253,7 +1253,7 @@
     <div class="replay-panel" id="replay-panel">
         <input type="date" id="replay-date" title="Day to replay">
         <button class="rp-btn" id="replay-play" type="button" disabled>play</button>
-        <input type="range" id="replay-slider" min="0" max="1000" value="0" disabled>
+        <input aria-label="Replay position" type="range" id="replay-slider" min="0" max="1000" value="0" disabled>
         <select id="replay-speed" title="Playback speed (track time per real second)">
             <option value="60">1 min/s</option>
             <option value="300">5 min/s</option>
@@ -1279,7 +1279,7 @@
         <div class="map-addplace-title">new place</div>
         <input type="text" id="addplace-name" placeholder="home, work, coffee shop…" maxlength="200" autocomplete="off">
         <div class="map-addplace-radius-row">
-            <input type="range" id="addplace-radius" min="25" max="2000" step="25" value="150">
+            <input aria-label="Place radius" type="range" id="addplace-radius" min="25" max="2000" step="25" value="150">
             <span class="map-addplace-rval" id="addplace-rval">150 m</span>
         </div>
         <div class="map-addplace-hint">drag the marker to reposition.</div>

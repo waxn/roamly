@@ -550,13 +550,13 @@
         <button class="adv-filter-chip" data-filter="public" onclick="setFilter('public',this)">public</button>
         <button class="adv-filter-chip" data-filter="week" onclick="setFilter('week',this)">this week</button>
         <button class="adv-filter-chip" data-filter="month" onclick="setFilter('month',this)">this month</button>
-        <select class="adv-filter-select" id="adv-device-filter" onchange="filterAdventures()">
+        <select aria-label="Device" class="adv-filter-select" id="adv-device-filter" onchange="filterAdventures()">
             <option value="">all devices</option>
             {% for device in devices %}
             <option value="{{ device.name|default:device.device_id }}">{{ device.name|default:device.device_id }}</option>
             {% endfor %}
         </select>
-        <select class="adv-filter-select adv-sort-select" id="adv-sort" onchange="filterAdventures()">
+        <select aria-label="Sort by" class="adv-filter-select adv-sort-select" id="adv-sort" onchange="filterAdventures()">
             <option value="newest">newest first</option>
             <option value="oldest">oldest first</option>
             <option value="points">most points</option>
@@ -691,11 +691,11 @@
             <button class="adv-inline-btn" style="display:block;margin-top:0.625rem;" onclick="toggleMilestoneForm()">+ milestone</button>
             <div class="adv-compose" id="milestone-form" style="display:none;margin-top:0.5rem;">
                 <div style="display:flex;gap:0.375rem;margin-bottom:0.375rem;">
-                    <input type="text" id="ms-emoji" class="form-control" value="🏁" style="max-width:48px;padding:0.25rem;text-align:center;">
+                    <input aria-label="Milestone emoji" type="text" id="ms-emoji" class="form-control" value="🏁" style="max-width:48px;padding:0.25rem;text-align:center;">
                     <input type="text" id="ms-title" class="form-control" placeholder="milestone title">
                 </div>
                 <input type="text" id="ms-desc" class="form-control" placeholder="description (optional)" style="margin-bottom:0.375rem;">
-                <input type="datetime-local" id="ms-date" class="form-control" style="margin-bottom:0.375rem;">
+                <input aria-label="Milestone date and time" type="datetime-local" id="ms-date" class="form-control" style="margin-bottom:0.375rem;">
                 <div style="display:flex;gap:0.375rem;">
                     <button class="btn btn-primary btn-sm" onclick="saveMilestone()">save</button>
                     <button class="btn btn-outline btn-sm" onclick="toggleMilestoneForm()">cancel</button>
@@ -766,7 +766,7 @@
             <div id="share-link-area" style="display:none;margin-top:0.5rem;">
                 <div class="adv-share-link-row">
                     <span class="adv-share-prefix">/adventure/</span>
-                    <input type="text" class="adv-share-slug-input" id="share-slug-input" onchange="saveSlug(this.value)" onblur="saveSlug(this.value)" onkeydown="if(event.key==='Enter'){this.blur();}">
+                    <input aria-label="Share link name" type="text" class="adv-share-slug-input" id="share-slug-input" onchange="saveSlug(this.value)" onblur="saveSlug(this.value)" onkeydown="if(event.key==='Enter'){this.blur();}">
                     <button class="btn btn-outline btn-sm" style="font-size:0.6875rem;padding:3px 8px;flex-shrink:0;" onclick="copyShareLink()">copy</button>
                 </div>
                 <div class="adv-pin-row">
@@ -777,7 +777,7 @@
             </div>
             <div id="member-share-link" style="display:none;margin-top:0.5rem;">
                 <div class="adv-share-link-row">
-                    <input type="text" id="share-link-input" readonly onclick="this.select()" style="flex:1;background:var(--bg-input);border:1px solid var(--border);border-radius:var(--r-auto, 0);color:var(--text-muted);font-family:var(--font-body);font-size:0.7rem;padding:0.25rem 0.5rem;outline:none;">
+                    <input aria-label="Share link" type="text" id="share-link-input" readonly onclick="this.select()" style="flex:1;background:var(--bg-input);border:1px solid var(--border);border-radius:var(--r-auto, 0);color:var(--text-muted);font-family:var(--font-body);font-size:0.7rem;padding:0.25rem 0.5rem;outline:none;">
                     <button class="btn btn-outline btn-sm" style="font-size:0.6875rem;padding:3px 8px;flex-shrink:0;" onclick="copyShareLink()">copy</button>
                 </div>
             </div>
@@ -825,7 +825,7 @@
 
         <div class="adv-settings-section">device</div>
         <div class="form-group">
-            <select id="settings-device" class="form-control">
+            <select aria-label="Device" id="settings-device" class="form-control">
                 {% for device in devices %}
                 <option value="{{ device.device_id }}">{{ device.name|default:device.device_id }}</option>
                 {% endfor %}
@@ -844,7 +844,7 @@
             <div id="settings-link-area" style="display:none;margin-top:0.625rem;">
                 <div class="adv-share-link-row">
                     <span class="adv-share-prefix">/adventure/</span>
-                    <input type="text" class="adv-share-slug-input" id="settings-slug-input">
+                    <input aria-label="Share link name" type="text" class="adv-share-slug-input" id="settings-slug-input">
                     <button class="btn btn-outline btn-sm" style="font-size:0.6875rem;padding:3px 8px;flex-shrink:0;" onclick="copyShareLinkSettings()">copy</button>
                 </div>
                 <div class="adv-pin-row">

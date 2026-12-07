@@ -1204,18 +1204,18 @@ function buildBlockEl(block, index){
 
     if(block.type === 'heading'){
         inner = `<div class="block-heading" data-level="${[1,2,3].includes(+c.level) ? +c.level : 2}">
-            <textarea class="block-text" data-field="text" rows="1">${esc(c.text||'')}</textarea>
+            <textarea aria-label="Heading text" class="block-text" data-field="text" rows="1">${esc(c.text||'')}</textarea>
         </div>`;
     } else if(block.type === 'paragraph'){
         inner = `<div class="block-paragraph">
-            <textarea class="block-text" data-field="text" rows="2">${esc(c.text||'')}</textarea>
+            <textarea aria-label="Paragraph text" class="block-text" data-field="text" rows="2">${esc(c.text||'')}</textarea>
         </div>`;
     } else if(block.type === 'divider'){
         inner = `<div class="block-divider"><hr></div>`;
     } else if(block.type === 'callout'){
         inner = `<div class="block-callout" data-color="${esc(c.color||'mint')}">
             <span class="callout-accent">${esc(c.emoji||'📍')}</span>
-            <textarea class="callout-text" data-field="text" rows="2">${esc(c.text||'')}</textarea>
+            <textarea aria-label="Callout text" class="callout-text" data-field="text" rows="2">${esc(c.text||'')}</textarea>
         </div>`;
     } else if(block.type === 'map_embed'){
         const h = parseInt(c.height_px, 10) || 360;
@@ -1615,7 +1615,7 @@ function renderTimelineModal(){
     wrap.innerHTML = timelineDraft.events.map((ev, i) => `
         <div class="tlm-event-row" data-idx="${i}">
             <div class="tlm-event-grid">
-                <input class="bm-input tlm-date" type="date" value="${esc(ev.date||'')}">
+                <input aria-label="Event date" class="bm-input tlm-date" type="date" value="${esc(ev.date||'')}">
                 <input class="bm-input tlm-title-in" placeholder="event title…" value="${esc(ev.title||'')}">
                 <button class="tlm-remove" data-idx="${i}" type="button" title="remove">&times;</button>
             </div>
@@ -2347,7 +2347,7 @@ function dayEntryEditHtml(n){
         </div>
         <input class="dn-title" placeholder="title (e.g. morning hike)…" value="${esc(n.title||'')}" oninput="queueDaySave(${n.id})" id="dn-title-${n.id}">
         <textarea class="dn-body" placeholder="what happened…" oninput="queueDaySave(${n.id})" id="dn-body-${n.id}">${esc(n.body||'')}</textarea>
-        <select class="dn-place" id="dn-place-${n.id}" onchange="saveDayPlace(${n.id})">${placeOptionsHtml(n.place_id)}</select>
+        <select aria-label="Place for this day" class="dn-place" id="dn-place-${n.id}" onchange="saveDayPlace(${n.id})">${placeOptionsHtml(n.place_id)}</select>
         <div class="dn-photos">${photos}<label class="dn-add-photo">+ media<input type="file" accept="image/*,video/*" multiple style="display:none" onchange="uploadDayPhotos(${n.id}, this)"></label></div>
     </div>`;
 }

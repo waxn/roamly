@@ -446,7 +446,7 @@
                         <td>{{ device.name|default:device.device_id }}</td>
                         <td style="color: var(--text-muted);"><code style="font-family: var(--font-body);">{{ device.device_id }}</code></td>
                         <td style="color: var(--text-muted);">{{ device.created_at|date:"M d, Y" }}</td>
-                        <td><input type="color" class="device-color-picker" data-device-id="{{ device.device_id }}" onchange="saveDeviceColor(this.dataset.deviceId, this.value)" style="width: 32px; height: 24px; padding: 0; border: 1px solid var(--border); border-radius:var(--r-auto, 0); background: none; cursor: pointer;"></td>
+                        <td><input aria-label="Device colour" type="color" class="device-color-picker" data-device-id="{{ device.device_id }}" onchange="saveDeviceColor(this.dataset.deviceId, this.value)" style="width: 32px; height: 24px; padding: 0; border: 1px solid var(--border); border-radius:var(--r-auto, 0); background: none; cursor: pointer;"></td>
                     </tr>
                     {% empty %}
                     <tr><td colspan="4" style="color: var(--text-muted);">No devices yet</td></tr>
@@ -1453,7 +1453,7 @@
                         <td>
                             <div style="display: flex; align-items: center; gap: 0.35rem;">
                                 <span id="key-name-display-{{ key.id }}" style="font-size: 0.875rem;">{{ key.name }}</span>
-                                <input id="key-name-input-{{ key.id }}" type="text" value="{{ key.name }}"
+                                <input aria-label="API key name" id="key-name-input-{{ key.id }}" type="text" value="{{ key.name }}"
                                     style="display:none; font-size: 0.8125rem; padding: 0.15rem 0.4rem; border: 1px solid var(--border); border-radius:var(--r-auto, 0); background: var(--bg-input); color: var(--text); width: 10rem;"
                                     onkeydown="if(event.key==='Enter')saveKeyName({{ key.id }});if(event.key==='Escape')cancelRenameKey({{ key.id }});">
                                 <button id="key-rename-btn-{{ key.id }}" class="btn btn-outline btn-sm" style="padding: 0.1rem 0.3rem; font-size: 0.7rem;" onclick="startRenameKey({{ key.id }})" title="Rename">✎</button>
@@ -1531,7 +1531,7 @@ curl -X POST {{ request.scheme }}://{{ request.get_host }}/api/push/ \
                     Permanently delete your location data. This cannot be undone.
                 </p>
                 <div class="settings-actions">
-                    <select id="delete-range" class="form-control" style="width: auto;">
+                    <select aria-label="Time range to delete" id="delete-range" class="form-control" style="width: auto;">
                         <option value="7">Last 7 days</option>
                         <option value="30">Last 30 days</option>
                         <option value="90">Last 90 days</option>

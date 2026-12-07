@@ -128,7 +128,7 @@
                 <input type="text" id="al-ip" class="form-control" placeholder="IP contains…">
                 <input type="text" id="al-path" class="form-control" placeholder="Path contains…">
                 <input type="text" id="al-user" class="form-control" placeholder="User contains…">
-                <select id="al-hours" class="form-control rly-native">
+                <select aria-label="Time window" id="al-hours" class="form-control rly-native">
                     <option value="">Any time</option>
                     <option value="1">Last hour</option>
                     <option value="24">Last 24 h</option>
@@ -163,7 +163,7 @@
             <div class="card-header">Events</div>
             <p class="settings-section-desc">Logins, signups, server errors and admin actions. Kept long-term (see the <strong>Retention</strong> tab). Click an error row to view its traceback.</p>
             <div class="mon-filters">
-                <select id="ev-action" class="form-control rly-native">
+                <select aria-label="Action" id="ev-action" class="form-control rly-native">
                     <option value="">All events</option>
                     <option value="auth">Auth (login / logout / signup)</option>
                     <option value="login">Logins</option>
@@ -172,7 +172,7 @@
                     <option value="error">Errors</option>
                     <option value="admin">Admin actions</option>
                 </select>
-                <select id="ev-hours" class="form-control rly-native">
+                <select aria-label="Time window" id="ev-hours" class="form-control rly-native">
                     <option value="">Any time</option>
                     <option value="24">Last 24 h</option>
                     <option value="168">Last 7 d</option>
