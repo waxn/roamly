@@ -36,7 +36,8 @@ from django.db.models import (
     IntegerField, FloatField,
 )
 from django.db.models.functions import Coalesce, Cast, Round, TruncDate
-from django.http import FileResponse, JsonResponse, HttpResponse, QueryDict, StreamingHttpResponse
+from django.core.exceptions import PermissionDenied
+from django.http import FileResponse, Http404, JsonResponse, HttpResponse, QueryDict, StreamingHttpResponse
 from django.template.loader import render_to_string
 
 from .net_utils import client_ip, validate_outbound_url, validate_outbound_host, OutboundURLError
@@ -4667,6 +4668,8 @@ def locations_api(request):
     """Get locations with spatial filtering."""
     try:
         return _locations_api_inner(request)
+    except (Http404, PermissionDenied):
+        raise   # a 404/403, not a server error
     except Exception as exc:
         import traceback
         logger.error("locations_api error: %s\n%s", exc, traceback.format_exc())
@@ -7176,6 +7179,8 @@ def _format_duration(seconds):
 def trip_detail(request, trip_id):
     try:
         return _trip_detail_inner(request, trip_id)
+    except (Http404, PermissionDenied):
+        raise   # a 404/403, not a server error
     except Exception as exc:
         import traceback
         logger.error("trip_detail error: %s\n%s", exc, traceback.format_exc())
@@ -17751,6 +17756,8 @@ def health_delete_api(request):
 def health_daily_api(request):
     try:
         return _health_daily_api_inner(request)
+    except (Http404, PermissionDenied):
+        raise   # a 404/403, not a server error
     except Exception as exc:
         import traceback
         logger.error("health_daily_api error: %s\n%s", exc, traceback.format_exc())
@@ -17781,6 +17788,8 @@ def _health_daily_api_inner(request):
 def health_day_api(request, date_str):
     try:
         return _health_day_api_inner(request, date_str)
+    except (Http404, PermissionDenied):
+        raise   # a 404/403, not a server error
     except Exception as exc:
         import traceback
         logger.error("health_day_api error: %s\n%s", exc, traceback.format_exc())
