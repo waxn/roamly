@@ -2009,6 +2009,9 @@ html[data-layout="chronicle"] .lx-ch-adv-photopreview img { width: 44px; height:
         $('settings-notes').value = data.description || '';
         const devSel = $('settings-device');
         if (devSel && data.device_name) { for (let i = 0; i < devSel.options.length; i++) { const opt = devSel.options[i]; if (opt.text === data.device_name || opt.value === data.device_name) { devSel.value = opt.value; break; } } }
+        // Always, public or not, so the field never carries another
+        // adventure's state into this one's save.
+        RoamlyPin.fill($('settings-pin-input'), data);
         applySettingsShare();
         openModal('settings-modal-overlay', '#settings-name');
     }
@@ -2018,7 +2021,7 @@ html[data-layout="chronicle"] .lx-ch-adv-photopreview img { width: 44px; height:
         $('settings-share-note').hidden = currentIsCreator;
         if (currentIsCreator) {
             ss.hidden = false;
-            if (data.is_public) { btn.textContent = 'Make private'; btn.classList.add('lx-ch-btn--primary'); la.hidden = false; $('settings-slug-input').value = data.public_slug || ''; RoamlyPin.fill($('settings-pin-input'), data); }
+            if (data.is_public) { btn.textContent = 'Make private'; btn.classList.add('lx-ch-btn--primary'); la.hidden = false; $('settings-slug-input').value = data.public_slug || ''; if (!$('settings-pin-input').dataset.pinDirty) RoamlyPin.fill($('settings-pin-input'), data); }
             else { btn.textContent = 'Make public'; btn.classList.remove('lx-ch-btn--primary'); la.hidden = true; }
         } else { ss.hidden = true; la.hidden = true; }
     }

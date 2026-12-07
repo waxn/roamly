@@ -1299,9 +1299,12 @@ function openSettings(){
     const devSel=document.getElementById('settings-device');
     if(devSel&&data.device_name){for(const opt of devSel.options){if(opt.text===data.device_name||opt.value===data.device_name){devSel.value=opt.value;break;}}}
     const ss=document.getElementById('settings-share-section'),la=document.getElementById('settings-link-area'),btn=document.getElementById('settings-public-btn');
+    // Always, public or not: save posts RoamlyPin.value() either way, and an
+    // unfilled field reads as '' (remove the PIN) on a private adventure.
+    RoamlyPin.fill(document.getElementById('settings-pin-input'),data);
     if(currentIsCreator){
         ss.style.display='';
-        if(data.is_public){btn.textContent='Make private';btn.classList.remove('btn-outline');btn.classList.add('btn-primary');la.style.display='';document.getElementById('settings-slug-input').value=data.public_slug||'';RoamlyPin.fill(document.getElementById('settings-pin-input'),data);}
+        if(data.is_public){btn.textContent='Make private';btn.classList.remove('btn-outline');btn.classList.add('btn-primary');la.style.display='';document.getElementById('settings-slug-input').value=data.public_slug||'';}
         else{btn.textContent='Make public';btn.classList.add('btn-outline');btn.classList.remove('btn-primary');la.style.display='none';}
     }else{ss.style.display='none';la.style.display='none';}
     document.getElementById('settings-modal-overlay').classList.add('active');
@@ -1314,7 +1317,7 @@ function settingsTogglePublic(){
         if(currentTripData)Object.assign(currentTripData,{is_public:data.is_public,public_slug:data.public_slug});
         renderSharingOptions(currentTripData);
         const btn=document.getElementById('settings-public-btn'),la=document.getElementById('settings-link-area');
-        if(data.is_public){btn.textContent='Make private';btn.classList.remove('btn-outline');btn.classList.add('btn-primary');la.style.display='';document.getElementById('settings-slug-input').value=data.public_slug||'';}
+        if(data.is_public){btn.textContent='Make private';btn.classList.remove('btn-outline');btn.classList.add('btn-primary');la.style.display='';document.getElementById('settings-slug-input').value=data.public_slug||'';const pinIn=document.getElementById('settings-pin-input');if(!pinIn.dataset.pinDirty)RoamlyPin.fill(pinIn,currentTripData);}
         else{btn.textContent='Make public';btn.classList.add('btn-outline');btn.classList.remove('btn-primary');la.style.display='none';}
     }).catch(()=>{});
 }

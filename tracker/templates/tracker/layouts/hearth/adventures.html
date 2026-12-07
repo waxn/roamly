@@ -1394,10 +1394,13 @@ html[data-layout="hearth"] {
         var sel = $('settings-device');
         if (sel && data.device_name) { for (var i = 0; i < sel.options.length; i++) { var op = sel.options[i]; if (op.text === data.device_name || op.value === data.device_name) { sel.value = op.value; break; } } }
         var ss = $('settings-share-section'), la = $('settings-link-area'), btn = $('settings-public-btn');
+        // Always, public or not: save posts RoamlyPin.value() either way, and an
+        // unfilled field reads as '' (remove the PIN) on a private adventure.
+        RoamlyPin.fill($('settings-pin-input'), data);
         if (S.isCreator) {
             ss.hidden = false; setPublicButton(btn, data.is_public);
             la.hidden = !data.is_public;
-            if (data.is_public) { $('settings-slug-input').value = data.public_slug || ''; RoamlyPin.fill($('settings-pin-input'), data); }
+            if (data.is_public) { $('settings-slug-input').value = data.public_slug || ''; }
         } else { ss.hidden = true; la.hidden = true; }
         openOv('lx-he-adv-ov-settings', '#settings-name');
     }
@@ -1409,7 +1412,7 @@ html[data-layout="hearth"] {
             renderSharing(S.trip);
             var btn = $('settings-public-btn'), la = $('settings-link-area');
             setPublicButton(btn, data.is_public); la.hidden = !data.is_public;
-            if (data.is_public) $('settings-slug-input').value = data.public_slug || '';
+            if (data.is_public) { $('settings-slug-input').value = data.public_slug || ''; if (!$('settings-pin-input').dataset.pinDirty) RoamlyPin.fill($('settings-pin-input'), S.trip || data); }
         } catch (e) { fail(e, 'Could not change visibility.'); }
     }
     async function saveAllSettings() {
