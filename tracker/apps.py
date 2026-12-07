@@ -27,6 +27,9 @@ class TrackerConfig(AppConfig):
     name = 'tracker'
 
     def ready(self):
+        # Registers the system checks. First, before the guard below: they
+        # matter most in `manage.py migrate`, which is not a server process.
+        from . import checks  # noqa: F401
         if not _is_server_process(sys.argv, sys.modules):
             return
         # Only start the scheduler in the main process (avoid double-start with dev reloader)

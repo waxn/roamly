@@ -6,7 +6,7 @@ _Read when: Transport modes, road snapping providers, RoadSegment._
 
 `Adventure` renamed from `Trip` in migration `0002_rename_trip_to_adventure`. FK fields renamed in `0010_rename_trip_fk_to_adventure`. Both depend on `0009_trip_creator_trip_public_slug_tripblurb_and_more`.
 
-When adding models or fields, create and commit the migration file — `tracker/migrations/` is volume-mounted.
+When adding models or fields, create and commit the migration file (the image carries it; `tracker/migrations/` is no longer volume-mounted), and bump `EXPECTED_LATEST_MIGRATION` in `tracker/checks.py` to its name.
 
 **Transport mode detection** (`tracker/transport_tasks.py`, `TransportJob`, migration `0040`, manually run from Settings → Background Jobs). Labels every point with how the user was moving, on `Location.transport_mode` (`''` = unclassified). Modes are **`still` / `walk` / `cycle` / `vehicle` / `plane` / `boat`** — deliberately **no car/train split**, their speed profiles overlap too much to call reliably.
 
