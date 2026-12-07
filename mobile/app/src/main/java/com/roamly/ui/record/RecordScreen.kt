@@ -194,7 +194,9 @@ fun RecordScreen(
                             body = "Tap the Record button below, pick what you're doing and go. Your rides, runs and walks will gather here.",
                         )
                         else -> LazyVerticalGrid(
-                            columns = GridCells.Fixed(2),
+                            // Two columns on a phone (150dp fits two in 320dp of
+                            // content), more on a tablet or in landscape.
+                            columns = GridCells.Adaptive(minSize = 150.dp),
                             contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = dock + 16.dp),
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                             verticalArrangement = Arrangement.spacedBy(12.dp),
