@@ -179,6 +179,49 @@
             };
         }
 
+        // Adventure PIN fields. The API never sends a set PIN back: it sends
+        // has_pin and access_pin "••••••", a placeholder it ignores when posted.
+        // RoamlyPin.fill(input, data) shows an empty field with "PIN set" as its
+        // placeholder; RoamlyPin.value(input) is what to post: the placeholder
+        // (keep the PIN) while the field is untouched, else what was typed, where
+        // '' removes the PIN. Backspace/Delete in the empty field marks the PIN for
+        // removal. RoamlyPin.saved(input, pin) records a successful save.
+        if (!window.RoamlyPin) {
+            window.RoamlyPin = {
+                KEEP: '••••••',
+                fill: function(input, data) {
+                    if (!input) return;
+                    const set = !!(data && (data.has_pin || data.access_pin));
+                    if (input.dataset.pinNone === undefined) input.dataset.pinNone = input.placeholder || '';
+                    input.value = '';
+                    input.dataset.pinDirty = '';
+                    input.dataset.pinSet = set ? '1' : '';
+                    input.placeholder = set ? 'PIN set' : input.dataset.pinNone;
+                    if (input._rlyPinBound) return;
+                    input._rlyPinBound = true;
+                    input.addEventListener('input', function() { input.dataset.pinDirty = '1'; });
+                    input.addEventListener('keydown', function(ev) {
+                        if ((ev.key === 'Backspace' || ev.key === 'Delete') && !input.value && input.dataset.pinSet) {
+                            input.dataset.pinDirty = '1';
+                            input.placeholder = 'PIN removed';
+                        }
+                    });
+                },
+                value: function(input) {
+                    if (!input) return '';
+                    const v = input.value.trim();
+                    if (!v && input.dataset.pinSet && !input.dataset.pinDirty) return window.RoamlyPin.KEEP;
+                    return v;
+                },
+                saved: function(input, pin) {
+                    if (!input || pin === window.RoamlyPin.KEEP) return;
+                    input.dataset.pinSet = pin ? '1' : '';
+                    input.dataset.pinDirty = '';
+                    if (!pin) input.placeholder = input.dataset.pinNone || '';
+                },
+            };
+        }
+
         // roamlyToastFailure(response, 'Couldn't save the stop') toasts why a
         // response that wasn't ok failed: the server's {error} when it sent one,
         // else a line for the status. For the `if (r.ok) {…}` sites that had no else.

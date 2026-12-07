@@ -2143,7 +2143,7 @@ function populateSettings(){
         const link = document.getElementById('st-public-link');
         link.href = url; link.textContent = url;
     }
-    document.getElementById('st-pin').value = tripData.access_pin || '';
+    RoamlyPin.fill(document.getElementById('st-pin'), tripData);
     updateViewPublicBtn();
     renderSettingsMembers();
     renderSettingsNotes();
@@ -2209,13 +2209,13 @@ document.getElementById('st-copy-link').addEventListener('click', function(){
 });
 
 document.getElementById('st-pin-save').addEventListener('click', async function(){
-    const pin = document.getElementById('st-pin').value.trim();
+    const pinIn = document.getElementById('st-pin'), pin = RoamlyPin.value(pinIn);
     const msg = document.getElementById('st-pin-msg');
     const r = await roamlyRawFetch(`/api/trips/${TRIP_ID}/update/`, {
         method:'POST', headers:{'Content-Type':'application/json','X-CSRFToken':CSRF},
         body: JSON.stringify({access_pin: pin})
     });
-    if(r.ok){ tripData.access_pin = pin; msg.textContent = 'pin saved'; msg.className='settings-msg ok'; }
+    if(r.ok){ tripData.access_pin = pin; RoamlyPin.saved(pinIn, pin); msg.textContent = pin ? 'PIN saved' : 'PIN removed'; msg.className='settings-msg ok'; }
     else { let d = {}; try { d = await r.json(); } catch(e) {} msg.textContent = d.error || 'Error saving'; msg.className='settings-msg err'; }
     setTimeout(()=>{ msg.textContent=''; }, 3000);
 });

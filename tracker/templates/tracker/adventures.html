@@ -1301,7 +1301,7 @@ function openSettings(){
     const ss=document.getElementById('settings-share-section'),la=document.getElementById('settings-link-area'),btn=document.getElementById('settings-public-btn');
     if(currentIsCreator){
         ss.style.display='';
-        if(data.is_public){btn.textContent='Make private';btn.classList.remove('btn-outline');btn.classList.add('btn-primary');la.style.display='';document.getElementById('settings-slug-input').value=data.public_slug||'';document.getElementById('settings-pin-input').value=data.access_pin||'';}
+        if(data.is_public){btn.textContent='Make private';btn.classList.remove('btn-outline');btn.classList.add('btn-primary');la.style.display='';document.getElementById('settings-slug-input').value=data.public_slug||'';RoamlyPin.fill(document.getElementById('settings-pin-input'),data);}
         else{btn.textContent='Make public';btn.classList.add('btn-outline');btn.classList.remove('btn-primary');la.style.display='none';}
     }else{ss.style.display='none';la.style.display='none';}
     document.getElementById('settings-modal-overlay').classList.add('active');
@@ -1327,7 +1327,7 @@ async function saveAllSettings(){
     const body={name,device_id:document.getElementById('settings-device').value,start_time:localDateToUTC(startVal,false),end_time:endVal?localDateToUTC(endVal,true):'',description:document.getElementById('settings-notes').value};
     const slug=document.getElementById('settings-slug-input').value.trim();
     if(slug)body.public_slug=slug;
-    body.access_pin=document.getElementById('settings-pin-input').value.trim();
+    body.access_pin=RoamlyPin.value(document.getElementById('settings-pin-input'));
     roamlyFetch(`/api/trips/${currentTripId}/update/`,{method:'POST',json:body,errorMessage:"Couldn't save the settings"})
     .then(data=>{if(data.error){roamlyAlert(data.error);return;}closeSettings();loadTripDetail(currentTripId);}).catch(()=>{});
 }
@@ -1687,7 +1687,7 @@ async function uploadAdventurePhotos(input){const files=Array.from(input.files).
 
 function renderSharingOptions(data){
     const cr=document.getElementById('creator-share-section'),ml=document.getElementById('member-share-link'),la=document.getElementById('share-link-area'),btn=document.getElementById('toggle-public-btn');
-    if(currentIsCreator){cr.style.display='';ml.style.display='none';if(data.is_public){btn.textContent='Make private';btn.classList.remove('btn-outline');btn.classList.add('btn-primary');la.style.display='';document.getElementById('share-slug-input').value=data.public_slug||'';document.getElementById('share-pin-input').value=data.access_pin||'';}else{btn.textContent='Make public';btn.classList.add('btn-outline');btn.classList.remove('btn-primary');la.style.display='none';}}
+    if(currentIsCreator){cr.style.display='';ml.style.display='none';if(data.is_public){btn.textContent='Make private';btn.classList.remove('btn-outline');btn.classList.add('btn-primary');la.style.display='';document.getElementById('share-slug-input').value=data.public_slug||'';RoamlyPin.fill(document.getElementById('share-pin-input'),data);}else{btn.textContent='Make public';btn.classList.add('btn-outline');btn.classList.remove('btn-primary');la.style.display='none';}}
     else{cr.style.display='none';if(data.is_public){ml.style.display='';document.getElementById('share-link-input').value=`${window.location.origin}/adventure/${data.public_slug}/`;}else ml.style.display='none';}
 }
 
@@ -1697,7 +1697,7 @@ let slugSaveTimeout=null;
 function saveSlug(value){clearTimeout(slugSaveTimeout);const slug=value.trim();if(!slug||slug===(currentTripData&&currentTripData.public_slug))return;slugSaveTimeout=setTimeout(()=>{roamlyFetch(`/api/trips/${currentTripId}/update/`,{method:'POST',json:{public_slug:slug},toast:false}).then(data=>{currentTripData.public_slug=data.public_slug;flashShareSaved();}).catch(e=>{roamlyAlert(e.message);document.getElementById('share-slug-input').value=currentTripData.public_slug||'';});},600);}
 
 let pinSaveTimeout=null;
-function savePin(value){clearTimeout(pinSaveTimeout);const pin=value.trim();if(pin===(currentTripData&&currentTripData.access_pin))return;pinSaveTimeout=setTimeout(()=>{roamlyFetch(`/api/trips/${currentTripId}/update/`,{method:'POST',json:{access_pin:pin},errorMessage:"Couldn't save the PIN"}).then(()=>{if(currentTripData)currentTripData.access_pin=pin;flashShareSaved();}).catch(()=>{});},600);}
+function savePin(value){clearTimeout(pinSaveTimeout);const pinIn=document.getElementById('share-pin-input');const pin=RoamlyPin.value(pinIn);if(pin===((currentTripData&&currentTripData.access_pin)||''))return;pinSaveTimeout=setTimeout(()=>{roamlyFetch(`/api/trips/${currentTripId}/update/`,{method:'POST',json:{access_pin:pin},errorMessage:"Couldn't save the PIN"}).then(()=>{if(currentTripData)currentTripData.access_pin=pin;RoamlyPin.saved(pinIn,pin);flashShareSaved();}).catch(()=>{});},600);}
 
 function flashShareSaved(){const msg=document.getElementById('share-saved-msg');if(!msg)return;msg.style.display='';setTimeout(()=>{msg.style.display='none';},1500);}
 function copyShareLink(){const slug=currentTripData&&currentTripData.public_slug;if(slug)navigator.clipboard.writeText(`${window.location.origin}/adventure/${slug}/`).then(()=>flashShareSaved()).catch(()=>{});}

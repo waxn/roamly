@@ -1397,7 +1397,7 @@ html[data-layout="hearth"] {
         if (S.isCreator) {
             ss.hidden = false; setPublicButton(btn, data.is_public);
             la.hidden = !data.is_public;
-            if (data.is_public) { $('settings-slug-input').value = data.public_slug || ''; $('settings-pin-input').value = data.access_pin || ''; }
+            if (data.is_public) { $('settings-slug-input').value = data.public_slug || ''; RoamlyPin.fill($('settings-pin-input'), data); }
         } else { ss.hidden = true; la.hidden = true; }
         openOv('lx-he-adv-ov-settings', '#settings-name');
     }
@@ -1418,7 +1418,7 @@ html[data-layout="hearth"] {
         var endVal = $('settings-end').value;
         var body = { name: name, device_id: $('settings-device').value, start_time: localDateToUTC(startVal, false), end_time: endVal ? localDateToUTC(endVal, true) : '', description: $('settings-notes').value };
         var slug = $('settings-slug-input').value.trim(); if (slug) body.public_slug = slug;
-        body.access_pin = $('settings-pin-input').value.trim();
+        body.access_pin = RoamlyPin.value($('settings-pin-input'));
         try {
             await api('/api/trips/' + S.tripId + '/update/', { method: 'POST', json: body });
             closeSettings(); loadTripDetail(S.tripId);
@@ -1761,7 +1761,7 @@ html[data-layout="hearth"] {
             cr.hidden = false; ml.hidden = true;
             setPublicButton(btn, data.is_public);
             la.hidden = !data.is_public;
-            if (data.is_public) { $('share-slug-input').value = data.public_slug || ''; $('share-pin-input').value = data.access_pin || ''; }
+            if (data.is_public) { $('share-slug-input').value = data.public_slug || ''; RoamlyPin.fill($('share-pin-input'), data); }
         } else {
             cr.hidden = true; la.hidden = true;
             if (data.is_public) { ml.hidden = false; $('share-link-input').value = window.location.origin + '/adventure/' + data.public_slug + '/'; } else ml.hidden = true;
@@ -1788,12 +1788,12 @@ html[data-layout="hearth"] {
     }
     function savePin(value) {
         clearTimeout(S.pinTimer);
-        var pin = value.trim();
+        var pinIn = $('share-pin-input'), pin = RoamlyPin.value(pinIn);
         if (!S.trip || pin === (S.trip.access_pin || '')) return;
         var id = S.tripId;
         S.pinTimer = setTimeout(async function () {
             if (S.tripId !== id) return;
-            try { await api('/api/trips/' + id + '/update/', { method: 'POST', json: { access_pin: pin } }); if (S.trip) S.trip.access_pin = pin; flashSaved(); }
+            try { await api('/api/trips/' + id + '/update/', { method: 'POST', json: { access_pin: pin } }); if (S.trip) S.trip.access_pin = pin; RoamlyPin.saved(pinIn, pin); flashSaved(); }
             catch (e) { fail(e, 'Could not save the pin.'); }
         }, 600);
     }

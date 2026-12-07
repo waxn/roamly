@@ -1375,7 +1375,7 @@ function openSettings() {
 }
 function paintSettingsShare(data) {
     const la = $('settings-link-area'), btn = $('settings-public-btn');
-    if (data.is_public) { btn.textContent = 'Make private'; btn.classList.add('lx-at-btn--primary'); la.hidden = false; $('settings-slug-input').value = data.public_slug || ''; $('settings-pin-input').value = data.access_pin || ''; }
+    if (data.is_public) { btn.textContent = 'Make private'; btn.classList.add('lx-at-btn--primary'); la.hidden = false; $('settings-slug-input').value = data.public_slug || ''; RoamlyPin.fill($('settings-pin-input'), data); }
     else { btn.textContent = 'Make public'; btn.classList.remove('lx-at-btn--primary'); la.hidden = true; }
 }
 function closeSettings() { closeModal('settings-modal-overlay'); }
@@ -1394,7 +1394,7 @@ async function saveAllSettings() {
     const body = {name, device_id: $('settings-device').value, start_time: localDateToUTC(startVal, false), end_time: endVal ? localDateToUTC(endVal, true) : '', description: $('settings-notes').value};
     const slug = $('settings-slug-input').value.trim();
     if (slug) body.public_slug = slug;
-    body.access_pin = $('settings-pin-input').value.trim();
+    body.access_pin = RoamlyPin.value($('settings-pin-input'));
     postJSON('/api/trips/' + currentTripId + '/update/', body).then((data) => {
         if (data.error) { alertMsg(data.error); return; }
         closeSettings(); loadTripDetail(currentTripId);
@@ -1711,7 +1711,7 @@ function renderSharingOptions(data) {
     const cr = $('creator-share-section'), ml = $('member-share-link'), la = $('share-link-area'), btn = $('toggle-public-btn');
     if (currentIsCreator) {
         cr.hidden = false; ml.hidden = true;
-        if (data.is_public) { btn.textContent = 'Make private'; btn.classList.add('lx-at-btn--primary'); la.hidden = false; $('share-slug-input').value = data.public_slug || ''; $('share-pin-input').value = data.access_pin || ''; }
+        if (data.is_public) { btn.textContent = 'Make private'; btn.classList.add('lx-at-btn--primary'); la.hidden = false; $('share-slug-input').value = data.public_slug || ''; RoamlyPin.fill($('share-pin-input'), data); }
         else { btn.textContent = 'Make public'; btn.classList.remove('lx-at-btn--primary'); la.hidden = true; }
     } else {
         cr.hidden = true; la.hidden = true;
@@ -1740,12 +1740,12 @@ function saveSlug(value) {
 }
 function savePin(value) {
     clearTimeout(pinSaveTimeout);
-    const pin = value.trim();
+    const pinIn = $('share-pin-input'), pin = RoamlyPin.value(pinIn);
     if (pin === ((currentTripData && currentTripData.access_pin) || '')) return;
     pinSaveTimeout = setTimeout(() => {
         postJSON('/api/trips/' + currentTripId + '/update/', {access_pin: pin}).then((d) => {
             if (d.error) { alertMsg(d.error); return; }
-            if (currentTripData) currentTripData.access_pin = pin; flashShareSaved();
+            if (currentTripData) currentTripData.access_pin = pin; RoamlyPin.saved(pinIn, pin); flashShareSaved();
         }).catch(netFail);
     }, 600);
 }

@@ -2018,7 +2018,7 @@ html[data-layout="chronicle"] .lx-ch-adv-photopreview img { width: 44px; height:
         $('settings-share-note').hidden = currentIsCreator;
         if (currentIsCreator) {
             ss.hidden = false;
-            if (data.is_public) { btn.textContent = 'Make private'; btn.classList.add('lx-ch-btn--primary'); la.hidden = false; $('settings-slug-input').value = data.public_slug || ''; $('settings-pin-input').value = data.access_pin || ''; }
+            if (data.is_public) { btn.textContent = 'Make private'; btn.classList.add('lx-ch-btn--primary'); la.hidden = false; $('settings-slug-input').value = data.public_slug || ''; RoamlyPin.fill($('settings-pin-input'), data); }
             else { btn.textContent = 'Make public'; btn.classList.remove('lx-ch-btn--primary'); la.hidden = true; }
         } else { ss.hidden = true; la.hidden = true; }
     }
@@ -2039,7 +2039,7 @@ html[data-layout="chronicle"] .lx-ch-adv-photopreview img { width: 44px; height:
         if (currentIsCreator && !$('settings-share-section').hidden && !$('settings-link-area').hidden) {
             const slug = $('settings-slug-input').value.trim();
             if (slug) body.public_slug = slug;
-            body.access_pin = $('settings-pin-input').value.trim();
+            body.access_pin = RoamlyPin.value($('settings-pin-input'));
         }
         btn.disabled = true;
         try {
@@ -2339,7 +2339,7 @@ html[data-layout="chronicle"] .lx-ch-adv-photopreview img { width: 44px; height:
         const cr = $('creator-share-section'), ml = $('member-share-link'), la = $('share-link-area'), btn = $('toggle-public-btn');
         if (currentIsCreator) {
             cr.hidden = false; ml.hidden = true;
-            if (data.is_public) { btn.textContent = 'Make private'; btn.classList.add('lx-ch-btn--primary'); la.hidden = false; if (document.activeElement !== $('share-slug-input')) $('share-slug-input').value = data.public_slug || ''; if (document.activeElement !== $('share-pin-input')) $('share-pin-input').value = data.access_pin || ''; }
+            if (data.is_public) { btn.textContent = 'Make private'; btn.classList.add('lx-ch-btn--primary'); la.hidden = false; if (document.activeElement !== $('share-slug-input')) $('share-slug-input').value = data.public_slug || ''; if (document.activeElement !== $('share-pin-input')) RoamlyPin.fill($('share-pin-input'), data); }
             else { btn.textContent = 'Make public'; btn.classList.remove('lx-ch-btn--primary'); la.hidden = true; }
         } else {
             cr.hidden = true; la.hidden = true;
@@ -2369,10 +2369,10 @@ html[data-layout="chronicle"] .lx-ch-adv-photopreview img { width: 44px; height:
     }
     function savePin(value) {
         clearTimeout(pinTimer);
-        const pin = value.trim();
+        const pinIn = $('share-pin-input'), pin = RoamlyPin.value(pinIn);
         if (pin === ((currentTripData && currentTripData.access_pin) || '')) return;
         pinTimer = setTimeout(async () => {
-            try { await post('/api/trips/' + currentTripId + '/update/', { access_pin: pin }); if (currentTripData) currentTripData.access_pin = pin; flashSaved(); }
+            try { await post('/api/trips/' + currentTripId + '/update/', { access_pin: pin }); if (currentTripData) currentTripData.access_pin = pin; RoamlyPin.saved(pinIn, pin); flashSaved(); }
             catch (e) { await say((e && e.message) || 'Could not save the pin.'); }
         }, 600);
     }
