@@ -6,7 +6,7 @@ Notable changes to the Roamly server and its Docker image. The format follows
 in [`mobile/changelog/`](mobile/changelog/). Before moving to a new release
 line, read [docs/upgrading.md](docs/upgrading.md).
 
-## [Unreleased]
+## [1.0.0] - 2026-12-07
 
 ### Breaking
 
