@@ -52,9 +52,11 @@ sudo docker compose logs web --tail=50
 sudo docker compose exec web python manage.py shell
 ```
 
-**`migrate` runs automatically on every container start** — the `web` service's `command:` in `docker-compose.yml` is `migrate --noinput && collectstatic --noinput && gunicorn ...`, so `up -d --build` (or even a plain `restart web`) already applies any pending migration. There is no separate manual migrate step in the normal workflow.
+**`migrate` runs automatically on every container start** — the image's entrypoint (`docker/entrypoint.sh`) runs `migrate --noinput` and `collectstatic --noinput` before gunicorn (the compose file has no `command:`), so `up -d --build` (or even a plain `restart web`) already applies any pending migration. There is no separate manual migrate step in the normal workflow.
 
-**`makemigrations` is never a deploy-time step either.** Migration files are written (by hand or via `makemigrations`) at *development* time and committed straight to git alongside the model change — `tracker/migrations/` is volume-mounted (along with `staticfiles/` and `media/`), so a rebuild already has the file; there's nothing left to generate on the deployed container. Only run `makemigrations` yourself if you've hand-edited a model with no migration file for it yet, which shouldn't happen in the normal flow.
+**`makemigrations` is never a deploy-time step either.** Migration files are written (by hand or via `makemigrations`) at *development* time and committed straight to git alongside the model change — the migrations are baked into the image (only `staticfiles/` and `media/` are volume-mounted; `tracker/migrations/` no longer is), so a rebuild already has the file; there's nothing left to generate on the deployed container. Only run `makemigrations` yourself if you've hand-edited a model with no migration file for it yet, which shouldn't happen in the normal flow.
+
+**Every new migration also bumps `EXPECTED_LATEST_MIGRATION` in `tracker/checks.py`** to the new file's name, in the same commit. A system check (`tracker.E001`, run by `migrate` in the entrypoint) stops the container when that file is missing from `tracker/migrations/` on disk, which is how a stale bind mount from an old compose file shows up; `tracker/tests/test_checks.py` fails until the constant names the newest migration.
 
 **Templates are not volume-mounted** — a template edit needs `up -d --build` to reach the container. Python file changes need at least a `restart web`; a new model/migration needs `up -d --build` so the fresh migration file and any new dependency are both picked up.
 
