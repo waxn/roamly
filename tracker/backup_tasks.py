@@ -5,7 +5,7 @@ import logging
 import time
 import zipfile
 from .net_utils import validate_outbound_url
-from .scheduler_utils import db_thread
+from .scheduler_utils import db_thread, idle_sleep
 from datetime import timedelta
 
 from django.db import close_old_connections
@@ -773,7 +773,7 @@ def _backup_scheduler_loop():
         except Exception as e:
             logger.error(f"Backup scheduler error: {e}")
 
-        time.sleep(SCHEDULER_CHECK_INTERVAL)
+        idle_sleep(SCHEDULER_CHECK_INTERVAL)
 
 
 def start_backup_scheduler():

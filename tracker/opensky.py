@@ -330,11 +330,10 @@ def _sweep():
 
 
 def _scheduler_loop():
-    import time
     from django.db import close_old_connections, connection
-    from .scheduler_utils import wait_for_app_registry
+    from .scheduler_utils import wait_for_app_registry, idle_sleep
     wait_for_app_registry()
-    time.sleep(120)
+    idle_sleep(120)
     while True:
         try:
             close_old_connections()
@@ -352,7 +351,7 @@ def _scheduler_loop():
                             c.execute('SELECT pg_advisory_unlock(%s, 0)', [_LOCK_NAMESPACE])
         except Exception:
             logger.exception('OpenSky sweep failed')
-        time.sleep(SWEEP_EVERY_S)
+        idle_sleep(SWEEP_EVERY_S)
 
 
 def start_opensky_scheduler():

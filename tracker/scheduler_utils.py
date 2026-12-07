@@ -65,3 +65,20 @@ def db_thread(target, args=(), name=None):
             connections.close_all()
 
     return threading.Thread(target=_run, daemon=True, name=name)
+
+
+def idle_sleep(seconds):
+    """Sleep between scheduler sweeps without holding a database connection.
+
+    A scheduler loop's thread keeps its connection while it sleeps, and with a
+    dozen and a half loops that sleep 15 minutes to 6 hours, that was a dozen
+    and a half idle Postgres backends per process. Closing it costs one
+    reconnect per sweep; the loops already call close_old_connections() first
+    thing each pass.
+    """
+    from django.db import connection
+    try:
+        connection.close()
+    except Exception:
+        pass
+    time.sleep(seconds)

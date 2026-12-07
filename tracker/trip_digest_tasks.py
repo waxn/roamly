@@ -11,7 +11,6 @@ A subscriber whose link was revoked or expired gets nothing.
 """
 import logging
 import threading
-import time
 from contextlib import contextmanager
 from datetime import datetime, time as dt_time
 
@@ -144,7 +143,7 @@ def _sweep():
 
 
 def _loop():
-    from .scheduler_utils import wait_for_app_registry
+    from .scheduler_utils import wait_for_app_registry, idle_sleep
     wait_for_app_registry()
     while True:
         try:
@@ -152,7 +151,7 @@ def _loop():
             _sweep()
         except Exception:
             logger.exception("trip digest scheduler error")
-        time.sleep(CHECK_INTERVAL_S)
+        idle_sleep(CHECK_INTERVAL_S)
 
 
 def start_trip_digest_scheduler():

@@ -23,10 +23,9 @@ No external scheduler/queue — mirrors ``backup_tasks``: a daemon thread starte
 from ``apps.ready()`` loops and runs due work.
 """
 
-import time
 import logging
 import threading
-from .scheduler_utils import db_thread
+from .scheduler_utils import db_thread, idle_sleep
 from contextlib import contextmanager
 from datetime import timedelta
 
@@ -294,7 +293,7 @@ def _stats_scheduler_loop():
         except Exception:
             logger.exception("Stats scheduler error")
 
-        time.sleep(SCHEDULER_CHECK_INTERVAL)
+        idle_sleep(SCHEDULER_CHECK_INTERVAL)
 
 
 def start_stats_scheduler():

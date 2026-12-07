@@ -14,10 +14,9 @@ duplicate sends) exactly like the StatsSnapshot ``computed_at`` cursor.
 
 import re
 import json
-import time
 import logging
 import threading
-from .scheduler_utils import db_thread
+from .scheduler_utils import db_thread, idle_sleep
 from collections import defaultdict
 from contextlib import contextmanager
 from datetime import datetime, timedelta
@@ -642,7 +641,7 @@ def _summary_scheduler_loop():
                     _process_user(uid)
         except Exception:
             logger.exception("Summary email scheduler error")
-        time.sleep(SCHEDULER_CHECK_INTERVAL)
+        idle_sleep(SCHEDULER_CHECK_INTERVAL)
 
 
 def start_summary_email_scheduler():

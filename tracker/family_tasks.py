@@ -21,8 +21,7 @@ primary delivery path.
 
 import logging
 import threading
-import time
-from .scheduler_utils import db_thread
+from .scheduler_utils import db_thread, idle_sleep
 from contextlib import contextmanager
 from math import asin, cos, radians, sin, sqrt
 
@@ -273,7 +272,7 @@ def _family_scheduler_loop():
                     logger.exception("Family geofence reconciliation failed for user %s", uid)
         except Exception:
             logger.exception("Family geofence scheduler error")
-        time.sleep(SCHEDULER_CHECK_INTERVAL)
+        idle_sleep(SCHEDULER_CHECK_INTERVAL)
 
 
 def start_family_scheduler():

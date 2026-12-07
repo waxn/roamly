@@ -24,6 +24,7 @@ sweeps, every exception swallowed so the loop never dies.
 import logging
 import threading
 import time
+from .scheduler_utils import idle_sleep
 from contextlib import contextmanager
 
 from django.db import close_old_connections, connection
@@ -173,7 +174,7 @@ def _run_scheduler():
             logger.exception('auto-download sweep failed')
         finally:
             close_old_connections()
-        time.sleep(_SWEEP_INTERVAL_S)
+        idle_sleep(_SWEEP_INTERVAL_S)
 
 
 def start_auto_download_scheduler():

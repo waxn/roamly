@@ -25,7 +25,6 @@ Daemon thread from ``apps.ready()``, hourly, per-user advisory lock (namespace
 
 import logging
 import threading
-import time
 from bisect import bisect_right
 from contextlib import contextmanager
 from datetime import timedelta
@@ -249,9 +248,9 @@ def scan_user(user_id):
 
 def _scheduler_loop():
     from .models import Device
-    from .scheduler_utils import wait_for_app_registry
+    from .scheduler_utils import wait_for_app_registry, idle_sleep
     wait_for_app_registry()
-    time.sleep(150)
+    idle_sleep(150)
     while True:
         try:
             close_old_connections()
@@ -268,7 +267,7 @@ def _scheduler_loop():
             logger.exception("Gap fill scheduler error")
         finally:
             close_old_connections()
-        time.sleep(SCHEDULER_CHECK_INTERVAL)
+        idle_sleep(SCHEDULER_CHECK_INTERVAL)
 
 
 def start_gapfill_scheduler():
