@@ -1250,6 +1250,17 @@
             outline: 2px solid var(--primary);
             outline-offset: 2px;
         }
+        /* The ring above has zero specificity, so any component rule with
+           outline: none (44 of them) silently removed it again. This one outranks
+           plain class rules for controls that have no other focus cue. Text fields
+           keep their own :focus styling (border, glow, caret), and a component that
+           styles its own :focus-visible (higher specificity) still wins. */
+        html :is(a[href], button, select, summary, [role="button"], [tabindex]:not([tabindex="-1"]),
+                 input:is([type="checkbox"], [type="radio"], [type="range"], [type="button"],
+                          [type="submit"], [type="reset"], [type="color"], [type="file"])):focus-visible {
+            outline: 2px solid var(--primary);
+            outline-offset: 2px;
+        }
 
         /* Reset for elements that are semantically buttons but must keep looking
            like plain content — used when converting onclick-divs to real
