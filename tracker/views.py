@@ -106,7 +106,7 @@ _CACHE_GEN_TTL = 86400 * 30
 _SLOW_GEN_DEBOUNCE_S = 600
 
 
-def _bust_user_cache(user_id):
+def _bust_user_cache(user_id, force_slow=False):
     """Invalidate this user's cached API responses.
 
     Two generations, because one number could not serve both jobs.
@@ -125,6 +125,8 @@ def _bust_user_cache(user_id):
 
     ``cache_gen_slow`` therefore moves at most once every _SLOW_GEN_DEBOUNCE_S.
     A ten-minute-stale aggregate is fine; a permanently cold one is not.
+    ``force_slow`` bumps it regardless, for a change no aggregate may lag behind
+    (a bulk delete of history).
 
     The bump is cache.incr under a cache.add, not get-then-set: the old
     read-modify-write meant two devices pushing at once could read the same value
@@ -141,7 +143,7 @@ def _bust_user_cache(user_id):
         return
 
     # Coarse generation: bump at most once per debounce window.
-    if cache.add(f"cache_gen_slow_lock:{user_id}", 1, _SLOW_GEN_DEBOUNCE_S):
+    if cache.add(f"cache_gen_slow_lock:{user_id}", 1, _SLOW_GEN_DEBOUNCE_S) or force_slow:
         slow = f"cache_gen_slow:{user_id}"
         try:
             cache.add(slow, 0, _CACHE_GEN_TTL)
@@ -11817,6 +11819,15 @@ def delete_location_data(request):
         locations = locations.filter(timestamp__gte=cutoff)
 
     count, _ = locations.delete()
+    if count:
+        # The single-point delete busts the cache; this one never did, so the
+        # map, stats and visits went on showing the deleted history.
+        _bust_user_cache(request.user.id, force_slow=True)
+        try:
+            from .stats_tasks import start_stats_compute
+            start_stats_compute(request.user.id)
+        except Exception:
+            logger.exception('Stats recompute after a data delete failed to start')
     _log_action(request, 'delete_data', description=f"range={range_val}, deleted={count}")
     return JsonResponse({"status": "ok", "deleted": count})
 
