@@ -16,7 +16,14 @@ What 1.0 changes for an install:
   keeps working.
 - The shipped `docker-compose.yml.example` runs the published image
   `waxn/roamly:${ROAMLY_VERSION:-1.0}`, publishes the app on **127.0.0.1**
-  only, and no longer mounts `./tracker/migrations`.
+  only, and no longer mounts `./tracker/migrations`. A compose file that still
+  mounts an old migrations folder there now stops at `migrate` with check
+  `tracker.E001` instead of starting on a half-migrated database.
+- **Uploaded files are access-checked**, and phones need **app 1.47**: 1.46
+  and older shows no private photos. See [step 6](#6-apps-integrations-and-users).
+- `?api_key=` in a URL works only on `/api/push/`; adventure PINs are stored
+  hashed (migration 0127, one way); backups are format 29 (28 still restores).
+- With a backup server, both nodes must move to 1.0 together (step 5).
 
 Commands below use `docker compose`; add `sudo` if your Docker needs it. They
 assume the stock service names (`web`, `db`) and database user and name
@@ -178,7 +185,7 @@ over.
 1. **On the backup server**, in Admin Panel → Backup server, untick **Take over
    automatically when the main server is unreachable** and save. Do the same on
    the main server if you use automatic failback.
-2. **Upgrade the main server** (step 3 or 4), and check it (step 6). Sync
+2. **Upgrade the main server** (step 3 or 4), and check it (step 7). Sync
    pauses now, with an error that the two nodes run different Roamly versions.
    That is expected; phones keep uploading to the main server.
 3. **Upgrade the backup server promptly**, with its override file:
@@ -198,7 +205,36 @@ over.
 
 More on how the nodes work: [docs/claude/ha.md](claude/ha.md).
 
-## 6. Verify
+## 6. Apps, integrations and users
+
+What changes for the people and tools using the instance. None of it needs a
+command; check each that applies.
+
+1. **Update the Android app to 1.47 or newer** on every phone (the app's own
+   updater offers it). `/media/` now serves a photo only to someone allowed to
+   see it, and 1.46 or older loads photos without signing in, so it shows
+   none of the private ones. Videos play from signed links that expire after
+   90 days.
+2. **Images linked from outside Roamly** (a forum post, a wiki) that point at a
+   private photo now answer 404. Public adventure pages and trip-blog share
+   links keep working for their viewers.
+3. **Scripts that put the API key in the URL** (`?api_key=…`) must send it as
+   `Authorization: Bearer YOUR_API_KEY` instead, except on `/api/push/`
+   (OwnTracks' HTTP mode), which still takes it in the URL. `/api/push/batch/`
+   needs the header.
+4. **PIN-protected adventures:** the PINs are hashed during the upgrade
+   (migration 0127; there is no way back except the dump from step 1).
+   Everyone who had unlocked a page enters the PIN once more.
+5. **Backups:** new backups are format 29. A 1.0 server restores format 28 and
+   older; restoring format 29 on a 0.x server is not supported, so keep the
+   backups from step 1 for a rollback. A restore now attributes everything to the
+   restoring account and no longer recreates other people's memberships of
+   your adventures and circles: invite them again after restoring.
+6. **Imports** skip rows that carry no time (GPX route points, KML placemarks
+   without a timestamp), which used to be stored at the moment of import. The
+   result counts them under errors.
+
+## 7. Verify
 
 - `docker compose ps` shows `web` as **healthy** after a minute or two (the
   image carries its own health check).
@@ -214,7 +250,7 @@ More on how the nodes work: [docs/claude/ha.md](claude/ha.md).
     -d '{"device_id": "upgrade-check", "latitude": 51.5, "longitude": -0.12}'
   ```
 
-## 7. Roll back
+## 8. Roll back
 
 Migrations are forward-only: an older image cannot run on a database a newer one
 has migrated. Rolling back means the old image **and** the dump from step 1.

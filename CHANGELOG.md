@@ -29,6 +29,37 @@ line, read [docs/upgrading.md](docs/upgrading.md).
 - **The Supabase option is removed** from `.env.example`: it could not work
   with the shipped compose file. An external PostGIS is an advanced override
   of `DATABASE_URL`.
+- **A stale migrations mount now stops the container.** `migrate` fails with
+  check `tracker.E001` when the newest migration is missing from
+  `tracker/migrations/` on disk, which is what an old
+  `./tracker/migrations` volume causes. Remove the mount (docs/upgrading.md).
+- **`/media/` is access-checked.** Every uploaded file is served only to people
+  allowed to see the rows that name it (journal photos and boarding passes to
+  their owner, adventure and trip-blog media to members, PIN-unlocked or
+  share-link viewers); anything else is a 404. Android app 1.46 and older
+  shows no private photos: update the app to 1.47. Private images hotlinked
+  from elsewhere stop loading. Emails and the app's video player get signed
+  URLs that expire after 90 days.
+- **`?api_key=` in the URL is accepted only on `/api/push/`** (OwnTracks' HTTP
+  mode). `/api/push/batch/` and every other endpoint need the
+  `Authorization: Bearer` header (or a body field).
+- **Adventure PINs are stored hashed.** Migration 0127 hashes every existing
+  PIN and cannot be reversed; visitors who had unlocked a page enter the PIN
+  again.
+- **Backup format 29** carries the hashed PIN. Format 28 and older backups
+  still restore (their plain PINs are hashed on the way in).
+- **Restores no longer act for other accounts.** Rows are attributed to the
+  restoring user, other people's comments come back as guest comments, and
+  other people's adventure and circle memberships and alerts are not
+  recreated.
+- **Imports skip rows without a timestamp** (for example GPX route points and
+  KML placemarks without times), which used to be stored at the moment of
+  import. They are counted under errors.
+- **HA: upgrade the main and backup servers together.** Each signed
+  node-to-node request is now accepted only once (1.0 senders add a nonce), and
+  the nodes do not sync across versions. Recreate the backup server with its
+  override file right after the main server (pull, or `up -d --build` for a
+  source build); docs/upgrading.md step 5.
 
 ### Added
 
@@ -37,6 +68,13 @@ line, read [docs/upgrading.md](docs/upgrading.md).
 - A `HEALTHCHECK` in the image itself.
 - `ROAMLY_VERSION`, `ROAMLY_BIND` and `ROAMLY_PORT` in the example compose file.
 - This changelog and `docs/upgrading.md`.
+- A system check that stops `migrate` on a stale migrations folder.
+- Scheduled S3 backups back off after repeated failures (up to a day).
+- Keyboard and screen-reader support across the web UI: focus trapping and
+  Escape in modals, labelled fields and icon buttons, keyboard-operable rows
+  and cards, a visible focus ring; a styled page when a form's CSRF check fails.
+- Firmware 1.0.0 for the hardware tracker (L76K GPS module), with a flash-full
+  warning on screen and over Bluetooth.
 
 ### Changed
 
@@ -51,6 +89,15 @@ line, read [docs/upgrading.md](docs/upgrading.md).
   compose file from an empty folder; README and TESTING.md were rewritten.
 - The image's gunicorn now also has `max_requests` 10000 / jitter 500, which
   only the compose command used to pass.
+- Background schedulers run in one gunicorn worker only (a PostgreSQL
+  advisory lock) and release their database connection before long sleeps.
+- One backup export runs per account at a time; leftover archives are swept.
+  An export whose worker died is reported as failed after five minutes.
+- The adventure settings show "PIN set" instead of the PIN.
+- Web copy: sentence case, "Log in"/"Log out", one " — " title separator,
+  distances in miles where the unit setting was ignored, text on the primary
+  colour at 4.5:1 contrast in every palette.
+- django-cors-headers is no longer a dependency.
 
 ### Fixed
 
@@ -59,6 +106,31 @@ line, read [docs/upgrading.md](docs/upgrading.md).
 - Spaces in `ALLOWED_HOSTS` / `CSRF_TRUSTED_ORIGINS` (`a.com, b.com`) no longer
   make the second name fail.
 - The `SITE_URL` fallback uses port 8001, the port the compose file publishes.
+- Restores: one bad row no longer rolls back the restore; media is written
+  all-or-nothing; activity versions restore; data-only and `.json` restores
+  keep photo rows (captions, order, Story photos) when the files are already
+  on the server.
+- Imports validate every row and report the rows really added; a refused chunk
+  costs only its bad rows.
+- Saving a private adventure's settings no longer removes its PIN.
+- Scheduled backups run even when the temp-file sweep fails.
+- Recorded activities: saves no longer crop or reject the window, version ids
+  stay authoritative, and caches refresh after edits.
+- Daily distance, search days and the flagged day are bucketed by local date.
+- Trip Lines retry a failed local match instead of caching straight lines; road
+  matching guards against invalid input and falls back to the Python matcher.
+- Deleting a range of data refreshes the caches and stats.
+- Pages that write or show a loader report failed requests instead of showing
+  success or a stuck spinner (settings, admin panel, adventures, journals,
+  flights, plan, places, achievements, diagnostics, Ask).
+- Another user's adventure id answers 404, not 500; JSON bodies of the wrong
+  type and non-finite numbers answer 400.
+- Server answers the Android app relies on: video URLs it can play in the
+  phone's player, failed trip-post video chunks trimmed from the upload.
+- Firmware: never formats the point log on a mount failure, detects short
+  writes and reads, commits the confirmed part of an upload batch, applies
+  network task results on the main loop, non-blocking GPS watchdog, removes
+  a saved Wi-Fi network with POST.
 
 ### Security
 
@@ -66,6 +138,16 @@ line, read [docs/upgrading.md](docs/upgrading.md).
   where Docker's own firewall rules bypass ufw.
 - Local SQLite files, tooling caches and the firmware sources are kept out of
   the image's build context.
+- `/media/` files are access-checked per file (see Breaking); signed media URLs
+  expire after 90 days.
+- Adventure PINs are hashed, locked out per IP and per adventure across IPs,
+  and a PIN change revokes earlier unlocks.
+- A restore can no longer attach another account's files or act for another
+  account.
+- HA node-to-node requests are accepted only once.
+- API keys in URLs are limited to `/api/push/`.
+- Client IPs are logged from the trusted proxy position; the firmware setup
+  page escapes single quotes.
 
 ## [0.109.0] - 2026-12-05
 
