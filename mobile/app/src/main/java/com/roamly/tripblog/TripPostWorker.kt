@@ -31,12 +31,14 @@ import java.util.concurrent.TimeUnit
  * dropped connection, a killed process, a reboot — resumes rather than starts
  * over.
  *
- * Nothing the user wrote is ever thrown away here. 401/403 means this phone has
+ * Nothing the user wrote is ever thrown away here. 401 means this phone has
  * to sign in again, which a retry survives (with a notification saying so). A
  * refusal (any other 4xx) stops the post in a persisted failed state the
- * trip-blog screen shows with Retry and Discard; a refused or vanished file does
- * the same rather than publishing the post without it, unless the user chose
- * "Post without it". Running out of attempts fails what is left the same way.
+ * trip-blog screen shows with Retry and Discard. That includes 403: on these
+ * endpoints it is a permanent "not allowed" that signing in again does not
+ * change, and retrying it forever behind a sign-in notice helped nobody. A
+ * refused or vanished file does the same rather than publishing the post
+ * without it, unless the user chose "Post without it". Running out of attempts fails what is left the same way.
  */
 @HiltWorker
 class TripPostWorker @AssistedInject constructor(
@@ -192,7 +194,7 @@ class TripPostWorker @AssistedInject constructor(
 
         internal fun answer(code: Int): Answer = when {
             code in 200..299 -> Answer.OK
-            code == 401 || code == 403 -> Answer.AUTH
+            code == 401 -> Answer.AUTH
             code == 408 || code == 429 -> Answer.LATER
             code in 400..499 -> Answer.REFUSED
             else -> Answer.LATER

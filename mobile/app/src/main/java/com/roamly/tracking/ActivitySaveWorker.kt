@@ -108,14 +108,14 @@ class ActivitySaveWorker @AssistedInject constructor(
                 }
                 // Signed out on the server: keep trying (it resumes after a sign-in)
                 // and say why the ride is not appearing.
-                resp.code() == 401 || resp.code() == 403 -> {
+                isSignedOut(resp.code()) -> {
                     Log.w(TAG, "Activity save unauthorised (${resp.code()}) — will retry")
                     AppNotices.signInNeeded(applicationContext)
                     Result.retry()
                 }
                 // A malformed envelope does not fix itself by being asked again; the
                 // card turns into "Not saved" with Retry, and the track stays on disk.
-                resp.code() in 400..499 && resp.code() != 408 && resp.code() != 429 -> {
+                isRefused(resp.code()) -> {
                     Log.e(TAG, "Activity save rejected (${resp.code()}) — stopping for $clientId")
                     fail(clientId, "The server refused this activity (${resp.code()}).")
                 }
@@ -199,11 +199,11 @@ class ActivitySaveWorker @AssistedInject constructor(
                     return Result.retry()
                 }
                 resp.code() == 404 -> return Result.retry()  // envelope not there yet
-                resp.code() == 401 || resp.code() == 403 -> {
+                isSignedOut(resp.code()) -> {
                     AppNotices.signInNeeded(applicationContext)
                     return Result.retry()
                 }
-                resp.code() in 400..499 && resp.code() != 408 && resp.code() != 429 -> {
+                isRefused(resp.code()) -> {
                     // Keep the local rows: losing a recorded ride over a server
                     // complaint is worse than a buffer that lingers.
                     Log.e(TAG, "Track upload rejected (${resp.code()}) — keeping local copy of $clientId")
@@ -232,6 +232,18 @@ class ActivitySaveWorker @AssistedInject constructor(
         const val TAG_SAVE = "roamly_activity_save"
 
         fun uniqueName(clientId: String) = "$TAG_SAVE:$clientId"
+
+        /** Only 401 means "sign in again". The server's 403 on these endpoints is
+         *  a permanent refusal (a request without the app's headers, say), which a
+         *  sign-in does not change: retried as AUTH it looped forever behind a
+         *  bogus sign-in notice. Pure, so it is unit-tested. */
+        internal fun isSignedOut(code: Int): Boolean = code == 401
+
+        /** A 4xx that asking again will not fix: stop with "Not saved" and Retry.
+         *  408/429 are "later"; 401 is [isSignedOut]. Callers handle their own
+         *  special codes (409, 404 on the track) before this. */
+        internal fun isRefused(code: Int): Boolean =
+            code in 400..499 && code != 401 && code != 408 && code != 429
 
         /** Rows per upload request: ~100 KB of JSON, well under the server's cap. */
         private const val CHUNK_SIZE = 2000

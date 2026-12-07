@@ -21,7 +21,8 @@ class TripPostOutboxTest {
     @Test
     fun authFailuresAreRetriedNeverDropped() {
         assertEquals(Answer.AUTH, TripPostWorker.answer(401))
-        assertEquals(Answer.AUTH, TripPostWorker.answer(403))
+        // 403 is a refusal: signing in again would not change it.
+        assertEquals(Answer.REFUSED, TripPostWorker.answer(403))
         assertEquals(Answer.LATER, TripPostWorker.answer(408))
         assertEquals(Answer.LATER, TripPostWorker.answer(429))
         assertEquals(Answer.LATER, TripPostWorker.answer(500))
