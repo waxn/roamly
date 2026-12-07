@@ -156,6 +156,8 @@ object AppModule {
      * Client for Coil. `/media/` files are access-checked per request, so photo
      * loads must carry the session cookie and API key, but only to the configured
      * server: the URL is not rewritten, and other hosts get a plain request.
+     * A network interceptor, so the check runs on every hop: a redirect to
+     * another host must not carry the cookie (see MediaAuth.forHop).
      */
     @Provides
     @Singleton
@@ -164,19 +166,13 @@ object AppModule {
         val auth = Interceptor { chain ->
             val server = runBlocking { prefs.serverUrl.first() }?.trimEnd('/')?.toHttpUrlOrNull()
             val request = chain.request()
-            if (!com.roamly.data.net.MediaAuth.isOwnServer(request.url, server)) {
-                return@Interceptor chain.proceed(request)
-            }
-            val sid = runBlocking { prefs.sessionId.first() }
-            val key = runBlocking { prefs.apiKey.first() }
-            chain.proceed(request.newBuilder().apply {
-                if (!sid.isNullOrBlank()) header("Cookie", "sessionid=$sid")
-                if (!key.isNullOrBlank()) header("Authorization", "Bearer $key")
-                header("X-Roamly-Client", "app")
-            }.build())
+            val own = com.roamly.data.net.MediaAuth.isOwnServer(request.url, server)
+            val sid = if (own) runBlocking { prefs.sessionId.first() } else null
+            val key = if (own) runBlocking { prefs.apiKey.first() } else null
+            chain.proceed(com.roamly.data.net.MediaAuth.forHop(request, server, sid, key))
         }
         return OkHttpClient.Builder()
-            .addInterceptor(auth)
+            .addNetworkInterceptor(auth)
             .connectTimeout(30, TimeUnit.SECONDS)
             .readTimeout(30, TimeUnit.SECONDS)
             .build()
