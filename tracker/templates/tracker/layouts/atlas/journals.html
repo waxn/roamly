@@ -12,7 +12,7 @@
   replaceState so the panel's "Open full page" lands on the same entry).
   Esc pops one level: the pushed view carries data-lx-esc while it is showing.
 {% endcomment %}
-{% block title %}Journals - Roamly{% endblock %}
+{% block title %}Journals — Roamly{% endblock %}
 
 {% block extra_css %}
 html[data-layout="atlas"] body .lx-at-page.lx-at-j {
@@ -582,7 +582,7 @@ html[data-layout="atlas"][data-motion="calm"] .lx-at-j * { transition-duration: 
     }
 
     function $(id) { return document.getElementById(id); }
-    function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]; }); }
+    function esc(s) { return window.escHtml(s); }
     function el(tag, cls, text) {
         var n = document.createElement(tag);
         if (cls) n.className = cls;
@@ -1231,7 +1231,7 @@ html[data-layout="atlas"][data-motion="calm"] .lx-at-j * { transition-duration: 
 
     function deleteEntry() {
         var date = currentDate;
-        var go = window.roamlyConfirm ? window.roamlyConfirm('Delete this journal entry? This cannot be undone.', { danger: true, confirmText: 'Delete entry' }) : Promise.resolve(window.confirm('Delete this journal entry? This cannot be undone.'));
+        var go = window.roamlyConfirm('Delete this journal entry? This cannot be undone.', { danger: true, confirmText: 'Delete entry' });
         go.then(function (yes) {
             if (!yes) return;
             clearTimeout(saveTimer); dirty = false;      // or the pending autosave recreates it
@@ -1280,7 +1280,7 @@ html[data-layout="atlas"][data-motion="calm"] .lx-at-j * { transition-duration: 
         emptyEl.hidden = !!has;
         statsEl.hidden = !has;
         if (has) {
-            statsEl.appendChild(statCell('Distance', (track.distance_km || 0).toFixed(1) + ' km'));
+            statsEl.appendChild(statCell('Distance', RoamlyUnits.dist(track.distance_km || 0)));
             statsEl.appendChild(statCell('Places', String((track.places || []).length)));
             statsEl.appendChild(statCell('Points', (track.point_count || 0).toLocaleString()));
             (track.places || []).slice(0, 6).forEach(function (p) {

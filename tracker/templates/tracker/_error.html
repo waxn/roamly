@@ -17,6 +17,7 @@
             --bg: #14160f; --bg-card: #1b1e15; --border: #30352a;
             --text: #e9e5d8; --text-muted: #a9a794; --text-dim: #706e5d;
             --primary: #e8763d; --primary-hover: #f2884e;
+            --on-primary: #14160f;   /* white on this orange is 2.96:1; this ink is 6.2:1 */
             --font-display: 'Fraunces', Georgia, serif;
             --font-body: 'IBM Plex Sans', system-ui, -apple-system, sans-serif;
             --font-mono: 'IBM Plex Mono', ui-monospace, monospace;
@@ -30,7 +31,6 @@
             display: flex;
             align-items: center;
             justify-content: center;
-            overflow: hidden;
             -webkit-font-smoothing: antialiased;
         }
         body::before {
@@ -93,7 +93,7 @@
             display: inline-block;
             padding: 0.75rem 1.5rem;
             background: var(--primary);
-            color: #fff;
+            color: var(--on-primary);
             text-decoration: none;
             border-radius: var(--r-auto, 0);
             font-size: 0.9rem;
@@ -101,6 +101,7 @@
             transition: background 0.15s;
         }
         .btn-home:hover { background: var(--primary-hover); }
+        .btn-home:focus-visible { outline: 2px solid var(--text); outline-offset: 3px; }
     </style>
 </head>
 <body>
@@ -110,9 +111,9 @@
             <span class="logo-word">Roamly</span>
         </div>
         <div class="code">error {{ code }}</div>
-        <h1>{{ title }}</h1>
+        <h1>{{ title|capfirst }}</h1>
         <p>{{ message }}</p>
-        <a href="{{ home_url }}" class="btn-home">{{ home_label }} →</a>
+        <a href="{{ home_url }}" class="btn-home">{{ home_label|capfirst }} →</a>
     </div>
 </body>
 </html>

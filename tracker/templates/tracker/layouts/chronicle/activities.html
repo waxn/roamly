@@ -1,6 +1,6 @@
 {% extends 'tracker/base.html' %}
 {% load static %}
-{% block title %}Activities - Roamly{% endblock %}
+{% block title %}Activities — Roamly{% endblock %}
 {# No map library on this page: the thumbnails are a few raster <img>s and an SVG line each, composed client-side. #}
 {% block map_css %}{% endblock %}
 {% block map_js %}{% endblock %}
@@ -191,10 +191,7 @@ function fmtDuration(s) {
     const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60);
     return h > 0 ? `${h}h ${m}m` : `${m}m`;
 }
-function escapeHtml(s) {
-    return String(s ?? '').replace(/[&<>"']/g, c =>
-        ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
-}
+function escapeHtml(s) { return window.escHtml(s); }
 function icon(name, size) {
     try { return window.RoamlyIcons && window.RoamlyIcons.svg ? window.RoamlyIcons.svg(name, size || 18) : ''; } catch (e) { return ''; }
 }

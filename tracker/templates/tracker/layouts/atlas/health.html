@@ -8,7 +8,7 @@ hourly breakdown), same data-source picker and workout import/removal rules.
 The Health | Activities switch is rebuilt here (not the classic partial, whose
 pill-tabs belong to the classic skin). One IIFE, so no global can clash.
 {% endcomment %}
-{% block title %}Health - Roamly{% endblock %}
+{% block title %}Health — Roamly{% endblock %}
 {# No map on this page — skip MapLibre (~1MB JS + 70KB CSS). #}
 {% block map_css %}{% endblock %}
 {% block map_js %}{% endblock %}
@@ -504,10 +504,7 @@ function dowIndex(dateStr) {
     const [y, m, d] = dateStr.split('-').map(Number);
     return (new Date(Date.UTC(y, m - 1, d)).getUTCDay() + 6) % 7;
 }
-function escapeHtml(s) {
-    return String(s == null ? '' : s).replace(/[&<>"']/g, c => (
-        { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-}
+function escapeHtml(s) { return window.escHtml(s); }
 function el(tag, cls, text) {
     const n = document.createElement(tag);
     if (cls) n.className = cls;
@@ -1214,9 +1211,7 @@ function loadWorkouts() {
 
 async function removeWorkout(id) {
     const msg = 'Remove this workout from Roamly? It stays in Health Connect on your phone, and you can import it again.';
-    let ok;
-    if (window.roamlyConfirm) ok = await window.roamlyConfirm(msg, { danger: true, confirmText: 'Remove' });
-    else ok = window.confirm(msg);
+    const ok = await roamlyConfirm(msg, { danger: true, confirmText: 'Remove' });
     if (!ok) return;
     fetch(`/api/health/workouts/${encodeURIComponent(id)}/delete/`, {
         method: 'POST', headers: { 'X-CSRFToken': csrfToken },

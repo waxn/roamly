@@ -1,5 +1,5 @@
 {% extends 'tracker/base.html' %}
-{% block title %}Places - Roamly{% endblock %}
+{% block title %}Places — Roamly{% endblock %}
 
 {% block extra_css %}
 .places-wrap { max-width: 1150px; }
@@ -267,7 +267,7 @@
             <span class="sg-sub" id="suggest-sub"></span>
         </div>
         <div id="suggest-list" class="sg-list"></div>
-        <button class="btn btn-outline btn-sm" id="suggest-more" style="display:none;margin-top:0.75rem;">show all</button>
+        <button class="btn btn-outline btn-sm" id="suggest-more" style="display:none;margin-top:0.75rem;">Show all</button>
     </div>
 
     <div id="places-grid" class="places-grid" aria-busy="true">
@@ -299,20 +299,20 @@
 </div>
 
 <!-- Create / edit modal -->
-<div class="pl-modal-overlay" id="edit-overlay">
+<div class="pl-modal-overlay" id="edit-overlay" data-rly-modal="" aria-label="Edit place">
     <div class="pl-modal">
         <div class="pl-map-pane">
             <div class="pl-map" id="edit-map"></div>
-            <button class="pl-modal-close" onclick="closeEdit()" aria-label="close">&times;</button>
+            <button class="pl-modal-close" onclick="closeEdit()" aria-label="Close">&times;</button>
         </div>
         <div class="pl-body-pane">
             <div class="pl-modal-title" id="edit-title">new place</div>
             <div class="form-group">
-                <label for="edit-name">name</label>
+                <label for="edit-name">Name</label>
                 <input class="form-control" id="edit-name" type="text" maxlength="200" placeholder="home, work, mom's house…">
             </div>
             <div class="form-group">
-                <label>radius</label>
+                <label for="edit-radius">Radius</label>
                 <div class="pl-radius-row">
                     <input type="range" id="edit-radius" min="25" max="2000" step="25" value="150">
                     <span class="pl-radius-val" id="edit-radius-val">150 m</span>
@@ -320,19 +320,19 @@
                 <div class="pl-hint">click the map to move the center.</div>
             </div>
             <div class="pl-actions">
-                <button class="btn btn-primary" id="edit-save" onclick="savePlace()" style="flex:1;">save</button>
-                <button class="btn btn-outline" onclick="closeEdit()">cancel</button>
+                <button class="btn btn-primary" id="edit-save" onclick="savePlace()" style="flex:1;">Save</button>
+                <button class="btn btn-outline" onclick="closeEdit()">Cancel</button>
             </div>
         </div>
     </div>
 </div>
 
 <!-- Detail modal -->
-<div class="pl-modal-overlay" id="detail-overlay">
+<div class="pl-modal-overlay" id="detail-overlay" data-rly-modal="" aria-label="Place details">
     <div class="pl-modal">
         <div class="pl-map-pane">
             <div class="pl-map" id="detail-map"></div>
-            <button class="pl-modal-close" onclick="closeDetail()" aria-label="close">&times;</button>
+            <button class="pl-modal-close" onclick="closeDetail()" aria-label="Close">&times;</button>
         </div>
         <div class="pl-body-pane">
             <div class="pl-modal-title" id="detail-title">place</div>
@@ -341,14 +341,14 @@
             </div>
             <div class="pl-stat-grid" id="detail-stats"></div>
             <div id="detail-notes-wrap" style="margin-bottom:1.25rem;">
-                <label style="display:flex;justify-content:space-between;align-items:center;font-size:0.7rem;font-weight:800;color:var(--text-muted);letter-spacing:0.04em;margin-bottom:0.4rem;">
+                <label for="detail-notes" style="display:flex;justify-content:space-between;align-items:center;font-size:0.7rem;font-weight:800;color:var(--text-muted);letter-spacing:0.04em;margin-bottom:0.4rem;">
                     <span>details</span>
                     <span id="detail-notes-status" style="font-weight:700;color:var(--text-dim);font-size:0.66rem;text-transform:none;letter-spacing:0;"></span>
                 </label>
                 <textarea id="detail-notes" class="form-control" rows="4" placeholder="add notes about this place — anything you want to remember…" style="resize:vertical;min-height:5rem;"></textarea>
             </div>
             <div id="detail-notify-wrap" style="margin-bottom:1.25rem;">
-                <label style="display:block;font-size:0.7rem;font-weight:800;color:var(--text-muted);letter-spacing:0.04em;margin-bottom:0.4rem;">notify me</label>
+                <label style="display:block;font-size:0.7rem;font-weight:800;color:var(--text-muted);letter-spacing:0.04em;margin-bottom:0.4rem;">Notify me</label>
                 <label style="display:flex;align-items:center;gap:0.5rem;font-size:0.8125rem;color:var(--text-muted);margin-bottom:0.35rem;cursor:pointer;">
                     <input type="checkbox" id="notify-arrive" onchange="saveNotify()"> when a device arrives here
                 </label>
@@ -358,19 +358,19 @@
                 <div id="notify-status" style="font-size:0.7rem;color:var(--text-dim);margin-top:0.35rem;"></div>
             </div>
             <div id="detail-cities-wrap" style="display:none;">
-                <label style="display:block;font-size:0.7rem;font-weight:800;color:var(--text-muted);letter-spacing:0.04em;margin-bottom:0.4rem;">cities</label>
+                <label style="display:block;font-size:0.7rem;font-weight:800;color:var(--text-muted);letter-spacing:0.04em;margin-bottom:0.4rem;">Cities</label>
                 <div class="pl-chips" id="detail-cities"></div>
             </div>
             <div id="detail-days-wrap" style="display:none;">
-                <label style="display:block;font-size:0.7rem;font-weight:800;color:var(--text-muted);letter-spacing:0.04em;margin-bottom:0.4rem;">recent days</label>
+                <label style="display:block;font-size:0.7rem;font-weight:800;color:var(--text-muted);letter-spacing:0.04em;margin-bottom:0.4rem;">Recent days</label>
                 <div class="table-responsive">
                     <table class="pl-days-table"><tbody id="detail-days"></tbody></table>
                 </div>
                 <button id="detail-days-more" class="btn btn-outline btn-sm" style="display:none;width:100%;margin-top:0.5rem;"></button>
             </div>
             <div class="pl-actions">
-                <button class="btn btn-outline" id="detail-edit" style="flex:1;">edit</button>
-                <button class="btn btn-danger" id="detail-delete">delete</button>
+                <button class="btn btn-outline" id="detail-edit" style="flex:1;">Edit</button>
+                <button class="btn btn-danger" id="detail-delete">Delete</button>
             </div>
         </div>
     </div>
@@ -442,9 +442,7 @@ function fmtDate(iso) {
     if (!iso) return '—';
     return new Date(iso).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
 }
-function escHtml(s) {
-    return (s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
-}
+// escHtml comes from base.js.
 
 // ── Grid ──────────────────────────────────────────────────────────────────
 let placesCache = [];
@@ -459,7 +457,7 @@ async function loadPlaces() {
     } catch (e) {
         grid.removeAttribute('aria-busy');
         empty.style.display = 'none';
-        grid.innerHTML = '<div class="card place-empty" style="color:var(--danger);grid-column:1/-1;">Failed to load places. <a href="#" onclick="loadPlaces();return false;">Retry</a></div>';
+        grid.innerHTML = '<div class="card place-empty" style="color:var(--danger);grid-column:1/-1;">Failed to load places. <button type="button" class="rly-linkbtn" onclick="loadPlaces()">Retry</button></div>';
         return;
     }
     placesCache = data.places || [];
@@ -584,8 +582,8 @@ function renderSuggestions() {
                     <div class="sg-meta">${s.visits} visits · ${s.hours}h total · last ${_sgAgo(s.last_seen)}</div>
                 </div>
                 <div class="sg-actions">
-                    <button class="btn btn-primary btn-sm" data-act="add" data-i="${i}">name it</button>
-                    <button class="btn btn-outline btn-sm" data-act="dismiss" data-i="${i}">not a place</button>
+                    <button class="btn btn-primary btn-sm" data-act="add" data-i="${i}">Name it</button>
+                    <button class="btn btn-outline btn-sm" data-act="dismiss" data-i="${i}">Not a place</button>
                 </div>
             </div>
             <div class="sg-mini" data-i="${i}"></div>
@@ -671,10 +669,8 @@ document.getElementById('suggest-more').addEventListener('click', () => {
 async function dismissSuggestion(s, btn) {
     btn.disabled = true;
     try {
-        await fetch('/api/places/suggestions/dismiss/', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json', 'X-CSRFToken': '{{ csrf_token }}' },
-            body: JSON.stringify({ lat: s.lat, lng: s.lng }),
+        await roamlyFetch('/api/places/suggestions/dismiss/', {
+            method: 'POST', json: { lat: s.lat, lng: s.lng }, errorMessage: "Couldn't dismiss the suggestion",
         });
         suggestions = suggestions.filter(x => x !== s);
         renderSuggestions();
@@ -754,7 +750,7 @@ async function savePlace() {
     if (!editCenter) { await roamlyAlert('click the map to set the center first'); return; }
     const btn = document.getElementById('edit-save');
     btn.disabled = true;
-    btn.textContent = 'saving…';
+    btn.textContent = 'Saving…';
     const payload = { name, lat: editCenter[1], lng: editCenter[0], radius_m: editRadius };
     const url = editId ? `/api/places/${editId}/update/` : '/api/places/';
     try {
@@ -766,7 +762,7 @@ async function savePlace() {
         await Promise.all([loadPlaces(), loadSuggestions()]);
     } finally {
         btn.disabled = false;
-        btn.textContent = 'save';
+        btn.textContent = 'Save';
     }
 }
 
@@ -903,7 +899,7 @@ async function openDetail(id) {
     document.getElementById('detail-stats').innerHTML = `
         <div class="pl-stat"><div class="pl-stat-num" style="color:${d.color};">${(d.point_count || 0).toLocaleString()}</div><div class="pl-stat-lbl">points</div></div>
         <div class="pl-stat"><div class="pl-stat-num">${(d.days || []).length}</div><div class="pl-stat-lbl">days</div></div>
-        <div class="pl-stat pl-stat-toggle" id="detail-time-stat" data-s="${d.time_spent || 0}" onclick="toggleTimeSpent()"><div class="pl-stat-num">${fmtDurFull(d.time_spent)}</div><div class="pl-stat-lbl">time spent</div></div>
+        <div class="pl-stat pl-stat-toggle" id="detail-time-stat" data-s="${d.time_spent || 0}" role="button" tabindex="0" onclick="toggleTimeSpent()"><div class="pl-stat-num">${fmtDurFull(d.time_spent)}</div><div class="pl-stat-lbl">time spent</div></div>
         <div class="pl-stat"><div class="pl-stat-num" style="font-size:1rem;">${fmtDate(d.first_seen)}</div><div class="pl-stat-lbl">first seen</div></div>
     `;
 
@@ -920,7 +916,7 @@ async function openDetail(id) {
         const DAYS_INITIAL = 10;
         const renderDayRows = (days) => days.map(day => {
             const url = `/map/?start=${day.date}&end=${day.date}&lat=${d.lat}&lng=${d.lng}&zoom=15`;
-            return `<tr onclick="window.location='${url}'" style="cursor:pointer;" title="view on map">
+            return `<tr onclick="window.location='${url}'" role="button" tabindex="0" style="cursor:pointer;" title="View on map">
                 <td style="white-space:nowrap;"><a href="${url}" style="color:var(--primary);text-decoration:none;">${fmtDate(day.date)}</a></td>
                 <td>${day.count} pts</td>
                 <td style="white-space:nowrap;">${fmtDur(day.time_spent)}</td>
@@ -931,7 +927,7 @@ async function openDetail(id) {
         tbody.innerHTML = renderDayRows(d.days.slice(0, DAYS_INITIAL));
         if (d.days.length > DAYS_INITIAL) {
             moreBtn.style.display = 'block';
-            moreBtn.textContent = `show ${d.days.length - DAYS_INITIAL} more`;
+            moreBtn.textContent = `Show ${d.days.length - DAYS_INITIAL} more`;
             moreBtn.onclick = () => { tbody.innerHTML = renderDayRows(d.days); moreBtn.style.display = 'none'; };
         } else {
             moreBtn.style.display = 'none';
@@ -1019,9 +1015,10 @@ async function streamDetailPoints(id, token) {
 
 async function deletePlace(id, name) {
     if (!await roamlyConfirm(`delete "${name}"? this only removes the place, not your location data.`, {danger:true})) return;
-    const res = await fetch(`/api/places/${id}/delete/`, { method: 'POST', headers: { 'X-CSRFToken': '{{ csrf_token }}' } });
+    const res = await roamlyRawFetch(`/api/places/${id}/delete/`, { method: 'POST', headers: { 'X-CSRFToken': '{{ csrf_token }}' } });
     // Deleting a place can re-expose the cluster it was covering as a suggestion.
     if (res.ok) { closeDetail(); await Promise.all([loadPlaces(), loadSuggestions()]); }
+    else roamlyToastFailure(res, "Couldn't delete the place");
 }
 
 // Close modals on overlay click / escape

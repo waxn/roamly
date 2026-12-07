@@ -13,7 +13,8 @@ html[data-palette="postmark"] {
     --text-muted: #b3a98f;
     --text-dim: #7c7562;
     --primary: #cf2e2a;
-    --primary-hover: #e03c37;
+    --primary-hover: #b52622;
+    --on-primary: #ffffff;
     --primary-soft: rgba(207, 46, 42, 0.15);
     --accent: #1f4fa8;
     --moss: #6f9e75;

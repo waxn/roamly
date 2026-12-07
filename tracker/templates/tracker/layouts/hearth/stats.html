@@ -1,5 +1,5 @@
 {% extends "tracker/base.html" %}
-{% block title %}Stats - Roamly{% endblock %}
+{% block title %}Stats — Roamly{% endblock %}
 {# No map on this page: skip MapLibre, as the classic page does. #}
 {% block map_css %}{% endblock %}
 {% block map_js %}{% endblock %}
@@ -725,7 +725,7 @@ html[data-layout="hearth"] {
             fillFirstKey = rangeStartDate ? rangeStartDate.slice(0, 7) : (dataKeys.length ? dataKeys[0] : nowMonthKey);
             fillLastKey = nowMonthKey;
         } else if (mode === '3day') {
-            const nowEpoch = Math.floor(Math.floor(now.getTime() / 86400000) / 3);
+            const nowEpoch = Math.floor(Math.floor(Date.UTC(+todayStr.slice(0, 4), +todayStr.slice(5, 7) - 1, +todayStr.slice(8, 10)) / 86400000) / 3);   // local today, not UTC now
             if (rangeStartDate) {
                 const p = rangeStartDate.split('-').map(Number);
                 fillFirstKey = String(Math.floor(Math.floor(Date.UTC(p[0], p[1] - 1, p[2]) / 86400000) / 3));

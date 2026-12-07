@@ -243,9 +243,7 @@ function openPointPopup(coords, html) {
     _pointPopup.on('close', () => { _pointPopup = null; });
 }
 
-function escHtml(v) {
-    return String(v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-}
+// escHtml comes from base.js.
 
 function showPointPopup(pt, coords) {
     const ts = new Date(pt.ts * 1000);

@@ -1,5 +1,5 @@
 {% extends "tracker/base.html" %}
-{% block title %}Raw data - Roamly{% endblock %}
+{% block title %}Raw data — Roamly{% endblock %}
 {# No map on this page — skip MapLibre (~1MB JS + 70KB CSS). #}
 {% block map_css %}{% endblock %}
 {% block map_js %}{% endblock %}
@@ -14,14 +14,14 @@
             <select id="data-source" class="form-control" style="width: auto;" aria-label="Data source">
                 <option value="locations">Recorded points</option>
             </select>
-            <select id="data-device" class="form-control" style="width: auto;">
+            <select aria-label="Device" id="data-device" class="form-control" style="width: auto;">
                 <option value="">All devices</option>
                 {% for device in devices %}
                 <option value="{{ device.device_id }}">{{ device.name|default:device.device_id }}</option>
                 {% endfor %}
             </select>
             <!-- search inputs removed (use Search page) -->
-            <select id="data-range" class="form-control" style="width: auto;">
+            <select aria-label="Time range" id="data-range" class="form-control" style="width: auto;">
                 <option value="24">Last 24h</option>
                 <option value="72">Last 3 days</option>
                 <option value="168">Last week</option>
@@ -84,7 +84,7 @@
 </div>
 
 {# Recap email reader: the email's HTML goes only into a sandboxed srcdoc iframe (no allow-scripts, opaque origin), never into this page's DOM. #}
-<div class="recap-overlay" id="recap-overlay" hidden>
+<div class="recap-overlay" id="recap-overlay" data-rly-modal="" hidden>
     <div class="recap-panel" role="dialog" aria-modal="true" aria-labelledby="recap-subject">
         <div class="recap-head">
             <div style="min-width:0;">
@@ -156,10 +156,7 @@ function formatSpeed(speedMs) {
     return (speedMs * 3.6).toFixed(1) + ' km/h';
 }
 
-function escHtml(s) {
-    if (!s) return '';
-    return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
-}
+// escHtml comes from base.js.
 
 function renderRows() {
     const html = allRows.map(r => {

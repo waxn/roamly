@@ -1,6 +1,6 @@
 {% extends "tracker/base.html" %}
 {% load static %}
-{% block title %}Map Editor - Roamly{% endblock %}
+{% block title %}Map editor — Roamly{% endblock %}
 
 {% block extra_css %}
 {% comment %} Same floating-glass chrome as /map/ — the editor is meant to look like the
@@ -41,7 +41,7 @@
     min-width:0; overflow:hidden; white-space:normal; line-height:1.2; overflow-wrap:anywhere; }
 .sidebar-sublabel { font-size:0.55rem; font-weight:700; text-transform:uppercase; letter-spacing:0.09em;
     color:var(--text-muted); opacity:0.75; margin-top:6px; margin-bottom:3px; }
-.style-btn.active { background:var(--primary); border-color:var(--primary); color:#fff; }
+.style-btn.active { background:var(--primary); border-color:var(--primary); color:var(--on-primary); }
 
 .ed-hint { font-size:0.68rem; color:var(--text-muted); line-height:1.4; }
 .ed-field { display:flex; flex-direction:column; gap:3px; }
@@ -68,7 +68,7 @@
 .map-detail-controls { position:absolute; top:12px; right:12px; z-index:10; display:none;
     gap:8px; align-items:center; background:var(--bg-glass); border:1px solid var(--border); padding:6px 10px; }
 #map-detail-hint { font-size:0.72rem; color:var(--text-muted); }
-#map-load-more-btn { background:var(--primary); border:none; color:#fff; padding:4px 10px;
+#map-load-more-btn { background:var(--primary); border:none; color:var(--on-primary); padding:4px 10px;
     font-size:0.72rem; font-weight:700; cursor:pointer; border-radius:var(--r-auto, 0); }
 #map-loading-bar { position:absolute; top:0; left:0; height:2px; width:0; background:var(--primary);
     z-index:20; transition:width .3s ease, opacity .3s ease; opacity:0; }
@@ -157,27 +157,27 @@ body.ed-pencil .maplibregl-canvas { cursor:crosshair !important; }
                 <div id="place-days-box" style="display:none;">
                     <div class="ed-hint" id="place-days-summary" style="margin-bottom:4px;"></div>
                     <div class="ed-days" id="place-days"></div>
-                    <button class="tool-btn" id="btn-relabel-place" type="button" style="margin-top:4px;">change town / state</button>
+                    <button class="tool-btn" id="btn-relabel-place" type="button" style="margin-top:4px;">Change town / state</button>
                 </div>
             </div>
 
             <div class="sidebar-section">
                 <div class="sidebar-label">time range</div>
-                <select id="time-range" class="form-control">
+                <select aria-label="Time range" id="time-range" class="form-control">
                     <option value="24">Last 24 hours</option>
                     <option value="168">Last week</option>
                     <option value="720">Last 30 days</option>
                     <option value="all">All time</option>
                 </select>
-                <input type="date" id="start-date" class="form-control">
-                <input type="date" id="end-date" class="form-control">
+                <input aria-label="Start date" type="date" id="start-date" class="form-control">
+                <input aria-label="End date" type="date" id="end-date" class="form-control">
                 <div id="date-hint" class="ed-hint"></div>
-                <button id="date-reset" class="tool-btn" type="button">reset dates</button>
+                <button id="date-reset" class="tool-btn" type="button">Reset dates</button>
             </div>
 
             <div class="sidebar-section">
                 <div class="sidebar-label">device</div>
-                <select id="device-filter" class="form-control">
+                <select aria-label="Device" id="device-filter" class="form-control">
                     <option value="">All devices</option>
                     {% for device in devices %}
                     <option value="{{ device.device_id }}">{{ device.name|default:device.device_id }}</option>
@@ -209,17 +209,17 @@ body.ed-pencil .maplibregl-canvas { cursor:crosshair !important; }
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>draw to select
                     </button>
                     <div class="ed-brush-size" id="brush-size-row" style="display:none;">
-                        <span>brush</span><input type="range" id="brush-size" min="6" max="80" step="2" value="24"><span id="brush-size-val">24px</span>
+                        <span>brush</span><input aria-label="Brush size" type="range" id="brush-size" min="6" max="80" step="2" value="24"><span id="brush-size-val">24px</span>
                     </div>
-                    <button class="tool-btn" id="btn-clear-sel" type="button" disabled>clear selection</button>
+                    <button class="tool-btn" id="btn-clear-sel" type="button" disabled>Clear selection</button>
                     <button class="tool-btn" id="btn-route" type="button" disabled>
-                        connect via roads<span class="tool-btn-badge">start + end</span>
+                        Connect via roads<span class="tool-btn-badge">start + end</span>
                     </button>
                     <button class="tool-btn" id="btn-move" type="button" disabled>
-                        move / retime<span class="tool-btn-badge">1 point</span>
+                        Move / retime<span class="tool-btn-badge">1 point</span>
                     </button>
-                    <button class="tool-btn" id="btn-relabel" type="button" disabled>change town / state</button>
-                    <button class="tool-btn danger" id="btn-delete" type="button" disabled>delete selected</button>
+                    <button class="tool-btn" id="btn-relabel" type="button" disabled>Change town / state</button>
+                    <button class="tool-btn danger" id="btn-delete" type="button" disabled>Delete selected</button>
                 </div>
                 <div class="ed-panel" id="panel-relabel" style="display:none;">
                     <div class="ed-field">
@@ -227,19 +227,19 @@ body.ed-pencil .maplibregl-canvas { cursor:crosshair !important; }
                         <label class="ed-check" id="relabel-scope-selection"><input type="radio" name="relabel-scope" value="selection"> <span>selected points only</span></label>
                     </div>
                     <div class="ed-hint" id="relabel-hint"></div>
-                    <div class="ed-field"><label for="relabel-city">town</label>
+                    <div class="ed-field"><label for="relabel-city">Town</label>
                         <input type="text" id="relabel-city" list="relabel-city-list" maxlength="200" autocomplete="off" placeholder="keep as is"></div>
-                    <div class="ed-field"><label for="relabel-state">state</label>
+                    <div class="ed-field"><label for="relabel-state">State</label>
                         <input type="text" id="relabel-state" list="relabel-state-list" maxlength="200" autocomplete="off" placeholder="keep as is"></div>
-                    <div class="ed-field"><label for="relabel-country">country</label>
+                    <div class="ed-field"><label for="relabel-country">Country</label>
                         <input type="text" id="relabel-country" list="relabel-country-list" maxlength="100" autocomplete="off" placeholder="keep as is"></div>
                     <datalist id="relabel-city-list"></datalist>
                     <datalist id="relabel-state-list"></datalist>
                     <datalist id="relabel-country-list"></datalist>
                     <div class="ed-hint">Changes the names only; points stay where they were recorded. Re-geocoding leaves these points alone unless you tell it to overwrite labels set by hand.</div>
                     <div class="ed-actions">
-                        <button class="tool-btn" id="btn-relabel-apply" type="button" disabled>apply</button>
-                        <button class="tool-btn" id="btn-relabel-cancel" type="button">cancel</button>
+                        <button class="tool-btn" id="btn-relabel-apply" type="button" disabled>Apply</button>
+                        <button class="tool-btn" id="btn-relabel-cancel" type="button">Cancel</button>
                     </div>
                 </div>
             </div>
@@ -247,49 +247,49 @@ body.ed-pencil .maplibregl-canvas { cursor:crosshair !important; }
             <div class="sidebar-section">
                 <div class="sidebar-label">add points</div>
                 <div class="sidebar-tools">
-                    <button class="tool-btn" id="btn-add-single" type="button">place a point</button>
+                    <button class="tool-btn" id="btn-add-single" type="button">Place a point</button>
                     <button class="tool-btn" id="btn-add-run" type="button" disabled>
-                        run from point<span class="tool-btn-badge">1 point</span>
+                        Run from point<span class="tool-btn-badge">1 point</span>
                     </button>
                 </div>
                 <div class="ed-panel" id="panel-add" style="display:none;">
                     <div class="ed-field" id="field-add-time">
-                        <label for="add-time">timestamp</label>
+                        <label for="add-time">Timestamp</label>
                         <input type="datetime-local" id="add-time" step="1">
                     </div>
                     <div class="ed-field" id="field-add-interval" style="display:none;">
-                        <label for="add-interval">seconds between points</label>
+                        <label for="add-interval">Seconds between points</label>
                         <input type="number" id="add-interval" value="60" min="1" max="3600">
                     </div>
                     <label class="ed-check"><input type="checkbox" id="add-as-real"> count as real data</label>
                     <div class="ed-hint" id="add-hint">Click the map to place.</div>
                     <div class="ed-actions">
-                        <button class="tool-btn" id="btn-add-save" type="button">save</button>
-                        <button class="tool-btn" id="btn-add-cancel" type="button">cancel</button>
+                        <button class="tool-btn" id="btn-add-save" type="button">Save</button>
+                        <button class="tool-btn" id="btn-add-cancel" type="button">Cancel</button>
                     </div>
                 </div>
                 <div class="ed-panel" id="panel-route" style="display:none;">
                     <div class="ed-hint" id="route-hint">Pick the route you actually took.</div>
                     <div class="ed-field" id="field-gap" style="display:none;">
                         <div class="ed-range-label"><span>fill gaps longer than</span><span id="gap-label"></span></div>
-                        <input type="range" class="ed-range" id="gap-range" min="0" max="13" step="1">
+                        <input aria-label="Gap length" type="range" class="ed-range" id="gap-range" min="0" max="13" step="1">
                         <div class="ed-hint" id="gap-hint"></div>
                     </div>
                     <div class="sidebar-tools" id="route-list"></div>
                     <div class="ed-actions">
-                        <button class="tool-btn" id="btn-route-accept" type="button">use this route</button>
-                        <button class="tool-btn" id="btn-route-cancel" type="button">cancel</button>
+                        <button class="tool-btn" id="btn-route-accept" type="button">Use this route</button>
+                        <button class="tool-btn" id="btn-route-cancel" type="button">Cancel</button>
                     </div>
                 </div>
                 <div class="ed-panel" id="panel-move" style="display:none;">
                     <div class="ed-field">
-                        <label for="move-time">timestamp</label>
+                        <label for="move-time">Timestamp</label>
                         <input type="datetime-local" id="move-time" step="1">
                     </div>
                     <div class="ed-hint">Click the map to reposition, or just change the time.</div>
                     <div class="ed-actions">
-                        <button class="tool-btn" id="btn-move-save" type="button">save</button>
-                        <button class="tool-btn" id="btn-move-cancel" type="button">cancel</button>
+                        <button class="tool-btn" id="btn-move-save" type="button">Save</button>
+                        <button class="tool-btn" id="btn-move-cancel" type="button">Cancel</button>
                     </div>
                 </div>
             </div>
@@ -297,14 +297,14 @@ body.ed-pencil .maplibregl-canvas { cursor:crosshair !important; }
             <div class="sidebar-section">
                 <div class="sidebar-label">copy a stretch</div>
                 <div class="sidebar-tools">
-                    <button class="tool-btn" id="btn-copy" type="button">copy &amp; paste range</button>
+                    <button class="tool-btn" id="btn-copy" type="button">Copy &amp; paste range</button>
                 </div>
                 <div class="ed-panel" id="panel-copy" style="display:none;">
-                    <div class="ed-field"><label for="copy-src-start">source start</label>
+                    <div class="ed-field"><label for="copy-src-start">Source start</label>
                         <input type="datetime-local" id="copy-src-start" step="1"></div>
-                    <div class="ed-field"><label for="copy-src-end">source end</label>
+                    <div class="ed-field"><label for="copy-src-end">Source end</label>
                         <input type="datetime-local" id="copy-src-end" step="1"></div>
-                    <div class="ed-field"><label for="copy-dest">paste starting at</label>
+                    <div class="ed-field"><label for="copy-dest">Paste starting at</label>
                         <input type="datetime-local" id="copy-dest" step="1"></div>
                     <label class="ed-check"><input type="checkbox" id="copy-as-real"> count as real data</label>
                     <div class="ed-hint" id="copy-hint">
@@ -312,9 +312,9 @@ body.ed-pencil .maplibregl-canvas { cursor:crosshair !important; }
                         count toward distance and visits.
                     </div>
                     <div class="ed-actions">
-                        <button class="tool-btn" id="btn-copy-check" type="button">check</button>
-                        <button class="tool-btn" id="btn-copy-paste" type="button" disabled>paste</button>
-                        <button class="tool-btn" id="btn-copy-cancel" type="button">cancel</button>
+                        <button class="tool-btn" id="btn-copy-check" type="button">Check</button>
+                        <button class="tool-btn" id="btn-copy-paste" type="button" disabled>Paste</button>
+                        <button class="tool-btn" id="btn-copy-cancel" type="button">Cancel</button>
                     </div>
                 </div>
             </div>
@@ -333,7 +333,7 @@ body.ed-pencil .maplibregl-canvas { cursor:crosshair !important; }
     <div class="map-info" id="map-info">loading...</div>
     <div class="map-detail-controls" id="map-detail-controls">
         <span id="map-detail-hint"></span>
-        <button id="map-load-more-btn" type="button">load all points</button>
+        <button id="map-load-more-btn" type="button">Load all points</button>
     </div>
     <div class="ed-status" id="ed-status"></div>
     <div class="ed-box" id="ed-box"></div>
@@ -1084,12 +1084,12 @@ function renderRouteList(straightM) {
     if (straightM !== undefined) renderRouteList._straight = straightM;
     const el = document.getElementById('route-list');
     el.innerHTML = routeCands.map(r => {
-        const km = (r.length_m / 1000).toFixed(1);
+        const len = RoamlyUnits.distM(r.length_m);
         const detour = renderRouteList._straight && routeCands.length > 1
             ? ` · ${(r.length_m / renderRouteList._straight).toFixed(1)}× direct` : '';
         return `<button class="tool-btn ${r.index === chosenRoute ? 'active' : ''}" type="button"
                     onclick="chooseRoute(${r.index})">
-                <span><span style="display:inline-block;width:9px;height:9px;background:${CAND_COLORS[r.index % CAND_COLORS.length]};margin-right:6px;"></span>${km} km${detour}</span>
+                <span><span style="display:inline-block;width:9px;height:9px;background:${CAND_COLORS[r.index % CAND_COLORS.length]};margin-right:6px;"></span>${len}${detour}</span>
                 <span class="tool-btn-badge">${r.points} pts</span>
             </button>${r.warning ? `<div class="ed-hint" style="color:var(--clay-amber);">${r.warning}</div>` : ''}`;
     }).join('');
@@ -1100,7 +1100,7 @@ document.getElementById('btn-route-accept').addEventListener('click', () => {
     say('Placing points…');
     post('/api/editor/route/commit/', { token: routeToken, index: chosenRoute }).then(({ ok, d }) => {
         if (!ok) return say(d.error || 'Could not place the points.', 'error');
-        say(`Connected — ${d.points} point(s) along ${(d.route_m / 1000).toFixed(1)}km of road`
+        say(`Connected — ${d.points} point(s) along ${RoamlyUnits.distM(d.route_m)} of road`
             + (d.waypoints ? `, through ${d.waypoints} recorded point(s).` : '.'));
         clearCandidates();
         routeIds = null;

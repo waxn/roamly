@@ -1,5 +1,5 @@
 {% extends "tracker/base.html" %}
-{% block title %}Stats - Roamly{% endblock %}
+{% block title %}Stats — Roamly{% endblock %}
 {# No map on this page — skip MapLibre (~1MB JS + 70KB CSS). #}
 {% block map_css %}{% endblock %}
 {% block map_js %}{% endblock %}
@@ -197,7 +197,7 @@
             <h1>Statistics</h1>
         </div>
         <div class="stats-filters toolbar-actions">
-            <select id="stats-range">
+            <select aria-label="Time range" id="stats-range">
                 <option value="24">Last 24 hours</option>
                 <option value="72">Last 3 days</option>
                 <option value="168" selected>Last week</option>
@@ -332,9 +332,9 @@
             <div class="card">
                 <div class="card-header">Most Visited</div>
                 <div style="display: flex; gap: 0.5rem; margin-bottom: 0.75rem;">
-                    <button class="btn btn-outline btn-sm" id="mv-cities-btn" onclick="switchMV('cities')" style="border-color: var(--primary); color: var(--primary);">cities</button>
-                    <button class="btn btn-outline btn-sm" id="mv-countries-btn" onclick="switchMV('countries')">countries</button>
-                    <button class="btn btn-outline btn-sm" id="mv-places-btn" onclick="switchMV('places')">places</button>
+                    <button class="btn btn-outline btn-sm" id="mv-cities-btn" onclick="switchMV('cities')" style="border-color: var(--primary); color: var(--primary);">Cities</button>
+                    <button class="btn btn-outline btn-sm" id="mv-countries-btn" onclick="switchMV('countries')">Countries</button>
+                    <button class="btn btn-outline btn-sm" id="mv-places-btn" onclick="switchMV('places')">Places</button>
                 </div>
                 <div id="most-visited-list" style="font-size: 0.8125rem;"></div>
             </div>
@@ -462,7 +462,7 @@ function loadStats() {
         .catch(() => {
             document.querySelectorAll('#stats-grid .stat-value').forEach(el => el.textContent = '—');
             document.getElementById('timeline-info').innerHTML =
-                '<span style="color:var(--danger);">Failed to load stats. <a href="#" onclick="loadStats();return false;">Retry</a></span>';
+                '<span style="color:var(--danger);">Failed to load stats. <button type="button" class="rly-linkbtn" onclick="loadStats()">Retry</button></span>';
         });
 
     const distParams = new URLSearchParams(params.toString());
@@ -686,7 +686,9 @@ function groupDays(days, distancesKm, range) {
     // Determine fill start/end keys for grouped modes
     let fillFirstKey, fillLastKey;
     if (mode === 'monthly') {
-        const nowMonthKey = now.toISOString().slice(0, 7);
+        // The browser's own month: toISOString() is UTC, so near midnight at
+        // a month's edge the current month was missing (or the next one added).
+        const nowMonthKey = todayStr.slice(0, 7);
         if (rangeStartDate) {
             fillFirstKey = rangeStartDate.slice(0, 7);
         } else {
@@ -695,7 +697,8 @@ function groupDays(days, distancesKm, range) {
         }
         fillLastKey = nowMonthKey;
     } else if (mode === '3day') {
-        const nowEpochBucket = Math.floor(Math.floor(now.getTime() / 86400000) / 3);
+        // Bucket today by its local date, like every data key (not UTC now).
+        const nowEpochBucket = Math.floor(Math.floor(Date.UTC(+todayStr.slice(0, 4), +todayStr.slice(5, 7) - 1, +todayStr.slice(8, 10)) / 86400000) / 3);
         if (rangeStartDate) {
             const [ry, rm, rd] = rangeStartDate.split('-').map(Number);
             fillFirstKey = String(Math.floor(Math.floor(Date.UTC(ry, rm - 1, rd) / 86400000) / 3));
@@ -705,7 +708,7 @@ function groupDays(days, distancesKm, range) {
         }
         fillLastKey = String(nowEpochBucket);
     } else { // 3hourly
-        const nowBlockKey = nowHourKey.slice(0, 10) + ' ' + String(Math.floor(now.getUTCHours() / 3) * 3).padStart(2, '0');
+        const nowBlockKey = nowHourKey.slice(0, 10) + ' ' + String(Math.floor(now.getHours() / 3) * 3).padStart(2, '0');
         if (rangeStartHour) {
             const rh = parseInt(rangeStartHour.slice(11), 10);
             fillFirstKey = rangeStartHour.slice(0, 10) + ' ' + String(Math.floor(rh / 3) * 3).padStart(2, '0');

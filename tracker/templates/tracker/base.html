@@ -113,7 +113,7 @@
                     <a role="menuitem" href="{% url 'tracker:settings' %}#appearance">Appearance</a>
                     <a role="menuitem" href="{% url 'tracker:diagnostics' %}" class="{% if request.resolver_match.url_name == 'diagnostics' %}active{% endif %}">Diagnostics</a>
                     {% if IS_ADMIN %}<a role="menuitem" href="{% url 'tracker:admin_panel' %}" class="{% if request.resolver_match.url_name == 'admin_panel' %}active{% endif %}">Admin Panel</a>{% endif %}
-                    <a role="menuitem" href="{% url 'tracker:logout' %}">Logout</a>
+                    <a role="menuitem" href="{% url 'tracker:logout' %}">Log out</a>
                 </div>
             </div>
         </div>
@@ -269,7 +269,10 @@
         (function() {
             const theme = localStorage.getItem('roamly_theme') || 'dark';
             document.documentElement.setAttribute('data-theme', theme);
-            document.querySelector('meta[name="theme-color"]').content = theme === 'light' ? '#f2efe4' : '#14160f';
+            // The browser bar takes the page's own background, so a palette
+            // (and its light variant) colours it too, not just Field Journal.
+            const bg = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim();
+            document.querySelector('meta[name="theme-color"]').content = bg || (theme === 'light' ? '#f2efe4' : '#14160f');
         })();
 
         // Nav dropdowns (Data + user menu)
@@ -558,7 +561,7 @@
                 const place = a => esc(a.city || a.name);
                 return `<div class="notif-item" data-flight="${esc(it.key)}">
                     <div class="notif-title">Did you fly ${esc(it.dep.iata)} → ${esc(it.arr.iata)}?</div>
-                    <div class="notif-meta">${esc(new Date(it.date + 'T00:00').toLocaleDateString(undefined, {month: 'short', day: 'numeric', year: 'numeric'}))} · ${place(it.dep)} → ${place(it.arr)} · ${Math.round(it.distance_km).toLocaleString()} km</div>
+                    <div class="notif-meta">${esc(new Date(it.date + 'T00:00').toLocaleDateString(undefined, {month: 'short', day: 'numeric', year: 'numeric'}))} · ${place(it.dep)} → ${place(it.arr)} · ${RoamlyUnits.dist(it.distance_km, {digits: 0})}</div>
                     <div class="notif-text">Your track jumped between these two airports faster than any ground travel. Add it to your flight log?</div>
                     <div class="notif-actions">
                         <a class="btn btn-primary btn-sm" href="/flights/?${q}#list">Add flight</a>

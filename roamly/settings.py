@@ -38,6 +38,8 @@ def _env_list(name, default):
 
 ALLOWED_HOSTS = _env_list('ALLOWED_HOSTS', 'localhost,127.0.0.1')
 CSRF_TRUSTED_ORIGINS = _env_list('CSRF_TRUSTED_ORIGINS', 'http://localhost,http://127.0.0.1')
+# A styled 403 (JSON for /api/) instead of Django's bare CSRF failure page.
+CSRF_FAILURE_VIEW = 'tracker.error_views.csrf_failure'
 
 INSTALLED_APPS = [
     'django.contrib.admin',

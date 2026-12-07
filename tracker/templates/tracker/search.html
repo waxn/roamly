@@ -1,5 +1,5 @@
 {% extends "tracker/base.html" %}
-{% block title %}Search - Roamly{% endblock %}
+{% block title %}Search — Roamly{% endblock %}
 {# No map on this page — skip MapLibre (~1MB JS + 70KB CSS). #}
 {% block map_css %}{% endblock %}
 {% block map_js %}{% endblock %}
@@ -107,7 +107,7 @@ table tbody tr[onclick]:hover {
                 <div class="poi-progress-bar" id="poi-progress-bar"></div>
             </div>
         </div>
-        <button class="btn btn-primary btn-sm" id="poi-btn" onclick="startPoiDownload()">download places</button>
+        <button class="btn btn-primary btn-sm" id="poi-btn" onclick="startPoiDownload()">Download places</button>
     </div>
 
     <div class="search-box">
@@ -168,7 +168,7 @@ async function checkPoiStatus() {
                 info.textContent = `downloading places... ${data.processed}/${data.total} cities (${data.pois_added} pois)`;
                 progressWrap.style.display = 'block';
                 progressBar.style.width = pct + '%';
-                btn.textContent = 'stop';
+                btn.textContent = 'Stop';
                 btn.onclick = stopPoiDownload;
                 if (!poiPollTimer) poiPollTimer = setInterval(checkPoiStatus, 3000);
             } else {
@@ -178,13 +178,13 @@ async function checkPoiStatus() {
                     banner.style.display = 'flex';
                     info.textContent = `${data.total_pois.toLocaleString()} places indexed`;
                     progressWrap.style.display = 'none';
-                    btn.textContent = 're-download';
+                    btn.textContent = 'Re-download';
                     btn.onclick = startPoiDownload;
                 } else {
                     banner.style.display = 'flex';
                     info.textContent = 'download place data to search for stores, restaurants, airports, etc.';
                     progressWrap.style.display = 'none';
-                    btn.textContent = 'download places';
+                    btn.textContent = 'Download places';
                     btn.onclick = startPoiDownload;
                 }
             }
@@ -208,7 +208,10 @@ async function stopPoiDownload() {
     } finally { checkPoiStatus(); }
 }
 
-checkPoiStatus();
+// The POI endpoints are admin-only: for everyone else the status call was a
+// 403 on every visit, which showed "Couldn't check whether place data is
+// available" and an error in the console.
+{% if IS_ADMIN %}checkPoiStatus();{% endif %}
 
 // --- Search ---
 let debounceTimer = null;
@@ -300,9 +303,7 @@ async function performSearch(query) {
 
 // Place names (OpenStreetMap), city labels and device names are other
 // people's text: escape every one before it goes into innerHTML.
-function esc(v) {
-    return String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-}
+function esc(v) { return window.escHtml(v); }
 
 function formatDuration(seconds) {
     if (!seconds) return '-';
@@ -353,12 +354,12 @@ function renderResults(data) {
             html += '<div class="card place-card">';
             html += `<div class="place-card-header">${esc(place.place_name)} <small>${place.total_points} point${place.total_points !== 1 ? 's' : ''}</small></div>`;
             html += '<div class="table-responsive"><table>';
-            html += '<thead><tr><th>date</th><th>points</th><th>time spent</th></tr></thead><tbody>';
+            html += '<thead><tr><th>Date</th><th>Points</th><th>Time spent</th></tr></thead><tbody>';
             for (const day of place.days) {
                 const d = new Date(day.date + 'T00:00:00');
                 const dateStr = d.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
                 const mapUrl = '/map/?' + new URLSearchParams({ start: day.date, end: day.date, lat: place.lat, lng: place.lng, zoom: 16 });
-                html += `<tr onclick="window.location='${mapUrl}'" style="cursor:pointer;" title="view on map">
+                html += `<tr onclick="window.location='${mapUrl}'" role="button" tabindex="0" style="cursor:pointer;" title="View on map">
                     <td style="white-space:nowrap"><a href="${mapUrl}" style="color:var(--primary);text-decoration:none;">${dateStr}</a></td>
                     <td>${day.count}</td>
                     <td style="white-space:nowrap">${formatDuration(day.time_spent)}</td>
@@ -373,7 +374,7 @@ function renderResults(data) {
 
 function renderLocationTable(rows) {
     let html = '<div class="card"><div class="table-responsive"><table>';
-    html += '<thead><tr><th>date</th><th>location</th><th>points</th><th>time spent</th><th>device</th></tr></thead>';
+    html += '<thead><tr><th>Date</th><th>Location</th><th>Points</th><th>Time spent</th><th>Device</th></tr></thead>';
     html += '<tbody>';
     for (const r of rows) {
         const d = new Date(r.date + 'T00:00:00');
@@ -383,7 +384,7 @@ function renderLocationTable(rows) {
             : ([...new Set(r.cities.map(c => c.city + (c.state ? ', ' + c.state : '')))].join('; ') || '-');
         const deviceStr = [...new Set(r.devices)].join(', ') || '-';
         const mapUrl = '/map/?' + new URLSearchParams({ start: r.date, end: r.date });
-        html += `<tr onclick="window.location='${mapUrl}'" style="cursor:pointer;" title="view on map">
+        html += `<tr onclick="window.location='${mapUrl}'" role="button" tabindex="0" style="cursor:pointer;" title="View on map">
             <td style="white-space:nowrap"><a href="${mapUrl}" style="color:var(--primary);text-decoration:none;">${dateStr}</a></td>
             <td>${esc(cityStr)}</td>
             <td>${r.count}</td>

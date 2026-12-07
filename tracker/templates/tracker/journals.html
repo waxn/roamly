@@ -1,5 +1,5 @@
 {% extends 'tracker/base.html' %}
-{% block title %}Journals - Roamly{% endblock %}
+{% block title %}Journals — Roamly{% endblock %}
 
 {% block extra_css %}
 .journal-wrap { max-width: 1150px; }
@@ -634,7 +634,7 @@
 </aside>
 
 <!-- Editor Modal -->
-<div class="j-modal-overlay" id="j-modal-overlay">
+<div class="j-modal-overlay" id="j-modal-overlay" data-rly-modal="" aria-label="Journal entry">
     <div class="j-modal" id="j-modal">
         <button class="j-modal-close" id="j-close" title="Close">&times;</button>
         <!-- Edit pane -->
@@ -670,7 +670,7 @@
             <input type="file" id="j-photo-input" accept="image/*" multiple style="display:none">
 
             <div class="j-edit-footer">
-                <button class="btn btn-outline btn-sm" id="j-delete" style="color:var(--danger)">delete entry</button>
+                <button class="btn btn-outline btn-sm" id="j-delete" style="color:var(--danger)">Delete entry</button>
                 <span style="font-size:0.72rem;color:var(--text-dim);font-weight:700" id="j-wordcount"></span>
             </div>
         </div>
@@ -744,7 +744,7 @@ function loadStats() {
     }).catch(()=>{
         const el = document.getElementById('j-stats');
         el.removeAttribute('aria-busy');
-        el.innerHTML = '<div class="j-empty-state" style="color:var(--danger);">Failed to load stats. <a href="#" onclick="loadStats();return false;">Retry</a></div>';
+        el.innerHTML = '<div class="j-empty-state" style="color:var(--danger);">Failed to load stats. <button type="button" class="rly-linkbtn" onclick="loadStats()">Retry</button></div>';
     });
 }
 
@@ -784,7 +784,7 @@ function renderGrid() {
         if (e && e.mood) inner += `<span class="j-day-mood">${e.mood}</span>`;
         if (e && e.is_favorite) inner = `<span class="j-day-fav">★</span>` + inner;
         if (e && e.photo_count) inner += `<span class="j-day-photodot"></span>`;
-        html += `<div class="${cls.join(' ')}" ${isFuture?'':`onclick="openEntry('${ds}')"`}>${inner}</div>`;
+        html += `<div class="${cls.join(' ')}" ${isFuture?'':`role="button" tabindex="0" aria-label="${ds}" onclick="openEntry('${ds}')"`}>${inner}</div>`;
     }
     document.getElementById('j-grid').innerHTML = html;
 }
@@ -857,7 +857,7 @@ function renderFeed() {
     });
     if (open) html += '</div>';
     if (feedEntries.length > feedShown) {
-        html += `<button type="button" class="btn btn-outline j-feed-more" onclick="feedShown+=FEED_STEP;renderFeed();">show older entries</button>`;
+        html += `<button type="button" class="btn btn-outline j-feed-more" onclick="feedShown+=FEED_STEP;renderFeed();">Show older entries</button>`;
     }
     el.innerHTML = html;
 }
@@ -870,7 +870,7 @@ function loadRecent() {
     }).catch(()=>{
         const el = document.getElementById('j-recent');
         el.removeAttribute('aria-busy');
-        el.innerHTML = '<div class="j-empty-state" style="color:var(--danger);">Failed to load entries. <a href="#" onclick="loadRecent();return false;">Retry</a></div>';
+        el.innerHTML = '<div class="j-empty-state" style="color:var(--danger);">Failed to load entries. <button type="button" class="rly-linkbtn" onclick="loadRecent()">Retry</button></div>';
     });
 }
 
@@ -896,7 +896,7 @@ function backfillTitles() {
     round();
 }
 
-function escapeHtml(s){ return (s||'').replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+function escapeHtml(s){ return window.escHtml(s); }
 
 function renderEntryCards(entries, container) {
     if (!entries.length) {
@@ -954,7 +954,7 @@ function recapSetupNote() {
 
 function recapError(message) {
     recapBody.innerHTML = `<p class="j-recap-error">${escapeHtml(message)}</p>
-        <button class="btn btn-outline btn-sm" id="j-recap-retry">try again</button>`;
+        <button class="btn btn-outline btn-sm" id="j-recap-retry">Try again</button>`;
     document.getElementById('j-recap-retry').addEventListener('click', loadRecap);
 }
 
@@ -1024,7 +1024,7 @@ function runSearch(q) {
         })
         .catch(()=>{
             searchCount.textContent = '';
-            searchList.innerHTML = '<div class="j-empty-state" style="color:var(--danger);">Search failed. <a href="#" onclick="runSearch(document.getElementById(\'j-search\').value);return false;">Retry</a></div>';
+            searchList.innerHTML = '<div class="j-empty-state" style="color:var(--danger);">Search failed. <button type="button" class="rly-linkbtn" onclick="runSearch(document.getElementById(\'j-search\').value)">Retry</button></div>';
             searchResults.classList.add('active');
             recentCard.style.display = 'none'; miniBox.style.display = 'none'; recapToggle.style.display = 'none';
         });
@@ -1070,7 +1070,7 @@ function openEntry(dateStr) {
     document.getElementById('j-save-pill').onclick = null;
     setFav(false);
 
-    fetch(`/api/journals/${dateStr}/?tz=${new Date().getTimezoneOffset()}`).then(r=>r.json()).then(data=>{
+    roamlyFetch(`/api/journals/${dateStr}/?tz=${new Date().getTimezoneOffset()}`, {errorMessage: "Couldn't open this entry"}).then(data=>{
         currentEntry = data.entry;
         document.getElementById('j-title').value = data.entry.title || '';
         if (!(dateStr === todayStr() && miniReady)) document.getElementById('j-body').value = data.entry.body || '';
@@ -1084,6 +1084,12 @@ function openEntry(dateStr) {
         updateWordCount();
         renderDayMap(data.track);
         fillWeather(dateStr);
+    }).catch(()=>{
+        // Close rather than leave a blank editor open: typing into it would
+        // autosave over the stored entry that failed to load.
+        clearTimeout(saveTimer); dirty = false;
+        document.getElementById('j-modal-overlay').classList.remove('open');
+        document.body.style.overflow = '';
     });
 }
 
@@ -1295,7 +1301,7 @@ function renderPhotos(photos) {
         <div class="j-photo" style="background-image:url('${p.thumbnail}')">
             <button class="j-photo-del" onclick="deletePhoto(${p.id})" title="Remove">&times;</button>
         </div>`).join('');
-    html += `<div class="j-photo-add" onclick="document.getElementById('j-photo-input').click()">
+    html += `<div class="j-photo-add" role="button" tabindex="0" aria-label="Add photos" onclick="document.getElementById('j-photo-input').click()">
         <svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>add</div>`;
     el.innerHTML = html;
 }
@@ -1304,25 +1310,35 @@ function uploadPhotos(input) {
     const fd = new FormData();
     Array.from(input.files).forEach(f=>fd.append('photos', f));
     const el = document.getElementById('j-photos');
-    el.insertAdjacentHTML('afterbegin', '<div class="j-photo" style="display:flex;align-items:center;justify-content:center"><span class="spinner"></span></div>');
-    fetch(`/api/journals/${currentDate}/photos/`, {
-        method:'POST', headers:{'X-CSRFToken':csrfToken}, body: fd
-    }).then(r=>r.json()).then(()=>{
+    el.insertAdjacentHTML('afterbegin', '<div class="j-photo j-photo-uploading" style="display:flex;align-items:center;justify-content:center"><span class="spinner"></span></div>');
+    // A failed upload used to leave the spinner tile up forever; now the
+    // tile goes, the error is toasted, and the list is re-read either way.
+    roamlyFetch(`/api/journals/${currentDate}/photos/`, {
+        method:'POST', body: fd, errorMessage: "Couldn't upload the photo"
+    }).catch(()=>{}).finally(()=>{
         input.value = '';
-        // reload entry photos
-        fetch(`/api/journals/${currentDate}/`).then(r=>r.json()).then(data=>renderPhotos(data.entry.photos||[]));
+        reloadPhotos();
     });
 }
+function reloadPhotos() {
+    const day = currentDate;
+    return roamlyFetch(`/api/journals/${day}/`, {errorMessage: "Couldn't reload the photos"})
+        .then(data=>{ if (day === currentDate) renderPhotos(data.entry.photos||[]); })
+        .catch(()=>{ document.querySelectorAll('#j-photos .j-photo-uploading').forEach(t=>t.remove()); });
+}
 function deletePhoto(id) {
-    fetch(`/api/journals/photos/${id}/delete/`, {method:'POST', headers:{'X-CSRFToken':csrfToken}})
-        .then(()=>fetch(`/api/journals/${currentDate}/`).then(r=>r.json()).then(data=>renderPhotos(data.entry.photos||[])));
+    roamlyFetch(`/api/journals/photos/${id}/delete/`, {method:'POST', errorMessage: "Couldn't remove the photo"})
+        .then(reloadPhotos).catch(()=>{});
 }
 
 async function deleteEntry() {
     if (!await roamlyConfirm('Delete this journal entry? This cannot be undone.', {danger:true})) return;
     clearTimeout(saveTimer); dirty = false;      // or the pending autosave recreates it
-    fetch(`/api/journals/${currentDate}/delete/`, {method:'POST', headers:{'X-CSRFToken':csrfToken}})
-        .then(()=>{ document.getElementById('j-modal-overlay').classList.remove('open'); document.body.style.overflow=''; loadMonth(); loadRecent(); loadStats(); });
+    // Close and refresh only once the server confirms the delete; on a failure
+    // the entry stays open (with the error toasted) instead of looking deleted.
+    roamlyFetch(`/api/journals/${currentDate}/delete/`, {method:'POST', errorMessage: "Couldn't delete the entry"})
+        .then(()=>{ document.getElementById('j-modal-overlay').classList.remove('open'); document.body.style.overflow=''; loadMonth(); loadRecent(); loadStats(); })
+        .catch(()=>{});
 }
 
 // ── Day map ──
@@ -1351,7 +1367,7 @@ function renderDayMap(track) {
     if (track.point_count > 0) {
         emptyEl.style.display = 'none';
         statsEl.innerHTML = `
-            <div class="j-map-stat"><div class="v">${track.distance_km.toFixed(1)}<span style="font-size:0.7rem"> km</span></div><div class="l">distance</div></div>
+            <div class="j-map-stat"><div class="v">${RoamlyUnits.value(track.distance_km).toFixed(1)}<span style="font-size:0.7rem"> ${RoamlyUnits.unit()}</span></div><div class="l">distance</div></div>
             <div class="j-map-stat"><div class="v">${track.places.length}</div><div class="l">places</div></div>
             <div class="j-map-stat"><div class="v">${track.point_count.toLocaleString()}</div><div class="l">points</div></div>`;
         placesEl.innerHTML = track.places.slice(0,4).map(p=>`<div class="j-place-chip">📍 ${escapeHtml(p.name)}</div>`).join('');

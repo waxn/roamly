@@ -1,5 +1,5 @@
 {% extends 'tracker/base.html' %}
-{% block title %}Places - Roamly{% endblock %}
+{% block title %}Places — Roamly{% endblock %}
 
 {% block extra_css %}
 html[data-layout="hearth"] {
@@ -352,7 +352,7 @@ html[data-layout="hearth"] {
     }
     function toast(msg, type) { if (window.roamlyToast) window.roamlyToast(msg, { type: type || 'error' }); }
     async function alertMsg(msg) {
-        if (window.roamlyAlert) await window.roamlyAlert(msg); else window.alert(msg);
+        await roamlyAlert(msg);
     }
     function api(url, opts) {
         opts = Object.assign({}, opts || {});
@@ -1219,9 +1219,7 @@ html[data-layout="hearth"] {
     $('detail-delete').addEventListener('click', async () => {
         const p = currentPlace();
         if (!p) return;
-        const ok = window.roamlyConfirm
-            ? await window.roamlyConfirm('Delete “' + p.name + '”? This only removes the place, not your location data.', { danger: true, confirmText: 'Delete' })
-            : window.confirm('Delete “' + p.name + '”?');
+        const ok = await roamlyConfirm('Delete “' + p.name + '”? This only removes the place, not your location data.', { danger: true, confirmText: 'Delete' });
         if (!ok) return;
         try {
             await api('/api/places/' + p.id + '/delete/', { method: 'POST', errorMessage: 'Couldn’t delete the place' });

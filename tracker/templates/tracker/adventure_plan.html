@@ -23,7 +23,7 @@
 .plan-card-title { font-family: var(--font-display); font-size: 1.05rem; font-weight: 700; }
 .plan-btn { font-size: 0.8125rem; padding: 0.4rem 0.7rem; border-radius: var(--r-auto, 0); border: 1px solid var(--border); background: var(--bg-card); color: var(--text); cursor: pointer; }
 .plan-btn:hover { border-color: var(--primary); }
-.plan-btn.primary { background: var(--primary); border-color: var(--primary); color: #fff; }
+.plan-btn.primary { background: var(--primary); border-color: var(--primary); color: var(--on-primary); }
 
 /* Numbered itinerary markers on the map */
 .plan-marker { width: 26px; height: 26px; border-radius: 50%; background: #5a8fb0; color: #fff;
@@ -107,7 +107,7 @@
             {% if is_creator %}
             <div style="display:flex;gap:0.5rem;margin-top:0.75rem;">
                 <input class="pm-input" id="add-member-in" placeholder="username to add…" style="flex:1;">
-                <button class="plan-btn primary" id="add-member-btn">add</button>
+                <button class="plan-btn primary" id="add-member-btn">Add</button>
             </div>
             <div id="add-member-msg" style="font-size:0.72rem;color:var(--text-muted);margin-top:0.35rem;"></div>
             {% endif %}
@@ -117,20 +117,20 @@
                 <div class="pm-label" style="margin-bottom:0.4rem;">invite link</div>
                 <div style="font-size:0.72rem;color:var(--text-muted);margin-bottom:0.5rem;">anyone with this link can log in or sign up and join the trip.</div>
                 <div id="invite-none" style="display:none;">
-                    <button class="plan-btn primary" id="invite-create-btn">create invite link</button>
+                    <button class="plan-btn primary" id="invite-create-btn">Create invite link</button>
                 </div>
                 <div id="invite-have" style="display:none;">
                     <div style="display:flex;gap:0.5rem;">
-                        <input class="pm-input" id="invite-url" readonly style="flex:1;font-size:0.78rem;">
-                        <button class="plan-btn" id="invite-copy-btn">copy</button>
+                        <input aria-label="Invite link" class="pm-input" id="invite-url" readonly style="flex:1;font-size:0.78rem;">
+                        <button class="plan-btn" id="invite-copy-btn">Copy</button>
                     </div>
                     <div style="display:flex;gap:0.5rem;margin-top:0.4rem;">
-                        <button class="plan-btn" id="invite-rotate-btn" style="font-size:0.72rem;">reset link</button>
+                        <button class="plan-btn" id="invite-rotate-btn" style="font-size:0.72rem;">Reset link</button>
                     </div>
                     {% if email_enabled %}
                     <div style="display:flex;gap:0.5rem;margin-top:0.6rem;">
                         <input class="pm-input" id="invite-email-in" type="email" placeholder="email an invite…" style="flex:1;">
-                        <button class="plan-btn primary" id="invite-email-btn">send</button>
+                        <button class="plan-btn primary" id="invite-email-btn">Send</button>
                     </div>
                     {% endif %}
                     <div id="invite-msg" style="font-size:0.72rem;color:var(--text-muted);margin-top:0.35rem;"></div>
@@ -141,25 +141,25 @@
 </div>
 
 <!-- Stop create/edit modal -->
-<div class="plan-modal-overlay" id="stop-modal">
+<div class="plan-modal-overlay" id="stop-modal" data-rly-modal="closeStopModal">
     <div class="plan-modal">
-        <h3 id="stop-modal-title">add stop</h3>
+        <h3 id="stop-modal-title">Add stop</h3>
         <div class="pm-field">
-            <label class="pm-label">place name</label>
+            <label for="stop-name-in" class="pm-label">Place name</label>
             <input class="pm-input" id="stop-name-in" placeholder="e.g. Kyoto" maxlength="200">
         </div>
         <div style="display:flex;gap:0.6rem;">
             <div class="pm-field" style="flex:1;">
-                <label class="pm-label">arrival date</label>
+                <label for="stop-date-in" class="pm-label">Arrival date</label>
                 <input class="pm-input" type="date" id="stop-date-in">
             </div>
             <div class="pm-field" style="width:90px;">
-                <label class="pm-label">nights</label>
+                <label for="stop-nights-in" class="pm-label">Nights</label>
                 <input class="pm-input" type="number" id="stop-nights-in" min="0" value="0">
             </div>
         </div>
         <div class="pm-field">
-            <label class="pm-label">getting there</label>
+            <label for="stop-transport-in" class="pm-label">Getting there</label>
             <select class="pm-input" id="stop-transport-in">
                 <option value="">—</option>
                 <option value="plane">✈️ plane</option>
@@ -173,49 +173,49 @@
             </select>
         </div>
         <div class="pm-field">
-            <label class="pm-label">accommodation</label>
+            <label for="stop-accom-in" class="pm-label">Accommodation</label>
             <input class="pm-input" id="stop-accom-in" placeholder="where you're staying…" maxlength="300">
         </div>
         <div class="pm-field">
-            <label class="pm-label">notes</label>
+            <label for="stop-notes-in" class="pm-label">Notes</label>
             <textarea class="pm-input" id="stop-notes-in" rows="3" placeholder="plans, must-sees…" style="resize:vertical;"></textarea>
         </div>
         <div class="pm-btns">
-            <button class="plan-btn" id="stop-cancel">cancel</button>
-            <button class="plan-btn primary" id="stop-save">save</button>
+            <button class="plan-btn" id="stop-cancel">Cancel</button>
+            <button class="plan-btn primary" id="stop-save">Save</button>
         </div>
     </div>
 </div>
 
 <!-- Edit trip details modal -->
-<div class="plan-modal-overlay" id="trip-modal">
+<div class="plan-modal-overlay" id="trip-modal" data-rly-modal="closeTripModal">
     <div class="plan-modal">
         <h3>Edit trip</h3>
         <div class="pm-field">
-            <label class="pm-label">name</label>
+            <label for="trip-name-in" class="pm-label">Name</label>
             <input class="pm-input" id="trip-name-in" maxlength="200">
         </div>
         <div class="pm-field">
-            <label class="pm-label">subtitle</label>
+            <label for="trip-subtitle-in" class="pm-label">Subtitle</label>
             <input class="pm-input" id="trip-subtitle-in" maxlength="400">
         </div>
         <div style="display:flex;gap:0.6rem;">
             <div class="pm-field" style="flex:1;">
-                <label class="pm-label">start date</label>
+                <label for="trip-start-in" class="pm-label">Start date</label>
                 <input class="pm-input" type="date" id="trip-start-in">
             </div>
             <div class="pm-field" style="flex:1;">
-                <label class="pm-label">end date <span style="text-transform:none;">(blank = ongoing)</span></label>
+                <label for="trip-end-in" class="pm-label">End date <span style="text-transform:none;">(blank = ongoing)</span></label>
                 <input class="pm-input" type="date" id="trip-end-in">
             </div>
         </div>
         <div class="pm-field">
-            <label class="pm-label">description</label>
+            <label for="trip-desc-in" class="pm-label">Description</label>
             <textarea class="pm-input" id="trip-desc-in" rows="3" style="resize:vertical;"></textarea>
         </div>
         <div class="pm-btns">
-            <button class="plan-btn" id="trip-cancel">cancel</button>
-            <button class="plan-btn primary" id="trip-save">save</button>
+            <button class="plan-btn" id="trip-cancel">Cancel</button>
+            <button class="plan-btn primary" id="trip-save">Save</button>
         </div>
     </div>
 </div>
@@ -229,7 +229,7 @@ const IS_CREATOR = {{ is_creator|yesno:"true,false" }};
 const MEMBER_COLORS = ['#e8763d','#5a8fb0','#7fae7a','#c9922e','#a888a0','#c96a5e','#4fa3a3','#b06fb0'];
 const TRANSPORT_ICON = {plane:'✈️', car:'🚗', train:'🚆', bus:'🚌', boat:'⛴️', cycle:'🚲', walk:'🚶', other:'•'};
 
-function esc(s){ return (s==null?'':String(s)).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+function esc(s){ return window.escHtml(s); }
 
 const mapStyles = {
     Streets: {version:8, sources:{c:{type:'raster',tiles:['https://a.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png{{ CARTO_TILE_QS|escapejs }}'],tileSize:256,attribution:'© OpenStreetMap © CARTO'}},layers:[{id:'c',type:'raster',source:'c'}]},
@@ -401,7 +401,7 @@ async function saveStop(){
     };
     if(stopDropCoords){ payload.latitude = stopDropCoords.lat; payload.longitude = stopDropCoords.lng; }
     const url = stopEditId ? `/api/trips/${TRIP_ID}/plan/${stopEditId}/update/` : `/api/trips/${TRIP_ID}/plan/create/`;
-    const r = await fetch(url, {method:'POST', headers:{'Content-Type':'application/json','X-CSRFToken':CSRF}, body: JSON.stringify(payload)});
+    const r = await roamlyRawFetch(url, {method:'POST', headers:{'Content-Type':'application/json','X-CSRFToken':CSRF}, body: JSON.stringify(payload)});
     if(r.ok){
         const d = await r.json();
         const idx = plannedStops.findIndex(x=>x.id===d.stop.id);
@@ -415,8 +415,9 @@ async function saveStop(){
 
 async function deleteStop(id){
     if(!await roamlyConfirm('delete this stop?', {danger:true})) return;
-    const r = await fetch(`/api/trips/${TRIP_ID}/plan/${id}/delete/`, {method:'POST', headers:{'X-CSRFToken':CSRF}});
+    const r = await roamlyRawFetch(`/api/trips/${TRIP_ID}/plan/${id}/delete/`, {method:'POST', headers:{'X-CSRFToken':CSRF}});
     if(r.ok){ plannedStops = plannedStops.filter(x=>x.id!==id); refreshPlan(); }
+    else roamlyToastFailure(r, "Couldn't delete the stop");
 }
 
 async function moveStop(id, dir){
@@ -424,10 +425,13 @@ async function moveStop(id, dir){
     const i = stops.findIndex(s=>s.id===id), j = i+dir;
     if(i<0 || j<0 || j>=stops.length) return;
     const tmp = stops[i]; stops[i] = stops[j]; stops[j] = tmp;
-    await Promise.all(stops.map((s,idx) => {
+    const results = await Promise.all(stops.map((s,idx) => {
         s.order = idx;
-        return fetch(`/api/trips/${TRIP_ID}/plan/${s.id}/update/`, {method:'POST', headers:{'Content-Type':'application/json','X-CSRFToken':CSRF}, body: JSON.stringify({order:idx})});
+        return roamlyRawFetch(`/api/trips/${TRIP_ID}/plan/${s.id}/update/`, {method:'POST', headers:{'Content-Type':'application/json','X-CSRFToken':CSRF}, body: JSON.stringify({order:idx})});
     }));
+    const bad = results.find(r => !r.ok);
+    // The new order is already on screen; reload the server's if any stop refused it.
+    if (bad) { roamlyToastFailure(bad, "Couldn't reorder the stops"); await load(); return; }
     refreshPlan();
 }
 
@@ -461,7 +465,7 @@ async function addMember(){
     const msg = document.getElementById('add-member-msg');
     const username = inp.value.trim();
     if(!username) return;
-    const r = await fetch(`/api/trips/${TRIP_ID}/members/add/`, {
+    const r = await roamlyRawFetch(`/api/trips/${TRIP_ID}/members/add/`, {
         method:'POST', headers:{'Content-Type':'application/json','X-CSRFToken':CSRF}, body: JSON.stringify({username})
     });
     const d = await r.json().catch(()=>({}));
@@ -471,8 +475,9 @@ async function addMember(){
 
 async function removeMember(userId, username){
     if(!await roamlyConfirm(`remove ${username} from this trip?`, {danger:true})) return;
-    const r = await fetch(`/api/trips/${TRIP_ID}/members/${userId}/remove/`, {method:'POST', headers:{'X-CSRFToken':CSRF}});
+    const r = await roamlyRawFetch(`/api/trips/${TRIP_ID}/members/${userId}/remove/`, {method:'POST', headers:{'X-CSRFToken':CSRF}});
     if(r.ok) await load();
+    else roamlyToastFailure(r, "Couldn't remove the member");
 }
 
 // ── Invite link ─────────────────────────────────────────────────────────────
@@ -483,17 +488,18 @@ function renderInvite(){
     if(has) document.getElementById('invite-url').value = tripData.invite_url;
 }
 async function createInvite(rotate){
-    const r = await fetch(`/api/trips/${TRIP_ID}/invite/`, {
+    const r = await roamlyRawFetch(`/api/trips/${TRIP_ID}/invite/`, {
         method:'POST', headers:{'Content-Type':'application/json','X-CSRFToken':CSRF}, body: JSON.stringify({rotate: !!rotate})
     });
     if(r.ok){ const d = await r.json(); tripData.invite_url = d.invite_url; tripData.invite_token = d.invite_token; renderInvite(); }
+    else roamlyToastFailure(r, "Couldn't create the invite link");
 }
 async function emailInvite(){
     const inp = document.getElementById('invite-email-in');
     const msg = document.getElementById('invite-msg');
     const email = inp.value.trim();
     if(!email){ return; }
-    const r = await fetch(`/api/trips/${TRIP_ID}/invite/email/`, {
+    const r = await roamlyRawFetch(`/api/trips/${TRIP_ID}/invite/email/`, {
         method:'POST', headers:{'Content-Type':'application/json','X-CSRFToken':CSRF}, body: JSON.stringify({email})
     });
     const d = await r.json().catch(()=>({}));
@@ -505,7 +511,7 @@ document.getElementById('invite-rotate-btn').addEventListener('click', async ()=
 document.getElementById('invite-copy-btn').addEventListener('click', () => {
     const el = document.getElementById('invite-url');
     el.select(); navigator.clipboard.writeText(el.value);
-    const b = document.getElementById('invite-copy-btn'); b.textContent = 'copied'; setTimeout(()=>b.textContent='copy', 1200);
+    const b = document.getElementById('invite-copy-btn'); b.textContent = 'Copied'; setTimeout(()=>b.textContent='Copy', 1200);
 });
 const emailBtn = document.getElementById('invite-email-btn');
 if(emailBtn) emailBtn.addEventListener('click', emailInvite);
@@ -551,7 +557,7 @@ async function saveTrip(){
         end_time: end ? end + 'T23:59:59' : '',   // blank end → server sets the ongoing sentinel
     };
     if(start) payload.start_time = start + 'T00:00:00';
-    const r = await fetch(`/api/trips/${TRIP_ID}/update/`, {
+    const r = await roamlyRawFetch(`/api/trips/${TRIP_ID}/update/`, {
         method:'POST', headers:{'Content-Type':'application/json','X-CSRFToken':CSRF}, body: JSON.stringify(payload)
     });
     if(r.ok){

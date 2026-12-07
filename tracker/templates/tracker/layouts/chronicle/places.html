@@ -1,5 +1,5 @@
 {% extends "tracker/base.html" %}
-{% block title %}Places - Roamly{% endblock %}
+{% block title %}Places — Roamly{% endblock %}
 {% comment %} Chronicle's Places (v2): a grid of place tiles (small basemap thumbnail,
    name, points, last seen) grouped by how recently you were there. Opening a tile
    fills the page right of the sidebar with a large map and a collapsible side
@@ -499,10 +499,7 @@ html[data-layout="chronicle"][data-motion="calm"] .lx-ch-pl-view .maplibregl-ctr
     const DETAIL_FRESH_MS = 10 * 60 * 1000;      // a cached detail this young is not even revalidated
     const POINTS_FRESH_MS = 10 * 60 * 1000;
 
-    function esc(s) {
-        return String(s == null ? '' : s).replace(/[&<>"']/g, c => (
-            { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-    }
+    function esc(s) { return window.escHtml(s); }
     function csrf() {
         const m = document.cookie.match(/(?:^|;\s*)csrftoken=([^;]*)/);
         if (m) return decodeURIComponent(m[1]);
@@ -1661,9 +1658,7 @@ html[data-layout="chronicle"][data-motion="calm"] .lx-ch-pl-view .maplibregl-ctr
 
     async function deletePlace(id, name) {
         const msg = 'Delete "' + name + '"? This only removes the place, not your location data.';
-        const yes = window.roamlyConfirm
-            ? await window.roamlyConfirm(msg, { danger: true, confirmText: 'Delete' })
-            : window.confirm(msg);
+        const yes = await roamlyConfirm(msg, { danger: true, confirmText: 'Delete' });
         if (!yes) return;
         try {
             await rfetch('/api/places/' + id + '/delete/', { method: 'POST', errorMessage: "Couldn't delete the place" });

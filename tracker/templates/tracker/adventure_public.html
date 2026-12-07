@@ -12,7 +12,7 @@
 
 {% block extra_css %}
 /* Preview banner (members-only preview of the public page) */
-.pub-preview-bar { position: sticky; top: 0; z-index: 100; display: flex; align-items: center; justify-content: center; gap: 1rem; flex-wrap: wrap; background: var(--primary); color: #fff; font-size: 0.8rem; font-weight: 700; padding: 0.5rem 1rem; }
+.pub-preview-bar { position: sticky; top: 0; z-index: 100; display: flex; align-items: center; justify-content: center; gap: 1rem; flex-wrap: wrap; background: var(--primary); color: var(--on-primary); font-size: 0.8rem; font-weight: 700; padding: 0.5rem 1rem; }
 .pub-preview-bar a { color: #fff; text-decoration: underline; }
 
 /* ── Article layout ── */
@@ -95,7 +95,7 @@
 .pub-paragraph .pin-badge {
     display: inline-flex; align-items: center; justify-content: center;
     width: 16px; height: 16px; border-radius: 50%;
-    background: var(--primary); color: #fff; font-size: 0.6rem; font-weight: 800;
+    background: var(--primary); color: var(--on-primary); font-size: 0.6rem; font-weight: 800;
     vertical-align: super; cursor: pointer; margin: 0 1px;
     box-shadow: 0 2px 6px rgba(13,191,172,0.4); user-select: none;
 }
@@ -239,7 +239,7 @@
 }
 .pub-comment-form input:focus { border-color: var(--primary); }
 .pub-comment-form button {
-    background: var(--primary); color: #fff; border: none; border-radius:var(--r-auto, 0);
+    background: var(--primary); color: var(--on-primary); border: none; border-radius:var(--r-auto, 0);
     padding: 0.3rem 0.75rem; font-family: var(--font-body); font-size: 0.8125rem;
     font-weight: 700; cursor: pointer;
 }
@@ -327,13 +327,13 @@
 {% if requires_pin %}
 <div class="name-gate" id="pin-gate">
     <div class="name-gate-card">
-        <h3>this adventure is private</h3>
+        <h3>This adventure is private</h3>
         <p>enter the access pin provided by the creator to view this adventure.</p>
         <input type="text" class="pin-input" id="pin-input" inputmode="numeric" pattern="[0-9a-zA-Z]*"
             placeholder="PIN" maxlength="20"
             onkeydown="if(event.key==='Enter') verifyPin()">
         <div class="pin-error" id="pin-error"></div>
-        <button class="btn btn-primary" style="width:100%;" onclick="verifyPin()">unlock</button>
+        <button class="btn btn-primary" style="width:100%;" onclick="verifyPin()">Unlock</button>
     </div>
 </div>
 {% endif %}
@@ -342,38 +342,38 @@
      without a stored name (their name persists in localStorage thereafter). -->
 <div class="name-gate" id="name-gate" style="display:none;">
     <div class="name-gate-card">
-        <h3>leave a comment?</h3>
+        <h3>Leave a comment?</h3>
         <p>enter your name to post comments. it's saved locally.</p>
         <div id="name-chips" style="margin-bottom:0.75rem;"></div>
         <input type="text" id="gate-name-input" class="form-control" placeholder="your name" style="margin-bottom:0.75rem;"
                onkeydown="if(event.key==='Enter') confirmName()">
-        <button class="btn btn-primary" style="width:100%;" onclick="confirmName()">continue</button>
+        <button class="btn btn-primary" style="width:100%;" onclick="confirmName()">Continue</button>
         <button class="btn" style="width:100%;margin-top:0.5rem;background:none;border:1px solid var(--border);color:var(--text-muted);"
-                onclick="skipName()">skip (no comments)</button>
+                onclick="skipName()">Skip (no comments)</button>
     </div>
 </div>
 
 <!-- Lightbox (photo or video) -->
-<div class="lightbox-overlay" id="lightbox">
-    <button class="lightbox-close" onclick="closeLightbox()">×</button>
-    <button class="lightbox-prev" onclick="lightboxStep(-1)">‹</button>
+<div class="lightbox-overlay" id="lightbox" data-rly-modal="">
+    <button class="lightbox-close" onclick="closeLightbox()" aria-label="Close">×</button>
+    <button class="lightbox-prev" onclick="lightboxStep(-1)" aria-label="Previous photo">‹</button>
     <div id="lightbox-media" class="lightbox-media"></div>
-    <button class="lightbox-next" onclick="lightboxStep(1)">›</button>
+    <button class="lightbox-next" onclick="lightboxStep(1)" aria-label="Next photo">›</button>
 </div>
 
 <!-- Pin popup -->
-<div class="pin-popup-overlay" id="pin-popup-overlay">
+<div class="pin-popup-overlay" id="pin-popup-overlay" data-rly-modal="#pin-popup-close">
     <div class="pin-popup-card">
-        <button class="pin-popup-close" id="pin-popup-close">×</button>
+        <button class="pin-popup-close" id="pin-popup-close" aria-label="Close">×</button>
         <div class="pin-popup-name" id="pin-popup-name"></div>
         <div class="pin-popup-notes" id="pin-popup-notes"></div>
         <div class="pin-popup-mini-map" id="pin-popup-mini-map"></div>
     </div>
 </div>
 
-<div class="pin-popup-overlay" id="poi-popup-overlay">
+<div class="pin-popup-overlay" id="poi-popup-overlay" data-rly-modal="#poi-popup-close">
     <div class="pin-popup-card poi-popup-card">
-        <button class="pin-popup-close" id="poi-popup-close">×</button>
+        <button class="pin-popup-close" id="poi-popup-close" aria-label="Close">×</button>
         <div class="poi-popup-author" id="poi-popup-author"></div>
         <div class="poi-popup-star"><svg viewBox="0 0 24 24" fill="currentColor"><polygon points="12 2 15 9 22 9.3 16.5 14 18.5 21 12 17 5.5 21 7.5 14 2 9.3 9 9"/></svg></div>
         <div class="pin-popup-name" id="poi-popup-title"></div>
@@ -456,13 +456,14 @@ let guestName = localStorage.getItem('roamly_guest_name') || '';
 let pinMiniMap = null;
 let embeddedMaps = {};
 
-function esc(s){ return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;'); }
+// Runs before base.js (content block), so it can't use window.escHtml.
+function esc(s){ return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 function copyLink(){ navigator.clipboard.writeText(location.href).then(()=>window.roamlyToast('Link copied.', {type:'success'})); }
 
 // ── PIN gate ────────────────────────────────────────────────────────────────
 async function verifyPin(){
     const pin = document.getElementById('pin-input').value.trim();
-    const r = await fetch(`/api/trip/${SLUG}/verify-pin/`, {
+    const r = await roamlyRawFetch(`/api/trip/${SLUG}/verify-pin/`, {
         method:'POST', headers:{'Content-Type':'application/json','X-CSRFToken':CSRF},
         body: JSON.stringify({pin})
     });
@@ -678,7 +679,7 @@ function renderBlurb(b){
             <div class="pub-comment-form">
                 <input type="text" placeholder="leave a comment…" id="comment-input-${b.id}"
                     onkeydown="if(event.key==='Enter') postComment(${b.id})">
-                <button onclick="postComment(${b.id})">post</button>
+                <button onclick="postComment(${b.id})">Post</button>
             </div>
         </div>
     </div>`;
@@ -702,11 +703,12 @@ async function postComment(blurbId){
     const text = input.value.trim();
     if(!text) return;
     if(!guestName){ document.getElementById('name-gate').style.display = 'flex'; return; }
-    const r = await fetch(`/api/trip/${SLUG}/blurbs/${blurbId}/comments/create/`, {
+    const r = await roamlyRawFetch(`/api/trip/${SLUG}/blurbs/${blurbId}/comments/create/`, {
         method:'POST', headers:{'Content-Type':'application/json','X-CSRFToken':CSRF},
         body: JSON.stringify({text, guest_name: guestName})
     });
     if(r.ok){ input.value = ''; loadComments(blurbId); }
+    else roamlyToastFailure(r, "Couldn't post the comment");
 }
 
 // ── Map embed activation ──────────────────────────────────────────────────────

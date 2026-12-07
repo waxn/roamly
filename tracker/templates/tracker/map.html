@@ -1,6 +1,6 @@
 {% extends "tracker/base.html" %}
 {% load static %}
-{% block title %}Map - Roamly{% endblock %}
+{% block title %}Map — Roamly{% endblock %}
 {% block version_footer %}{% endblock %}
 
 {% block extra_css %}
@@ -183,7 +183,7 @@
     overflow-wrap: anywhere;
     transition: background 0.12s, color 0.12s;
 }
-.style-btn.active { background: var(--primary); color: #fff; }
+.style-btn.active { background: var(--primary); color: var(--on-primary); }
 .style-btn:not(.active):hover { color: var(--text); }
 .sidebar-label-note { font-weight: 600; letter-spacing: 0.04em; text-transform: none; color: var(--primary); }
 
@@ -245,7 +245,7 @@
     transition: background 0.12s, color 0.12s, border-color 0.12s;
 }
 .tp-chip:hover:not(.active) { color: var(--text); border-color: var(--text-muted); }
-.tp-chip.active { background: var(--primary); border-color: var(--primary); color: #fff; }
+.tp-chip.active { background: var(--primary); border-color: var(--primary); color: var(--on-primary); }
 #transport-toggle { gap: 8px; }
 #transport-toggle .tool-btn-badge { margin-left: auto; }
 #transport-toggle .group-chev { margin: 0 1px 0 0; }
@@ -499,7 +499,7 @@
 .dn-status.error { color: var(--danger, #d4553f); }
 .dn-save {
     background: var(--primary);
-    color: #fff;
+    color: var(--on-primary);
     border: 1px solid var(--primary);
     border-radius: var(--r-auto, 0);
     padding: 5px 14px;
@@ -851,7 +851,7 @@
     font-family: var(--font-body); font-weight: 700;
 }
 .replay-panel button.rp-btn {
-    border: 1px solid var(--border); background: var(--primary); color: #fff;
+    border: 1px solid var(--border); background: var(--primary); color: var(--on-primary);
     border-radius:var(--r-auto, 0); font-size: 0.75rem;
     font-family: var(--font-body); font-weight: 700;
      padding: 5px 12px; cursor: pointer;
@@ -1003,7 +1003,7 @@
 }
 .map-addplace-actions .btn-save {
     background: var(--primary);
-    color: #fff;
+    color: var(--on-primary);
     border-color: var(--primary);
 }
 .map-addplace-actions .btn-save:disabled { opacity: 0.5; cursor: default; }
@@ -1030,7 +1030,7 @@
                     <div class="sidebar-label">time range</div>
                     <div class="range-row">
                         <button class="range-step" id="range-prev" type="button" aria-label="Previous range"><span class="range-chev prev" aria-hidden="true"></span></button>
-                        <select id="time-range">
+                        <select aria-label="Time range" id="time-range">
                             <option value="1">Last hour</option>
                             <option value="6">Last 6 hours</option>
                             <option value="24">Last 24 hours</option>
@@ -1045,7 +1045,7 @@
                         <input type="date" id="start-date" title="Start day — leave the end blank to show the selected time range from this day">
                         <input type="date" id="end-date" title="End day (optional) — set both for an exact range">
                         <div class="date-hint" id="date-hint" hidden></div>
-                        <button class="date-reset-btn" id="date-reset" type="button" hidden>reset to default view</button>
+                        <button class="date-reset-btn" id="date-reset" type="button" hidden>Reset to default view</button>
                     </div>
                 </div>
 
@@ -1059,7 +1059,7 @@
 
                 <div class="sidebar-section">
                     <div class="sidebar-label">device</div>
-                    <select id="device-filter">
+                    <select aria-label="Device" id="device-filter">
                         <option value="">All devices</option>
                         {% for device in devices %}
                         <option value="{{ device.device_id }}">{{ device.name|default:device.device_id }}</option>
@@ -1231,13 +1231,13 @@
             <div class="day-notes-panel" id="day-notes-panel" role="region" aria-label="Day notes" hidden>
                 <div class="dn-compose">
                     <div class="dn-compose-head">
-                        <label class="dn-day" for="day-notes-input" id="day-notes-day">today</label>
-                        <button class="dn-link" id="day-notes-today" type="button" hidden>back to today</button>
+                        <label class="dn-day" for="day-notes-input" id="day-notes-day">Today</label>
+                        <button class="dn-link" id="day-notes-today" type="button" hidden>Back to today</button>
                     </div>
                     <textarea id="day-notes-input" rows="2" maxlength="2000" placeholder="coffee with sam, long walk by the river…" autocomplete="off"></textarea>
                     <div class="dn-compose-foot">
                         <span class="dn-status" id="day-notes-status" aria-live="polite"></span>
-                        <button class="dn-save" id="day-notes-save" type="button" disabled>save</button>
+                        <button class="dn-save" id="day-notes-save" type="button" disabled>Save</button>
                     </div>
                 </div>
                 <div class="dn-list-head">
@@ -1252,8 +1252,8 @@
     <!-- Replay panel (contextual, bottom center) -->
     <div class="replay-panel" id="replay-panel">
         <input type="date" id="replay-date" title="Day to replay">
-        <button class="rp-btn" id="replay-play" type="button" disabled>play</button>
-        <input type="range" id="replay-slider" min="0" max="1000" value="0" disabled>
+        <button class="rp-btn" id="replay-play" type="button" disabled>Play</button>
+        <input aria-label="Replay position" type="range" id="replay-slider" min="0" max="1000" value="0" disabled>
         <select id="replay-speed" title="Playback speed (track time per real second)">
             <option value="60">1 min/s</option>
             <option value="300">5 min/s</option>
@@ -1271,7 +1271,7 @@
         <div class="map-ctx-divider"></div>
         <button class="map-ctx-item map-ctx-danger" id="ctx-delete-point" style="display:none;">× delete this point</button>
         <button class="map-ctx-item" id="ctx-add-place">+ add place here</button>
-        <button class="map-ctx-item" id="ctx-copy-coords">copy coordinates</button>
+        <button class="map-ctx-item" id="ctx-copy-coords">Copy coordinates</button>
     </div>
 
     <!-- Quick add-place panel -->
@@ -1279,13 +1279,13 @@
         <div class="map-addplace-title">new place</div>
         <input type="text" id="addplace-name" placeholder="home, work, coffee shop…" maxlength="200" autocomplete="off">
         <div class="map-addplace-radius-row">
-            <input type="range" id="addplace-radius" min="25" max="2000" step="25" value="150">
+            <input aria-label="Place radius" type="range" id="addplace-radius" min="25" max="2000" step="25" value="150">
             <span class="map-addplace-rval" id="addplace-rval">150 m</span>
         </div>
         <div class="map-addplace-hint">drag the marker to reposition.</div>
         <div class="map-addplace-actions">
-            <button class="btn-save" id="addplace-save">save</button>
-            <button class="btn-cancel" id="addplace-cancel">cancel</button>
+            <button class="btn-save" id="addplace-save">Save</button>
+            <button class="btn-cancel" id="addplace-cancel">Cancel</button>
         </div>
     </div>
 
@@ -1294,7 +1294,7 @@
         <div class="map-info" id="map-info">loading...</div>
         <div class="map-detail-controls" id="map-detail-controls">
             <span id="map-detail-hint"></span>
-            <button id="map-load-more-btn" type="button">load all points</button>
+            <button id="map-load-more-btn" type="button">Load all points</button>
         </div>
     </div>
     <div id="map"></div>
@@ -1902,7 +1902,7 @@ map.on('click', 'celltower-layer', e => {
         ${t.best_dbm} to ${t.worst_dbm} dBm<br>
         ${seen(t.first_seen)} – ${seen(t.last_seen)}<br>
         ${place}<br>
-        <a href="#" id="cell-isolate">show this tower's readings</a>`);
+        <button type="button" class="rly-linkbtn" id="cell-isolate">Show this tower's readings</button>`);
     // Filters the already-loaded dense source rather than asking the server
     // again — which is also what links the sparse layer to the dense one.
     setTimeout(() => {
@@ -2590,14 +2590,14 @@ function renderReplayAt(frac) {
 function stopReplayPlayback() {
     replayPlaying = false;
     if (replayRAF) { cancelAnimationFrame(replayRAF); replayRAF = null; }
-    replayPlayBtn.textContent = 'play';
+    replayPlayBtn.textContent = 'Play';
 }
 
 function startReplayPlayback() {
     if (!replayDevices.length) return;
     if (parseInt(replaySlider.value, 10) >= REPLAY_STEPS) replaySlider.value = 0;
     replayPlaying = true;
-    replayPlayBtn.textContent = 'pause';
+    replayPlayBtn.textContent = 'Pause';
     replayCurrentFrac = parseInt(replaySlider.value, 10) / REPLAY_STEPS;
     const spanMs = Math.max(1, replayTMax - replayTMin);
     let lastTick = null;
@@ -2714,7 +2714,7 @@ map.on('contextmenu', (e) => {
     ctxLngLat = e.lngLat;
     ctxPoint = e.point;
     ctxCoordsEl.textContent = `${e.lngLat.lat.toFixed(5)}, ${e.lngLat.lng.toFixed(5)}`;
-    ctxCopyCoordsBtn.textContent = 'copy coordinates';
+    ctxCopyCoordsBtn.textContent = 'Copy coordinates';
 
     // Is an individual GPS point under the cursor? If so, offer to delete it. Rendered dots are
     // tried first; failing that, the nearest point among everything loaded (any layer, any zoom,
@@ -2853,8 +2853,8 @@ ctxAddPlaceBtn.addEventListener('click', () => {
 ctxCopyCoordsBtn.addEventListener('click', () => {
     if (!ctxLngLat) return;
     navigator.clipboard.writeText(`${ctxLngLat.lat.toFixed(6)}, ${ctxLngLat.lng.toFixed(6)}`).then(() => {
-        ctxCopyCoordsBtn.textContent = 'copied!';
-        setTimeout(() => { ctxCopyCoordsBtn.textContent = 'copy coordinates'; }, 1500);
+        ctxCopyCoordsBtn.textContent = 'Copied!';
+        setTimeout(() => { ctxCopyCoordsBtn.textContent = 'Copy coordinates'; }, 1500);
     });
     closeCtxMenu();
 });
@@ -2865,7 +2865,7 @@ addplaceSaveBtn.addEventListener('click', async () => {
     const ll = addplaceMarker ? addplaceMarker.getLngLat() : ctxLngLat;
     if (!ll) return;
     addplaceSaveBtn.disabled = true;
-    addplaceSaveBtn.textContent = 'saving…';
+    addplaceSaveBtn.textContent = 'Saving…';
     try {
         const res = await fetch('/api/places/', {
             method: 'POST',
@@ -2888,7 +2888,7 @@ addplaceSaveBtn.addEventListener('click', async () => {
         }
     } finally {
         addplaceSaveBtn.disabled = false;
-        addplaceSaveBtn.textContent = 'save';
+        addplaceSaveBtn.textContent = 'Save';
     }
 });
 
@@ -3077,7 +3077,7 @@ document.getElementById('addplace-cancel').addEventListener('click', closeAddPla
     }
 
     function renderListLabel() {
-        if (!rangeDays) { listLabel.textContent = 'all notes'; return; }
+        if (!rangeDays) { listLabel.textContent = 'All notes'; return; }
         listLabel.textContent = rangeDays.start === rangeDays.end
             ? fmtDay(rangeDays.start, true)
             : `${fmtDay(rangeDays.start)} – ${fmtDay(rangeDays.end)}`;
@@ -3122,7 +3122,7 @@ document.getElementById('addplace-cancel').addEventListener('click', closeAddPla
                 const show = document.createElement('button');
                 show.type = 'button';
                 show.className = 'dn-link';
-                show.textContent = 'show day';
+                show.textContent = 'Show day';
                 show.title = 'Show just this day on the map';
                 show.addEventListener('click', () => showDay(n.date));
                 headRow.appendChild(show);
@@ -3131,7 +3131,7 @@ document.getElementById('addplace-cancel').addEventListener('click', closeAddPla
                 const edit = document.createElement('button');
                 edit.type = 'button';
                 edit.className = 'dn-link';
-                edit.textContent = 'edit';
+                edit.textContent = 'Edit';
                 edit.addEventListener('click', () => { setEditing(n.date); ta.focus(); });
                 headRow.appendChild(edit);
             }

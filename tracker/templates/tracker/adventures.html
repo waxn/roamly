@@ -1,5 +1,5 @@
 {% extends "tracker/base.html" %}
-{% block title %}Adventures - Roamly{% endblock %}
+{% block title %}Adventures — Roamly{% endblock %}
 
 {% block extra_css %}
 /* ── Trip blogs box: a plate like .adv-card, holding .adv-card tiles ── */
@@ -57,7 +57,7 @@
     transition: all 0.15s; white-space: nowrap;
 }
 .adv-filter-chip:hover { color: var(--text); border-color: var(--text-muted); }
-.adv-filter-chip.active { background: var(--primary); border-color: var(--primary); color: #fff; }
+.adv-filter-chip.active { background: var(--primary); border-color: var(--primary); color: var(--on-primary); }
 
 .adv-filter-select {
     background: var(--bg-input); border: 1px solid var(--border);
@@ -117,7 +117,7 @@
 /* FAB */
 .adv-fab {
     position: fixed; bottom: 2rem; right: 2rem; z-index: 100;
-    background: var(--primary); color: #fff; border: none;
+    background: var(--primary); color: var(--on-primary); border: none;
     border-radius:var(--r-auto, 0); padding: 0.75rem 1.375rem;
     font-family: var(--font-body); font-weight: 700; font-size: 0.9rem;
     cursor: pointer; display: flex; align-items: center; gap: 0.5rem;
@@ -177,7 +177,7 @@
     font-family: var(--font-body); font-weight: 700;
      cursor: pointer;
 }
-.adv-style-btn.active { background: var(--primary); color: #fff; }
+.adv-style-btn.active { background: var(--primary); color: var(--on-primary); }
 .adv-style-btn:not(.active):hover { color: var(--text); background: rgba(255,255,255,0.06); }
 
 #adv-map-info {
@@ -190,7 +190,7 @@
 
 .trip-map-hint {
     position: absolute; top: 16px; left: 50%; transform: translateX(-50%);
-    z-index: 10; background: var(--primary); color: #fff; padding: 7px 16px;
+    z-index: 10; background: var(--primary); color: var(--on-primary); padding: 7px 16px;
     border-radius:var(--r-auto, 0); font-size: 0.8125rem; font-family: var(--font-body);
     font-weight: 600; display: none; pointer-events: none; white-space: nowrap;
     box-shadow: 0 4px 16px rgba(59,130,246,0.4);
@@ -336,7 +336,7 @@
 /* Members */
 .member-item { display: flex; align-items: center; gap: 0.5rem; padding: 0.25rem 0; font-size: 0.8125rem; }
 .member-avatar {
-    width: 28px; height: 28px; border-radius: 50%; background: var(--primary); color: #fff;
+    width: 28px; height: 28px; border-radius: 50%; background: var(--primary); color: var(--on-primary);
     font-size: 0.75rem; font-weight: 700; display: flex; align-items: center;
     justify-content: center; flex-shrink: 0; overflow: hidden;
 }
@@ -402,6 +402,7 @@
 .adv-settings-section:first-of-type { margin-top: 0; }
 
 /* Visits table */
+#visits-countries-pane, #visits-cities-pane { overflow-x: auto; }  /* long place names at 360px */
 .visits-table { width: 100%; border-collapse: collapse; font-size: 0.75rem; }
 .visits-table th { color: var(--text-muted); font-weight: 600; padding: 4px 0; text-align: left; border-bottom: 1px solid var(--border); }
 .visits-table td { padding: 5px 0; border-bottom: 1px solid rgba(255,255,255,0.04); }
@@ -418,7 +419,7 @@
 }
 .add-comment-row input:focus { border-color: var(--primary); }
 .add-comment-row button {
-    background: var(--primary); color: #fff; border: none; border-radius:var(--r-auto, 0);
+    background: var(--primary); color: var(--on-primary); border: none; border-radius:var(--r-auto, 0);
     padding: 0.25rem 0.75rem; font-family: var(--font-body); font-size: 0.75rem; cursor: pointer;
 }
 
@@ -545,18 +546,18 @@
 
     <div class="adv-filter-bar">
         <input type="text" class="adv-search" id="adv-search" placeholder="search..." oninput="filterAdventures()">
-        <button class="adv-filter-chip active" data-filter="all" onclick="setFilter('all',this)">all</button>
-        <button class="adv-filter-chip" data-filter="active" onclick="setFilter('active',this)">active</button>
-        <button class="adv-filter-chip" data-filter="public" onclick="setFilter('public',this)">public</button>
-        <button class="adv-filter-chip" data-filter="week" onclick="setFilter('week',this)">this week</button>
-        <button class="adv-filter-chip" data-filter="month" onclick="setFilter('month',this)">this month</button>
-        <select class="adv-filter-select" id="adv-device-filter" onchange="filterAdventures()">
+        <button class="adv-filter-chip active" data-filter="all" onclick="setFilter('all',this)">All</button>
+        <button class="adv-filter-chip" data-filter="active" onclick="setFilter('active',this)">Active</button>
+        <button class="adv-filter-chip" data-filter="public" onclick="setFilter('public',this)">Public</button>
+        <button class="adv-filter-chip" data-filter="week" onclick="setFilter('week',this)">This week</button>
+        <button class="adv-filter-chip" data-filter="month" onclick="setFilter('month',this)">This month</button>
+        <select aria-label="Device" class="adv-filter-select" id="adv-device-filter" onchange="filterAdventures()">
             <option value="">all devices</option>
             {% for device in devices %}
             <option value="{{ device.name|default:device.device_id }}">{{ device.name|default:device.device_id }}</option>
             {% endfor %}
         </select>
-        <select class="adv-filter-select adv-sort-select" id="adv-sort" onchange="filterAdventures()">
+        <select aria-label="Sort by" class="adv-filter-select adv-sort-select" id="adv-sort" onchange="filterAdventures()">
             <option value="newest">newest first</option>
             <option value="oldest">oldest first</option>
             <option value="points">most points</option>
@@ -574,31 +575,31 @@
 </button>
 
 <!-- ── Create Adventure Modal ── -->
-<div class="adv-modal-overlay" id="create-modal-overlay" onclick="if(event.target===this)closeCreateModal()">
+<div class="adv-modal-overlay" id="create-modal-overlay" data-rly-modal="closeCreateModal" onclick="if(event.target===this)closeCreateModal()">
     <div class="adv-modal adv-modal-md">
         <div class="adv-modal-header">
-            <h2 class="adv-modal-title">new adventure</h2>
-            <button class="adv-modal-close" onclick="closeCreateModal()">✕</button>
+            <h2 class="adv-modal-title">New adventure</h2>
+            <button class="adv-modal-close" onclick="closeCreateModal()" aria-label="Close">✕</button>
         </div>
 
         <div style="display:flex;gap:0.375rem;flex-wrap:wrap;margin-bottom:1rem;">
             <span style="font-size:0.75rem;color:var(--text-muted);align-self:center;margin-right:0.25rem;">quick:</span>
-            <button class="btn btn-outline btn-sm" onclick="setDatePreset('today')">today</button>
-            <button class="btn btn-outline btn-sm" onclick="setDatePreset('yesterday')">yesterday</button>
-            <button class="btn btn-outline btn-sm" onclick="setDatePreset('week')">this week</button>
-            <button class="btn btn-outline btn-sm" onclick="setDatePreset('month')">this month</button>
-            <button class="btn btn-outline btn-sm" onclick="setDatePreset('since7')">last 7 days</button>
-            <button class="btn btn-outline btn-sm" onclick="setDatePreset('since30')">last 30 days</button>
-            <button class="btn btn-outline btn-sm" onclick="setDatePreset('open')">from date (open)</button>
+            <button class="btn btn-outline btn-sm" onclick="setDatePreset('today')">Today</button>
+            <button class="btn btn-outline btn-sm" onclick="setDatePreset('yesterday')">Yesterday</button>
+            <button class="btn btn-outline btn-sm" onclick="setDatePreset('week')">This week</button>
+            <button class="btn btn-outline btn-sm" onclick="setDatePreset('month')">This month</button>
+            <button class="btn btn-outline btn-sm" onclick="setDatePreset('since7')">Last 7 days</button>
+            <button class="btn btn-outline btn-sm" onclick="setDatePreset('since30')">Last 30 days</button>
+            <button class="btn btn-outline btn-sm" onclick="setDatePreset('open')">From date (open)</button>
         </div>
 
         <div style="display:grid;grid-template-columns:2fr 1fr;gap:0.75rem;margin-bottom:0.75rem;">
             <div class="form-group" style="margin:0;">
-                <label>Name</label>
+                <label for="trip-name">Name</label>
                 <input type="text" id="trip-name" class="form-control" placeholder="e.g., Morning ride, Alps trip">
             </div>
             <div class="form-group" style="margin:0;">
-                <label>Device</label>
+                <label for="trip-device">Device</label>
                 <select id="trip-device" class="form-control">
                     {% for device in devices %}
                     <option value="{{ device.device_id }}">{{ device.name|default:device.device_id }}</option>
@@ -608,21 +609,21 @@
         </div>
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:0.75rem;margin-bottom:0.75rem;">
             <div class="form-group" style="margin:0;">
-                <label>Start date</label>
+                <label for="trip-start">Start date</label>
                 <input type="date" id="trip-start" class="form-control" required>
             </div>
             <div class="form-group" style="margin:0;">
-                <label>End date <span style="color:var(--text-muted);font-weight:400;">(optional)</span></label>
+                <label for="trip-end">End date <span style="color:var(--text-muted);font-weight:400;">(optional)</span></label>
                 <input type="date" id="trip-end" class="form-control">
             </div>
         </div>
         <div class="form-group" style="margin-bottom:1rem;">
-            <label>Description <span style="color:var(--text-muted);font-weight:400;">(optional)</span></label>
+            <label for="trip-description">Description <span style="color:var(--text-muted);font-weight:400;">(optional)</span></label>
             <input type="text" id="trip-description" class="form-control" placeholder="A few words about this adventure...">
         </div>
         <div style="display:flex;gap:0.5rem;">
-            <button class="btn btn-primary" onclick="createAdventure(this)">create</button>
-            <button class="btn btn-outline" onclick="closeCreateModal()">cancel</button>
+            <button class="btn btn-primary" onclick="createAdventure(this)">Create</button>
+            <button class="btn btn-outline" onclick="closeCreateModal()">Cancel</button>
         </div>
     </div>
 </div>
@@ -636,9 +637,9 @@
 
     <!-- Map controls -->
     <div class="adv-style-overlay">
-        <button class="adv-style-btn active" data-style="Streets" onclick="setMapStyle(this)">streets</button>
-        <button class="adv-style-btn" data-style="Dark" onclick="setMapStyle(this)">dark</button>
-        <button class="adv-style-btn" data-style="Satellite" onclick="setMapStyle(this)">satellite</button>
+        <button class="adv-style-btn active" data-style="Streets" onclick="setMapStyle(this)">Streets</button>
+        <button class="adv-style-btn" data-style="Dark" onclick="setMapStyle(this)">Dark</button>
+        <button class="adv-style-btn" data-style="Satellite" onclick="setMapStyle(this)">Satellite</button>
     </div>
     <div id="adv-map-info"></div>
 
@@ -672,33 +673,33 @@
         </div>
 
         <div class="adv-tabs">
-            <button class="adv-tab active" onclick="switchAdvTab('journal',this)">journal</button>
-            <button class="adv-tab" onclick="switchAdvTab('details',this)">details</button>
-            <button class="adv-tab" onclick="switchAdvTab('people',this)">people</button>
-            <button class="adv-tab" onclick="switchAdvTab('share',this)">share</button>
+            <button class="adv-tab active" onclick="switchAdvTab('journal',this)">Journal</button>
+            <button class="adv-tab" onclick="switchAdvTab('details',this)">Details</button>
+            <button class="adv-tab" onclick="switchAdvTab('people',this)">People</button>
+            <button class="adv-tab" onclick="switchAdvTab('share',this)">Share</button>
         </div>
 
         <!-- Journal tab -->
         <div class="adv-tab-panel active-panel" id="tab-journal">
             <button class="adv-compose" id="compose-area-btn" onclick="openCompose()"
                 style="width:100%;text-align:left;cursor:pointer;color:var(--text-muted);font-size:0.875rem;font-family:var(--font-body);margin-bottom:0.75rem;display:block;">
-                write a post…
+                Write a post…
             </button>
             <div id="timeline-list"></div>
             <div id="timeline-load-more" style="text-align:center;display:none;margin-top:0.5rem;">
-                <button class="btn btn-outline btn-sm" onclick="loadMoreTimeline()">load more</button>
+                <button class="btn btn-outline btn-sm" onclick="loadMoreTimeline()">Load more</button>
             </div>
             <button class="adv-inline-btn" style="display:block;margin-top:0.625rem;" onclick="toggleMilestoneForm()">+ milestone</button>
             <div class="adv-compose" id="milestone-form" style="display:none;margin-top:0.5rem;">
                 <div style="display:flex;gap:0.375rem;margin-bottom:0.375rem;">
-                    <input type="text" id="ms-emoji" class="form-control" value="🏁" style="max-width:48px;padding:0.25rem;text-align:center;">
+                    <input aria-label="Milestone emoji" type="text" id="ms-emoji" class="form-control" value="🏁" style="max-width:48px;padding:0.25rem;text-align:center;">
                     <input type="text" id="ms-title" class="form-control" placeholder="milestone title">
                 </div>
                 <input type="text" id="ms-desc" class="form-control" placeholder="description (optional)" style="margin-bottom:0.375rem;">
-                <input type="datetime-local" id="ms-date" class="form-control" style="margin-bottom:0.375rem;">
+                <input aria-label="Milestone date and time" type="datetime-local" id="ms-date" class="form-control" style="margin-bottom:0.375rem;">
                 <div style="display:flex;gap:0.375rem;">
-                    <button class="btn btn-primary btn-sm" onclick="saveMilestone()">save</button>
-                    <button class="btn btn-outline btn-sm" onclick="toggleMilestoneForm()">cancel</button>
+                    <button class="btn btn-primary btn-sm" onclick="saveMilestone()">Save</button>
+                    <button class="btn btn-outline btn-sm" onclick="toggleMilestoneForm()">Cancel</button>
                 </div>
             </div>
         </div>
@@ -727,8 +728,8 @@
 
             <div class="adv-section-label" style="margin-top:1rem;">visits</div>
             <div style="display:flex;gap:4px;margin-bottom:0.625rem;">
-                <button class="btn btn-outline btn-sm active" onclick="switchVisitsTab('countries',this)" style="font-size:0.6875rem;padding:2px 10px;">countries</button>
-                <button class="btn btn-outline btn-sm" onclick="switchVisitsTab('cities',this)" style="font-size:0.6875rem;padding:2px 10px;">cities</button>
+                <button class="btn btn-outline btn-sm active" onclick="switchVisitsTab('countries',this)" style="font-size:0.6875rem;padding:2px 10px;">Countries</button>
+                <button class="btn btn-outline btn-sm" onclick="switchVisitsTab('cities',this)" style="font-size:0.6875rem;padding:2px 10px;">Cities</button>
             </div>
             <div id="visits-countries-pane">
                 <table class="visits-table">
@@ -751,7 +752,7 @@
             <div id="add-member-area" style="display:none;">
                 <div style="display:flex;gap:0.375rem;margin-top:0.25rem;">
                     <input type="text" id="add-member-input" class="form-control" placeholder="username" style="font-size:0.8125rem;padding:0.25rem 0.5rem;" onkeydown="if(event.key==='Enter')addMember()">
-                    <button class="btn btn-outline btn-sm" onclick="addMember()">add</button>
+                    <button class="btn btn-outline btn-sm" onclick="addMember()">Add</button>
                 </div>
                 <div id="add-member-error" style="font-size:0.75rem;color:var(--danger);margin-top:0.25rem;"></div>
             </div>
@@ -761,13 +762,13 @@
         <div class="adv-tab-panel" id="tab-share">
             <div class="adv-share-toggle-row" id="creator-share-section" style="display:none;">
                 <span class="adv-share-label">visibility</span>
-                <button id="toggle-public-btn" class="btn btn-outline btn-sm" onclick="togglePublic()">make public</button>
+                <button id="toggle-public-btn" class="btn btn-outline btn-sm" onclick="togglePublic()">Make public</button>
             </div>
             <div id="share-link-area" style="display:none;margin-top:0.5rem;">
                 <div class="adv-share-link-row">
                     <span class="adv-share-prefix">/adventure/</span>
-                    <input type="text" class="adv-share-slug-input" id="share-slug-input" onchange="saveSlug(this.value)" onblur="saveSlug(this.value)" onkeydown="if(event.key==='Enter'){this.blur();}">
-                    <button class="btn btn-outline btn-sm" style="font-size:0.6875rem;padding:3px 8px;flex-shrink:0;" onclick="copyShareLink()">copy</button>
+                    <input aria-label="Share link name" type="text" class="adv-share-slug-input" id="share-slug-input" onchange="saveSlug(this.value)" onblur="saveSlug(this.value)" onkeydown="if(event.key==='Enter'){this.blur();}">
+                    <button class="btn btn-outline btn-sm" style="font-size:0.6875rem;padding:3px 8px;flex-shrink:0;" onclick="copyShareLink()">Copy</button>
                 </div>
                 <div class="adv-pin-row">
                     <span class="adv-pin-label">access pin</span>
@@ -777,55 +778,55 @@
             </div>
             <div id="member-share-link" style="display:none;margin-top:0.5rem;">
                 <div class="adv-share-link-row">
-                    <input type="text" id="share-link-input" readonly onclick="this.select()" style="flex:1;background:var(--bg-input);border:1px solid var(--border);border-radius:var(--r-auto, 0);color:var(--text-muted);font-family:var(--font-body);font-size:0.7rem;padding:0.25rem 0.5rem;outline:none;">
-                    <button class="btn btn-outline btn-sm" style="font-size:0.6875rem;padding:3px 8px;flex-shrink:0;" onclick="copyShareLink()">copy</button>
+                    <input aria-label="Share link" type="text" id="share-link-input" readonly onclick="this.select()" style="flex:1;background:var(--bg-input);border:1px solid var(--border);border-radius:var(--r-auto, 0);color:var(--text-muted);font-family:var(--font-body);font-size:0.7rem;padding:0.25rem 0.5rem;outline:none;">
+                    <button class="btn btn-outline btn-sm" style="font-size:0.6875rem;padding:3px 8px;flex-shrink:0;" onclick="copyShareLink()">Copy</button>
                 </div>
             </div>
             <div style="margin-top:1.5rem;">
-                <button class="btn btn-danger btn-sm" onclick="deleteTripFromDetail()">delete adventure</button>
+                <button class="btn btn-danger btn-sm" onclick="deleteTripFromDetail()">Delete adventure</button>
             </div>
         </div>
     </div>
 </div>
 
 <!-- ── Post View Modal ── -->
-<div class="adv-modal-overlay" id="post-modal-overlay" onclick="if(event.target===this)closePost()">
+<div class="adv-modal-overlay" id="post-modal-overlay" data-rly-modal="closePost" onclick="if(event.target===this)closePost()">
     <div class="adv-modal adv-post-modal">
         <div class="adv-modal-header" style="margin-bottom:0;">
             <span id="post-modal-label" style="font-size:0.75rem;font-weight:600;color:var(--text-muted);">post</span>
-            <button class="adv-modal-close" onclick="closePost()">✕</button>
+            <button class="adv-modal-close" onclick="closePost()" aria-label="Close">✕</button>
         </div>
         <div id="post-modal-body" style="padding-top:0.875rem;"></div>
     </div>
 </div>
 
 <!-- ── Settings Modal ── -->
-<div class="adv-modal-overlay" id="settings-modal-overlay" onclick="if(event.target===this)closeSettings()">
+<div class="adv-modal-overlay" id="settings-modal-overlay" data-rly-modal="closeSettings" onclick="if(event.target===this)closeSettings()">
     <div class="adv-modal adv-modal-sm">
         <div class="adv-modal-header">
-            <h2 class="adv-modal-title">adventure settings</h2>
-            <button class="adv-modal-close" onclick="closeSettings()">✕</button>
+            <h2 class="adv-modal-title">Adventure settings</h2>
+            <button class="adv-modal-close" onclick="closeSettings()" aria-label="Close">✕</button>
         </div>
 
         <div class="adv-settings-section">name &amp; dates</div>
         <div class="form-group">
-            <label>Name</label>
+            <label for="settings-name">Name</label>
             <input type="text" id="settings-name" class="form-control" placeholder="Adventure name">
         </div>
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:0.75rem;margin-bottom:1rem;">
             <div class="form-group" style="margin:0;">
-                <label>Start date</label>
+                <label for="settings-start">Start date</label>
                 <input type="date" id="settings-start" class="form-control">
             </div>
             <div class="form-group" style="margin:0;">
-                <label>End date <span style="color:var(--text-muted);font-weight:400;">(optional)</span></label>
+                <label for="settings-end">End date <span style="color:var(--text-muted);font-weight:400;">(optional)</span></label>
                 <input type="date" id="settings-end" class="form-control">
             </div>
         </div>
 
         <div class="adv-settings-section">device</div>
         <div class="form-group">
-            <select id="settings-device" class="form-control">
+            <select aria-label="Device" id="settings-device" class="form-control">
                 {% for device in devices %}
                 <option value="{{ device.device_id }}">{{ device.name|default:device.device_id }}</option>
                 {% endfor %}
@@ -839,13 +840,13 @@
         <div id="settings-share-section" style="display:none;">
             <div class="adv-share-toggle-row">
                 <span class="adv-share-label">visibility</span>
-                <button id="settings-public-btn" class="btn btn-outline btn-sm" onclick="settingsTogglePublic()">make public</button>
+                <button id="settings-public-btn" class="btn btn-outline btn-sm" onclick="settingsTogglePublic()">Make public</button>
             </div>
             <div id="settings-link-area" style="display:none;margin-top:0.625rem;">
                 <div class="adv-share-link-row">
                     <span class="adv-share-prefix">/adventure/</span>
-                    <input type="text" class="adv-share-slug-input" id="settings-slug-input">
-                    <button class="btn btn-outline btn-sm" style="font-size:0.6875rem;padding:3px 8px;flex-shrink:0;" onclick="copyShareLinkSettings()">copy</button>
+                    <input aria-label="Share link name" type="text" class="adv-share-slug-input" id="settings-slug-input">
+                    <button class="btn btn-outline btn-sm" style="font-size:0.6875rem;padding:3px 8px;flex-shrink:0;" onclick="copyShareLinkSettings()">Copy</button>
                 </div>
                 <div class="adv-pin-row">
                     <span class="adv-pin-label">access pin</span>
@@ -855,10 +856,10 @@
         </div>
 
         <div style="display:flex;align-items:center;justify-content:space-between;margin-top:1.5rem;gap:0.5rem;">
-            <button class="btn btn-danger btn-sm" onclick="deleteTripFromDetail()">delete</button>
+            <button class="btn btn-danger btn-sm" onclick="deleteTripFromDetail()">Delete</button>
             <div style="display:flex;gap:0.5rem;">
-                <button class="btn btn-outline" onclick="closeSettings()">cancel</button>
-                <button class="btn btn-primary" onclick="saveAllSettings()">save</button>
+                <button class="btn btn-outline" onclick="closeSettings()">Cancel</button>
+                <button class="btn btn-primary" onclick="saveAllSettings()">Save</button>
             </div>
         </div>
     </div>
@@ -869,7 +870,7 @@
 <script>
 (function () {
     const list = document.getElementById('tbl-list'), form = document.getElementById('tbl-form');
-    const esc = (v) => String(v == null ? '' : v).replace(/[&<>"']/g, (c) => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+    const esc = window.escHtml;
     const fmt = (d) => d ? new Date(d + 'T12:00').toLocaleDateString(undefined, {month: 'short', day: 'numeric', year: 'numeric'}) : '';
     async function load() {
         const d = await fetch('/api/tripblog/').then((r) => r.json()).catch(() => ({blogs: []}));
@@ -890,7 +891,7 @@
     document.getElementById('tbl-cancel').onclick = () => { form.hidden = true; };
     form.addEventListener('submit', async (e) => {
         e.preventDefault();
-        const r = await fetch('/api/tripblog/', {method: 'POST', credentials: 'same-origin',
+        const r = await roamlyRawFetch('/api/tripblog/', {method: 'POST', credentials: 'same-origin',
             headers: {'Content-Type': 'application/json', 'X-CSRFToken': '{{ csrf_token }}'},
             body: JSON.stringify({name: form.name.value, start_date: form.start_date.value, end_date: form.end_date.value || null,
                 share_location: form.share_location.checked, featured: true})});
@@ -1113,7 +1114,7 @@ async function createAdventure(btn) {
     // Disable while in flight. There was no guard and no .catch(), so a
     // double-click created two adventures and a network failure produced
     // nothing at all — no error, no dismissal, just an unchanged modal.
-    if (btn) { btn.disabled = true; btn.dataset.label = btn.textContent; btn.textContent = 'creating…'; }
+    if (btn) { btn.disabled = true; btn.dataset.label = btn.textContent; btn.textContent = 'Creating…'; }
     try {
         await window.roamlyFetch('/api/trips/create/', {
             method: 'POST',
@@ -1279,8 +1280,8 @@ document.getElementById('trip-notes').addEventListener('input',()=>{
 function saveNotes(){
     const notes=document.getElementById('trip-notes').value;
     document.getElementById('notes-status').textContent='saving...';
-    fetch(`/api/trips/${currentTripId}/update/`,{method:'POST',headers:{'Content-Type':'application/json','X-CSRFToken':csrfToken},body:JSON.stringify({description:notes})})
-    .then(r=>r.json()).then(()=>{document.getElementById('notes-status').textContent='saved';setTimeout(()=>{if(document.getElementById('notes-status').textContent==='saved')document.getElementById('notes-status').textContent='';},2000);})
+    roamlyFetch(`/api/trips/${currentTripId}/update/`,{method:'POST',json:{description:notes},toast:false})
+    .then(()=>{document.getElementById('notes-status').textContent='saved';setTimeout(()=>{if(document.getElementById('notes-status').textContent==='saved')document.getElementById('notes-status').textContent='';},2000);})
     .catch(()=>{document.getElementById('notes-status').textContent='error saving';});
 }
 
@@ -1300,8 +1301,8 @@ function openSettings(){
     const ss=document.getElementById('settings-share-section'),la=document.getElementById('settings-link-area'),btn=document.getElementById('settings-public-btn');
     if(currentIsCreator){
         ss.style.display='';
-        if(data.is_public){btn.textContent='make private';btn.classList.remove('btn-outline');btn.classList.add('btn-primary');la.style.display='';document.getElementById('settings-slug-input').value=data.public_slug||'';document.getElementById('settings-pin-input').value=data.access_pin||'';}
-        else{btn.textContent='make public';btn.classList.add('btn-outline');btn.classList.remove('btn-primary');la.style.display='none';}
+        if(data.is_public){btn.textContent='Make private';btn.classList.remove('btn-outline');btn.classList.add('btn-primary');la.style.display='';document.getElementById('settings-slug-input').value=data.public_slug||'';RoamlyPin.fill(document.getElementById('settings-pin-input'),data);}
+        else{btn.textContent='Make public';btn.classList.add('btn-outline');btn.classList.remove('btn-primary');la.style.display='none';}
     }else{ss.style.display='none';la.style.display='none';}
     document.getElementById('settings-modal-overlay').classList.add('active');
 }
@@ -1309,13 +1310,13 @@ function openSettings(){
 function closeSettings(){ document.getElementById('settings-modal-overlay').classList.remove('active'); }
 
 function settingsTogglePublic(){
-    fetch(`/api/trips/${currentTripId}/toggle-public/`,{method:'POST',headers:{'X-CSRFToken':csrfToken}}).then(r=>r.json()).then(data=>{
+    roamlyFetch(`/api/trips/${currentTripId}/toggle-public/`,{method:'POST',errorMessage:"Couldn't change sharing"}).then(data=>{
         if(currentTripData)Object.assign(currentTripData,{is_public:data.is_public,public_slug:data.public_slug});
         renderSharingOptions(currentTripData);
         const btn=document.getElementById('settings-public-btn'),la=document.getElementById('settings-link-area');
-        if(data.is_public){btn.textContent='make private';btn.classList.remove('btn-outline');btn.classList.add('btn-primary');la.style.display='';document.getElementById('settings-slug-input').value=data.public_slug||'';}
-        else{btn.textContent='make public';btn.classList.add('btn-outline');btn.classList.remove('btn-primary');la.style.display='none';}
-    });
+        if(data.is_public){btn.textContent='Make private';btn.classList.remove('btn-outline');btn.classList.add('btn-primary');la.style.display='';document.getElementById('settings-slug-input').value=data.public_slug||'';}
+        else{btn.textContent='Make public';btn.classList.add('btn-outline');btn.classList.remove('btn-primary');la.style.display='none';}
+    }).catch(()=>{});
 }
 
 async function saveAllSettings(){
@@ -1326,9 +1327,9 @@ async function saveAllSettings(){
     const body={name,device_id:document.getElementById('settings-device').value,start_time:localDateToUTC(startVal,false),end_time:endVal?localDateToUTC(endVal,true):'',description:document.getElementById('settings-notes').value};
     const slug=document.getElementById('settings-slug-input').value.trim();
     if(slug)body.public_slug=slug;
-    body.access_pin=document.getElementById('settings-pin-input').value.trim();
-    fetch(`/api/trips/${currentTripId}/update/`,{method:'POST',headers:{'Content-Type':'application/json','X-CSRFToken':csrfToken},body:JSON.stringify(body)})
-    .then(r=>r.json()).then(data=>{if(data.error){roamlyAlert(data.error);return;}closeSettings();loadTripDetail(currentTripId);});
+    body.access_pin=RoamlyPin.value(document.getElementById('settings-pin-input'));
+    roamlyFetch(`/api/trips/${currentTripId}/update/`,{method:'POST',json:body,errorMessage:"Couldn't save the settings"})
+    .then(data=>{if(data.error){roamlyAlert(data.error);return;}closeSettings();loadTripDetail(currentTripId);}).catch(()=>{});
 }
 
 function copyShareLinkSettings(){
@@ -1342,7 +1343,7 @@ function renderPlaces(places){
     const list=document.getElementById('places-list');
     if(!places.length){list.innerHTML='<div class="adv-no-pins">no pins yet — click + add to drop one on the map</div>';return;}
     const pinSvg=`<svg width="12" height="16" viewBox="0 0 32 44" fill="none" style="flex-shrink:0;margin-top:1px;"><path d="M16 2C9.37 2 4 7.37 4 14c0 9.5 12 28 12 28S28 23.5 28 14C28 7.37 22.63 2 16 2z" fill="white" stroke="var(--primary)" stroke-width="2.5"/><circle cx="16" cy="14" r="5" fill="var(--primary)"/></svg>`;
-    list.innerHTML=places.map(p=>`<div class="adv-pin-item" onclick="flyToPlace(${p.longitude},${p.latitude})">${pinSvg}<span class="adv-pin-name">${escHtml(p.name)}</span><span class="adv-pin-meta">${p.time_spent_display||''}</span><button class="adv-pin-del" onclick="event.stopPropagation();deletePlace(${p.id})">&times;</button></div>`).join('');
+    list.innerHTML=places.map(p=>`<div class="adv-pin-item" role="button" tabindex="0" onclick="flyToPlace(${p.longitude},${p.latitude})">${pinSvg}<span class="adv-pin-name">${escHtml(p.name)}</span><span class="adv-pin-meta">${p.time_spent_display||''}</span><button class="adv-pin-del" aria-label="Delete place" onclick="event.stopPropagation();deletePlace(${p.id})">&times;</button></div>`).join('');
 }
 
 function flyToPlace(lng,lat){if(tripMap)tripMap.flyTo({center:[lng,lat],zoom:15,duration:1000});}
@@ -1357,7 +1358,7 @@ function showPlaceForm(lat,lng){
     tripMap.addSource('temp-place',{type:'geojson',data:{type:'Feature',geometry:{type:'Point',coordinates:[lng,lat]}}});
     tripMap.addLayer({id:'temp-place',type:'circle',source:'temp-place',paint:{'circle-color':'#cf9a44','circle-radius':8,'circle-stroke-width':2,'circle-stroke-color':'#fff'}});
     updateTempCircle(lng,lat,100);
-    document.getElementById('place-form-container').innerHTML=`<div class="adv-place-form"><div class="form-group"><label>Pin name</label><input type="text" id="pf-name" class="form-control" placeholder="e.g. Summit, Café, Hotel"></div><div style="font-size:0.7rem;color:var(--text-muted);margin-bottom:0.375rem;">${lat.toFixed(5)}, ${lng.toFixed(5)}</div><div style="display:flex;gap:0.375rem;"><button class="btn btn-primary btn-sm" onclick="savePlace(${lat},${lng})">drop pin</button><button class="btn btn-outline btn-sm" onclick="cancelPlaceForm()">cancel</button></div></div>`;
+    document.getElementById('place-form-container').innerHTML=`<div class="adv-place-form"><div class="form-group"><label for="pf-name">Pin name</label><input type="text" id="pf-name" class="form-control" placeholder="e.g. Summit, Café, Hotel"></div><div style="font-size:0.7rem;color:var(--text-muted);margin-bottom:0.375rem;">${lat.toFixed(5)}, ${lng.toFixed(5)}</div><div style="display:flex;gap:0.375rem;"><button class="btn btn-primary btn-sm" onclick="savePlace(${lat},${lng})">Drop pin</button><button class="btn btn-outline btn-sm" onclick="cancelPlaceForm()">Cancel</button></div></div>`;
 }
 
 function updateTempCircle(lng,lat,radiusM){
@@ -1374,19 +1375,19 @@ function cancelPlaceForm(){
 
 function savePlace(lat,lng){
     const name=document.getElementById('pf-name').value.trim()||'Pin';
-    fetch(`/api/trips/${currentTripId}/places/create/`,{method:'POST',headers:{'Content-Type':'application/json','X-CSRFToken':csrfToken},body:JSON.stringify({name,latitude:lat,longitude:lng,radius:100,notes:''})})
-    .then(r=>r.json()).then(data=>{if(data.status==='ok'){cancelPlaceForm();loadTripDetail(currentTripId);}else roamlyAlert(data.error||'Error creating place');});
+    roamlyFetch(`/api/trips/${currentTripId}/places/create/`,{method:'POST',json:{name,latitude:lat,longitude:lng,radius:100,notes:''},errorMessage:"Couldn't create the place"})
+    .then(data=>{if(data.status==='ok'){cancelPlaceForm();loadTripDetail(currentTripId);}else roamlyAlert(data.error||'Error creating place');}).catch(()=>{});
 }
 
 async function deletePlace(placeId){
     if(!await roamlyConfirm('Delete this place?', {danger:true}))return;
-    fetch(`/api/trips/${currentTripId}/places/${placeId}/delete/`,{method:'POST',headers:{'X-CSRFToken':csrfToken}}).then(()=>loadTripDetail(currentTripId));
+    roamlyFetch(`/api/trips/${currentTripId}/places/${placeId}/delete/`,{method:'POST',errorMessage:"Couldn't delete the place"}).then(()=>loadTripDetail(currentTripId)).catch(()=>{});
 }
 
 // ─── Timeline ─────────────────────────────────────────────────
 
 function loadTimeline(id,page){
-    fetch(`/api/trips/${id}/timeline/?page=${page}`).then(r=>r.json()).then(data=>{
+    roamlyFetch(`/api/trips/${id}/timeline/?page=${page}`,{errorMessage:"Couldn't load the timeline"}).then(data=>{
         timelineHasMore=data.has_more;
         document.getElementById('timeline-load-more').style.display=data.has_more?'block':'none';
         if(page===1){
@@ -1398,7 +1399,7 @@ function loadTimeline(id,page){
                 }
             });
             const grid=document.getElementById('adv-photos-grid');
-            grid.innerHTML=allPhotos.length?allPhotos.map(p=>`<img src="${p.thumb}" onclick="window.open('${p.url}','_blank')" alt="">`).join(''):'<span class="adv-no-photos">no photos yet</span>';
+            grid.innerHTML=allPhotos.length?allPhotos.map(p=>`<img src="${p.thumb}" role="button" tabindex="0" onclick="window.open('${p.url}','_blank')" alt="Open photo">`).join(''):'<span class="adv-no-photos">no photos yet</span>';
         } else {
             data.events.forEach(ev=>{ if(ev.type==='blurb') timelineEventsMap[ev.id]=ev; });
         }
@@ -1406,14 +1407,14 @@ function loadTimeline(id,page){
         const html=data.events.map(ev=>ev.type==='milestone'?renderMilestoneInline(ev):renderPostCard(ev)).join('');
         if(page===1)document.getElementById('timeline-list').innerHTML=html;
         else document.getElementById('timeline-list').insertAdjacentHTML('beforeend',html);
-    });
+    }).catch(()=>{});
 }
 
 function loadMoreTimeline(){timelinePage++;loadTimeline(currentTripId,timelinePage);}
 
 function renderMilestoneInline(ev){
     const date=new Date(ev.date).toLocaleDateString();
-    const delBtn=ev.can_delete?`<button class="adv-event-del" onclick="deleteMilestone(${ev.id})">&times;</button>`:'';
+    const delBtn=ev.can_delete?`<button class="adv-event-del" aria-label="Delete milestone" onclick="deleteMilestone(${ev.id})">&times;</button>`:'';
     return `<div class="adv-milestone"><div class="adv-ms-emoji">${escHtml(ev.emoji)}</div><div style="flex:1;"><div class="adv-ms-title">${escHtml(ev.title)}</div>${ev.description?`<div class="adv-ms-desc">${escHtml(ev.description)}</div>`:''}<div class="adv-ms-date">${date}</div></div>${delBtn}</div>`;
 }
 
@@ -1426,7 +1427,7 @@ function renderPostCard(ev){
     const metaParts=[escHtml(ev.author),date];
     if(ev.comment_count>0)metaParts.push(`${ev.comment_count} comment${ev.comment_count!==1?'s':''}`);
     if(ev.photos&&ev.photos.length)metaParts.push(`${ev.photos.length} photo${ev.photos.length>1?'s':''}`);
-    return `<div class="adv-post-card" id="post-card-${ev.id}" onclick="openPost(${ev.id})">
+    return `<div class="adv-post-card" id="post-card-${ev.id}" role="button" tabindex="0" onclick="openPost(${ev.id})">
         <div class="adv-post-title">${escHtml(title)}</div>
         ${preview?`<div class="adv-post-preview">${escHtml(preview)}</div>`:''}
         <div class="adv-post-card-meta">${metaParts.join(' · ')}</div>
@@ -1436,9 +1437,9 @@ function renderPostCard(ev){
 async function deleteBlurb(blurbId){
     if(!await roamlyConfirm('Delete this post?', {danger:true}))return;
     closePost();
-    fetch(`/api/trips/${currentTripId}/blurbs/${blurbId}/delete/`,{method:'POST',headers:{'X-CSRFToken':csrfToken}}).then(()=>{timelinePage=1;loadTimeline(currentTripId,1);});
+    roamlyFetch(`/api/trips/${currentTripId}/blurbs/${blurbId}/delete/`,{method:'POST',errorMessage:"Couldn't delete the post"}).then(()=>{timelinePage=1;loadTimeline(currentTripId,1);}).catch(()=>{});
 }
-async function deleteMilestone(msId){if(!await roamlyConfirm('Delete this milestone?', {danger:true}))return;fetch(`/api/trips/${currentTripId}/milestones/${msId}/delete/`,{method:'POST',headers:{'X-CSRFToken':csrfToken}}).then(()=>{timelinePage=1;loadTimeline(currentTripId,1);});}
+async function deleteMilestone(msId){if(!await roamlyConfirm('Delete this milestone?', {danger:true}))return;roamlyFetch(`/api/trips/${currentTripId}/milestones/${msId}/delete/`,{method:'POST',errorMessage:"Couldn't delete the milestone"}).then(()=>{timelinePage=1;loadTimeline(currentTripId,1);}).catch(()=>{});}
 
 // ─── Post view modal ──────────────────────────────────────────
 
@@ -1446,12 +1447,12 @@ function openPost(blurbId){
     const ev=timelineEventsMap[blurbId];
     if(!ev)return;
     currentPostId=blurbId;
-    const lbl=document.getElementById('post-modal-label');if(lbl)lbl.textContent='post';
+    const lbl=document.getElementById('post-modal-label');if(lbl)lbl.textContent='Post';
     const time=new Date(ev.created_at).toLocaleString([],{month:'long',day:'numeric',year:'numeric',hour:'2-digit',minute:'2-digit'});
     const bodyHtml=renderMarkdown(ev.text||'');
-    const photosHtml=ev.photos&&ev.photos.length?`<div class="adv-post-photos">${ev.photos.map(p=>`<img src="${p.thumb}" onclick="window.open('${p.url}','_blank')" alt="" loading="lazy">`).join('')}</div>`:'';
+    const photosHtml=ev.photos&&ev.photos.length?`<div class="adv-post-photos">${ev.photos.map(p=>`<img src="${p.thumb}" role="button" tabindex="0" onclick="window.open('${p.url}','_blank')" alt="Open photo" loading="lazy">`).join('')}</div>`:'';
     const locHtml=ev.location_name?`<div class="adv-post-loc"><svg width="11" height="14" viewBox="0 0 28 36" fill="none"><path d="M14 2C8.48 2 4 6.48 4 12c0 7.5 10 22 10 22s10-14.5 10-22c0-5.52-4.48-10-10-10z" fill="var(--primary)" opacity=".8"/><circle cx="14" cy="12" r="4" fill="white"/></svg> ${escHtml(ev.location_name)}</div>`:'';
-    const delBtn=ev.can_delete?`<button class="btn btn-danger btn-sm" style="font-size:0.6875rem;padding:3px 10px;margin-left:auto;" onclick="deleteBlurb(${ev.id})">delete</button>`:'';
+    const delBtn=ev.can_delete?`<button class="btn btn-danger btn-sm" style="font-size:0.6875rem;padding:3px 10px;margin-left:auto;" onclick="deleteBlurb(${ev.id})">Delete</button>`:'';
     document.getElementById('post-modal-body').innerHTML=`
         <div class="adv-post-modal-meta"><strong>${escHtml(ev.author)}</strong><span>·</span><span>${escHtml(time)}</span>${delBtn}</div>
         ${bodyHtml?`<div class="adv-post-body">${bodyHtml}</div>`:''}
@@ -1461,7 +1462,7 @@ function openPost(blurbId){
             <div id="post-comments-list" style="margin-bottom:0.5rem;"></div>
             <div class="add-comment-row">
                 <input type="text" id="post-comment-input" placeholder="add a comment..." onkeydown="if(event.key==='Enter')submitPostComment(${ev.id})">
-                <button onclick="submitPostComment(${ev.id})">post</button>
+                <button onclick="submitPostComment(${ev.id})">Post</button>
             </div>
         </div>`;
     document.getElementById('post-modal-overlay').classList.add('active');
@@ -1476,28 +1477,28 @@ function closePost(){
 function loadPostComments(blurbId){
     const list=document.getElementById('post-comments-list');
     if(!list)return;
-    fetch(`/api/trips/${currentTripId}/blurbs/${blurbId}/comments/`).then(r=>r.json()).then(data=>{
+    roamlyFetch(`/api/trips/${currentTripId}/blurbs/${blurbId}/comments/`,{toast:false}).then(data=>{
         if(!list)return;
-        list.innerHTML=data.comments.map(c=>{const d=c.can_delete?`<button style="background:none;border:none;color:var(--danger);cursor:pointer;font-size:0.7rem;padding:0 2px;" onclick="deletePostComment(${c.id})">&times;</button>`:'';return `<div class="comment-item"><span class="comment-author">${escHtml(c.author)}</span><span class="comment-text">${escHtml(c.text)}</span>${d}</div>`;}).join('')||'<div style="font-size:0.75rem;color:var(--text-muted);padding:2px 0;">no comments yet</div>';
-    });
+        list.innerHTML=data.comments.map(c=>{const d=c.can_delete?`<button style="background:none;border:none;color:var(--danger);cursor:pointer;font-size:0.7rem;padding:0 2px;" aria-label="Delete comment" onclick="deletePostComment(${c.id})">&times;</button>`:'';return `<div class="comment-item"><span class="comment-author">${escHtml(c.author)}</span><span class="comment-text">${escHtml(c.text)}</span>${d}</div>`;}).join('')||'<div style="font-size:0.75rem;color:var(--text-muted);padding:2px 0;">no comments yet</div>';
+    }).catch(()=>{list.textContent="Couldn't load the comments.";});
 }
 
 function submitPostComment(blurbId){
     const input=document.getElementById('post-comment-input');
     const text=input.value.trim();if(!text)return;
-    fetch(`/api/trips/${currentTripId}/blurbs/${blurbId}/comments/create/`,{method:'POST',headers:{'Content-Type':'application/json','X-CSRFToken':csrfToken},body:JSON.stringify({text})}).then(()=>{
+    roamlyFetch(`/api/trips/${currentTripId}/blurbs/${blurbId}/comments/create/`,{method:'POST',json:{text},errorMessage:"Couldn't post the comment"}).then(()=>{
         input.value='';loadPostComments(blurbId);
         if(timelineEventsMap[blurbId]){
             timelineEventsMap[blurbId].comment_count=(timelineEventsMap[blurbId].comment_count||0)+1;
             const card=document.getElementById(`post-card-${blurbId}`);
             if(card)card.outerHTML=renderPostCard(timelineEventsMap[blurbId]);
         }
-    });
+    }).catch(()=>{});   // the typed comment stays in the box
 }
 
 async function deletePostComment(commentId){
     if(!await roamlyConfirm('Delete comment?', {danger:true}))return;
-    fetch(`/api/trips/${currentTripId}/comments/${commentId}/delete/`,{method:'POST',headers:{'X-CSRFToken':csrfToken}}).then(()=>{if(currentPostId)loadPostComments(currentPostId);});
+    roamlyFetch(`/api/trips/${currentTripId}/comments/${commentId}/delete/`,{method:'POST',errorMessage:"Couldn't delete the comment"}).then(()=>{if(currentPostId)loadPostComments(currentPostId);}).catch(()=>{});
 }
 
 // ─── Panel side toggle ────────────────────────────────────────
@@ -1565,8 +1566,8 @@ function toggleMilestoneForm(){const f=document.getElementById('milestone-form')
 
 async function saveMilestone(){
     const title=document.getElementById('ms-title').value.trim();if(!title){await roamlyAlert('Title required');return;}
-    fetch(`/api/trips/${currentTripId}/milestones/create/`,{method:'POST',headers:{'Content-Type':'application/json','X-CSRFToken':csrfToken},body:JSON.stringify({title,emoji:document.getElementById('ms-emoji').value||'🏁',description:document.getElementById('ms-desc').value,date:document.getElementById('ms-date').value})})
-    .then(r=>r.json()).then(data=>{if(data.status==='ok'){toggleMilestoneForm();document.getElementById('ms-title').value='';document.getElementById('ms-desc').value='';timelinePage=1;loadTimeline(currentTripId,1);}});
+    roamlyFetch(`/api/trips/${currentTripId}/milestones/create/`,{method:'POST',json:{title,emoji:document.getElementById('ms-emoji').value||'🏁',description:document.getElementById('ms-desc').value,date:document.getElementById('ms-date').value},errorMessage:"Couldn't save the milestone"})
+    .then(data=>{if(data.status==='ok'){toggleMilestoneForm();document.getElementById('ms-title').value='';document.getElementById('ms-desc').value='';timelinePage=1;loadTimeline(currentTripId,1);}else roamlyAlert(data.error||"Couldn't save the milestone");}).catch(()=>{});
 }
 
 // ─── Blurb compose (modal) ────────────────────────────────────
@@ -1583,7 +1584,7 @@ function openCompose(){
             <button class="adv-fmt-btn" onclick="wrapSelection('**','**')"><strong>B</strong></button>
             <button class="adv-fmt-btn" onclick="wrapSelection('*','*')"><em>I</em></button>
             <button class="adv-fmt-btn" onclick="insertHeading()" style="font-size:0.7rem;">H1</button>
-            <button class="adv-fmt-btn" onclick="wrapSelection('\n\n---\n\n','')" style="letter-spacing:-.05em;">———</button>
+            <button class="adv-fmt-btn" aria-label="Divider" onclick="wrapSelection('\n\n---\n\n','')" style="letter-spacing:-.05em;">———</button>
         </div>
         <textarea class="adv-compose-modal-textarea" id="compose-text" placeholder="write something…"></textarea>
         <div class="adv-compose-row" style="border-top:1px solid var(--border);padding-top:0.5rem;margin-top:0.5rem;">
@@ -1595,11 +1596,11 @@ function openCompose(){
                 <svg width="13" height="17" viewBox="0 0 28 36" fill="none"><path d="M14 2C8.48 2 4 6.48 4 12c0 7.5 10 22 10 22s10-14.5 10-22c0-5.52-4.48-10-10-10z" fill="currentColor" opacity=".9"/><circle cx="14" cy="12" r="4" fill="white"/></svg>
             </button>
             <span class="adv-compose-loc" id="compose-location-display">${escHtml(locDisplay)}</span>
-            <button class="adv-compose-tool" id="compose-clear-loc" onclick="clearComposeLocation()" style="${composeLocation?'':'display:none'}">✕</button>
-            <button class="btn btn-primary" style="margin-left:auto;" onclick="submitBlurb()">publish</button>
+            <button class="adv-compose-tool" id="compose-clear-loc" aria-label="Clear location" onclick="clearComposeLocation()" style="${composeLocation?'':'display:none'}">✕</button>
+            <button class="btn btn-primary" style="margin-left:auto;" onclick="submitBlurb()">Publish</button>
         </div>
         <div class="adv-photo-preview" id="compose-photo-preview" style="margin-top:0.5rem;"></div>`;
-    const lbl=document.getElementById('post-modal-label');if(lbl)lbl.textContent='new post';
+    const lbl=document.getElementById('post-modal-label');if(lbl)lbl.textContent='New post';
     document.getElementById('post-modal-overlay').classList.add('active');
     const ta=document.getElementById('compose-text');
     if(draft)ta.value=draft;
@@ -1645,7 +1646,7 @@ function previewPhotos(input){
     const p=document.getElementById('compose-photo-preview');
     if(!p)return;
     p.innerHTML='';
-    Array.from(input.files).slice(0,5).forEach(f=>{const img=document.createElement('img');img.src=URL.createObjectURL(f);p.appendChild(img);});
+    Array.from(input.files).slice(0,5).forEach(f=>{const img=document.createElement('img');img.alt=f.name;img.src=URL.createObjectURL(f);p.appendChild(img);});
 }
 
 function submitBlurb(){
@@ -1655,13 +1656,13 @@ function submitBlurb(){
     if(composeLocation){formData.append('latitude',composeLocation.lat);formData.append('longitude',composeLocation.lng);formData.append('location_name',document.getElementById('compose-location-display').textContent);}
     const pi=document.getElementById('compose-photos');
     if(pi)Array.from(pi.files).slice(0,5).forEach(f=>formData.append('photos',f));
-    fetch(`/api/trips/${currentTripId}/blurbs/create/`,{method:'POST',headers:{'X-CSRFToken':csrfToken},body:formData}).then(r=>r.json()).then(data=>{
+    roamlyFetch(`/api/trips/${currentTripId}/blurbs/create/`,{method:'POST',body:formData,toast:false}).then(data=>{
         if(data.status==='ok'){
             closePost();
             clearComposeLocation();
             timelinePage=1;loadTimeline(currentTripId,1);
         }else roamlyAlert(data.error||'Error posting');
-    });
+    }).catch(e=>roamlyAlert("Couldn't post: "+e.message));
 }
 
 // ─── Members ──────────────────────────────────────────────────
@@ -1672,31 +1673,31 @@ function renderMembers(members){
     if(!members.length){list.innerHTML='<div style="font-size:0.8125rem;color:var(--text-muted);">no members yet</div>';return;}
     list.innerHTML=members.map(m=>{
         let av;if(m.avatar&&m.avatar.type==='image'&&m.avatar.url)av=`<img src="${m.avatar.url}" alt="">`;else if(m.avatar&&m.avatar.type==='initials')av=`<span style="background:${m.avatar.color};color:#fff;width:100%;height:100%;display:flex;align-items:center;justify-content:center;font-size:0.6875rem;font-weight:700;">${m.avatar.initials}</span>`;else av=m.username.charAt(0).toUpperCase();
-        const rb=currentIsCreator&&m.role!=='creator'?`<button class="member-remove-btn" onclick="removeMember(${m.user_id})">&times;</button>`:'';
+        const rb=currentIsCreator&&m.role!=='creator'?`<button class="member-remove-btn" aria-label="Remove member" onclick="removeMember(${m.user_id})">&times;</button>`:'';
         return `<div class="member-item"><div class="member-avatar">${av}</div><span class="member-name">${escHtml(m.username)}</span><span class="member-role">${m.pending ? 'invited' : m.role}</span>${rb}</div>`;
     }).join('');
 }
 
 function addMember(){const input=document.getElementById('add-member-input'),username=input.value.trim();if(!username)return;const e=document.getElementById('add-member-error');e.textContent='';fetch(`/api/trips/${currentTripId}/members/add/`,{method:'POST',headers:{'Content-Type':'application/json','X-CSRFToken':csrfToken},body:JSON.stringify({username})}).then(r=>r.json()).then(data=>{if(data.status==='ok'){input.value='';loadTripDetail(currentTripId);window.roamlyToast('Invitation sent — they join from their own account.',{type:'success'});}else e.textContent=data.error||'Error';}).catch(()=>{e.textContent='Could not send the invitation.';});}
-async function removeMember(userId){if(!await roamlyConfirm('Remove this member?', {danger:true}))return;fetch(`/api/trips/${currentTripId}/members/${userId}/remove/`,{method:'POST',headers:{'X-CSRFToken':csrfToken}}).then(()=>loadTripDetail(currentTripId));}
+async function removeMember(userId){if(!await roamlyConfirm('Remove this member?', {danger:true}))return;roamlyFetch(`/api/trips/${currentTripId}/members/${userId}/remove/`,{method:'POST',errorMessage:"Couldn't remove the member"}).then(()=>loadTripDetail(currentTripId)).catch(()=>{});}
 
-async function uploadAdventurePhotos(input){const files=Array.from(input.files).slice(0,10);if(!files.length)return;document.getElementById('adv-photos-grid').innerHTML='<span class="adv-no-photos">uploading...</span>';const fd=new FormData();fd.append('text','📷');files.forEach(f=>fd.append('photos',f));await fetch(`/api/trips/${currentTripId}/blurbs/create/`,{method:'POST',headers:{'X-CSRFToken':csrfToken},body:fd});input.value='';timelinePage=1;loadTimeline(currentTripId,1);}
+async function uploadAdventurePhotos(input){const files=Array.from(input.files).slice(0,10);if(!files.length)return;document.getElementById('adv-photos-grid').innerHTML='<span class="adv-no-photos">uploading...</span>';const fd=new FormData();fd.append('text','📷');files.forEach(f=>fd.append('photos',f));try{await roamlyFetch(`/api/trips/${currentTripId}/blurbs/create/`,{method:'POST',body:fd,errorMessage:"Couldn't upload the photos"});}catch(e){}input.value='';timelinePage=1;loadTimeline(currentTripId,1);}
 
 // ─── Sharing ──────────────────────────────────────────────────
 
 function renderSharingOptions(data){
     const cr=document.getElementById('creator-share-section'),ml=document.getElementById('member-share-link'),la=document.getElementById('share-link-area'),btn=document.getElementById('toggle-public-btn');
-    if(currentIsCreator){cr.style.display='';ml.style.display='none';if(data.is_public){btn.textContent='make private';btn.classList.remove('btn-outline');btn.classList.add('btn-primary');la.style.display='';document.getElementById('share-slug-input').value=data.public_slug||'';document.getElementById('share-pin-input').value=data.access_pin||'';}else{btn.textContent='make public';btn.classList.add('btn-outline');btn.classList.remove('btn-primary');la.style.display='none';}}
+    if(currentIsCreator){cr.style.display='';ml.style.display='none';if(data.is_public){btn.textContent='Make private';btn.classList.remove('btn-outline');btn.classList.add('btn-primary');la.style.display='';document.getElementById('share-slug-input').value=data.public_slug||'';RoamlyPin.fill(document.getElementById('share-pin-input'),data);}else{btn.textContent='Make public';btn.classList.add('btn-outline');btn.classList.remove('btn-primary');la.style.display='none';}}
     else{cr.style.display='none';if(data.is_public){ml.style.display='';document.getElementById('share-link-input').value=`${window.location.origin}/adventure/${data.public_slug}/`;}else ml.style.display='none';}
 }
 
-function togglePublic(){fetch(`/api/trips/${currentTripId}/toggle-public/`,{method:'POST',headers:{'X-CSRFToken':csrfToken}}).then(r=>r.json()).then(data=>{currentTripData=Object.assign(currentTripData||{},{is_public:data.is_public,public_slug:data.public_slug});renderSharingOptions(currentTripData);});}
+function togglePublic(){roamlyFetch(`/api/trips/${currentTripId}/toggle-public/`,{method:'POST',errorMessage:"Couldn't change sharing"}).then(data=>{currentTripData=Object.assign(currentTripData||{},{is_public:data.is_public,public_slug:data.public_slug});renderSharingOptions(currentTripData);}).catch(()=>{});}
 
 let slugSaveTimeout=null;
-function saveSlug(value){clearTimeout(slugSaveTimeout);const slug=value.trim();if(!slug||slug===(currentTripData&&currentTripData.public_slug))return;slugSaveTimeout=setTimeout(()=>{fetch(`/api/trips/${currentTripId}/update/`,{method:'POST',headers:{'Content-Type':'application/json','X-CSRFToken':csrfToken},body:JSON.stringify({public_slug:slug})}).then(r=>r.json()).then(data=>{if(data.error){roamlyAlert(data.error);document.getElementById('share-slug-input').value=currentTripData.public_slug||'';}else{currentTripData.public_slug=data.public_slug;flashShareSaved();}});},600);}
+function saveSlug(value){clearTimeout(slugSaveTimeout);const slug=value.trim();if(!slug||slug===(currentTripData&&currentTripData.public_slug))return;slugSaveTimeout=setTimeout(()=>{roamlyFetch(`/api/trips/${currentTripId}/update/`,{method:'POST',json:{public_slug:slug},toast:false}).then(data=>{currentTripData.public_slug=data.public_slug;flashShareSaved();}).catch(e=>{roamlyAlert(e.message);document.getElementById('share-slug-input').value=currentTripData.public_slug||'';});},600);}
 
 let pinSaveTimeout=null;
-function savePin(value){clearTimeout(pinSaveTimeout);const pin=value.trim();if(pin===(currentTripData&&currentTripData.access_pin))return;pinSaveTimeout=setTimeout(()=>{fetch(`/api/trips/${currentTripId}/update/`,{method:'POST',headers:{'Content-Type':'application/json','X-CSRFToken':csrfToken},body:JSON.stringify({access_pin:pin})}).then(r=>r.json()).then(()=>{if(currentTripData)currentTripData.access_pin=pin;flashShareSaved();});},600);}
+function savePin(value){clearTimeout(pinSaveTimeout);const pinIn=document.getElementById('share-pin-input');const pin=RoamlyPin.value(pinIn);if(pin===((currentTripData&&currentTripData.access_pin)||''))return;pinSaveTimeout=setTimeout(()=>{roamlyFetch(`/api/trips/${currentTripId}/update/`,{method:'POST',json:{access_pin:pin},errorMessage:"Couldn't save the PIN"}).then(()=>{if(currentTripData)currentTripData.access_pin=pin;RoamlyPin.saved(pinIn,pin);flashShareSaved();}).catch(()=>{});},600);}
 
 function flashShareSaved(){const msg=document.getElementById('share-saved-msg');if(!msg)return;msg.style.display='';setTimeout(()=>{msg.style.display='none';},1500);}
 function copyShareLink(){const slug=currentTripData&&currentTripData.public_slug;if(slug)navigator.clipboard.writeText(`${window.location.origin}/adventure/${slug}/`).then(()=>flashShareSaved()).catch(()=>{});}
@@ -1707,10 +1708,10 @@ function switchVisitsTab(tab,btn){btn.parentElement.querySelectorAll('button').f
 
 function loadVisits(){
     if(visitsLoaded)return;visitsLoaded=true;
-    fetch(`/api/trips/${currentTripId}/visits/`).then(r=>r.json()).then(data=>{
+    roamlyFetch(`/api/trips/${currentTripId}/visits/`,{errorMessage:"Couldn't load the visits"}).then(data=>{
         document.getElementById('visits-countries-body').innerHTML=data.countries.map(c=>`<tr><td>${escHtml(c.country)}</td><td>${c.city_count}</td><td>${formatDuration(c.time_spent)}</td></tr>`).join('')||'<tr><td colspan="3" style="color:var(--text-muted)">no data</td></tr>';
         document.getElementById('visits-cities-body').innerHTML=data.cities.map(c=>`<tr><td>${escHtml(c.city)}</td><td>${escHtml(c.country)}</td><td>${formatDuration(c.time_spent)}</td></tr>`).join('')||'<tr><td colspan="3" style="color:var(--text-muted)">no data</td></tr>';
-    });
+    }).catch(()=>{visitsLoaded=false;});
 }
 
 function formatDuration(s){if(!s)return'-';if(s<60)return`${s}s`;const d=Math.floor(s/86400),h=Math.floor((s%86400)/3600),m=Math.floor((s%3600)/60);if(d>0)return`${d}d ${h}h`;if(h>0)return`${h}h ${m}m`;return`${m}m`;}
@@ -1725,7 +1726,7 @@ function setMapStyle(btn){
 
 // ─── Delete & tabs ────────────────────────────────────────────
 
-async function deleteTripFromDetail(){if(!await roamlyConfirm('Delete this adventure? This cannot be undone.', {danger:true}))return;closeSettings();fetch(`/api/trips/${currentTripId}/delete/`,{method:'POST',headers:{'X-CSRFToken':csrfToken}}).then(()=>closeTrip());}
+async function deleteTripFromDetail(){if(!await roamlyConfirm('Delete this adventure? This cannot be undone.', {danger:true}))return;closeSettings();roamlyFetch(`/api/trips/${currentTripId}/delete/`,{method:'POST',errorMessage:"Couldn't delete the adventure"}).then(()=>closeTrip()).catch(()=>{});}
 
 function switchAdvTab(tab,btn){
     document.querySelectorAll('.adv-tab').forEach(b=>b.classList.remove('active'));btn.classList.add('active');
@@ -1734,7 +1735,7 @@ function switchAdvTab(tab,btn){
     if(tab==='details'&&!visitsLoaded)loadVisits();
 }
 
-function escHtml(str){if(!str)return'';return str.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');}
+// escHtml comes from base.js.
 
 // ─── Init ─────────────────────────────────────────────────────
 

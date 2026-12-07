@@ -6,7 +6,7 @@ mailto: link instead and never includes this. Uses shared CSS vars present in
 both base.html and landing.html, square-cornered to match the sharp UI.
 {% endcomment %}
 {% if CONTACT_EMAIL and EMAIL_ENABLED %}
-<div class="rly-contact-overlay" id="rlyContactOverlay" aria-hidden="true">
+<div class="rly-contact-overlay" id="rlyContactOverlay" data-rly-modal="" aria-hidden="true">
   <div class="rly-contact-modal" role="dialog" aria-modal="true" aria-labelledby="rlyContactTitle">
     <button type="button" class="rly-contact-close" onclick="closeContactForm()" aria-label="Close">&times;</button>
     <h2 class="rly-contact-title" id="rlyContactTitle">Contact</h2>
@@ -45,7 +45,7 @@ both base.html and landing.html, square-cornered to match the sharp UI.
   .rly-contact-status{flex:1;font-size:0.82rem;color:var(--text-muted);}
   .rly-contact-status.err{color:var(--flag,#e8763d);}
   .rly-contact-status.ok{color:var(--success,#7aa06a);}
-  .rly-contact-submit{background:var(--primary);border:1px solid var(--primary);color:#fff;font-family:var(--font-body);font-size:0.88rem;font-weight:600;padding:0.6rem 1.1rem;border-radius:var(--r-auto, 0);cursor:pointer;}
+  .rly-contact-submit{background:var(--primary);border:1px solid var(--primary);color:var(--on-primary);font-family:var(--font-body);font-size:0.88rem;font-weight:600;padding:0.6rem 1.1rem;border-radius:var(--r-auto, 0);cursor:pointer;}
   .rly-contact-submit:hover{background:var(--primary-hover);}
   .rly-contact-submit:disabled{opacity:0.6;cursor:default;}
 </style>

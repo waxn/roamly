@@ -1,6 +1,6 @@
 {% extends 'tracker/base.html' %}
 {% load static %}
-{% block title %}Health - Roamly{% endblock %}
+{% block title %}Health — Roamly{% endblock %}
 {# No map on this page — skip MapLibre (~1MB JS + 70KB CSS). #}
 {% block map_css %}{% endblock %}
 {% block map_js %}{% endblock %}
@@ -209,7 +209,7 @@ a.h-w-link:hover .h-w-title { text-decoration: underline; }
             <h1>Health</h1>
         </div>
         <div class="health-filters toolbar-actions">
-            <select id="h-range">
+            <select aria-label="Time range" id="h-range">
                 <option value="24">Last 24 hours</option>
                 <option value="72">Last 3 days</option>
                 <option value="168">Last week</option>
@@ -280,7 +280,7 @@ a.h-w-link:hover .h-w-title { text-decoration: underline; }
             <div class="card h-day-card" id="h-day-card" style="grid-column: 1 / -1;">
                 <div class="card-header" style="display:flex;align-items:baseline;justify-content:space-between;gap:1rem;">
                     <span id="h-day-title">&nbsp;</span>
-                    <button class="h-day-close" id="h-day-close">close</button>
+                    <button class="h-day-close" id="h-day-close">Close</button>
                 </div>
                 <div id="h-day-loading" class="h-empty-state">Loading&hellip;</div>
                 <div id="h-day-content" style="display:none;">
@@ -450,7 +450,7 @@ function cssVar(name, fallback) {
 }
 
 function errorHtml(msg, retryFn) {
-    return `<div class="h-empty-state" style="color:var(--danger);">${msg} <a href="#" onclick="${retryFn};return false;">Retry</a></div>`;
+    return `<div class="h-empty-state" style="color:var(--danger);">${msg} <button type="button" class="rly-linkbtn" onclick="${retryFn}">Retry</button></div>`;
 }
 
 // Mirrors stats.html's getFilterParams: an explicit start+end date pair wins
@@ -505,7 +505,7 @@ function renderSources(status) {
     el.innerHTML = `
         <div class="h-source">
             <input type="radio" name="h-source" value="" id="h-src-auto" ${preferred ? '' : 'checked'}>
-            <label class="h-source-name" for="h-src-auto">automatic (most complete each day)</label>
+            <label class="h-source-name" for="h-src-auto">Automatic (most complete each day)</label>
         </div>
     ` + rows.map(([name, count], i) => `
         <div class="h-source">
@@ -1136,10 +1136,7 @@ async function removeWorkout(id) {
 let dayData = null;
 let dayToken = 0;          // discards a slow response for a day since replaced
 
-function escapeHtml(s) {
-    return String(s == null ? '' : s).replace(/[&<>"']/g, c => (
-        { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-}
+function escapeHtml(s) { return window.escHtml(s); }
 
 function openDay(day) {
     const card = document.getElementById('h-day-card');

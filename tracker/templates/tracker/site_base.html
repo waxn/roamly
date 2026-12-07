@@ -80,7 +80,7 @@
                         <li><a href="{% url 'tracker:terms' %}">Terms</a></li>
                         <li><a href="{% url 'tracker:notices' %}">Licenses and credits</a></li>
                         {% if CONTACT_EMAIL %}
-                        <li>{% if EMAIL_ENABLED %}<a href="#" onclick="openContactForm();return false;">Contact</a>{% else %}<a href="mailto:{{ CONTACT_EMAIL }}">Contact</a>{% endif %}</li>
+                        <li>{% if EMAIL_ENABLED %}<button type="button" onclick="openContactForm()">Contact</button>{% else %}<a href="mailto:{{ CONTACT_EMAIL }}">Contact</a>{% endif %}</li>
                         {% endif %}
                     </ul>
                 </div>

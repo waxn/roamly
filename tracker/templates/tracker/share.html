@@ -27,7 +27,7 @@
             --bg: #14160f; --bg-card: #1b1e15; --bg-elevated: #23271c; --bg-input: #1e2118;
             --border: #30352a; --border-strong: #474d3b; --border-bright: rgba(232,118,61,0.55);
             --text: #e9e5d8; --text-muted: #a9a794; --text-dim: #706e5d;
-            --primary: #e8763d; --primary-soft: rgba(232,118,61,0.13); --primary-hover: #f2884e;
+            --primary: #e8763d; --on-primary: #14160f; --primary-soft: rgba(232,118,61,0.13); --primary-hover: #f2884e;
             --danger: #d4553f; --moss: #7fa650; --ochre: #d9a441; --blue: #4a8fd9;
             --font-display: 'Fraunces', Georgia, serif;
             --font-body: 'IBM Plex Sans', system-ui, -apple-system, sans-serif;
@@ -53,8 +53,8 @@
                transition: background .15s, color .15s, border-color .15s, transform .06s; }
         .btn:hover { border-color: var(--primary); color: var(--primary); }
         .btn:active { transform: translateY(1px); }
-        .btn.primary { background: var(--primary); border-color: var(--primary); color: #fff; }
-        .btn.primary:hover { background: var(--primary-hover); color: #fff; }
+        .btn.primary { background: var(--primary); border-color: var(--primary); color: var(--on-primary); }
+        .btn.primary:hover { background: var(--primary-hover); color: var(--on-primary); }
         .btn-col { display: flex; flex-direction: column; gap: 0.6rem; }
         .pin-row { display: flex; gap: 0.6rem; justify-content: center; margin-bottom: 1.1rem; }
         .pin-row input { width: 58px; height: 68px; text-align: center; font-size: 1.8rem; font-weight: 600;
@@ -82,7 +82,7 @@
         .fab:hover { border-color: var(--primary); color: var(--primary); }
         .fab svg { width: 22px; height: 22px; }
         .hist-btn { position: absolute; z-index: 5; left: 12px; bottom: calc(var(--sab) + 16px); min-height: 48px; padding: 0 1.2rem;
-                    border-radius: var(--r-auto, 0); border: 1px solid var(--primary); background: var(--primary); color: #fff;
+                    border-radius: var(--r-auto, 0); border: 1px solid var(--primary); background: var(--primary); color: var(--on-primary);
                     font-family: var(--font-body); font-weight: 600; font-size: 0.9rem; cursor: pointer; display: flex; align-items: center; gap: 0.5rem; }
         .hist-btn:hover { background: var(--primary-hover); }
         .hist-btn.on { background: var(--bg-card); color: var(--text); border-color: var(--border-strong); }
@@ -134,7 +134,7 @@
         <h1>Sign in to view</h1>
         <p>{% if label %}“{{ label }}” is{% else %}This shared location is{% endif %} only open to people with a Roamly account.</p>
         <div class="btn-col">
-            <a class="btn primary" href="{{ login_url }}">Sign in</a>
+            <a class="btn primary" href="{{ login_url }}">Log in</a>
             <a class="btn" href="{{ signup_url }}">Create an account</a>
         </div>
     </div></div>

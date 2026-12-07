@@ -22,7 +22,7 @@
             --bg: #14160f; --bg-card: #1b1e15; --bg-elevated: #23271c; --bg-input: #1e2118;
             --border: #30352a; --border-strong: #474d3b; --border-bright: rgba(232,118,61,0.55);
             --text: #e9e5d8; --text-muted: #a9a794; --text-dim: #706e5d;
-            --primary: #e8763d; --primary-soft: rgba(232,118,61,0.13); --primary-hover: #f2884e;
+            --primary: #e8763d; --on-primary: #14160f; --primary-soft: rgba(232,118,61,0.13); --primary-hover: #f2884e;
             --accent: #d0694a; --danger: #d4553f;
             --font-display: 'Fraunces', Georgia, serif;
             --font-body: 'IBM Plex Sans', system-ui, -apple-system, sans-serif;
@@ -189,7 +189,7 @@
             margin-top: 0.5rem;
             padding: 0.8rem;
             background: var(--primary);
-            color: #fff;
+            color: var(--on-primary);
             border: none;
             border-radius: var(--r-auto, 0);
             font-family: var(--font-body);
@@ -350,7 +350,7 @@
         <div class="divider"><span class="divider-text">or</span></div>
 
         <div class="card-footer">
-            already have an account? <a href="{% url 'tracker:login' %}{% if request.GET.next %}?next={{ request.GET.next|urlencode }}{% endif %}">sign in</a>
+            already have an account? <a href="{% url 'tracker:login' %}{% if request.GET.next %}?next={{ request.GET.next|urlencode }}{% endif %}">log in</a>
         </div>
     </div>
 

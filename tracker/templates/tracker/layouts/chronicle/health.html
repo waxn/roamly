@@ -1,6 +1,6 @@
 {% extends "tracker/base.html" %}
 {% load static %}
-{% block title %}Health - Roamly{% endblock %}
+{% block title %}Health — Roamly{% endblock %}
 {# No map on this page: skip MapLibre (~1MB JS + 70KB CSS). #}
 {% block map_css %}{% endblock %}
 {% block map_js %}{% endblock %}
@@ -408,10 +408,7 @@ html[data-layout="chronicle"][data-motion="calm"] .lx-ch-h * { transition: none 
         const WO_PAGE = 50;
 
         // ── Helpers ───────────────────────────────────────────────────
-        function esc(s) {
-            return String(s == null ? '' : s).replace(/[&<>"']/g, c => (
-                { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-        }
+        function esc(s) { return window.escHtml(s); }
         function toast(msg, type) { if (window.roamlyToast) window.roamlyToast(msg, type ? { type: type } : undefined); }
         function reduced() {
             try {
@@ -1246,9 +1243,7 @@ html[data-layout="chronicle"][data-motion="calm"] .lx-ch-h * { transition: none 
                 });
         }
         async function removeWorkout(id) {
-            const ok = window.roamlyConfirm
-                ? await window.roamlyConfirm('Remove this workout from Roamly? It stays in Health Connect on your phone, and you can import it again.', { danger: true, confirmText: 'Remove' })
-                : window.confirm('Remove this workout from Roamly?');
+            const ok = await roamlyConfirm('Remove this workout from Roamly? It stays in Health Connect on your phone, and you can import it again.', { danger: true, confirmText: 'Remove' });
             if (!ok) return;
             fetch('/api/health/workouts/' + encodeURIComponent(id) + '/delete/', { method: 'POST', headers: { 'X-CSRFToken': csrfToken } })
                 .then(r => { if (!r.ok) throw new Error('delete'); return r.json(); })

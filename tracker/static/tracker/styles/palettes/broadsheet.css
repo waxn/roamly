@@ -15,6 +15,7 @@ html[data-palette="broadsheet"] {
     --primary: #e0352c;
     --primary-hover: #f0463c;
     --primary-soft: rgba(224, 53, 44, 0.12);
+    --on-primary: #000000;   /* white on this red is 4.45:1, black 4.7:1 */
     --accent: #e0352c;
     --moss: #8fae86;
     --map-blue: #8fa9bf;
@@ -48,5 +49,7 @@ html[data-palette="broadsheet"] {
         --link: #161513;
         --link-hover: #000;
         --surface-0: #e8e3d5;
+        --on-primary: #ffffff;
+        --primary-hover: #a81f18;
     }
 }

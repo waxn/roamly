@@ -1,6 +1,6 @@
 {% extends "tracker/base.html" %}
 {% load static %}
-{% block title %}Ask - Roamly{% endblock %}
+{% block title %}Ask — Roamly{% endblock %}
 
 {% block extra_css %}
 body:has(.ask-app) { overflow: hidden; }
@@ -142,7 +142,7 @@ body:has(.ask-app) { overflow: hidden; }
     border-radius: var(--radius-sm); padding: 0.3rem 0.85rem; font: inherit; font-size: 0.84rem;
 }
 .ask-prop-btn:hover { border-color: var(--border-bright); }
-.ask-prop-btn.ok { background: var(--primary); border-color: var(--primary); color: #fff; }
+.ask-prop-btn.ok { background: var(--primary); border-color: var(--primary); color: var(--on-primary); }
 .ask-prop-btn.ok:hover { background: var(--primary-hover); }
 .ask-prop-btn:disabled { opacity: 0.5; cursor: default; }
 .ask-card {
@@ -199,7 +199,7 @@ body:has(.ask-app) { overflow: hidden; }
 }
 .ask-send {
     flex-shrink: 0; width: 38px; height: 38px; border-radius: 50%; border: 0; cursor: pointer;
-    background: var(--primary); color: #fff; display: flex; align-items: center; justify-content: center;
+    background: var(--primary); color: var(--on-primary); display: flex; align-items: center; justify-content: center;
 }
 .ask-send:disabled { opacity: 0.4; cursor: default; }
 .ask-send.stop { background: var(--text); color: var(--bg); }
@@ -608,10 +608,7 @@ let activeCard = -1;
 // ── Formatting ───────────────────────────────────────────────────────────
 // Escape first, then a small markdown subset. Only "/"-prefixed links survive,
 // so model output can never inject markup or an external / javascript: URL.
-function esc(s) {
-    return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
-}
+function esc(s) { return window.escHtml(s); }
 function inline(s) {
     return s
         .replace(/`([^`]+)`/g, '<code>$1</code>')
@@ -680,9 +677,10 @@ function format(text) {
     return out.join('');
 }
 
-function post(url, body) {
-    return fetch(url, { method: 'POST', headers: { 'X-CSRFToken': CSRF, 'Content-Type': 'application/json' },
-        body: JSON.stringify(body) }).then(r => r.json());
+// Rejects on a refused or failed request; toasts errorMessage + the server's
+// reason when one is given (otherwise the caller reports it).
+function post(url, body, errorMessage) {
+    return roamlyFetch(url, { method: 'POST', json: body, toast: !!errorMessage, errorMessage });
 }
 
 // ── Sidebar ──────────────────────────────────────────────────────────────
@@ -753,9 +751,9 @@ function upsertChat(row) {
     if (row.id === chatId) $('ask-topbar-title').textContent = row.title;
 }
 function togglePin(c) {
-    post(`/api/ask/chats/${c.id}/pin/`, { pinned: !c.pinned }).then(d => {
+    post(`/api/ask/chats/${c.id}/pin/`, { pinned: !c.pinned }, "Couldn't pin the chat").then(d => {
         if (d.status === 'ok') { c.pinned = d.pinned; upsertChat(c); }
-    });
+    }).catch(() => {});
 }
 function startRename(row, c) {
     const box = row.querySelector('.ask-chat-title');
@@ -772,10 +770,9 @@ function startRename(row, c) {
         if (done) return; done = true;
         const title = input.value.trim();
         if (!save || !title || title === c.title) { renderChats(); return; }
-        post(`/api/ask/chats/${c.id}/rename/`, { title }).then(d => {
+        post(`/api/ask/chats/${c.id}/rename/`, { title }, "Couldn't rename the chat").then(d => {
             if (d.title) { c.title = d.title; if (c.id === chatId) $('ask-topbar-title').textContent = d.title; }
-            renderChats();
-        });
+        }).catch(() => {}).finally(renderChats);
     };
     input.addEventListener('keydown', e => { if (e.key === 'Enter') finish(true); if (e.key === 'Escape') finish(false); });
     input.addEventListener('blur', () => finish(true));
@@ -784,7 +781,7 @@ async function deleteChat(c) {
     const ok = await roamlyConfirm(`Delete “${c.title}”? This removes the conversation only — none of your history.`,
         { title: 'Delete chat', danger: true, confirmText: 'Delete' });
     if (!ok) return;
-    await post(`/api/ask/chats/${c.id}/delete/`, {});
+    try { await post(`/api/ask/chats/${c.id}/delete/`, {}, "Couldn't delete the chat"); } catch (e) { return; }
     chats = chats.filter(x => x.id !== c.id);
     if (c.id === chatId) newChat(); else renderChats();
 }

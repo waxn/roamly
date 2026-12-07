@@ -38,6 +38,7 @@
             --primary: #e8763d;        /* trail-blaze orange */
             --primary-soft: rgba(232, 118, 61, 0.13);
             --primary-hover: #f2884e;
+            --on-primary: #14160f;     /* ink on the orange: white was 2.96:1, this is 6.2:1 */
             --accent: #d0694a;         /* rust — secondary pop (was coral) */
             --moss: #7f9b6d;
             --map-blue: #7ba3b8;
@@ -94,7 +95,8 @@
             --text-dim: #8f8b78;
             --primary: #c85f2a;
             --primary-soft: rgba(200, 95, 42, 0.1);
-            --primary-hover: #b3521f;
+            --primary-hover: #d6703a;  /* lighter on hover, so the dark ink keeps >= 4.5:1 */
+            --on-primary: #0b0c08;
             --accent: #b8532f;
             --moss: #5f7a4f;
             --map-blue: #4f7d94;
@@ -129,6 +131,11 @@
         /* Element specificity, so any link that sets its own colour (.btn,
            nav, chips) keeps it; the hover only touches unclassed links. */
         a { color: var(--link); text-underline-offset: 2px; text-decoration-color: color-mix(in srgb, var(--link) 45%, transparent); }
+        /* An action that reads as an inline link ("Retry"): a real <button>, so it is
+           announced as one and works with Space, instead of <a href="#">. */
+        .rly-linkbtn { background: none; border: 0; padding: 0; margin: 0; font: inherit; cursor: pointer;
+                       color: var(--link); text-decoration: underline; text-underline-offset: 2px;
+                       text-decoration-color: color-mix(in srgb, var(--link) 45%, transparent); }
         a:not([class]):hover { color: var(--link-hover); text-decoration-color: currentColor; }
 
         body {
@@ -664,9 +671,9 @@
         }
         .pill-tabs .tab-btn.active {
             background: var(--primary);
-            color: #fff;
+            color: var(--on-primary);
         }
-        [data-theme="light"] .pill-tabs .tab-btn.active { color: #fff; }
+        [data-theme="light"] .pill-tabs .tab-btn.active { color: var(--on-primary); }
         /* Anchor variant, for a pill-tab group that navigates between pages
            (see _health_tabs.html) rather than switching client-side panels. */
         .pill-tabs a.tab-btn {
@@ -725,7 +732,7 @@
         .btn:active { transform: translateY(1px); }
         .btn-primary {
             background: var(--primary);
-            color: #fff;
+            color: var(--on-primary);
         }
         .btn-primary:hover { background: var(--primary-hover); }
         .btn-danger {
@@ -1171,7 +1178,7 @@
         }
         .rly-cal-day:hover { background: var(--primary-soft); }
         .rly-cal-day.today { box-shadow: inset 0 0 0 1.5px var(--border-bright); }
-        .rly-cal-day.selected { background: var(--primary); color: #fff; font-weight: 700; }
+        .rly-cal-day.selected { background: var(--primary); color: var(--on-primary); font-weight: 700; }
         .rly-cal-day.disabled { opacity: 0.28; cursor: not-allowed; }
         .rly-cal-day.disabled:hover { background: none; }
         .rly-cal-foot { display: flex; gap: 6px; margin-top: 10px; }
@@ -1190,7 +1197,7 @@
             font-size: 0.8rem; font-weight: 700; font-family: var(--font-body);
         }
         .rly-cal-month:hover { background: var(--primary-soft); }
-        .rly-cal-month.selected { background: var(--primary); color: #fff; }
+        .rly-cal-month.selected { background: var(--primary); color: var(--on-primary); }
         .rly-cal-month.current { box-shadow: inset 0 0 0 1.5px var(--border-bright); }
         .rly-cal-month.disabled { opacity: 0.28; cursor: not-allowed; }
         .rly-cal-month.disabled:hover { background: var(--bg-input); }
@@ -1226,12 +1233,12 @@
         .rly-dialog-btn:hover { border-color: var(--text-dim); }
         .rly-dialog-btn:focus-visible { outline: 2px solid var(--border-bright); outline-offset: 1px; }
         .rly-dialog-btn-secondary { background: transparent; }
-        .rly-dialog-btn-primary { background: var(--primary); border-color: var(--primary); color: #fff; }
+        .rly-dialog-btn-primary { background: var(--primary); border-color: var(--primary); color: var(--on-primary); }
         .rly-dialog-btn-primary:hover { background: var(--primary-hover); border-color: var(--primary-hover); }
         /* Skip link: off-screen until focused. */
         .rly-skip-link {
             position: absolute; left: -9999px; top: 0; z-index: 10000;
-            padding: 0.6rem 1rem; background: var(--primary); color: #fff;
+            padding: 0.6rem 1rem; background: var(--primary); color: var(--on-primary);
             font-weight: 700; text-decoration: none;
         }
         .rly-skip-link:focus { left: 0; }
@@ -1240,6 +1247,17 @@
         /* One global focus ring. :focus-visible was defined in five scattered
            places, so most controls in the app showed no keyboard focus at all. */
         :where(a, button, input, select, textarea, [tabindex]):focus-visible {
+            outline: 2px solid var(--primary);
+            outline-offset: 2px;
+        }
+        /* The ring above has zero specificity, so any component rule with
+           outline: none (44 of them) silently removed it again. This one outranks
+           plain class rules for controls that have no other focus cue. Text fields
+           keep their own :focus styling (border, glow, caret), and a component that
+           styles its own :focus-visible (higher specificity) still wins. */
+        html body :where(a[href], button, select, summary, [role="button"], [tabindex]:not([tabindex="-1"]),
+                 input:is([type="checkbox"], [type="radio"], [type="range"], [type="button"],
+                          [type="submit"], [type="reset"], [type="color"], [type="file"])):focus-visible {
             outline: 2px solid var(--primary);
             outline-offset: 2px;
         }

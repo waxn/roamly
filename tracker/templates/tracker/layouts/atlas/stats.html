@@ -6,7 +6,7 @@ snapshot recompute via base.html's #snapshot-bar), same ?start=&end= deep link,
 same range semantics. Everything lives in one IIFE so nothing here can clash
 with a global from base.html or the shell.
 {% endcomment %}
-{% block title %}Stats - Roamly{% endblock %}
+{% block title %}Stats — Roamly{% endblock %}
 {# No map on this page — skip MapLibre (~1MB JS + 70KB CSS). #}
 {% block map_css %}{% endblock %}
 {% block map_js %}{% endblock %}
@@ -923,7 +923,7 @@ function groupDays(days, distancesKm, range) {
             if (++cm > 12) { cm = 1; cy++; }
         }
     } else if (mode === '3day') {
-        const nowBucket = Math.floor(Math.floor(now.getTime() / 86400000) / 3);
+        const nowBucket = Math.floor(Math.floor(Date.UTC(+todayStr.slice(0, 4), +todayStr.slice(5, 7) - 1, +todayStr.slice(8, 10)) / 86400000) / 3);   // local today, not UTC now
         let firstBucket;
         if (rangeStartDate) {
             const [ry, rm, rd] = rangeStartDate.split('-').map(Number);

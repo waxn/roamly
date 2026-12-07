@@ -1,5 +1,5 @@
 {% extends "tracker/base.html" %}
-{% block title %}Timeline · Roamly{% endblock %}
+{% block title %}Timeline — Roamly{% endblock %}
 {% block robots_meta %}noindex, nofollow{% endblock %}
 {% comment %} Chronicle's home: a scrollable day feed (left) with the selected day's
    map (right; a full-screen sheet behind a "Map" button on phones).
@@ -499,10 +499,9 @@ html[data-layout="chronicle"] .lx-ch-tm-grip[hidden] { display: none; }
             if (!d) return '';
             try { return d.toLocaleDateString(undefined, opts); } catch (e) { return iso; }
         }
-        function esc(s) {
-            return String(s == null ? '' : s).replace(/[&<>"']/g, c => (
-                { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-        }
+        // This page's script runs in the content block, before base.js defines
+        // window.escHtml, so it keeps its own (same) escaper.
+        function esc(s) { return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
         function reduced() {
             try {
                 if (window.RoamlyStyle && typeof window.RoamlyStyle.reducedMotion === 'function') return !!window.RoamlyStyle.reducedMotion();

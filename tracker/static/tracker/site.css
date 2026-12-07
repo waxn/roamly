@@ -48,7 +48,7 @@
   /* aliases the shared contact dialog (_contact.html) was written against */
   --bg-card:var(--surface);--bg-input:var(--bg-2);--border:var(--line);
   --font-body:var(--f-body);--font-display:var(--f-display);--primary:var(--orange);
-  --primary-hover:var(--orange-text);--success:var(--moss);--text-muted:var(--muted);--text-dim:var(--dim);
+  --primary-hover:color-mix(in srgb,var(--orange) 85%,#fff);--on-primary:#121510;--success:var(--moss);--text-muted:var(--muted);--text-dim:var(--dim);
   --gutter:clamp(1.1rem,4vw,2.5rem);
   --rail:64px;
   --wrap:1200px;
@@ -363,8 +363,9 @@ footer.site .wrap{display:flex;flex-wrap:wrap;gap:1.6rem 3rem;justify-content:sp
 .foot-cols{display:flex;flex-wrap:wrap;gap:2rem 3.5rem}
 .foot-cols h2{font:600 .66rem/1 var(--f-mono);letter-spacing:.14em;text-transform:uppercase;color:var(--dim);margin-bottom:.8rem}
 .foot-cols ul{list-style:none;padding:0;display:grid;gap:.1rem}
-.foot-cols a{display:inline-block;padding:.4rem 0;font-size:.92rem;color:var(--muted);text-decoration:none}
-.foot-cols a:hover{color:var(--text)}
+.foot-cols a,.foot-cols button{display:inline-block;padding:.4rem 0;font-size:.92rem;color:var(--muted);text-decoration:none}
+.foot-cols button{background:none;border:0;font-family:inherit;cursor:pointer}
+.foot-cols a:hover,.foot-cols button:hover{color:var(--text)}
 
 /* ── motion & contrast preferences ─────────────────────── */
 @media (prefers-reduced-motion:reduce){

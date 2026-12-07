@@ -1,5 +1,5 @@
 {% extends "tracker/base.html" %}
-{% block title %}Adventures - Roamly{% endblock %}
+{% block title %}Adventures — Roamly{% endblock %}
 {% comment %}
 Chronicle's Adventures page: your journeys as a dated logbook, newest first.
 Same data and endpoints as the classic page (tracker/templates/tracker/adventures.html):
@@ -282,6 +282,7 @@ html[data-layout="chronicle"] .lx-ch-adv-pinwrap { display: flex; align-items: c
 html[data-layout="chronicle"] .lx-ch-adv-pinwrap .lx-ch-adv-pin { flex: 1; min-width: 0; }
 html[data-layout="chronicle"] .lx-ch-adv-pinwrap.is-focus .lx-ch-adv-pin { background: var(--primary-soft); }
 html[data-layout="chronicle"] .lx-ch-adv-placeform { margin: 8px 0; padding: 12px; border: 1px solid var(--primary); border-radius: var(--r-2, 0px); }
+html[data-layout="chronicle"] :is(#visits-countries-pane, #visits-cities-pane) { overflow-x: auto; }
 html[data-layout="chronicle"] .lx-ch-adv-tbl { width: 100%; border-collapse: collapse; font-size: 13px; }
 html[data-layout="chronicle"] .lx-ch-adv-tbl th { padding: 4px 0; text-align: left; font-weight: 500; color: var(--text-muted); border-bottom: 1px solid var(--border); }
 html[data-layout="chronicle"] .lx-ch-adv-tbl td { padding: 6px 0; border-bottom: 1px solid var(--border); }
@@ -748,11 +749,11 @@ html[data-layout="chronicle"] .lx-ch-adv-photopreview img { width: 44px; height:
 
     // ── Helpers ─────────────────────────────────────────────────────
     const $ = (id) => document.getElementById(id);
-    const esc = (v) => String(v == null ? '' : v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    const esc = window.escHtml;
     const num = (n) => Number(n || 0).toLocaleString();
     const reduced = () => { try { return !!(window.RoamlyStyle && window.RoamlyStyle.reducedMotion && window.RoamlyStyle.reducedMotion()); } catch (e) { return false; } };
-    const ask = (msg) => (window.roamlyConfirm ? window.roamlyConfirm(msg, { danger: true }) : Promise.resolve(window.confirm(msg)));
-    const say = (msg) => (window.roamlyAlert ? window.roamlyAlert(msg) : Promise.resolve(window.alert(msg)));
+    const ask = (msg) => roamlyConfirm(msg, { danger: true });
+    const say = (msg) => roamlyAlert(msg);
     const toast = (msg, type) => { try { if (window.roamlyToast) window.roamlyToast(msg, { type: type || 'success' }); } catch (e) { /* toasts are optional */ } };
     function api(url, opts) {
         opts = Object.assign({ toast: false }, opts || {});
@@ -2017,7 +2018,7 @@ html[data-layout="chronicle"] .lx-ch-adv-photopreview img { width: 44px; height:
         $('settings-share-note').hidden = currentIsCreator;
         if (currentIsCreator) {
             ss.hidden = false;
-            if (data.is_public) { btn.textContent = 'Make private'; btn.classList.add('lx-ch-btn--primary'); la.hidden = false; $('settings-slug-input').value = data.public_slug || ''; $('settings-pin-input').value = data.access_pin || ''; }
+            if (data.is_public) { btn.textContent = 'Make private'; btn.classList.add('lx-ch-btn--primary'); la.hidden = false; $('settings-slug-input').value = data.public_slug || ''; RoamlyPin.fill($('settings-pin-input'), data); }
             else { btn.textContent = 'Make public'; btn.classList.remove('lx-ch-btn--primary'); la.hidden = true; }
         } else { ss.hidden = true; la.hidden = true; }
     }
@@ -2038,7 +2039,7 @@ html[data-layout="chronicle"] .lx-ch-adv-photopreview img { width: 44px; height:
         if (currentIsCreator && !$('settings-share-section').hidden && !$('settings-link-area').hidden) {
             const slug = $('settings-slug-input').value.trim();
             if (slug) body.public_slug = slug;
-            body.access_pin = $('settings-pin-input').value.trim();
+            body.access_pin = RoamlyPin.value($('settings-pin-input'));
         }
         btn.disabled = true;
         try {
@@ -2338,7 +2339,7 @@ html[data-layout="chronicle"] .lx-ch-adv-photopreview img { width: 44px; height:
         const cr = $('creator-share-section'), ml = $('member-share-link'), la = $('share-link-area'), btn = $('toggle-public-btn');
         if (currentIsCreator) {
             cr.hidden = false; ml.hidden = true;
-            if (data.is_public) { btn.textContent = 'Make private'; btn.classList.add('lx-ch-btn--primary'); la.hidden = false; if (document.activeElement !== $('share-slug-input')) $('share-slug-input').value = data.public_slug || ''; if (document.activeElement !== $('share-pin-input')) $('share-pin-input').value = data.access_pin || ''; }
+            if (data.is_public) { btn.textContent = 'Make private'; btn.classList.add('lx-ch-btn--primary'); la.hidden = false; if (document.activeElement !== $('share-slug-input')) $('share-slug-input').value = data.public_slug || ''; if (document.activeElement !== $('share-pin-input')) RoamlyPin.fill($('share-pin-input'), data); }
             else { btn.textContent = 'Make public'; btn.classList.remove('lx-ch-btn--primary'); la.hidden = true; }
         } else {
             cr.hidden = true; la.hidden = true;
@@ -2368,10 +2369,10 @@ html[data-layout="chronicle"] .lx-ch-adv-photopreview img { width: 44px; height:
     }
     function savePin(value) {
         clearTimeout(pinTimer);
-        const pin = value.trim();
+        const pinIn = $('share-pin-input'), pin = RoamlyPin.value(pinIn);
         if (pin === ((currentTripData && currentTripData.access_pin) || '')) return;
         pinTimer = setTimeout(async () => {
-            try { await post('/api/trips/' + currentTripId + '/update/', { access_pin: pin }); if (currentTripData) currentTripData.access_pin = pin; flashSaved(); }
+            try { await post('/api/trips/' + currentTripId + '/update/', { access_pin: pin }); if (currentTripData) currentTripData.access_pin = pin; RoamlyPin.saved(pinIn, pin); flashSaved(); }
             catch (e) { await say((e && e.message) || 'Could not save the pin.'); }
         }, 600);
     }

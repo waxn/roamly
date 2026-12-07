@@ -1,5 +1,5 @@
 {% extends "tracker/base.html" %}
-{% block title %}Diagnostics - Roamly{% endblock %}
+{% block title %}Diagnostics — Roamly{% endblock %}
 
 {% block content %}
 <div class="container">
@@ -17,13 +17,13 @@
                 <h1>Diagnostics</h1>
             </div>
             <div class="toolbar-actions">
-                <select id="diag-device" class="form-control" style="width:auto;">
+                <select aria-label="Device" id="diag-device" class="form-control" style="width:auto;">
                     <option value="">All devices</option>
                     {% for device in devices %}
                     <option value="{{ device.device_id }}">{{ device.name|default:device.device_id }}</option>
                     {% endfor %}
                 </select>
-                <select id="diag-range" class="form-control" style="width:auto;">
+                <select aria-label="Time range" id="diag-range" class="form-control" style="width:auto;">
                     <option value="6">Last 6h</option>
                     <option value="24" selected>Last 24h</option>
                     <option value="72">Last 3 days</option>
@@ -54,7 +54,7 @@
                 <h1>Quality review</h1>
             </div>
             <div class="toolbar-actions" style="flex-wrap:wrap;">
-                <select id="review-range" class="form-control" style="width:auto;" onchange="onReviewRangeChange()">
+                <select aria-label="Time range" id="review-range" class="form-control" style="width:auto;" onchange="onReviewRangeChange()">
                     <option value="24">Last 24h</option>
                     <option value="72">Last 3 days</option>
                     <option value="168">Last week</option>
@@ -323,7 +323,7 @@ function fmtDur(s) {
 }
 function fmtNum(v) { return (v === null || v === undefined) ? '—' : v; }
 function fmtTime(iso) { return iso ? new Date(iso).toLocaleString() : '—'; }
-function esc(s) { return (s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;'); }
+function esc(s) { return window.escHtml(s); }
 
 // ── shared state + floating hover readout ─────────────────────────────────────
 let diagData = null;
@@ -406,7 +406,7 @@ async function runDiag() {
     const box = document.getElementById('diag-results');
     box.innerHTML = `<div class="card" style="text-align:center;color:var(--text-muted);padding:2rem;"><span class="spinner"></span> Analyzing…</div>`;
     fetch('/api/diagnostics/location/?' + params.toString())
-        .then(r => r.json())
+        .then(r => { if (!r.ok) throw new Error(r.status); return r.json(); })
         .then(render)
         .catch(() => { box.innerHTML = `<div class="card" style="text-align:center;color:var(--danger);padding:2rem;">Failed to load diagnostics.</div>`; });
 }
@@ -584,7 +584,7 @@ function openDetail(i) {
     const dev = diagData.device_id && diagData.device_id !== 'all' ? diagData.device_id : '';
     if (dev) params.set('device_id', dev);
     fetch('/api/diagnostics/detail/?' + params.toString())
-        .then(r => r.json()).then(renderDetail)
+        .then(r => { if (!r.ok) throw new Error(r.status); return r.json(); }).then(renderDetail)
         .catch(() => { detail.innerHTML = `<div class="card diag-card" style="margin-bottom:1rem;color:var(--danger);">Failed to load detail.</div>`; });
 }
 function closeDetail() { const d = document.getElementById('diag-detail'); if (d) d.innerHTML = ''; hideTip(); }
@@ -767,11 +767,7 @@ async function runScan() {
     btn.disabled = true;
     btn.textContent = 'Scanning…';
     status.textContent = range === 'all' ? 'Running scan over all your points…' : 'Running scan…';
-    fetch('/api/diagnostics/flag-scan/?' + params.toString(), {
-        method: 'POST',
-        headers: { 'X-CSRFToken': CSRF }
-    })
-    .then(r => r.json())
+    roamlyFetch('/api/diagnostics/flag-scan/?' + params.toString(), {method: 'POST', toast: false})
     .then(d => {
         btn.disabled = false;
         btn.textContent = 'Scan for issues';
@@ -779,10 +775,10 @@ async function runScan() {
         // Load the most recent day that has flagged points, or today
         loadReview(null, reviewGroup);
     })
-    .catch(() => {
+    .catch(e => {
         btn.disabled = false;
         btn.textContent = 'Scan for issues';
-        status.textContent = 'Scan failed.';
+        status.textContent = 'Scan failed: ' + (e && e.message ? e.message : 'unknown error') + '.';
     });
 }
 
@@ -803,7 +799,7 @@ function loadReview(date, group) {
     const params = new URLSearchParams({ group: group || reviewGroup });
     if (date) params.set('date', date);
     fetch('/api/diagnostics/flagged/?' + params.toString())
-        .then(r => r.json())
+        .then(r => { if (!r.ok) throw new Error(r.status); return r.json(); })
         .then(d => { reviewData = d; renderReview(d); })
         .catch(() => {
             document.getElementById('review-list').innerHTML =
@@ -862,7 +858,7 @@ function renderReview(d) {
             if (r === 'altitude') label = 'altitude spike';
             return `<span class="review-reason">${esc(label)}</span>`;
         }).join('');
-        return `<div class="review-item" id="ri-${pt.id}" onclick="highlightItem(${pt.id}, false)">
+        return `<div class="review-item" id="ri-${pt.id}" role="button" tabindex="0" onclick="highlightItem(${pt.id}, false)">
             <div class="review-item-ts">${esc(ts)} · ${esc(pt.device || '')}</div>
             <div class="review-item-loc">${esc(loc)}</div>
             <div class="review-reasons">${reasonBadges}</div>
@@ -897,20 +893,18 @@ function highlightItem(id, scrollTo) {
 
 function acceptPoint(id, e) {
     e.stopPropagation();
-    fetch(`/api/locations/${id}/accept-flag/`, {
-        method: 'POST', headers: { 'X-CSRFToken': CSRF }
-    }).then(r => r.json()).then(d => {
+    roamlyFetch(`/api/locations/${id}/accept-flag/`, {method: 'POST', errorMessage: "Couldn't keep the point"})
+    .then(d => {
         if (d.status === 'ok') removeReviewItem(id, false);
-    });
+    }).catch(() => {});
 }
 
 function denyPoint(id, e) {
     e.stopPropagation();
-    fetch(`/api/locations/${id}/delete/`, {
-        method: 'DELETE', headers: { 'X-CSRFToken': CSRF }
-    }).then(r => r.json()).then(d => {
+    roamlyFetch(`/api/locations/${id}/delete/`, {method: 'DELETE', errorMessage: "Couldn't delete the point"})
+    .then(d => {
         if (d.status === 'ok') removeReviewItem(id, true);
-    });
+    }).catch(() => {});
 }
 
 function removeReviewItem(id, deleteFromMap) {
@@ -982,10 +976,10 @@ function initTrash() {
 }
 
 function loadTrash() {
-    fetch('/api/trash/').then(r => r.json()).then(d => {
+    fetch('/api/trash/').then(r => { if (!r.ok) throw new Error(r.status); return r.json(); }).then(d => {
         trashData = d;
         renderTrash();
-    }).catch(() => { document.getElementById('trash-msg').textContent = 'failed to load.'; });
+    }).catch(() => { document.getElementById('trash-msg').textContent = 'Failed to load.'; });
 }
 
 function renderTrash() {
@@ -1009,7 +1003,7 @@ function renderTrash() {
     list.innerHTML = pts.map(p => {
         const loc = [p.city, p.state, p.country].filter(Boolean).join(', ')
             || `${p.lat.toFixed(5)}, ${p.lng.toFixed(5)}`;
-        return `<div class="review-item" id="ri-${p.id}" onclick="focusTrash(${p.id})">
+        return `<div class="review-item" id="ri-${p.id}" role="button" tabindex="0" onclick="focusTrash(${p.id})">
             <div class="review-item-ts">${esc(fmtTime(p.timestamp))} · ${esc(p.device)}</div>
             <div class="review-item-loc">${esc(loc)}</div>
             <div class="review-item-ts">deleted ${esc(fmtTime(p.deleted_at))}</div>
@@ -1042,37 +1036,32 @@ function focusTrash(id) {
 }
 
 function _trashPost(ids) {
-    return fetch('/api/trash/restore/', {
-        method: 'POST',
-        headers: { 'X-CSRFToken': CSRF, 'Content-Type': 'application/json' },
-        body: JSON.stringify(ids ? { ids } : {}),
-    }).then(r => r.json());
+    return roamlyFetch('/api/trash/restore/', {method: 'POST', json: ids ? { ids } : {}, errorMessage: "Couldn't restore"});
 }
 
 function restoreTrash(id, e) {
     e.stopPropagation();
     _trashPost([id]).then(d => {
-        document.getElementById('trash-msg').textContent = `restored ${d.restored} point.`;
+        document.getElementById('trash-msg').textContent = `Restored ${d.restored} point.`;
         loadTrash();
-    });
+    }).catch(() => {});
 }
 
 async function restoreAllTrash() {
     if (!await roamlyConfirm('Restore every point in the trash?')) return;
     _trashPost(null).then(d => {
-        document.getElementById('trash-msg').textContent = `restored ${d.restored} point(s).`;
+        document.getElementById('trash-msg').textContent = `Restored ${d.restored} point(s).`;
         loadTrash();
-    });
+    }).catch(() => {});
 }
 
 async function emptyTrash() {
     if (!await roamlyConfirm('Permanently delete everything in the trash? This cannot be undone.', {danger:true})) return;
-    fetch('/api/trash/empty/', { method: 'POST', headers: { 'X-CSRFToken': CSRF } })
-        .then(r => r.json())
+    roamlyFetch('/api/trash/empty/', {method: 'POST', errorMessage: "Couldn't empty the trash"})
         .then(d => {
-            document.getElementById('trash-msg').textContent = `deleted ${d.deleted} point(s) for good.`;
+            document.getElementById('trash-msg').textContent = `Deleted ${d.deleted} point(s) for good.`;
             loadTrash();
-        });
+        }).catch(() => {});
 }
 
 // ── Subway Gaps ───────────────────────────────────────────────────────────────
@@ -1131,7 +1120,7 @@ function loadSubwayGaps(force) {
     if (force) { count.innerHTML = '<span class="spinner"></span> scanning your history…'; }
 
     fetch('/api/subway/gaps/' + (force ? '?refresh=1' : ''))
-        .then(r => r.json())
+        .then(r => { if (!r.ok) throw new Error(r.status); return r.json(); })
         .then(d => {
             if (!d.available) {
                 count.textContent = '';
@@ -1162,7 +1151,7 @@ function renderSubwayGaps() {
             `<button class="sg-route-btn${i === 0 ? ' active' : ''}" data-key="${k}" data-idx="${i}" `
             + `onclick="event.stopPropagation();pickSubwayRoute('${k}',${i})">Route ${i + 1} · ${esc(fmtDist(r.length_m / 1000))}</button>`
         ).join('');
-        return `<div class="review-item" data-key="${k}" onclick="selectSubwayGap('${k}')">
+        return `<div class="review-item" data-key="${k}" role="button" tabindex="0" onclick="selectSubwayGap('${k}')">
             <div class="review-item-loc">🚇 ${esc(g.device_name)} · ${esc(fmtDist(g.length_m / 1000))}</div>
             <div class="sg-item-meta">${fmtTime(g.start_ts)} · gap ${fmtDur(g.dt_s)} · ${g.routes.length} route${g.routes.length === 1 ? '' : 's'}</div>
             <div class="sg-detail" id="sg-detail-${k}" style="display:none;">
@@ -1260,19 +1249,20 @@ function confirmSubwayGap(k) {
 function dismissSubwayGap(k) {
     const g = subwayGaps.find(x => gapKey(x) === k);
     if (!g) return;
-    fetch('/api/subway/gaps/dismiss/', {
-        method: 'POST', headers: { 'X-CSRFToken': CSRF, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ start_id: g.start_id, end_id: g.end_id }),
-    }).then(r => r.json()).then(() => {
+    // Drop the row only once the server has recorded the dismissal.
+    roamlyFetch('/api/subway/gaps/dismiss/', {
+        method: 'POST', json: { start_id: g.start_id, end_id: g.end_id },
+        errorMessage: "Couldn't dismiss the gap",
+    }).then(() => {
         subwayGaps = subwayGaps.filter(x => gapKey(x) !== k);
         if (selGapKey === k) { selGapKey = null; clearSubwayMap(); }
         renderSubwayGaps();
-    });
+    }).catch(() => {});
 }
 
 function loadSubwayFills() {
     const list = document.getElementById('subway-fills-list');
-    fetch('/api/subway/fills/').then(r => r.json()).then(d => {
+    fetch('/api/subway/fills/').then(r => { if (!r.ok) throw new Error(r.status); return r.json(); }).then(d => {
         const fills = d.fills || [];
         if (!fills.length) {
             list.innerHTML = '<div class="review-empty" style="padding:1rem;">No filled routes yet.</div>';

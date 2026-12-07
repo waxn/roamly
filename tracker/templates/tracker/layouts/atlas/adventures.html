@@ -7,7 +7,7 @@
   ported function-for-function from tracker/adventures.html.
   Keeps the default map_css/map_js blocks: MapLibre is needed.
 {% endcomment %}
-{% block title %}Adventures - Roamly{% endblock %}
+{% block title %}Adventures — Roamly{% endblock %}
 {% block version_footer %}{% endblock %}
 
 {% block extra_css %}
@@ -205,6 +205,7 @@ html[data-layout="atlas"] .lx-at-adv-pin .lx-at-iconbtn { width: 32px; height: 3
 html[data-layout="atlas"] .lx-at-adv-pin:hover .lx-at-iconbtn, html[data-layout="atlas"] .lx-at-adv-pin:focus-within .lx-at-iconbtn, html[data-layout="atlas"] .lx-at-adv-pin .lx-at-iconbtn:focus-visible { opacity: 1; }
 html[data-layout="atlas"] .lx-at-adv-pinform { display: grid; gap: 8px; margin-top: 8px; padding: 12px; background: var(--bg-input); border: 1px solid var(--primary); border-radius: var(--r-2); }
 html[data-layout="atlas"] .lx-at-adv-coords { font-family: var(--font-mono); font-size: 0.6875rem; color: var(--text-muted); }
+html[data-layout="atlas"] :is(#visits-countries-pane, #visits-cities-pane) { overflow-x: auto; }
 html[data-layout="atlas"] .lx-at-adv-table { width: 100%; border-collapse: collapse; font-size: 0.8125rem; }
 html[data-layout="atlas"] .lx-at-adv-table th { padding: 4px 0 6px; text-align: left; font-family: var(--font-mono); font-size: 0.625rem; font-weight: 500; letter-spacing: 0.02em; color: var(--text-muted); border-bottom: 1px solid var(--border-strong); }
 html[data-layout="atlas"] .lx-at-adv-table td { padding: 7px 0; border-bottom: 1px solid var(--border); }
@@ -304,12 +305,13 @@ html[data-layout="atlas"][data-theme="dark"] .lx-at-adv-ws .maplibregl-ctrl-grou
 @media (max-width: 768px) {
     html[data-layout="atlas"] .lx-at-adv { display: flex; flex-direction: column; min-height: 0; }
     html[data-layout="atlas"] .lx-at-adv-col { padding: calc(16px + env(safe-area-inset-top, 0px)) 16px 24px; border-right: 0; }
-    html[data-layout="atlas"] .lx-at-adv-pane { order: -1; z-index: 20; height: clamp(236px, 38vh, 320px); display: flex; flex-direction: column; background: var(--bg-card); border-bottom: 1px solid var(--border); padding-top: env(safe-area-inset-top, 0px); }
+    html[data-layout="atlas"] .lx-at-adv-pane { order: -1; z-index: 20; align-self: stretch; height: clamp(236px, 38vh, 320px); display: flex; flex-direction: column; background: var(--bg-card); border-bottom: 1px solid var(--border); padding-top: env(safe-area-inset-top, 0px); }
     html[data-layout="atlas"] .lx-at-adv-canvas { position: relative; inset: auto; flex: 1 1 auto; min-height: 0; }
     html[data-layout="atlas"] .lx-at-adv-style { top: 8px; right: 8px; }
     html[data-layout="atlas"] .lx-at-seg.lx-at-adv-style > button { height: 32px; padding: 0 10px; }
     html[data-layout="atlas"] .lx-at-adv-card { position: static; width: auto; gap: 8px; padding: 10px 16px; border: 0; border-top: 1px solid var(--border); border-radius: 0; box-shadow: none; }
-    html[data-layout="atlas"] .lx-at-adv-card-desc, html[data-layout="atlas"] .lx-at-adv-stats { display: none; }
+    /* .lx-at-adv-card scope: atlas.css loads after this block and its .lx-at-stats { display: grid } won a tie. */
+    html[data-layout="atlas"] .lx-at-adv-card-desc, html[data-layout="atlas"] .lx-at-adv-card .lx-at-adv-stats { display: none; }
     html[data-layout="atlas"] .lx-at-adv-card-title { font-size: 1.0625rem; }
     html[data-layout="atlas"] .lx-at-adv-actions { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
     html[data-layout="atlas"] .lx-at-adv-actions .lx-at-btn { flex: none; }
@@ -723,7 +725,7 @@ html[data-layout="atlas"][data-motion="calm"] #trip-map-loading-bar::after { ani
 const csrfToken = '{{ csrf_token }}';
 const LIST_CAP = 30000;                       // trips_api caps its per-trip point count here
 const $ = (id) => document.getElementById(id);
-const escHtml = (v) => String(v == null ? '' : v).replace(/[&<>"']/g, (c) => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+// escHtml comes from base.js.
 function lsGet(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : v; } catch (e) { return d; } }
 function lsSet(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* private mode */ } }
 function toast(msg, type) { try { if (window.roamlyToast) window.roamlyToast(msg, {type: type || 'success'}); } catch (e) { /* no toast */ } }
@@ -1373,7 +1375,7 @@ function openSettings() {
 }
 function paintSettingsShare(data) {
     const la = $('settings-link-area'), btn = $('settings-public-btn');
-    if (data.is_public) { btn.textContent = 'Make private'; btn.classList.add('lx-at-btn--primary'); la.hidden = false; $('settings-slug-input').value = data.public_slug || ''; $('settings-pin-input').value = data.access_pin || ''; }
+    if (data.is_public) { btn.textContent = 'Make private'; btn.classList.add('lx-at-btn--primary'); la.hidden = false; $('settings-slug-input').value = data.public_slug || ''; RoamlyPin.fill($('settings-pin-input'), data); }
     else { btn.textContent = 'Make public'; btn.classList.remove('lx-at-btn--primary'); la.hidden = true; }
 }
 function closeSettings() { closeModal('settings-modal-overlay'); }
@@ -1392,7 +1394,7 @@ async function saveAllSettings() {
     const body = {name, device_id: $('settings-device').value, start_time: localDateToUTC(startVal, false), end_time: endVal ? localDateToUTC(endVal, true) : '', description: $('settings-notes').value};
     const slug = $('settings-slug-input').value.trim();
     if (slug) body.public_slug = slug;
-    body.access_pin = $('settings-pin-input').value.trim();
+    body.access_pin = RoamlyPin.value($('settings-pin-input'));
     postJSON('/api/trips/' + currentTripId + '/update/', body).then((data) => {
         if (data.error) { alertMsg(data.error); return; }
         closeSettings(); loadTripDetail(currentTripId);
@@ -1709,7 +1711,7 @@ function renderSharingOptions(data) {
     const cr = $('creator-share-section'), ml = $('member-share-link'), la = $('share-link-area'), btn = $('toggle-public-btn');
     if (currentIsCreator) {
         cr.hidden = false; ml.hidden = true;
-        if (data.is_public) { btn.textContent = 'Make private'; btn.classList.add('lx-at-btn--primary'); la.hidden = false; $('share-slug-input').value = data.public_slug || ''; $('share-pin-input').value = data.access_pin || ''; }
+        if (data.is_public) { btn.textContent = 'Make private'; btn.classList.add('lx-at-btn--primary'); la.hidden = false; $('share-slug-input').value = data.public_slug || ''; RoamlyPin.fill($('share-pin-input'), data); }
         else { btn.textContent = 'Make public'; btn.classList.remove('lx-at-btn--primary'); la.hidden = true; }
     } else {
         cr.hidden = true; la.hidden = true;
@@ -1738,12 +1740,12 @@ function saveSlug(value) {
 }
 function savePin(value) {
     clearTimeout(pinSaveTimeout);
-    const pin = value.trim();
+    const pinIn = $('share-pin-input'), pin = RoamlyPin.value(pinIn);
     if (pin === ((currentTripData && currentTripData.access_pin) || '')) return;
     pinSaveTimeout = setTimeout(() => {
         postJSON('/api/trips/' + currentTripId + '/update/', {access_pin: pin}).then((d) => {
             if (d.error) { alertMsg(d.error); return; }
-            if (currentTripData) currentTripData.access_pin = pin; flashShareSaved();
+            if (currentTripData) currentTripData.access_pin = pin; RoamlyPin.saved(pinIn, pin); flashShareSaved();
         }).catch(netFail);
     }, 600);
 }

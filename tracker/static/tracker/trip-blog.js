@@ -215,7 +215,7 @@
             el.className = 'tb-person' + (p.stale ? ' stale' : '');
             el.innerHTML = `<span class="ini" style="background:${colorFor(p.id)}">${esc(initial(p.name))}</span><span class="nm">${esc(p.name)}</span>`;
             const pop = new maplibregl.Popup({offset: 18, closeButton: false})
-                .setHTML(`<b>${esc(p.name)}</b><br>${esc(p.city || '')}${p.country ? ', ' + esc(p.country) : ''}<br><span class="dim">${esc(ago(p.seen))} · within ~${(p.spot.radius_m / 1000).toFixed(1)} km</span>`);
+                .setHTML(`<b>${esc(p.name)}</b><br>${esc(p.city || '')}${p.country ? ', ' + esc(p.country) : ''}<br><span class="dim">${esc(ago(p.seen))} · within ~${window.RoamlyUnits ? RoamlyUnits.distM(p.spot.radius_m) : (p.spot.radius_m / 1000).toFixed(1) + ' km'}</span>`);
             return new maplibregl.Marker({element: el, anchor: 'center'}).setLngLat([p.spot.lon, p.spot.lat]).setPopup(pop).addTo(map);
         });
         if (!didFit) { fitAll(); didFit = true; }
@@ -767,7 +767,13 @@
     }
     async function copy(text) {
         try { await navigator.clipboard.writeText(text); toast('Link copied'); }
-        catch (_) { window.prompt('Copy this link', text); }
+        catch (_) {
+            // No clipboard access (insecure context, denied permission): show the
+            // link in a themed dialog, selected, instead of a native prompt().
+            if (window.roamlyPrompt) window.roamlyPrompt('Copy this link', {title: 'Copy link', confirmText: 'Done', cancelText: 'Close',
+                fields: [{name: 'link', label: 'Link', value: text, readOnly: true}]});
+            else toast("Couldn't copy the link");
+        }
     }
     function linkCard(l) {
         const bits = [];

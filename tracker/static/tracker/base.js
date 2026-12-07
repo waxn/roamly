@@ -117,6 +117,124 @@
             syncAriaSort();
         })();
 
+        // ── escHtml ────────────────────────────────────────────────────────────
+        // The one HTML escaper. Pages used to carry ~40 local copies, several of
+        // which crashed on a number (`s.replace` on 0) or printed "null"/"undefined".
+        // Text and attribute values both: & < > " ' are escaped.
+        if (!window.escHtml) {
+            window.escHtml = function(s) {
+                return String(s ?? '').replace(/[&<>"']/g, function(c) {
+                    return {'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c];
+                });
+            };
+        }
+
+        // ── RoamlyUnits ────────────────────────────────────────────────────────
+        // Distances in the user's unit. The unit preference is the speed one
+        // (localStorage roamly_speed_unit: 'kmh' | 'mph', default kmh; see
+        // docs/claude/preferences.md) — mph means miles everywhere.
+        //   RoamlyUnits.dist(12.34)          -> '12.3 km' | '7.7 mi'
+        //   RoamlyUnits.dist(1234, {digits: 0}) -> '1,234 km'
+        //   RoamlyUnits.distM(850)           -> '0.9 km'  (metres in)
+        //   RoamlyUnits.value(km) / .unit()  -> number / 'km' | 'mi'
+        // A null/NaN distance gives '—'. Digits default to 1, or 0 from 100 up.
+        if (!window.RoamlyUnits) {
+            const KM_PER_MI = 1.609344;
+            const imperial = function() {
+                try { return localStorage.getItem('roamly_speed_unit') === 'mph'; } catch (e) { return false; }
+            };
+            const value = function(km) { return imperial() ? km / KM_PER_MI : km; };
+            const dist = function(km, opts) {
+                const n = Number(km);
+                if (km == null || !isFinite(n)) return '—';
+                const v = value(n);
+                const digits = (opts && opts.digits != null) ? opts.digits : (Math.abs(v) >= 100 ? 0 : 1);
+                return v.toLocaleString(undefined, {minimumFractionDigits: digits, maximumFractionDigits: digits})
+                    + (imperial() ? ' mi' : ' km');
+            };
+            window.RoamlyUnits = {
+                KM_PER_MI: KM_PER_MI,
+                imperial: imperial,
+                unit: function() { return imperial() ? 'mi' : 'km'; },
+                value: value,
+                dist: dist,
+                distM: function(m, opts) { return m == null ? '—' : dist(Number(m) / 1000, opts); },
+            };
+        }
+
+        // ── roamlyRawFetch ─────────────────────────────────────────────────────
+        // fetch(), except that a network failure resolves to a 503 JSON Response
+        // ({error: 'Could not reach the server.'}) instead of rejecting. For the
+        // many call sites that already check r.ok and show d.error next to the
+        // control: without it, a dropped connection left their "Saving…" /
+        // "Working…" text up forever. New code should prefer roamlyFetch.
+        if (!window.roamlyRawFetch) {
+            window.roamlyRawFetch = function(url, opts) {
+                return fetch(url, opts).catch(function() {
+                    const msg = navigator.onLine ? 'Could not reach the server.'
+                                                 : "You're offline — this needs a connection.";
+                    return new Response(JSON.stringify({error: msg}), {
+                        status: 503, headers: {'Content-Type': 'application/json'}});
+                });
+            };
+        }
+
+        // Adventure PIN fields. The API never sends a set PIN back: it sends
+        // has_pin and access_pin "••••••", a placeholder it ignores when posted.
+        // RoamlyPin.fill(input, data) shows an empty field with "PIN set" as its
+        // placeholder; RoamlyPin.value(input) is what to post: the placeholder
+        // (keep the PIN) while the field is untouched, else what was typed, where
+        // '' removes the PIN. Backspace/Delete in the empty field marks the PIN for
+        // removal. RoamlyPin.saved(input, pin) records a successful save.
+        if (!window.RoamlyPin) {
+            window.RoamlyPin = {
+                KEEP: '••••••',
+                fill: function(input, data) {
+                    if (!input) return;
+                    const set = !!(data && (data.has_pin || data.access_pin));
+                    if (input.dataset.pinNone === undefined) input.dataset.pinNone = input.placeholder || '';
+                    input.value = '';
+                    input.dataset.pinDirty = '';
+                    input.dataset.pinSet = set ? '1' : '';
+                    input.placeholder = set ? 'PIN set' : input.dataset.pinNone;
+                    if (input._rlyPinBound) return;
+                    input._rlyPinBound = true;
+                    input.addEventListener('input', function() { input.dataset.pinDirty = '1'; });
+                    input.addEventListener('keydown', function(ev) {
+                        if ((ev.key === 'Backspace' || ev.key === 'Delete') && !input.value && input.dataset.pinSet) {
+                            input.dataset.pinDirty = '1';
+                            input.placeholder = 'PIN removed';
+                        }
+                    });
+                },
+                value: function(input) {
+                    if (!input) return '';
+                    const v = input.value.trim();
+                    if (!v && input.dataset.pinSet && !input.dataset.pinDirty) return window.RoamlyPin.KEEP;
+                    return v;
+                },
+                saved: function(input, pin) {
+                    if (!input || pin === window.RoamlyPin.KEEP) return;
+                    input.dataset.pinSet = pin ? '1' : '';
+                    input.dataset.pinDirty = '';
+                    if (!pin) input.placeholder = input.dataset.pinNone || '';
+                },
+            };
+        }
+
+        // roamlyToastFailure(response, 'Couldn't save the stop') toasts why a
+        // response that wasn't ok failed: the server's {error} when it sent one,
+        // else a line for the status. For the `if (r.ok) {…}` sites that had no else.
+        if (!window.roamlyToastFailure) {
+            window.roamlyToastFailure = async function(r, what) {
+                let d = {};
+                try { d = await r.clone().json(); } catch (e) { /* HTML error page */ }
+                const why = (d && d.error) || (r.status >= 500 ? 'the server had a problem'
+                                                               : 'request failed (' + r.status + ')');
+                if (window.roamlyToast) window.roamlyToast(what + ': ' + why, {type: 'error'});
+            };
+        }
+
         // ── roamlyFetch ────────────────────────────────────────────────────────
         // One wrapper for the ~228 fetch() calls in this app. Roughly half had no
         // .catch() and half never checked response.ok, and because the error pages
