@@ -57,8 +57,17 @@ import java.time.Duration
 import java.time.OffsetDateTime
 import java.util.Locale
 
-// Same metals as the web page's tier pips.
-private val TIER_COLORS = listOf(Color(0xFF8A8F98), Color(0xFFB08D57), Color(0xFFA9B2BA), Color(0xFFD4A93A), Color(0xFF8FD3DC))
+// Same metals as the web page's tier pips. They tint tags and icons as text, so
+// the light theme gets darker cuts of each (the dark-theme ones wash out on sand),
+// and "Locked" is the theme's own faint ink.
+private val TIER_METALS_DARK = listOf(Color(0xFFB08D57), Color(0xFFA9B2BA), Color(0xFFD4A93A), Color(0xFF8FD3DC))
+private val TIER_METALS_LIGHT = listOf(Color(0xFF8A6A3A), Color(0xFF66707A), Color(0xFF94731C), Color(0xFF2F7F89))
+
+@Composable
+private fun tierColors(): List<Color> {
+    val c = Atlas.colors
+    return listOf(c.textFaint) + if (c.isDark) TIER_METALS_DARK else TIER_METALS_LIGHT
+}
 private val TIER_NAMES = listOf("Locked", "Bronze", "Silver", "Gold", "Platinum")
 
 /** Level, XP and every badge, grouped like the web's Badge Wall. Read-only: scans run on the server. */
@@ -158,7 +167,7 @@ private fun Bar(fraction: Float, tint: Color, modifier: Modifier = Modifier) {
 @Composable
 private fun AlmostRow(b: AchBadge, miles: Boolean) {
     val c = Atlas.colors
-    val tint = TIER_COLORS[(b.tier + 1).coerceIn(1, 4)]
+    val tint = tierColors()[(b.tier + 1).coerceIn(1, 4)]
     Row(verticalAlignment = Alignment.CenterVertically) {
         IconTile(achievementIcon(b.icon), tint = tint, size = 36.dp, iconSize = 18.dp)
         Spacer(Modifier.width(12.dp))
@@ -225,7 +234,8 @@ private fun BadgeGroups(
 @Composable
 private fun BadgeTile(b: AchBadge, miles: Boolean, modifier: Modifier) {
     val c = Atlas.colors
-    val tint = TIER_COLORS[b.tier.coerceIn(0, 4)]
+    val tierColors = tierColors()
+    val tint = tierColors[b.tier.coerceIn(0, 4)]
     Panel(modifier, tone = PanelTone.Sunken, padding = PaddingValues(12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconTile(achievementIcon(b.icon), tint = tint, size = 38.dp, iconSize = 20.dp, filled = b.tier > 0)
@@ -239,7 +249,7 @@ private fun BadgeTile(b: AchBadge, miles: Boolean, modifier: Modifier) {
         Text(valueText(b, miles), style = MaterialTheme.typography.labelMedium.copy(fontFamily = FontFamily.Monospace), color = c.text, maxLines = 1)
         if (b.next != null) {
             Spacer(Modifier.height(8.dp))
-            Bar(b.progress.toFloat(), TIER_COLORS[(b.tier + 1).coerceIn(1, 4)])
+            Bar(b.progress.toFloat(), tierColors[(b.tier + 1).coerceIn(1, 4)])
         }
     }
 }
