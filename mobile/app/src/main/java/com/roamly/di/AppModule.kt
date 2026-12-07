@@ -35,6 +35,11 @@ annotation class BaseUrlInterceptor
 @Retention(AnnotationRetention.BINARY)
 annotation class SessionGuardInterceptor
 
+/** The image loader's client: auth headers only towards the user's own server. */
+@Qualifier
+@Retention(AnnotationRetention.BINARY)
+annotation class MediaClient
+
 @Module
 @InstallIn(SingletonComponent::class)
 object AppModule {
@@ -144,6 +149,36 @@ object AppModule {
             .connectTimeout(30, TimeUnit.SECONDS)
             .readTimeout(30, TimeUnit.SECONDS)
             .writeTimeout(60, TimeUnit.SECONDS)
+            .build()
+    }
+
+    /**
+     * Client for Coil. `/media/` files are access-checked per request, so photo
+     * loads must carry the session cookie and API key, but only to the configured
+     * server: the URL is not rewritten, and other hosts get a plain request.
+     */
+    @Provides
+    @Singleton
+    @MediaClient
+    fun provideMediaOkHttpClient(prefs: UserPreferences): OkHttpClient {
+        val auth = Interceptor { chain ->
+            val server = runBlocking { prefs.serverUrl.first() }?.trimEnd('/')?.toHttpUrlOrNull()
+            val request = chain.request()
+            if (!com.roamly.data.net.MediaAuth.isOwnServer(request.url, server)) {
+                return@Interceptor chain.proceed(request)
+            }
+            val sid = runBlocking { prefs.sessionId.first() }
+            val key = runBlocking { prefs.apiKey.first() }
+            chain.proceed(request.newBuilder().apply {
+                if (!sid.isNullOrBlank()) header("Cookie", "sessionid=$sid")
+                if (!key.isNullOrBlank()) header("Authorization", "Bearer $key")
+                header("X-Roamly-Client", "app")
+            }.build())
+        }
+        return OkHttpClient.Builder()
+            .addInterceptor(auth)
+            .connectTimeout(30, TimeUnit.SECONDS)
+            .readTimeout(30, TimeUnit.SECONDS)
             .build()
     }
 

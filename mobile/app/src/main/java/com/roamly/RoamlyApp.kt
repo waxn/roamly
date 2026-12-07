@@ -5,6 +5,8 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import androidx.hilt.work.HiltWorkerFactory
 import androidx.work.Configuration
+import coil.ImageLoader
+import coil.ImageLoaderFactory
 import com.roamly.data.prefs.UserPreferences
 import com.roamly.notes.QuickNoteReminder
 import com.roamly.tracking.CaptureStats
@@ -19,10 +21,12 @@ import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 @HiltAndroidApp
-class RoamlyApp : Application(), Configuration.Provider {
+class RoamlyApp : Application(), Configuration.Provider, ImageLoaderFactory {
 
     @Inject lateinit var workerFactory: HiltWorkerFactory
     @Inject lateinit var prefs: UserPreferences
+    // The server checks access on every /media/ file; this client signs requests to it.
+    @Inject @com.roamly.di.MediaClient lateinit var mediaClient: dagger.Lazy<okhttp3.OkHttpClient>
     // Lazy: the store reads its file when built, which must not happen on the main thread.
     @Inject lateinit var pendingActivities: dagger.Lazy<com.roamly.data.activity.PendingActivityStore>
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -30,6 +34,11 @@ class RoamlyApp : Application(), Configuration.Provider {
     override val workManagerConfiguration: Configuration
         get() = Configuration.Builder()
             .setWorkerFactory(workerFactory)
+            .build()
+
+    override fun newImageLoader(): ImageLoader =
+        ImageLoader.Builder(this)
+            .okHttpClient { mediaClient.get() }
             .build()
 
     override fun onCreate() {
