@@ -157,7 +157,9 @@ bool storageAppend(PointRec& r) {
   if (lastSegCount >= (uint32_t)SEGMENT_RECORDS) { lastSeg++; lastSegCount = 0; }
   File f = LittleFS.open(segPath(lastSeg), "a");
   if (!f) return false;
-  size_t before = f.size();
+  // The active segment is always a file this boot created (see segRecords),
+  // so its size is known without asking the file system.
+  size_t before = lastSegCount * sizeof r;
   size_t w = f.write((const uint8_t*)&r, sizeof r);
   // fwrite() is buffered: a full flash only shows once the buffer reaches
   // LittleFS, so flush and check what actually landed (size() re-stats).
@@ -165,12 +167,16 @@ bool storageAppend(PointRec& r) {
   size_t after = f.size();
   f.close();   // close = LittleFS commit; the point is durable from here
   if (w != sizeof r || after != before + sizeof r) {
+    Serial.printf("[fs] short write (%d of %u bytes landed)\n", (int)(after - before), (unsigned)sizeof r);
     // A partial record would shift every later one in this segment off the
-    // 32-byte grid, so later appends go to a fresh segment. The torn tail is
-    // ignored on read (segRecords rounds down).
-    Serial.printf("[fs] short write (%u of %u bytes landed)\n", (unsigned)(after - before), (unsigned)sizeof r);
-    lastSeg++;
-    lastSegCount = 0;
+    // 32-byte grid, so later appends go to a fresh segment (the torn tail is
+    // ignored on read: segRecords rounds down). If nothing landed the segment
+    // is still aligned and stays in use, so a full flash doesn't leave an
+    // empty file behind per attempt.
+    if (after != before) {
+      lastSeg++;
+      lastSegCount = 0;
+    }
     return false;
   }
   lastSegCount++;
