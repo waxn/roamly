@@ -4230,6 +4230,7 @@ def _local_match_segment(verts, stats):
     positions, legs = [None] * n, []
     eligible = [True] * n
     have_roads = False
+    failed = False
     try:
         ways = roads_mod.ways_near(raw)
         have_roads = bool(ways)
@@ -4240,8 +4241,10 @@ def _local_match_segment(verts, stats):
             positions, legs = road_match.match_track(
                 ways, [(v['rlng'], v['rlat'], v['acc']) for v in verts], eligible, honour)
     except Exception:
+        # Native panics arrive as RuntimeError, oversized input as ValueError.
         logger.exception('Trip-lines map matching failed')
         positions, legs = [None] * n, []
+        failed = True
     stats['match_ms'] = stats.get('match_ms', 0) + int((time.monotonic() - t0) * 1000)
 
     def reason(k):
@@ -4253,7 +4256,9 @@ def _local_match_segment(verts, stats):
             return 'no_candidate'        # no road within the search radius
         return 'no_path'                 # no road path explains the step
 
-    return _segment_from_match(verts, positions, legs, reason, stats), True
+    # A failed match is not complete: cached, its straight chords would stand
+    # in for the matched line until the run's points changed.
+    return _segment_from_match(verts, positions, legs, reason, stats), not failed
 
 
 def _remote_match_segment(profile, provider, verts, budget, stats):

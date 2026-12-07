@@ -192,6 +192,23 @@ def test_matched_runs_are_cached(corridor, monkeypatch):
     assert stats['cached_runs'] == 1 and stats['graph'] == 3
 
 
+
+def test_a_failed_local_match_is_not_cached(corridor, monkeypatch):
+    from tracker import road_match
+
+    def panic(*a, **k):
+        raise RuntimeError('matcher panicked')
+    monkeypatch.setattr(road_match, 'match_track', panic)
+    stats = {}
+    [seg] = views._build_line_segments(run(CORNER), [], LOCAL, 3600, [5], stats=stats)
+    assert not seg['snapped']
+    monkeypatch.undo()
+    corridor_ways = dict(WAYS)
+    monkeypatch.setattr(roads, 'ways_near', lambda coords, radius_m=250.0: corridor_ways)
+    stats = {}
+    [again] = views._build_line_segments(run(CORNER), [], LOCAL, 3600, [5], stats=stats)
+    assert 'cached_runs' not in stats and again['snapped']
+
 def test_an_edited_point_misses_the_cache(corridor):
     views._build_line_segments(run(CORNER), [], LOCAL, 3600, [5])
     moved = run(CORNER)
