@@ -110,3 +110,42 @@ def test_last_used_is_stamped_at_most_every_five_minutes(client, auth, django_as
         _post(client, '/api/push/', _point(latitude=51.7), auth)
     assert not [q for q in ctx.captured_queries if 'UPDATE' in q['sql'] and 'apikey' in q['sql'].lower()]
     assert APIKey.objects.get().last_used == stamped
+
+
+@pytest.mark.parametrize('url,body', [('/api/push/', _point()), ('/api/push/batch/', [_point()])])
+@pytest.mark.parametrize('headers', [{}, {'HTTP_AUTHORIZATION': 'Bearer nope'},
+                                     {'HTTP_AUTHORIZATION': 'Basic ' + 'k' * 40}])
+def test_missing_or_wrong_key_is_401(client, auth, url, body, headers):
+    assert _post(client, url, body, headers).status_code == 401
+    assert not Location.objects.exists()
+
+
+@pytest.mark.parametrize('lat', ['nan', 'inf', '-Infinity', None, 'north'])
+def test_non_finite_or_missing_coordinates_are_refused(client, auth, lat):
+    assert _post(client, '/api/push/', _point(latitude=lat), auth).status_code == 400
+    r = _post(client, '/api/push/batch/', [_point(latitude=lat)], auth)
+    assert r.status_code == 200 and r.json()['rejected'] == 1
+    assert not Location.objects.exists()
+
+
+def test_owntracks_payload_is_stored(client, auth):
+    body = {'_type': 'location', 'tid': 'ot', 'lat': 51.5, 'lon': -0.1, 'tst': 1763632800,
+            'alt': 'NaN', 'acc': 7, 'batt': 80}
+    assert _post(client, '/api/push/', body, auth).status_code == 200
+    loc = Location.objects.get()
+    assert (loc.device.device_id, loc.accuracy, loc.altitude, loc.battery) == ('ot', 7.0, None, 80.0)
+
+
+def test_batch_limits_and_shape(client, auth):
+    assert _post(client, '/api/push/batch/', [_point()] * 501, auth).status_code == 400
+    assert _post(client, '/api/push/batch/', {'points': []}, auth).status_code == 400
+    assert _post(client, '/api/push/batch/', [], auth).status_code == 200
+    assert not Location.objects.exists()
+
+
+def test_a_key_only_writes_to_its_own_account(client, auth, django_user_model):
+    other = django_user_model.objects.create_user('other-pusher', password='pw-123456')
+    assert _post(client, '/api/push/', _point(device_id='shared-name'), auth).status_code == 200
+    from tracker.models import Device
+    assert Device.objects.get(device_id='shared-name').user.username == 'pusher'
+    assert not Device.objects.filter(user=other).exists()
