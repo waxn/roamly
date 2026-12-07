@@ -2,8 +2,6 @@ package com.roamly.ui.auth
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.roamly.data.cache.DiskCache
-import com.roamly.data.local.LocationStore
 import com.roamly.data.prefs.UserPreferences
 import com.roamly.data.repository.AuthRepository
 import com.roamly.data.repository.LoginResult
@@ -45,9 +43,6 @@ data class LoginUiState(
 class AuthViewModel @Inject constructor(
     private val prefs: UserPreferences,
     private val authRepository: AuthRepository,
-    private val disk: DiskCache,
-    private val store: LocationStore,
-    private val pendingActivities: com.roamly.data.activity.PendingActivityStore,
     private val tripBlogs: TripBlogRepository,
     private val pushRegistrar: com.roamly.family.PushRegistrar,
     private val api: com.roamly.data.api.RoamlyApi,
@@ -227,15 +222,6 @@ class AuthViewModel @Inject constructor(
                 is LoginResult.Error -> _uiState.update { it.copy(isLoading = false, error = result.message) }
                 else -> _uiState.update { it.copy(isLoading = false) }
             }
-        }
-    }
-
-    fun logout() {
-        viewModelScope.launch {
-            disk.clearAll()
-            store.clear()
-            pendingActivities.clear()
-            prefs.clear()
         }
     }
 }
