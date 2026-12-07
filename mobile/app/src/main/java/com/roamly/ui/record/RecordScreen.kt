@@ -302,7 +302,7 @@ private fun PendingCard(p: com.roamly.data.activity.PendingActivity, is24: Boole
             Text(whenLabel(p.startMs, null, is24), style = MaterialTheme.typography.labelMedium, color = c.textMuted, maxLines = 1)
             Spacer(Modifier.height(6.dp))
             Text(
-                String.format(Locale.US, "%.1f %s · %s", Units.dist(p.distanceM / 1000.0), Units.distUnit, formatDuration(p.movingMs)),
+                String.format("%.1f %s · %s", Units.dist(p.distanceM / 1000.0), Units.distUnit, formatDuration(p.movingMs)),
                 style = MaterialTheme.typography.labelLarge, color = c.text, maxLines = 1,
             )
             if (p.failed) Text("Not saved · tap to retry", style = MaterialTheme.typography.labelSmall, color = c.danger, maxLines = 1)
@@ -334,7 +334,7 @@ private fun ActivityCard(act: ActivityDto, is24: Boolean, onClick: () -> Unit, o
             // Null until the server computes stats: say so, not a confident zero.
             Text(
                 if (act.computedAt == null) "Waiting for points"
-                else String.format(Locale.US, "%.1f %s · %s", Units.dist(act.distanceKm ?: 0.0), Units.distUnit, formatDuration((act.movingSeconds ?: 0) * 1000L)),
+                else String.format("%.1f %s · %s", Units.dist(act.distanceKm ?: 0.0), Units.distUnit, formatDuration((act.movingSeconds ?: 0) * 1000L)),
                 style = MaterialTheme.typography.labelLarge, color = c.text, maxLines = 1,
             )
         }
@@ -499,10 +499,10 @@ private fun LiveTrackMap(segments: List<List<TrackPoint>>, modifier: Modifier = 
 internal fun formatDuration(ms: Long): String {
     val total = (ms / 1000L).coerceAtLeast(0)
     val h = total / 3600; val m = (total % 3600) / 60; val s = total % 60
-    return if (h > 0) String.format(Locale.US, "%d:%02d:%02d", h, m, s) else String.format(Locale.US, "%d:%02d", m, s)
+    return if (h > 0) String.format("%d:%02d:%02d", h, m, s) else String.format("%d:%02d", m, s)
 }
 
-private fun formatKm(metres: Double): String = String.format(Locale.US, "%.2f", Units.dist(metres / 1000.0))
+private fun formatKm(metres: Double): String = String.format("%.2f", Units.dist(metres / 1000.0))
 
 private fun formatSpeed(mps: Float): String =
-    ((Units.speed(mps * 3.6).toFloat()) * 10).roundToInt().let { String.format(Locale.US, "%.1f", it / 10f) }
+    ((Units.speed(mps * 3.6).toFloat()) * 10).roundToInt().let { String.format("%.1f", it / 10f) }

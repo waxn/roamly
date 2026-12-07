@@ -73,7 +73,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import org.osmdroid.util.GeoPoint
-import java.util.Locale
 import javax.inject.Inject
 
 /** One vertex of the current track, with its time, for the edit preview. */
@@ -342,7 +341,7 @@ fun ActivityEditScreen(id: Int, onBack: () -> Unit, viewModel: ActivityEditViewM
                             Column(Modifier.weight(1f)) {
                                 val what = listOfNotNull(
                                     v.title.ifBlank { KINDS.firstOrNull { it.slug == v.kind }?.label ?: "Activity" },
-                                    v.distanceKm?.let { String.format(Locale.US, "%.2f %s", Units.dist(it), Units.distUnit) },
+                                    v.distanceKm?.let { String.format("%.2f %s", Units.dist(it), Units.distUnit) },
                                     v.elapsedSeconds?.takeIf { it > 0 }?.let { formatDuration(it * 1000L) },
                                 ).joinToString(" · ")
                                 Text(what, style = MaterialTheme.typography.labelLarge, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)

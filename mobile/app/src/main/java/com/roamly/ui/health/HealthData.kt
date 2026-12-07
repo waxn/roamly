@@ -120,7 +120,7 @@ private fun HealthBucket.valueOf(m: Metric): Double = when (m) {
 
 private fun fmt(m: Metric, v: Double): String = when (m) {
     Metric.Steps -> "%,d".format(v.toLong())
-    Metric.Distance -> String.format(Locale.US, "%.1f", v)
+    Metric.Distance -> String.format("%.1f", v)
     Metric.Calories -> "%,d".format(v.toLong())
 }
 
@@ -159,7 +159,7 @@ fun HealthDataSection(viewModel: HealthDataViewModel = hiltViewModel()) {
                 Panel(Modifier.fillMaxWidth(), padding = PaddingValues(18.dp)) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         StatBlock("%,d".format(t.steps.toLong()), "steps", small = true)
-                        StatBlock(String.format(Locale.US, "%.1f", Units.dist(t.distanceM / 1000.0)), Units.distUnit, small = true)
+                        StatBlock(String.format("%.1f", Units.dist(t.distanceM / 1000.0)), Units.distUnit, small = true)
                         StatBlock("%,d".format(t.caloriesActive.toLong()), "active kcal", small = true)
                     }
                     Spacer(Modifier.height(4.dp))
@@ -258,7 +258,7 @@ private fun DayDetail(day: HealthDayResponse, metric: Metric) {
     Panel(Modifier.fillMaxWidth(), padding = PaddingValues(18.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             StatBlock("%,d".format((day.totals["steps"] ?: 0.0).toLong()), "steps", small = true)
-            StatBlock(String.format(Locale.US, "%.1f", Units.dist((day.totals["distance"] ?: 0.0) / 1000.0)), Units.distUnit, small = true)
+            StatBlock(String.format("%.1f", Units.dist((day.totals["distance"] ?: 0.0) / 1000.0)), Units.distUnit, small = true)
             StatBlock("%,d".format((day.totals["calories_active"] ?: 0.0).toLong()), "active kcal", small = true)
         }
         if (hourly.size == 24 && hourly.any { it > 0 }) {
@@ -283,7 +283,7 @@ private fun DayDetail(day: HealthDayResponse, metric: Metric) {
             Text(
                 listOfNotNull(
                     w.durationS?.let { "${it / 60} min" },
-                    w.distanceM?.takeIf { it > 0 }?.let { String.format(Locale.US, "%.1f %s", Units.dist(it / 1000.0), Units.distUnit) },
+                    w.distanceM?.takeIf { it > 0 }?.let { String.format("%.1f %s", Units.dist(it / 1000.0), Units.distUnit) },
                     w.caloriesKcal?.takeIf { it > 0 }?.let { "${it.toInt()} kcal" },
                     w.avgHeartRate?.takeIf { it > 0 }?.let { "${it.toInt()} bpm" },
                 ).joinToString(" · "),

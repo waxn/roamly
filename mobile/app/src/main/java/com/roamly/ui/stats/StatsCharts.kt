@@ -59,7 +59,7 @@ private fun DistanceResponse.series(): List<DayKm> {
 }
 
 private fun km(raw: Double): String { val v = Units.dist(raw); return kmFmt(v) }
-private fun kmFmt(v: Double) = if (v >= 100) "%,.0f".format(Locale.US, v) else String.format(Locale.US, "%.1f", v)
+private fun kmFmt(v: Double) = if (v >= 100) "%,.0f".format(v) else String.format("%.1f", v)
 private val DAY_FMT = DateTimeFormatter.ofPattern("EEE d MMM yyyy", Locale.getDefault())
 
 /** Total, active days, the typical active day and the best one. */
@@ -271,7 +271,7 @@ internal fun TransportBreakdown(t: TransportResponse) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                 Text(modeLabel(m.mode), style = MaterialTheme.typography.titleSmall, color = c.text, modifier = Modifier.weight(1f))
                 Text("${km(m.km ?: 0.0)} ${Units.distUnit}", style = MaterialTheme.typography.labelLarge, color = tone)
-                Text("  ·  ${String.format(Locale.US, "%.1f", m.hours ?: 0.0)} h", style = MaterialTheme.typography.labelMedium, color = c.textMuted)
+                Text("  ·  ${String.format("%.1f", m.hours ?: 0.0)} h", style = MaterialTheme.typography.labelMedium, color = c.textMuted)
             }
             Spacer(Modifier.height(6.dp))
             Box(Modifier.fillMaxWidth().height(6.dp).clip(SquircleShape(50)).background(c.surfaceHigh)) {
