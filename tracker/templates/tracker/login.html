@@ -243,7 +243,7 @@
             <img src="{% static 'tracker/roamlymark.svg' %}" alt="">
             <span class="logo-word">Roamly</span>
         </div>
-        <p class="card-subtitle">sign in to your account</p>
+        <p class="card-subtitle">log in to your account</p>
 
         <form method="post">
             {% csrf_token %}
@@ -264,7 +264,7 @@
             {% if TURNSTILE_ENABLED %}
             <div class="cf-turnstile" data-sitekey="{{ TURNSTILE_SITE_KEY }}" data-theme="dark" data-size="flexible" style="margin-bottom:1rem;"></div>
             {% endif %}
-            <button type="submit" class="btn-submit">sign in →</button>
+            <button type="submit" class="btn-submit">log in →</button>
         </form>
 
         {% if email_enabled %}
