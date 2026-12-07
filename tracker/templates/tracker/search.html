@@ -359,7 +359,7 @@ function renderResults(data) {
                 const d = new Date(day.date + 'T00:00:00');
                 const dateStr = d.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
                 const mapUrl = '/map/?' + new URLSearchParams({ start: day.date, end: day.date, lat: place.lat, lng: place.lng, zoom: 16 });
-                html += `<tr onclick="window.location='${mapUrl}'" style="cursor:pointer;" title="view on map">
+                html += `<tr onclick="window.location='${mapUrl}'" role="button" tabindex="0" style="cursor:pointer;" title="View on map">
                     <td style="white-space:nowrap"><a href="${mapUrl}" style="color:var(--primary);text-decoration:none;">${dateStr}</a></td>
                     <td>${day.count}</td>
                     <td style="white-space:nowrap">${formatDuration(day.time_spent)}</td>
@@ -384,7 +384,7 @@ function renderLocationTable(rows) {
             : ([...new Set(r.cities.map(c => c.city + (c.state ? ', ' + c.state : '')))].join('; ') || '-');
         const deviceStr = [...new Set(r.devices)].join(', ') || '-';
         const mapUrl = '/map/?' + new URLSearchParams({ start: r.date, end: r.date });
-        html += `<tr onclick="window.location='${mapUrl}'" style="cursor:pointer;" title="view on map">
+        html += `<tr onclick="window.location='${mapUrl}'" role="button" tabindex="0" style="cursor:pointer;" title="View on map">
             <td style="white-space:nowrap"><a href="${mapUrl}" style="color:var(--primary);text-decoration:none;">${dateStr}</a></td>
             <td>${esc(cityStr)}</td>
             <td>${r.count}</td>

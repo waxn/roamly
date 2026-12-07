@@ -901,7 +901,7 @@ async function openDetail(id) {
     document.getElementById('detail-stats').innerHTML = `
         <div class="pl-stat"><div class="pl-stat-num" style="color:${d.color};">${(d.point_count || 0).toLocaleString()}</div><div class="pl-stat-lbl">points</div></div>
         <div class="pl-stat"><div class="pl-stat-num">${(d.days || []).length}</div><div class="pl-stat-lbl">days</div></div>
-        <div class="pl-stat pl-stat-toggle" id="detail-time-stat" data-s="${d.time_spent || 0}" onclick="toggleTimeSpent()"><div class="pl-stat-num">${fmtDurFull(d.time_spent)}</div><div class="pl-stat-lbl">time spent</div></div>
+        <div class="pl-stat pl-stat-toggle" id="detail-time-stat" data-s="${d.time_spent || 0}" role="button" tabindex="0" onclick="toggleTimeSpent()"><div class="pl-stat-num">${fmtDurFull(d.time_spent)}</div><div class="pl-stat-lbl">time spent</div></div>
         <div class="pl-stat"><div class="pl-stat-num" style="font-size:1rem;">${fmtDate(d.first_seen)}</div><div class="pl-stat-lbl">first seen</div></div>
     `;
 
@@ -918,7 +918,7 @@ async function openDetail(id) {
         const DAYS_INITIAL = 10;
         const renderDayRows = (days) => days.map(day => {
             const url = `/map/?start=${day.date}&end=${day.date}&lat=${d.lat}&lng=${d.lng}&zoom=15`;
-            return `<tr onclick="window.location='${url}'" style="cursor:pointer;" title="view on map">
+            return `<tr onclick="window.location='${url}'" role="button" tabindex="0" style="cursor:pointer;" title="View on map">
                 <td style="white-space:nowrap;"><a href="${url}" style="color:var(--primary);text-decoration:none;">${fmtDate(day.date)}</a></td>
                 <td>${day.count} pts</td>
                 <td style="white-space:nowrap;">${fmtDur(day.time_spent)}</td>

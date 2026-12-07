@@ -547,6 +547,17 @@
             window.roamlyPrompt = window.RoamlyDialog.prompt;
         })();
 
+        // Clickable rows and cards that aren't <button>s carry role="button"
+        // tabindex="0"; this makes Enter and Space activate them like a button.
+        document.addEventListener('keydown', function(ev) {
+            if (ev.key !== 'Enter' && ev.key !== ' ') return;
+            const el = ev.target;
+            if (!el || !el.matches || !el.matches('[role="button"]:not(button):not(a):not(input)')) return;
+            if (ev.defaultPrevented || ev.repeat) return;
+            ev.preventDefault();   // Space would scroll the page
+            el.click();
+        });
+
         // RoamlyModal — gives a page's own modal RoamlyDialog's keyboard behaviour.
         // Declarative: put data-rly-modal on the overlay and every time the page
         // shows it, it is opened as below. The attribute's value says what Escape

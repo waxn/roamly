@@ -2438,7 +2438,7 @@ function renderDayLogCalendar(byDate){
         const titleChips = titled.slice(0,3).map(t =>
             `<div class="dl-cal-title-chip" title="${esc(t)}">${esc(t)}</div>`).join('');
         const extraDots = titled.length ? '' : dots;   // show dots only for untitled notes
-        cells += `<div class="${cls.join(' ')}" ${inRange?`onclick="selectCalDay('${ds}')"`:''}>
+        cells += `<div class="${cls.join(' ')}" ${inRange?`role="button" tabindex="0" onclick="selectCalDay('${ds}')"`:''}>
             <span class="dl-cal-daynum">${d}</span>
             ${titleChips}
             ${extraDots?`<div class="dl-cal-dots">${extraDots}</div>`:''}

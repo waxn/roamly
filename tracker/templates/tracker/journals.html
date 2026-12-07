@@ -784,7 +784,7 @@ function renderGrid() {
         if (e && e.mood) inner += `<span class="j-day-mood">${e.mood}</span>`;
         if (e && e.is_favorite) inner = `<span class="j-day-fav">★</span>` + inner;
         if (e && e.photo_count) inner += `<span class="j-day-photodot"></span>`;
-        html += `<div class="${cls.join(' ')}" ${isFuture?'':`onclick="openEntry('${ds}')"`}>${inner}</div>`;
+        html += `<div class="${cls.join(' ')}" ${isFuture?'':`role="button" tabindex="0" aria-label="${ds}" onclick="openEntry('${ds}')"`}>${inner}</div>`;
     }
     document.getElementById('j-grid').innerHTML = html;
 }
@@ -1301,7 +1301,7 @@ function renderPhotos(photos) {
         <div class="j-photo" style="background-image:url('${p.thumbnail}')">
             <button class="j-photo-del" onclick="deletePhoto(${p.id})" title="Remove">&times;</button>
         </div>`).join('');
-    html += `<div class="j-photo-add" onclick="document.getElementById('j-photo-input').click()">
+    html += `<div class="j-photo-add" role="button" tabindex="0" aria-label="Add photos" onclick="document.getElementById('j-photo-input').click()">
         <svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>add</div>`;
     el.innerHTML = html;
 }

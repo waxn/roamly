@@ -858,7 +858,7 @@ function renderReview(d) {
             if (r === 'altitude') label = 'altitude spike';
             return `<span class="review-reason">${esc(label)}</span>`;
         }).join('');
-        return `<div class="review-item" id="ri-${pt.id}" onclick="highlightItem(${pt.id}, false)">
+        return `<div class="review-item" id="ri-${pt.id}" role="button" tabindex="0" onclick="highlightItem(${pt.id}, false)">
             <div class="review-item-ts">${esc(ts)} · ${esc(pt.device || '')}</div>
             <div class="review-item-loc">${esc(loc)}</div>
             <div class="review-reasons">${reasonBadges}</div>
@@ -1003,7 +1003,7 @@ function renderTrash() {
     list.innerHTML = pts.map(p => {
         const loc = [p.city, p.state, p.country].filter(Boolean).join(', ')
             || `${p.lat.toFixed(5)}, ${p.lng.toFixed(5)}`;
-        return `<div class="review-item" id="ri-${p.id}" onclick="focusTrash(${p.id})">
+        return `<div class="review-item" id="ri-${p.id}" role="button" tabindex="0" onclick="focusTrash(${p.id})">
             <div class="review-item-ts">${esc(fmtTime(p.timestamp))} · ${esc(p.device)}</div>
             <div class="review-item-loc">${esc(loc)}</div>
             <div class="review-item-ts">deleted ${esc(fmtTime(p.deleted_at))}</div>
@@ -1151,7 +1151,7 @@ function renderSubwayGaps() {
             `<button class="sg-route-btn${i === 0 ? ' active' : ''}" data-key="${k}" data-idx="${i}" `
             + `onclick="event.stopPropagation();pickSubwayRoute('${k}',${i})">Route ${i + 1} · ${esc(fmtDist(r.length_m / 1000))}</button>`
         ).join('');
-        return `<div class="review-item" data-key="${k}" onclick="selectSubwayGap('${k}')">
+        return `<div class="review-item" data-key="${k}" role="button" tabindex="0" onclick="selectSubwayGap('${k}')">
             <div class="review-item-loc">🚇 ${esc(g.device_name)} · ${esc(fmtDist(g.length_m / 1000))}</div>
             <div class="sg-item-meta">${fmtTime(g.start_ts)} · gap ${fmtDur(g.dt_s)} · ${g.routes.length} route${g.routes.length === 1 ? '' : 's'}</div>
             <div class="sg-detail" id="sg-detail-${k}" style="display:none;">

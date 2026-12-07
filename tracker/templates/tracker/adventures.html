@@ -1342,7 +1342,7 @@ function renderPlaces(places){
     const list=document.getElementById('places-list');
     if(!places.length){list.innerHTML='<div class="adv-no-pins">no pins yet — click + add to drop one on the map</div>';return;}
     const pinSvg=`<svg width="12" height="16" viewBox="0 0 32 44" fill="none" style="flex-shrink:0;margin-top:1px;"><path d="M16 2C9.37 2 4 7.37 4 14c0 9.5 12 28 12 28S28 23.5 28 14C28 7.37 22.63 2 16 2z" fill="white" stroke="var(--primary)" stroke-width="2.5"/><circle cx="16" cy="14" r="5" fill="var(--primary)"/></svg>`;
-    list.innerHTML=places.map(p=>`<div class="adv-pin-item" onclick="flyToPlace(${p.longitude},${p.latitude})">${pinSvg}<span class="adv-pin-name">${escHtml(p.name)}</span><span class="adv-pin-meta">${p.time_spent_display||''}</span><button class="adv-pin-del" aria-label="Delete place" onclick="event.stopPropagation();deletePlace(${p.id})">&times;</button></div>`).join('');
+    list.innerHTML=places.map(p=>`<div class="adv-pin-item" role="button" tabindex="0" onclick="flyToPlace(${p.longitude},${p.latitude})">${pinSvg}<span class="adv-pin-name">${escHtml(p.name)}</span><span class="adv-pin-meta">${p.time_spent_display||''}</span><button class="adv-pin-del" aria-label="Delete place" onclick="event.stopPropagation();deletePlace(${p.id})">&times;</button></div>`).join('');
 }
 
 function flyToPlace(lng,lat){if(tripMap)tripMap.flyTo({center:[lng,lat],zoom:15,duration:1000});}
@@ -1398,7 +1398,7 @@ function loadTimeline(id,page){
                 }
             });
             const grid=document.getElementById('adv-photos-grid');
-            grid.innerHTML=allPhotos.length?allPhotos.map(p=>`<img src="${p.thumb}" onclick="window.open('${p.url}','_blank')" alt="">`).join(''):'<span class="adv-no-photos">no photos yet</span>';
+            grid.innerHTML=allPhotos.length?allPhotos.map(p=>`<img src="${p.thumb}" role="button" tabindex="0" onclick="window.open('${p.url}','_blank')" alt="Open photo">`).join(''):'<span class="adv-no-photos">no photos yet</span>';
         } else {
             data.events.forEach(ev=>{ if(ev.type==='blurb') timelineEventsMap[ev.id]=ev; });
         }
@@ -1426,7 +1426,7 @@ function renderPostCard(ev){
     const metaParts=[escHtml(ev.author),date];
     if(ev.comment_count>0)metaParts.push(`${ev.comment_count} comment${ev.comment_count!==1?'s':''}`);
     if(ev.photos&&ev.photos.length)metaParts.push(`${ev.photos.length} photo${ev.photos.length>1?'s':''}`);
-    return `<div class="adv-post-card" id="post-card-${ev.id}" onclick="openPost(${ev.id})">
+    return `<div class="adv-post-card" id="post-card-${ev.id}" role="button" tabindex="0" onclick="openPost(${ev.id})">
         <div class="adv-post-title">${escHtml(title)}</div>
         ${preview?`<div class="adv-post-preview">${escHtml(preview)}</div>`:''}
         <div class="adv-post-card-meta">${metaParts.join(' · ')}</div>
@@ -1449,7 +1449,7 @@ function openPost(blurbId){
     const lbl=document.getElementById('post-modal-label');if(lbl)lbl.textContent='post';
     const time=new Date(ev.created_at).toLocaleString([],{month:'long',day:'numeric',year:'numeric',hour:'2-digit',minute:'2-digit'});
     const bodyHtml=renderMarkdown(ev.text||'');
-    const photosHtml=ev.photos&&ev.photos.length?`<div class="adv-post-photos">${ev.photos.map(p=>`<img src="${p.thumb}" onclick="window.open('${p.url}','_blank')" alt="" loading="lazy">`).join('')}</div>`:'';
+    const photosHtml=ev.photos&&ev.photos.length?`<div class="adv-post-photos">${ev.photos.map(p=>`<img src="${p.thumb}" role="button" tabindex="0" onclick="window.open('${p.url}','_blank')" alt="Open photo" loading="lazy">`).join('')}</div>`:'';
     const locHtml=ev.location_name?`<div class="adv-post-loc"><svg width="11" height="14" viewBox="0 0 28 36" fill="none"><path d="M14 2C8.48 2 4 6.48 4 12c0 7.5 10 22 10 22s10-14.5 10-22c0-5.52-4.48-10-10-10z" fill="var(--primary)" opacity=".8"/><circle cx="14" cy="12" r="4" fill="white"/></svg> ${escHtml(ev.location_name)}</div>`:'';
     const delBtn=ev.can_delete?`<button class="btn btn-danger btn-sm" style="font-size:0.6875rem;padding:3px 10px;margin-left:auto;" onclick="deleteBlurb(${ev.id})">delete</button>`:'';
     document.getElementById('post-modal-body').innerHTML=`
