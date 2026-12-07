@@ -78,7 +78,13 @@ static void setPairMsg(const char* fmt, ...) {
   putText(pMsgBuf, b);
 }
 
+void netApplyResults();
+
 static void takeSnapshot() {
+  // A finished task's results may not have been applied yet (it can end
+  // after this loop pass's netApplyResults()): apply them first, or a new
+  // pairing's key would be thrown away and the next sync use the old one.
+  netApplyResults();
   strlcpy(snap.server, cfg.server, sizeof snap.server);
   strlcpy(snap.apiKey, cfg.apiKey, sizeof snap.apiKey);
   memcpy(snap.wifi, cfg.wifi, sizeof snap.wifi);
