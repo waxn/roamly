@@ -305,12 +305,13 @@ html[data-layout="atlas"][data-theme="dark"] .lx-at-adv-ws .maplibregl-ctrl-grou
 @media (max-width: 768px) {
     html[data-layout="atlas"] .lx-at-adv { display: flex; flex-direction: column; min-height: 0; }
     html[data-layout="atlas"] .lx-at-adv-col { padding: calc(16px + env(safe-area-inset-top, 0px)) 16px 24px; border-right: 0; }
-    html[data-layout="atlas"] .lx-at-adv-pane { order: -1; z-index: 20; height: clamp(236px, 38vh, 320px); display: flex; flex-direction: column; background: var(--bg-card); border-bottom: 1px solid var(--border); padding-top: env(safe-area-inset-top, 0px); }
+    html[data-layout="atlas"] .lx-at-adv-pane { order: -1; z-index: 20; align-self: stretch; height: clamp(236px, 38vh, 320px); display: flex; flex-direction: column; background: var(--bg-card); border-bottom: 1px solid var(--border); padding-top: env(safe-area-inset-top, 0px); }
     html[data-layout="atlas"] .lx-at-adv-canvas { position: relative; inset: auto; flex: 1 1 auto; min-height: 0; }
     html[data-layout="atlas"] .lx-at-adv-style { top: 8px; right: 8px; }
     html[data-layout="atlas"] .lx-at-seg.lx-at-adv-style > button { height: 32px; padding: 0 10px; }
     html[data-layout="atlas"] .lx-at-adv-card { position: static; width: auto; gap: 8px; padding: 10px 16px; border: 0; border-top: 1px solid var(--border); border-radius: 0; box-shadow: none; }
-    html[data-layout="atlas"] .lx-at-adv-card-desc, html[data-layout="atlas"] .lx-at-adv-stats { display: none; }
+    /* .lx-at-adv-card scope: atlas.css loads after this block and its .lx-at-stats { display: grid } won a tie. */
+    html[data-layout="atlas"] .lx-at-adv-card-desc, html[data-layout="atlas"] .lx-at-adv-card .lx-at-adv-stats { display: none; }
     html[data-layout="atlas"] .lx-at-adv-card-title { font-size: 1.0625rem; }
     html[data-layout="atlas"] .lx-at-adv-actions { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
     html[data-layout="atlas"] .lx-at-adv-actions .lx-at-btn { flex: none; }
