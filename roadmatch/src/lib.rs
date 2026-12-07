@@ -18,10 +18,13 @@
 //! instead of aborting: coordinates must be real longitudes/latitudes, and the
 //! candidate index is sized before anything is allocated (one bogus segment
 //! once asked for ~170 million cells and the allocator aborted the worker).
+//! A panic is caught at the boundary and raised as RuntimeError, which the
+//! Python wrapper answers by using the Python matcher.
 
 use pyo3::prelude::*;
 use std::cmp::Ordering;
 use std::collections::{BinaryHeap, HashMap, HashSet};
+use std::panic::{catch_unwind, AssertUnwindSafe};
 
 type Pt = (f64, f64);
 /// Vertex identity: the coordinate rounded to 7 decimals (connected OSM ways
@@ -663,7 +666,7 @@ fn match_core(ways: Vec<(Vec<Pt>, bool)>, pts: &[(f64, f64, Option<f64>)], eligi
 /// sigma_max_m, radius_min_m, radius_max_m, beta_m, max_candidates, cell_deg,
 /// max_segment_cells, max_index_cells).
 ///
-/// Invalid or oversized input raises ValueError.
+/// Invalid or oversized input raises ValueError; a panic raises RuntimeError.
 #[pyfunction]
 #[pyo3(signature = (ways, pts, eligible, honour_oneway, params))]
 #[allow(clippy::type_complexity)]
@@ -689,10 +692,24 @@ fn match_track(
         max_segment_cells: params.10,
         max_index_cells: params.11,
     };
-    // The heavy part runs without the GIL, so gunicorn's other threads keep serving.
-    match py.detach(move || match_core(ways, &pts, eligible.as_deref(), honour_oneway, p)) {
-        Ok(r) => Ok(r),
-        Err(MatchError::Invalid(m)) | Err(MatchError::TooLarge(m)) => Err(pyo3::exceptions::PyValueError::new_err(m)),
+    // The heavy part runs without the GIL, so gunicorn's other threads keep
+    // serving. A panic must not unwind into Python: catch it here.
+    let out = py.detach(move || {
+        catch_unwind(AssertUnwindSafe(|| match_core(ways, &pts, eligible.as_deref(), honour_oneway, p)))
+    });
+    match out {
+        Ok(Ok(r)) => Ok(r),
+        Ok(Err(MatchError::Invalid(m))) | Ok(Err(MatchError::TooLarge(m))) => {
+            Err(pyo3::exceptions::PyValueError::new_err(m))
+        }
+        Err(panic) => {
+            let why = panic
+                .downcast_ref::<&str>()
+                .map(|s| s.to_string())
+                .or_else(|| panic.downcast_ref::<String>().cloned())
+                .unwrap_or_else(|| "unknown panic".into());
+            Err(pyo3::exceptions::PyRuntimeError::new_err(format!("roamly_roadmatch panicked: {why}")))
+        }
     }
 }
 

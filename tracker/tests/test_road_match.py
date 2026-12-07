@@ -284,3 +284,43 @@ def test_a_corridor_too_large_to_index_is_refused(side, monkeypatch):
     monkeypatch.setattr(rm, 'MAX_INDEX_CELLS', 8)
     with pytest.raises(ValueError):
         rm.match_track({1: W(STREET), 2: W(LINK), 3: W(FAR)}, DRIVE, native=side)
+
+
+class _Boom(BaseException):
+    """Stands in for pyo3's PanicException, which derives from BaseException."""
+
+
+class _FailingNative:
+    def __init__(self, exc):
+        self.exc, self.calls = exc, 0
+
+    def match_track(self, *a):
+        self.calls += 1
+        raise self.exc
+
+
+@pytest.mark.parametrize('exc', [RuntimeError('panicked'), _Boom('panicked')])
+def test_a_native_failure_falls_back_to_python_and_logs_once(monkeypatch, caplog, exc):
+    stub = _FailingNative(exc)
+    monkeypatch.setattr(rm, '_native', stub)
+    monkeypatch.setattr(rm, '_native_failure_logged', False)
+    expected = rm.match_track({1: W(STREET)}, DRIVE, native=False)
+    with caplog.at_level('WARNING', logger='tracker.road_match'):
+        assert rm.match_track({1: W(STREET)}, DRIVE) == expected
+        assert rm.match_track({1: W(STREET)}, DRIVE) == expected
+    assert stub.calls == 2
+    assert sum('native matcher failed' in r.getMessage() for r in caplog.records) == 1
+
+
+def test_a_forced_native_failure_is_raised(monkeypatch):
+    """The parity check forces native=True: a failure must fail it, not quietly
+    compare Python with Python."""
+    monkeypatch.setattr(rm, '_native', _FailingNative(RuntimeError('panicked')))
+    with pytest.raises(RuntimeError):
+        rm.match_track({1: W(STREET)}, DRIVE, native=True)
+
+
+def test_keyboard_interrupt_is_not_swallowed(monkeypatch):
+    monkeypatch.setattr(rm, '_native', _FailingNative(KeyboardInterrupt()))
+    with pytest.raises(KeyboardInterrupt):
+        rm.match_track({1: W(STREET)}, DRIVE)

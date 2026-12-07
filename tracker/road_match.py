@@ -632,13 +632,17 @@ def _sanitise_points(pts, eligible):
 # roadmatch/ (Rust, built into the Docker image) is a line-for-line port of
 # RoadGraph + match above. This module stays the reference and the fallback:
 # the CI test container has no Rust toolchain, so the suite runs this Python
-# version, and the Dockerfile runs road_match_parity against the built
-# extension so an image whose native matcher disagrees with it never builds.
+# version, the Dockerfile runs road_match_parity against the built extension
+# so an image whose native matcher disagrees with it never builds, and a
+# native failure at run time (a panic surfaces as RuntimeError) falls back to
+# the Python matcher for that call.
 
 try:
     import roamly_roadmatch as _native
 except ImportError:          # not built (CI, a bare checkout): pure Python
     _native = None
+
+_native_failure_logged = False
 
 
 def _native_params():
@@ -668,11 +672,13 @@ def match_track(ways, pts, eligible=None, honour_oneway=True, native=None):
     """Map-match `pts` over `ways` in one call: [match] on a fresh graph.
 
     `ways` is way_id -> {'coords', 'oneway'}; `pts` (lng, lat, accuracy).
-    Uses the Rust extension when it is installed (`native=None`), or forces one
-    side with `native=True/False` (the parity check does). Same result either
-    way; see road_match_parity. The input goes through the guards above first;
-    the result is indexed like `pts`.
+    Uses the Rust extension when it is installed (`native=None`; any failure
+    of it falls back to Python), or forces one side with `native=True/False`
+    (the parity check does; a forced native failure is raised). Same result
+    either way; see road_match_parity. The input goes through the guards above
+    first; the result is indexed like `pts`.
     """
+    global _native_failure_logged
     n = len(pts)
     if eligible is not None and len(eligible) != n:
         raise ValueError('eligible must match pts')
@@ -682,9 +688,20 @@ def match_track(ways, pts, eligible=None, honour_oneway=True, native=None):
     use_native = _native is not None if native is None else native
     if use_native and _native is None:
         raise RuntimeError('roamly_roadmatch is not installed')
+    result = None
     if use_native:
-        result = _match_native(way_list, clean, el, honour_oneway)
-    else:
+        try:
+            result = _match_native(way_list, clean, el, honour_oneway)
+        except (KeyboardInterrupt, SystemExit, GeneratorExit):
+            raise
+        except BaseException:        # a Rust panic is a BaseException (pyo3 PanicException)
+            if native:
+                raise
+            if not _native_failure_logged:
+                _native_failure_logged = True
+                logger.exception('road_match: native matcher failed; using the Python matcher '
+                                 '(logged once per process)')
+    if result is None:
         result = _match_python(way_list, clean, el, honour_oneway)
 
     positions, legs = result

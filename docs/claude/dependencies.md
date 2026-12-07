@@ -61,6 +61,12 @@ on the same input. **The Python stays the reference and the fallback**:
 `road_match.match_track` uses the extension when it is importable, else the
 Python, and the two must agree exactly (iteration orders, tie-breaks and float
 evaluation order are mirrored on purpose; see the header of `src/lib.rs`).
+"Fallback" covers run time too: with `native=None`, any exception out of the
+extension — a Rust panic is caught at the boundary (`catch_unwind`) and raised
+as `RuntimeError`; pyo3's `PanicException`, a `BaseException`, is caught too —
+makes that call use the Python matcher, logged once per process.
+`native=True` (the parity check) re-raises instead, so a broken extension
+fails the build rather than quietly comparing Python with Python.
 - **Input guards, shared by both sides.** `match_track` sanitises before either
   matcher runs (`_sanitise_points`, `_sanitise_ways`): fixes whose position
   isn't a real lng/lat (NaN, ±inf, 1e300) are dropped and the result is
