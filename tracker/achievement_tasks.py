@@ -49,7 +49,7 @@ from django.utils import timezone
 
 from . import achievement_defs as defs
 from .flight_points import logged_flight_windows
-from .scheduler_utils import db_thread
+from .scheduler_utils import db_thread, idle_sleep
 
 logger = logging.getLogger(__name__)
 
@@ -1799,7 +1799,7 @@ def _scheduler_loop():
     from .tz_utils import user_timezone
     from .scheduler_utils import wait_for_app_registry
     wait_for_app_registry()
-    time.sleep(120)  # let the stats scheduler's first sweep go first
+    idle_sleep(120)  # let the stats scheduler's first sweep go first
     while True:
         try:
             close_old_connections()
@@ -1816,7 +1816,7 @@ def _scheduler_loop():
                 close_old_connections()
         except Exception:
             logger.exception('Achievements scheduler error')
-        time.sleep(SCHEDULER_CHECK_INTERVAL)
+        idle_sleep(SCHEDULER_CHECK_INTERVAL)
 
 
 def start_achievement_scheduler():

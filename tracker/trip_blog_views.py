@@ -31,6 +31,7 @@ from django.utils.dateparse import parse_datetime
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
+from . import media_cleanup
 from . import trip_blog as tb
 from . import video_tasks
 from .models import (TripBlog, TripBlogMember, TripComment, TripPost, TripPostMedia,
@@ -328,7 +329,7 @@ def trip_blog_delete_api(request, blog_id):
         video_tasks.delete_media_files(media)
     for f in (blog.cover_image, blog.cover_thumbnail):
         if f:
-            f.delete(save=False)
+            media_cleanup.delete_file(f)
     blog.delete()
     for uid in user_ids:
         cache.delete(f"tripfeatured:{uid}")
@@ -348,7 +349,7 @@ def trip_blog_cover_api(request, blog_id):
     if request.POST.get('remove'):
         for f in (blog.cover_image, blog.cover_thumbnail):
             if f:
-                f.delete(save=False)
+                media_cleanup.delete_file(f)
         blog.cover_image = blog.cover_thumbnail = None
         blog.save(update_fields=['cover_image', 'cover_thumbnail'])
         tb.bump(blog.id)
@@ -361,7 +362,7 @@ def trip_blog_cover_api(request, blog_id):
         return _bad(str(exc))
     for f in (blog.cover_image, blog.cover_thumbnail):
         if f:
-            f.delete(save=False)
+            media_cleanup.delete_file(f)
     blog.cover_image, blog.cover_thumbnail = full, thumb
     blog.save(update_fields=['cover_image', 'cover_thumbnail'])
     tb.bump(blog.id)
@@ -797,15 +798,24 @@ def trip_post_video_api(request, blog_id, post_id):
         media.refresh_from_db()
         return JsonResponse({'status': 'duplicate', 'media_id': media.id,
                              'next_chunk': media.chunks_received})
+    size_before = 0
     try:
         if index == 0 and os.path.exists(path):
             os.remove(path)
+        size_before = os.path.getsize(path) if os.path.exists(path) else 0
         with open(path, 'ab') as fh:
             for part in chunk.chunks():
                 fh.write(part)
         if os.path.getsize(path) > _VIDEO_MAX_BYTES:
             raise ValueError('too big')
     except Exception:
+        # Cut back what this chunk appended: the index is handed back for a
+        # retry, and leftover bytes would sit in the middle of the video.
+        try:
+            with open(path, 'r+b') as fh:
+                fh.truncate(size_before)
+        except OSError:
+            pass
         TripPostMedia.objects.filter(pk=media.pk).update(chunks_received=index)
         return _bad('Could not store that chunk', 500)
     if index + 1 < total:

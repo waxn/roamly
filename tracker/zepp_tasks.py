@@ -29,10 +29,9 @@ import base64
 import json
 import logging
 import threading
-import time
 import urllib.parse
 import urllib.request
-from .scheduler_utils import db_thread
+from .scheduler_utils import db_thread, idle_sleep
 from contextlib import contextmanager
 from datetime import datetime, timedelta
 
@@ -374,7 +373,7 @@ def _scheduler():
             logger.exception("Zepp sweep failed")
         finally:
             close_old_connections()
-        time.sleep(SWEEP_INTERVAL_S)
+        idle_sleep(SWEEP_INTERVAL_S)
 
 
 def start_zepp_scheduler():

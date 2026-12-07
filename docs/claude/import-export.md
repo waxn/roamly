@@ -11,6 +11,8 @@ _Read when: CSV/GPX/JSON/KML import, streamed export._
 
 Helper functions in `views.py`: `_get_csv_field`, `_parse_timestamp`, `_safe_float`.
 
+**Every row is validated and the counts are real.** All four importers go through `_ImportBuffer`: `add()` refuses a row with no parsable timestamp (it used to be stored at `timezone.now()`, piling a time-less file onto the moment of import) or with missing, non-finite or out-of-range coordinates; the row is skipped and counted under `errors` (`first_error` names the first). `flush()` counts the rows already stored (and repeats within the chunk) before its `bulk_create(ignore_conflicts=True)`, so `imported` is what was actually added (re-importing a file reports 0); each 1000-row chunk is one savepoint, and a chunk the database refuses is retried row by row, so a bad row costs only itself instead of a 500 after earlier chunks committed. `_finish_import` then busts the user's caches (`_bust_user_cache`) and starts auto-geocoding (`ensure_auto_geocode`) for every format, not just KML.
+
 ## Export formats
 
 `GET /api/export/csv/` (`export_csv`) and `GET /api/export/gpx/` (`export_gpx`) — plain `<a href>` downloads from Settings → Data, covering the user's entire location history.

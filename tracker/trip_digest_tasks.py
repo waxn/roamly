@@ -11,7 +11,6 @@ A subscriber whose link was revoked or expired gets nothing.
 """
 import logging
 import threading
-import time
 from contextlib import contextmanager
 from datetime import datetime, time as dt_time
 
@@ -59,7 +58,10 @@ def _post_items(posts, link_token, tz):
                       or (m.media_type == 'video' and m.poster)), None)
         img = None
         if first is not None:
-            img = _abs((first.thumbnail or first.poster).url)
+            # Signed: a mail client has no session or viewer cookie, and
+            # /media/ only serves trip photos to members and link viewers.
+            from .views import signed_media_url
+            img = _abs(signed_media_url((first.thumbnail or first.poster).name))
         n_ph = sum(1 for m in media if m.media_type == 'image')
         n_vid = sum(1 for m in media if m.media_type == 'video')
         extra = []
@@ -141,7 +143,7 @@ def _sweep():
 
 
 def _loop():
-    from .scheduler_utils import wait_for_app_registry
+    from .scheduler_utils import wait_for_app_registry, idle_sleep
     wait_for_app_registry()
     while True:
         try:
@@ -149,7 +151,7 @@ def _loop():
             _sweep()
         except Exception:
             logger.exception("trip digest scheduler error")
-        time.sleep(CHECK_INTERVAL_S)
+        idle_sleep(CHECK_INTERVAL_S)
 
 
 def start_trip_digest_scheduler():

@@ -7,7 +7,7 @@ import logging
 
 from django.apps import apps
 from django.core.files.storage import default_storage
-from django.db.models import FileField
+from django.db.models import FileField, Q
 
 logger = logging.getLogger(__name__)
 
@@ -27,6 +27,42 @@ def referenced_media():
         for row in model._base_manager.values_list(*fields).iterator(chunk_size=2000):
             found.update(name for name in row if name)
     return found
+
+
+def name_referenced(name, exclude=None):
+    """Whether any row other than ``exclude`` (a model instance) names this file.
+
+    A backup restore can point rows of two accounts at one file, so a file is
+    only ever removed once nothing else still uses it.
+    """
+    if not name:
+        return False
+    for model, fields in file_fields():
+        q = Q()
+        for f in fields:
+            q |= Q(**{f: name})
+        qs = model._base_manager.filter(q)
+        if exclude is not None and isinstance(exclude, model) and exclude.pk is not None:
+            qs = qs.exclude(pk=exclude.pk)
+        if qs.exists():
+            return True
+    return False
+
+
+def delete_file(fieldfile):
+    """Remove a FieldFile's file unless another row still names it.
+
+    The field is cleared either way, as ``FieldFile.delete(save=False)`` does;
+    the caller saves the row. Use this, never ``.delete()``, for a file a user
+    replaces or removes.
+    """
+    if not fieldfile or not fieldfile.name:
+        return
+    if name_referenced(fieldfile.name, exclude=fieldfile.instance):
+        fieldfile.name = None
+        setattr(fieldfile.instance, fieldfile.field.attname, None)
+        return
+    fieldfile.delete(save=False)
 
 
 def delete_user_and_media(user):

@@ -17,7 +17,7 @@ worker sweeps, and every exception swallowed so the loop never dies.
 
 import logging
 import threading
-import time
+from .scheduler_utils import idle_sleep
 from contextlib import contextmanager
 from datetime import datetime, time as dtime, timedelta
 
@@ -73,7 +73,7 @@ def _sweep_lock():
 def _run_cleanup():
     # Run one sweep shortly after boot so a fresh instance rolls up / prunes
     # without waiting a full hour, then settle into the hourly cadence.
-    time.sleep(60)
+    idle_sleep(60)
     while True:
         try:
             close_old_connections()
@@ -84,7 +84,7 @@ def _run_cleanup():
             logger.exception("log cleanup sweep failed")
         finally:
             close_old_connections()
-        time.sleep(_SWEEP_INTERVAL_S)
+        idle_sleep(_SWEEP_INTERVAL_S)
 
 
 def _rollup_days(today):

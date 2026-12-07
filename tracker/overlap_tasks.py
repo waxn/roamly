@@ -38,7 +38,6 @@ Mirrors the other schedulers: a daemon thread from ``apps.ready()``, hourly,
 import logging
 import math
 import threading
-import time
 from bisect import bisect_left
 from collections import defaultdict
 from contextlib import contextmanager
@@ -398,10 +397,10 @@ def scan_user(user_id):
 
 def _scheduler_loop():
     from .models import Device
-    from .scheduler_utils import wait_for_app_registry
+    from .scheduler_utils import wait_for_app_registry, idle_sleep
     wait_for_app_registry()
     # A short settle after boot, then hourly — same shape as log cleanup.
-    time.sleep(90)
+    idle_sleep(90)
     while True:
         try:
             close_old_connections()
@@ -420,7 +419,7 @@ def _scheduler_loop():
             logger.exception("Device overlap scheduler error")
         finally:
             close_old_connections()
-        time.sleep(SCHEDULER_CHECK_INTERVAL)
+        idle_sleep(SCHEDULER_CHECK_INTERVAL)
 
 
 def start_overlap_scheduler():

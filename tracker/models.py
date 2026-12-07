@@ -324,7 +324,9 @@ class Adventure(models.Model):
     start_time = models.DateTimeField()
     end_time = models.DateTimeField()
     public_slug = models.SlugField(max_length=64, unique=True, null=True, blank=True)
-    access_pin = models.CharField(max_length=20, blank=True)
+    # make_password() hash of the public-page PIN, or blank for none (never
+    # the PIN itself: see _set_adventure_pin in views.py).
+    access_pin = models.CharField(max_length=128, blank=True)
     # Open-join invite token — anyone with the link can log in / sign up and be
     # added as a member. Distinct from public_slug (read-only page) + access_pin.
     invite_token = models.CharField(max_length=32, unique=True, null=True, blank=True)
@@ -1088,6 +1090,10 @@ class BackupConfig(models.Model):
     last_backup_file_count = models.IntegerField(null=True, blank=True)
     # Set when the last archive is larger than restore_backup accepts.
     last_backup_warning = models.TextField(blank=True, default='')
+    # Scheduled runs that failed in a row since the last success; the
+    # scheduler backs off on it (backup_tasks._retry_wait), counted from
+    # last_backup_started_at, the last attempt.
+    consecutive_failures = models.IntegerField(default=0)
 
     def __str__(self):
         return f"Backup config for {self.user.username}"

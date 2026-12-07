@@ -50,3 +50,23 @@ def test_orphan_listing_skips_referenced_and_fresh_files(django_user_model):
     assert find_orphans() == []
     assert find_orphans(now=time.time() + 7200) == [orphan]
     assert os.path.exists(default_storage.path(kept))
+
+
+def test_removing_a_picture_keeps_a_file_another_row_names(client, django_user_model):
+    """A restore can point two accounts at one file; removing yours must not
+    delete theirs."""
+    from tracker.models import UserProfile
+    victim = django_user_model.objects.create_user('victim', password='pw-123456')
+    thief = django_user_model.objects.create_user('thief', password='pw-123456')
+    shared = default_storage.save('profiles/victim.jpg', ContentFile(b'x'))
+    UserProfile.objects.create(user=victim, profile_picture=shared)
+    UserProfile.objects.create(user=thief, profile_picture=shared)
+
+    client.force_login(thief)
+    assert client.post('/api/profile/picture/delete/').status_code == 200
+    assert not UserProfile.objects.get(user=thief).profile_picture
+    assert default_storage.exists(shared)
+
+    client.force_login(victim)
+    assert client.post('/api/profile/picture/delete/').status_code == 200
+    assert not default_storage.exists(shared)

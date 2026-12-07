@@ -15,14 +15,13 @@ import os
 import shutil
 import subprocess
 import threading
-import time
 import uuid
 
 from django.conf import settings
 from django.core.cache import cache
 from django.db import close_old_connections
 
-from .scheduler_utils import db_thread, wait_for_app_registry
+from .scheduler_utils import db_thread, wait_for_app_registry, idle_sleep
 
 logger = logging.getLogger(__name__)
 
@@ -185,9 +184,10 @@ def _sweep():
 
 def delete_media_files(m):
     """Remove a TripPostMedia row's files from disk (the row itself is the caller's)."""
+    from .media_cleanup import name_referenced
     for f in (m.image, m.thumbnail, m.video, m.poster):
         try:
-            if f and f.name:
+            if f and f.name and not name_referenced(f.name, exclude=m):
                 f.storage.delete(f.name)
         except Exception:
             pass
@@ -206,14 +206,14 @@ def chunk_path(upload_id):
 
 def _loop():
     wait_for_app_registry()
-    time.sleep(90)
+    idle_sleep(90)
     while True:
         try:
             close_old_connections()
             _sweep()
         except Exception:
             logger.exception("trip video sweep failed")
-        time.sleep(SWEEP_INTERVAL_S)
+        idle_sleep(SWEEP_INTERVAL_S)
 
 
 def start_trip_video_scheduler():

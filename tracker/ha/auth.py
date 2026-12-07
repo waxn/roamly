@@ -3,21 +3,42 @@
 Every /api/ha/ request carries ``X-Roamly-HA-Ts`` (epoch seconds) and
 ``X-Roamly-HA-Sig`` = HMAC-SHA256(HA_SYNC_SECRET, ts \\n METHOD \\n full path
 \\n sha256(body)). A signature older or newer than five minutes is refused, so a
-captured request can't be replayed later.
+captured request can't be replayed later, and one already accepted is refused
+again inside that window, so it can't be replayed sooner either (a captured
+``control`` drain/resume could otherwise be resent at will for ten minutes).
+
+Two genuine requests can be identical (the admin page and the HA tick both
+pinging the peer in one second), so the sender adds a random ``ha_n`` query
+parameter. It is part of the signed path, which also keeps the signature
+compatible with a peer still running the previous release: that one verifies
+the full path as before and its views ignore the extra parameter.
 """
 
 import hashlib
 import hmac
+import logging
+import secrets
 import time
+
+from django.core.cache import cache
 
 from .config import sync_secret
 
+logger = logging.getLogger(__name__)
+
 MAX_SKEW_S = 300
+# Long enough to cover the whole window a timestamp is accepted in (±MAX_SKEW_S).
+_SEEN_TTL_S = 2 * MAX_SKEW_S + 60
 
 
 def _digest(secret, ts, method, path, body):
     msg = f"{ts}\n{method.upper()}\n{path}\n{hashlib.sha256(body or b'').hexdigest()}"
     return hmac.new(secret.encode(), msg.encode(), hashlib.sha256).hexdigest()
+
+
+def with_nonce(path):
+    """``path`` with a random ``ha_n`` parameter, so no two signed requests match."""
+    return f"{path}{'&' if '?' in path else '?'}ha_n={secrets.token_hex(8)}"
 
 
 def sign_headers(method, path, body=b''):
@@ -37,4 +58,15 @@ def verify(request):
     if not ts.isdigit() or abs(time.time() - int(ts)) > MAX_SKEW_S:
         return False
     want = _digest(secret, ts, request.method, request.get_full_path(), request.body)
-    return hmac.compare_digest(want, sig)
+    if not hmac.compare_digest(want, sig):
+        return False
+    try:
+        fresh = cache.add(f'ha_sig_seen:{sig}', 1, _SEEN_TTL_S)
+    except Exception:
+        # A broken cache must not take the node-to-node API (and so failover)
+        # down with it; the timestamp window still applies.
+        logger.warning('HA replay check skipped: cache unavailable', exc_info=True)
+        return True
+    if not fresh:
+        logger.warning('HA: refused a replayed signed request to %s', request.path)
+    return fresh

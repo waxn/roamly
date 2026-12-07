@@ -108,3 +108,5 @@ fails the build rather than quietly comparing Python with Python.
 - The release profile targets the generic x86-64 baseline (no
   `target-cpu=native`), for the same reason as the NumPy cap above: the server
   may run on a `qemu64` vCPU.
+
+**`django-cors-headers` was removed** (it was pinned but never in `INSTALLED_APPS` or `MIDDLEWARE`, so it did nothing). The app serves no cross-origin API on purpose: the CSRF-exempt endpoints rely on a non-simple request forcing a preflight that nothing answers (`_require_api_intent`), so adding a CORS middleware back would weaken that, not just restore a package.

@@ -25,10 +25,9 @@ while that is still the newest fix (one email per outage) and re-arms by itself
 the moment a newer point lands.
 """
 
-import time
 import logging
 import threading
-from .scheduler_utils import db_thread
+from .scheduler_utils import db_thread, idle_sleep
 from contextlib import contextmanager
 
 from django.conf import settings
@@ -388,7 +387,7 @@ def _alert_scheduler_loop():
                         logger.exception("Geofence sweep failed for user %s", uid)
         except Exception:
             logger.exception("Tracking alert scheduler error")
-        time.sleep(SCHEDULER_CHECK_INTERVAL)
+        idle_sleep(SCHEDULER_CHECK_INTERVAL)
 
 
 def start_alert_scheduler():

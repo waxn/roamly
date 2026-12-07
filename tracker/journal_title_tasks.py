@@ -168,7 +168,7 @@ def _sweep():
 
 def _scheduler_loop():
     # Started from apps.ready(), i.e. during apps.populate(); see scheduler_utils.
-    from .scheduler_utils import wait_for_app_registry
+    from .scheduler_utils import wait_for_app_registry, idle_sleep
     wait_for_app_registry()
     while True:
         try:
@@ -176,7 +176,7 @@ def _scheduler_loop():
             _sweep()
         except Exception:
             logger.exception('Journal title scheduler error')
-        time.sleep(CHECK_INTERVAL_S)
+        idle_sleep(CHECK_INTERVAL_S)
 
 
 def start_journal_title_scheduler():

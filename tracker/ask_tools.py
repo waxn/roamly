@@ -308,7 +308,8 @@ def lookup_flight(user, flight_number=None, date=None, **_):
     day = _day(date)
     if not day:
         return {"error": "date must be YYYY-MM-DD"}
-    key = f'ask_flight_lookup:{user.id}:{datetime.date.today().isoformat()}'
+    from django.utils import timezone as dj_tz
+    key = f'ask_flight_lookup:{user.id}:{dj_tz.localdate().isoformat()}'
     try:
         cache.add(key, 0, 86400)
         if cache.incr(key) > _LOOKUP_DAILY:

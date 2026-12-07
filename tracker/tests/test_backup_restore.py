@@ -1,6 +1,8 @@
 """Restore: a bad row costs only itself, and what was exported comes back."""
 import io
 import json
+import os
+import zipfile
 from datetime import datetime, timedelta, timezone as dt_tz
 
 import pytest
@@ -16,6 +18,11 @@ pytestmark = pytest.mark.django_db
 WHEN = datetime(2024, 5, 1, 12, 0, tzinfo=dt_tz.utc)
 
 
+@pytest.fixture(autouse=True)
+def _media(settings, tmp_path):
+    settings.MEDIA_ROOT = str(tmp_path)
+
+
 @pytest.fixture
 def user(django_user_model):
     u = django_user_model.objects.create_user('restorer', password='pw-123456')
@@ -23,9 +30,18 @@ def user(django_user_model):
     return u
 
 
-def _restore(client, user, doc):
+def _restore(client, user, doc, media=None):
+    """POST a backup: plain JSON, or a zip carrying ``media`` {name: bytes}."""
     client.force_login(user)
-    upload = SimpleUploadedFile('backup.json', json.dumps(doc).encode())
+    if media is None:
+        upload = SimpleUploadedFile('backup.json', json.dumps(doc).encode())
+    else:
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, 'w') as zf:
+            zf.writestr('backup.json', json.dumps(doc))
+            for name, content in media.items():
+                zf.writestr(f'media/{name}', content)
+        upload = SimpleUploadedFile('backup.zip', buf.getvalue())
     return client.post('/api/import/backup/', {'file': upload}, HTTP_X_CSRFTOKEN='x')
 
 
@@ -49,7 +65,7 @@ def test_one_rejected_record_does_not_roll_back_the_restore(client, user):
             ],
         }],
     }
-    r = _restore(client, user, doc)
+    r = _restore(client, user, doc, media={'tripblog/photos/a.jpg': b'jpg'})
     assert r.status_code == 200, r.content
     body = r.json()
     assert body['errors'] >= 2
@@ -90,7 +106,7 @@ def test_round_trip_keeps_covers_timestamps_and_preferences(client, user, django
     Adventure.objects.all().delete()
     Device.objects.all().delete()
     other = django_user_model.objects.create_user('fresh', password='pw-123456')
-    r = _restore(client, other, json.loads(raw))
+    r = _restore(client, other, json.loads(raw), media={f'{cover_prefix}a.jpg': b'jpg'})
     assert r.status_code == 200 and r.json()['errors'] == 0, r.content
 
     back = Adventure.objects.get()
@@ -150,3 +166,197 @@ def test_locations_stream_writes_every_field_in_order(user, django_user_model):
         + [('hidden', 'overlap'), ('overlap_ref', overlap.id)],
     ]
     assert dict(doc['counts'])['locations'] == 3
+
+
+def test_restore_cannot_claim_a_file_it_does_not_carry(client, user, django_user_model, settings):
+    """A backup naming another account's file must not attach it to the
+    restorer's rows (from where "remove picture" would delete it)."""
+    victim = django_user_model.objects.create_user('victim', password='pw-123456')
+    path = os.path.join(settings.MEDIA_ROOT, 'profiles', 'victim.jpg')
+    os.makedirs(os.path.dirname(path))
+    with open(path, 'wb') as fh:
+        fh.write(b'original')
+    UserProfile.objects.create(user=victim, profile_picture='profiles/victim.jpg')
+    doc = {'meta': {'version': 28}, 'profile': {'profile_picture': 'profiles/victim.jpg'},
+           'journals': [{'date': '2024-05-01', 'photos': [{'image': 'journals/x.jpg'}]}]}
+
+    assert _restore(client, user, doc).status_code == 200
+    assert not UserProfile.objects.get(user=user).profile_picture
+
+    # Carrying a file under the victim's name does not help either: the name
+    # is in use, so it is neither attached nor written over.
+    r = _restore(client, user, doc, media={'profiles/victim.jpg': b'evil'})
+    assert r.status_code == 200
+    assert not UserProfile.objects.get(user=user).profile_picture
+    with open(path, 'rb') as fh:
+        assert fh.read() == b'original'
+
+
+def test_restore_extracts_only_files_its_rows_use(client, user, settings):
+    doc = {'meta': {'version': 28},
+           'journals': [{'date': '2024-05-01', 'photos': [{'image': 'journals/kept.jpg'}]}]}
+    r = _restore(client, user, doc, media={'journals/kept.jpg': b'jpg', 'journals/stray.jpg': b'x'})
+    assert r.status_code == 200, r.content
+    assert r.json()['restored']['media_files'] == 1
+    assert JournalEntry.objects.get(user=user).photos.get().image.name == 'journals/kept.jpg'
+    assert os.path.exists(os.path.join(settings.MEDIA_ROOT, 'journals', 'kept.jpg'))
+    assert not os.path.exists(os.path.join(settings.MEDIA_ROOT, 'journals', 'stray.jpg'))
+
+
+def test_interrupted_media_write_leaves_no_truncated_file(client, user, settings, monkeypatch):
+    """A file cut short mid-restore used to stay at its final path, and the
+    next restore refused to replace it: a broken photo forever."""
+    import shutil
+    doc = {'meta': {'version': 28},
+           'journals': [{'date': '2024-05-01', 'photos': [{'image': 'journals/p.jpg'}]}]}
+    real_copy = shutil.copyfileobj
+
+    def dies_halfway(src, dst, *a, **k):
+        dst.write(src.read(2))
+        raise OSError('disk full')
+
+    monkeypatch.setattr(shutil, 'copyfileobj', dies_halfway)
+    r = _restore(client, user, doc, media={'journals/p.jpg': b'full-photo'})
+    assert r.status_code == 200 and r.json()['errors'] == 1
+    folder = os.path.join(settings.MEDIA_ROOT, 'journals')
+    assert os.listdir(folder) == []
+
+    monkeypatch.setattr(shutil, 'copyfileobj', real_copy)
+    JournalEntry.objects.all().delete()
+    r = _restore(client, user, doc, media={'journals/p.jpg': b'full-photo'})
+    assert r.status_code == 200 and r.json()['errors'] == 0, r.content
+    with open(os.path.join(folder, 'p.jpg'), 'rb') as fh:
+        assert fh.read() == b'full-photo'
+
+
+def test_restore_never_acts_for_another_account(client, user, django_user_model):
+    """Names in a backup are user-supplied: nobody else may be made a creator,
+    author, member or alert recipient by restoring a file."""
+    from tracker.models import (
+        AdventureComment, AdventureMember, FamilyCircle, FamilyMembership,
+        FamilyPlaceAlert, HealthSample, TripBlogMember, TripComment, TripPost,
+    )
+    victim = django_user_model.objects.create_user('victim', password='pw-123456')
+    doc = {
+        'meta': {'version': 28, 'username': 'old-me'},
+        'devices': [{'device_id': 'p1'}],
+        'adventures': [{
+            'device_id': 'p1', 'name': 'A', 'start_time': WHEN.isoformat(),
+            'creator_username': 'victim',
+            'members': [{'username': 'victim', 'role': 'creator'},
+                        {'username': 'old-me', 'role': 'boss', 'accepted_at': WHEN.isoformat()}],
+            'blurbs': [{'title': 'B', 'author_username': 'victim',
+                        'comments': [{'author_username': 'victim', 'text': 'hi'}]}],
+        }],
+        'family_circles': [{
+            'name': 'Fam',
+            'members': [{'username': 'victim', 'role': 'creator'}, {'username': 'restorer', 'role': 'creator'}],
+            'places': [{'name': 'Home', 'latitude': 1, 'longitude': 2, 'creator_username': 'victim',
+                        'alerts': [{'username': 'victim'}, {'username': 'restorer'}]}],
+        }],
+        'trip_blogs': [{
+            'name': 'T', 'start_date': '2024-05-01',
+            'members': [{'username': 'victim'}],
+            'posts': [{'author_username': 'victim', 'text': 'p',
+                       'comments': [{'member_username': 'victim', 'text': 'c'}]}],
+        }],
+        'health_samples': [{'kind': 'evil', 'start_time': WHEN.isoformat(), 'external_id': 'x', 'value': 1}],
+    }
+    r = _restore(client, user, doc)
+    assert r.status_code == 200, r.content
+
+    adv = Adventure.objects.get()
+    assert adv.creator == user
+    assert list(AdventureMember.objects.values_list('user__username', 'role')) == [('restorer', 'member')]
+    assert adv.blurbs.get().author == user
+    comment = AdventureComment.objects.get()
+    assert comment.author is None and comment.guest_name == 'victim'
+
+    circle = FamilyCircle.objects.get()
+    assert list(FamilyMembership.objects.filter(circle=circle).values_list('user__username', flat=True)) == ['restorer']
+    assert list(FamilyPlaceAlert.objects.values_list('user__username', flat=True)) == ['restorer']
+    assert circle.places.get().creator == user
+
+    assert list(TripBlogMember.objects.values_list('user__username', 'role')) == [('restorer', 'owner')]
+    assert TripPost.objects.get().author == user
+    tc = TripComment.objects.get()
+    assert tc.member is None and tc.guest_name == 'victim'
+
+    assert not HealthSample.objects.exists()
+    assert not victim.adventure_memberships.exists() and not victim.family_memberships.exists()
+
+
+def test_round_trip_keeps_every_user_content_section(client, user, django_user_model, settings):
+    """Export, wipe the account, restore into a fresh one: each section comes back."""
+    from datetime import date
+
+    from django.contrib.auth.models import User
+    from tracker.models import (
+        Activity, ActivityVersion, AdventureDayNote, CustomPlace, FamilyCircle,
+        FamilyMembership, FamilyPlace, FamilyPlaceAlert, Flight, HealthSample, HealthWorkout,
+        PlannedStop,
+    )
+    from tracker.views import _write_backup_json
+
+    device = Device.objects.create(user=user, device_id='p1', name='Phone')
+    Location.objects.create(device=device, latitude=50.0, longitude=1.0, timestamp=WHEN)
+    act = Activity.objects.create(user=user, device=device, client_id='c1', kind='ride',
+                                  title='Ride', start_time=WHEN, end_time=WHEN + timedelta(hours=1))
+    ActivityVersion.objects.create(activity=act, number=1, reason='edit',
+                                   snapshot={'title': 'Before'})
+    pass_name = 'boarding_passes/0123456789ab.jpg'   # restore only takes generated names
+    Flight.objects.create(user=user, date=date(2024, 5, 2), flight_number='LH123',
+                          dep_iata='MUC', arr_iata='LHR', seat='12A', booking_ref='ABC123',
+                          boarding_pass_image=pass_name)
+    circle = FamilyCircle.objects.create(name='Fam', creator=user)
+    FamilyMembership.objects.create(circle=circle, user=user)
+    fplace = FamilyPlace.objects.create(circle=circle, creator=user, name='School',
+                                        latitude=50.1, longitude=1.1)
+    FamilyPlaceAlert.objects.create(place=fplace, user=user, on_enter=True)
+    HealthSample.objects.create(user=user, kind='steps', value=4321, start_time=WHEN,
+                                end_time=WHEN + timedelta(hours=1), external_id='hs1')
+    HealthWorkout.objects.create(user=user, external_id='hw1', start_time=WHEN,
+                                 end_time=WHEN + timedelta(hours=1), title='Swim')
+    CustomPlace.objects.create(user=user, name='Office', latitude=50.2, longitude=1.2,
+                               radius_m=80, notes='desk')
+    adv = Adventure.objects.create(device=device, name='Alps', creator=user,
+                                   start_time=WHEN, end_time=WHEN + timedelta(days=3))
+    AdventureDayNote.objects.create(adventure=adv, author=user, date=date(2024, 5, 2),
+                                    title='Day 2', body='Rain')
+    PlannedStop.objects.create(adventure=adv, name='Hut', nights=2, latitude=46.5, longitude=11.3)
+
+    buf = io.BytesIO()
+    _write_backup_json(user, buf)
+    doc = json.loads(buf.getvalue())
+    User.objects.filter(pk=user.pk).delete()
+    assert not Activity.objects.exists() and not Flight.objects.exists()
+
+    fresh = django_user_model.objects.create_user('fresh2', password='pw-123456')
+    r = _restore(client, fresh, doc, media={pass_name: b'jpg'})
+    assert r.status_code == 200 and r.json()['errors'] == 0, r.content
+
+    assert Location.objects.filter(device__user=fresh).count() == 1
+    act = Activity.objects.get(user=fresh)
+    assert (act.kind, act.title) == ('ride', 'Ride')
+    ver = act.versions.get()
+    assert (ver.number, ver.reason, ver.snapshot['title']) == (1, 'edit', 'Before')
+    flight = Flight.objects.get(user=fresh)
+    assert (flight.flight_number, flight.dep_iata, flight.seat, flight.booking_ref) == \
+        ('LH123', 'MUC', '12A', 'ABC123')
+    assert flight.boarding_pass_image.name == pass_name
+    assert os.path.exists(os.path.join(settings.MEDIA_ROOT, pass_name))
+    circle = FamilyCircle.objects.get(creator=fresh)
+    assert circle.name == 'Fam'
+    assert FamilyMembership.objects.filter(circle=circle, user=fresh).exists()
+    place = FamilyPlace.objects.get(circle=circle)
+    assert place.name == 'School'
+    assert FamilyPlaceAlert.objects.filter(place=place, user=fresh, on_enter=True).exists()
+    assert HealthSample.objects.get(user=fresh).value == 4321
+    assert HealthWorkout.objects.get(user=fresh).title == 'Swim'
+    cp = CustomPlace.objects.get(user=fresh)
+    assert (cp.name, cp.radius_m, cp.notes) == ('Office', 80, 'desk')
+    adv = Adventure.objects.get(device__user=fresh)
+    note = adv.day_notes.get()
+    assert (note.date, note.title, note.body, note.author_id) == (date(2024, 5, 2), 'Day 2', 'Rain', fresh.id)
+    stop = adv.planned_stops.get()
+    assert (stop.name, stop.nights) == ('Hut', 2)

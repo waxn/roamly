@@ -5,7 +5,7 @@ import logging
 import time
 import zipfile
 from .net_utils import validate_outbound_url
-from .scheduler_utils import db_thread
+from .scheduler_utils import db_thread, idle_sleep
 from datetime import timedelta
 
 from django.db import close_old_connections
@@ -647,10 +647,11 @@ def _run_backup(user_id):
         config.last_backup_bytes_uploaded = total
         config.last_backup_file_count = result['file_count']
         config.last_backup_warning = result['warning']
+        config.consecutive_failures = 0
         config.save(update_fields=[
             'last_backup_at', 'last_backup_status', 'last_backup_error',
             'last_backup_size', 'last_backup_bytes_uploaded', 'last_backup_file_count',
-            'last_backup_warning',
+            'last_backup_warning', 'consecutive_failures',
         ])
 
         logger.info(f"Backup completed for {user.username}: {total} bytes -> {filename}")
@@ -664,7 +665,9 @@ def _run_backup(user_id):
             config.refresh_from_db()
             config.last_backup_status = 'failed'
             config.last_backup_error = str(e)[:500]
-            config.save(update_fields=['last_backup_status', 'last_backup_error'])
+            config.consecutive_failures = (config.consecutive_failures or 0) + 1
+            config.save(update_fields=['last_backup_status', 'last_backup_error',
+                                       'consecutive_failures'])
         except Exception:
             pass
     finally:
@@ -704,6 +707,24 @@ def _claim_scheduled_backup(config_pk, now):
     ).update(last_backup_status='running', last_backup_error='', last_backup_heartbeat_at=now))
 
 
+_RETRY_MAX_S = 24 * 3600
+
+
+def _retry_wait(failures):
+    """Seconds to wait after ``failures`` failed runs in a row: one sweep
+    interval, doubling, at most a day."""
+    if failures <= 0:
+        return 0
+    return min(SCHEDULER_CHECK_INTERVAL * 2 ** (failures - 1), _RETRY_MAX_S)
+
+
+def _in_retry_backoff(config, now):
+    if not config.consecutive_failures or not config.last_backup_started_at:
+        return False
+    wait = _retry_wait(config.consecutive_failures)
+    return (now - config.last_backup_started_at).total_seconds() < wait
+
+
 def _backup_scheduler_loop():
     """Periodically check all backup configs and run due backups."""
     from .models import BackupConfig
@@ -723,6 +744,7 @@ def _backup_scheduler_loop():
             # below), silently stopping scheduled backups while manual "backup now"
             # (request-driven) still works. Force a fresh connection each sweep.
             close_old_connections()
+            sweep_old_backup_files()
 
             now = timezone.now()
             configs = BackupConfig.objects.filter(
@@ -738,7 +760,10 @@ def _backup_scheduler_loop():
                 if config.user_id in _backup_threads and _backup_threads[config.user_id].is_alive():
                     continue
 
-                # Check if backup is due
+                # Check if backup is due, and not inside a failure's backoff:
+                # a failing bucket was retried every 15 minutes forever.
+                if _in_retry_backoff(config, now):
+                    continue
                 if config.last_backup_at is None or (now - config.last_backup_at) >= delta:
                     # Atomically claim the backup slot to prevent duplicate runs across workers
                     if _claim_scheduled_backup(config.pk, now):
@@ -748,7 +773,7 @@ def _backup_scheduler_loop():
         except Exception as e:
             logger.error(f"Backup scheduler error: {e}")
 
-        time.sleep(SCHEDULER_CHECK_INTERVAL)
+        idle_sleep(SCHEDULER_CHECK_INTERVAL)
 
 
 def start_backup_scheduler():
@@ -864,6 +889,30 @@ def _open_private(path):
     return os.fdopen(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), 'wb')
 
 
+# Archives older than this in the private temp dir are leftovers: a download
+# nobody fetched (the cleanup only runs after a download), or a worker killed
+# mid-build. Each is a whole location history, so they are swept.
+_TMP_MAX_AGE_S = 2 * 3600
+
+
+def sweep_old_backup_files(now=None, max_age_s=_TMP_MAX_AGE_S):
+    """Delete roamly_backups/ files older than ``max_age_s``. Returns how many."""
+    now = now or time.time()
+    d = _backup_tmp_dir()
+    removed = 0
+    for name in os.listdir(d):
+        if not name.startswith('roamly_backup_'):
+            continue
+        path = os.path.join(d, name)
+        try:
+            if os.path.isfile(path) and now - os.path.getmtime(path) > max_age_s:
+                os.unlink(path)
+                removed += 1
+        except OSError:
+            pass
+    return removed
+
+
 def build_backup_zip(user, out_path, *, include_media=True, progress=None):
     """Write the full backup archive to out_path: backup.json + media/<path>.
 
@@ -898,6 +947,7 @@ def build_backup_zip(user, out_path, *, include_media=True, progress=None):
     # discarded — the zip's own deflate handles compression.
     json_fd, json_tmp_path = tempfile.mkstemp(
         prefix='roamly_backup_', suffix='.json', dir=_backup_tmp_dir())
+    ok = False
     try:
         with os.fdopen(json_fd, 'wb') as f:   # mkstemp creates it 0600
             _write_backup_json(user, f, progress=data_progress)
@@ -934,11 +984,18 @@ def build_backup_zip(user, out_path, *, include_media=True, progress=None):
                     report('Zipping media',
                            _DATA_PHASE_PCT + (100 - _DATA_PHASE_PCT) * written / media_total,
                            written, media_total)
+        ok = True
     finally:
         try:
             os.unlink(json_tmp_path)
         except OSError:
             pass
+        if not ok:
+            # Never leave a half-written archive of someone's history behind.
+            try:
+                os.unlink(out_path)
+            except OSError:
+                pass
 
     return {'size': os.path.getsize(out_path), 'file_count': media_total,
             'warning': restore_limit_warning(json_bytes, media_bytes)}

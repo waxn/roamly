@@ -10,10 +10,12 @@ import math
 import os
 import re
 import shutil
+import tempfile
 import threading
 import time
 import uuid
 import zipfile
+import contextvars
 import urllib.parse
 import urllib.request
 
@@ -34,11 +36,11 @@ from django.db.models import (
     IntegerField, FloatField,
 )
 from django.db.models.functions import Coalesce, Cast, Round, TruncDate
-from django.http import FileResponse, JsonResponse, HttpResponse, QueryDict, StreamingHttpResponse
+from django.core.exceptions import PermissionDenied
+from django.http import FileResponse, Http404, JsonResponse, HttpResponse, QueryDict, StreamingHttpResponse
 from django.template.loader import render_to_string
-from django.views.static import serve as static_serve
 
-from .net_utils import validate_outbound_url, validate_outbound_host, OutboundURLError
+from .net_utils import client_ip, validate_outbound_url, validate_outbound_host, OutboundURLError
 from django.shortcuts import render, redirect, get_object_or_404, resolve_url
 from django.urls import reverse
 from django.utils import timezone
@@ -72,11 +74,12 @@ from .dwell_utils import bridges_gap, credit_gap, credit_gap_in_place
 from .flight_points import exclude_flight_import, FLIGHT_KML_DEVICE
 from .tz_utils import aware_local
 from . import cell_utils
+from . import json_body
 from .layouts import layout_templates
 from . import activity_track
 from . import health_calc
 from .image_utils import resize_image, resize_photo
-from .media_cleanup import delete_user_and_media
+from .media_cleanup import delete_file, delete_user_and_media
 from . import geoip_utils
 from .geocoding_tasks import start_geocoding, get_status as get_geocoding_status, stop_geocoding, ensure_auto_geocode
 from .family_tasks import ensure_family_geofence_check
@@ -104,7 +107,7 @@ _CACHE_GEN_TTL = 86400 * 30
 _SLOW_GEN_DEBOUNCE_S = 600
 
 
-def _bust_user_cache(user_id):
+def _bust_user_cache(user_id, force_slow=False):
     """Invalidate this user's cached API responses.
 
     Two generations, because one number could not serve both jobs.
@@ -123,6 +126,8 @@ def _bust_user_cache(user_id):
 
     ``cache_gen_slow`` therefore moves at most once every _SLOW_GEN_DEBOUNCE_S.
     A ten-minute-stale aggregate is fine; a permanently cold one is not.
+    ``force_slow`` bumps it regardless, for a change no aggregate may lag behind
+    (a bulk delete of history).
 
     The bump is cache.incr under a cache.add, not get-then-set: the old
     read-modify-write meant two devices pushing at once could read the same value
@@ -139,7 +144,7 @@ def _bust_user_cache(user_id):
         return
 
     # Coarse generation: bump at most once per debounce window.
-    if cache.add(f"cache_gen_slow_lock:{user_id}", 1, _SLOW_GEN_DEBOUNCE_S):
+    if cache.add(f"cache_gen_slow_lock:{user_id}", 1, _SLOW_GEN_DEBOUNCE_S) or force_slow:
         slow = f"cache_gen_slow:{user_id}"
         try:
             cache.add(slow, 0, _CACHE_GEN_TTL)
@@ -687,15 +692,226 @@ _MEDIA_INLINE_TYPES = {
 }
 
 
+_MEDIA_SIG_SALT = 'roamly.media'
+
+
+def signed_media_url(name):
+    """A /media/ URL that works without a session, for places that cannot send
+    one: images in a digest email. The signature covers this one path only."""
+    from django.core.signing import Signer
+    sig = Signer(salt=_MEDIA_SIG_SALT).signature(name)
+    return f"{settings.MEDIA_URL}{name}?sig={sig}"
+
+
+def _media_sig_ok(request, name):
+    sig = request.GET.get('sig') or ''
+    if not sig:
+        return False
+    from django.core.signing import Signer
+    return secrets.compare_digest(sig.encode(), Signer(salt=_MEDIA_SIG_SALT).signature(name).encode())
+
+
+def _invite_cover_url(trip):
+    """The cover for an invite landing, signed: the invitee holds the invite
+    token but is not a member yet, so the plain /media/ URL would 404."""
+    f = trip.cover_image_thumbnail or trip.cover_image
+    return signed_media_url(f.name) if f else ''
+
+
+def _media_adventure_ok(request, trip):
+    user = request.user
+    if user.is_authenticated and _is_trip_member(trip, user):
+        return True
+    return bool(trip.public_slug) and _check_public_pin(request, trip)
+
+
+def _media_trip_blog_ok(request, blog_id, published=True):
+    """A member, or (for a published post or the cover) a browser that entered
+    through one of the blog's share links that is still active."""
+    from . import trip_blog as tb
+    from .models import TripShareUse
+    if tb.member_of(blog_id, request.user):
+        return True
+    if not published:
+        return False
+    vh = tb.viewer_hash(tb.viewer_raw(request))
+    if not vh:
+        return False
+    uses = TripShareUse.objects.filter(viewer_key=vh, link__blog_id=blog_id).select_related('link')
+    return any(u.link.is_active for u in uses)
+
+
+def _media_q(name, *fields):
+    q = Q()
+    for f in fields:
+        q |= Q(**{f: name})
+    return q
+
+
+def _media_allowed(request, name):
+    """May this request read MEDIA_ROOT/name? Resolved through the rows that
+    name the file, with the same rules their own pages use; a file no row
+    names (or an unknown folder) is nobody's to read."""
+    from .models import TripBlog, TripPostMedia
+    user = request.user
+    if name.startswith('profiles/'):
+        # Avatars sit on public adventure pages and trip-blog feeds.
+        return True
+    if name.startswith('adventures/covers/'):
+        return any(_media_adventure_ok(request, a) for a in Adventure.objects.filter(
+            _media_q(name, 'cover_image', 'cover_image_thumbnail')).select_related('device'))
+    if name.startswith('adventures/blurbs/'):
+        photos = AdventureBlurbPhoto.objects.filter(_media_q(name, 'image', 'thumbnail', 'video'))
+        return any(_media_adventure_ok(request, a) for a in Adventure.objects.filter(
+            blurbs__photos__in=photos).distinct().select_related('device'))
+    if name.startswith('adventures/days/'):
+        photos = AdventureDayPhoto.objects.filter(_media_q(name, 'image', 'thumbnail', 'video'))
+        return any(_media_adventure_ok(request, a) for a in Adventure.objects.filter(
+            day_notes__photos__in=photos).distinct().select_related('device'))
+    if name.startswith('journals/'):
+        return user.is_authenticated and JournalPhoto.objects.filter(
+            _media_q(name, 'image', 'thumbnail'), entry__user=user).exists()
+    if name.startswith('boarding_passes/'):
+        return user.is_authenticated and Flight.objects.filter(
+            boarding_pass_image=name, user=user).exists()
+    if name.startswith('tripblog/covers/'):
+        return any(_media_trip_blog_ok(request, b.id) for b in TripBlog.objects.filter(
+            _media_q(name, 'cover_image', 'cover_thumbnail')).only('id'))
+    if name.startswith(('tripblog/photos/', 'tripblog/videos/')):
+        rows = TripPostMedia.objects.filter(_media_q(name, 'image', 'thumbnail', 'video', 'poster')
+                                            ).select_related('post').only('post__blog_id', 'post__published')
+        return any(_media_trip_blog_ok(request, m.post.blog_id, m.post.published) for m in rows)
+    # tripblog/uploads/ (chunks being assembled), apk/ (served by its own
+    # view) and anything else: not readable through /media/.
+    return False
+
+
+def _media_principal(request):
+    """Who is asking, for caching a granted decision briefly."""
+    from . import trip_blog as tb
+    uid = request.user.id if request.user.is_authenticated else 0
+    session_key = getattr(getattr(request, 'session', None), 'session_key', None) or ''
+    return f"{uid}:{tb.viewer_raw(request) or ''}:{session_key}"
+
+
+def _media_allowed_cached(request, name):
+    # A feed loads dozens of thumbnails, and the file columns are not indexed;
+    # remember a grant for a minute. Refusals are not cached, so entering a
+    # PIN or joining takes effect at once.
+    key = 'mediaok:' + hashlib.sha256(f"{_media_principal(request)}|{name}".encode()).hexdigest()
+    try:
+        if cache.get(key):
+            return True
+    except Exception:
+        pass
+    ok = _media_allowed(request, name)
+    if ok:
+        try:
+            cache.set(key, 1, 60)
+        except Exception:
+            pass
+    return ok
+
+
+_RANGE_RE = re.compile(r'^bytes=(\d*)-(\d*)$')
+
+
+def _parse_byte_range(header, size):
+    """(start, end) for a single-range header, 'unsatisfiable', or None to
+    ignore it and send the whole file (absent, malformed or multi-range)."""
+    m = _RANGE_RE.match((header or '').strip())
+    if not m or (m.group(1) == '' and m.group(2) == ''):
+        return None
+    if m.group(1) == '':
+        n = int(m.group(2))
+        if n == 0 or size == 0:
+            return 'unsatisfiable'
+        return max(0, size - n), size - 1
+    start = int(m.group(1))
+    end = int(m.group(2)) if m.group(2) else size - 1
+    if start >= size:
+        return 'unsatisfiable'
+    if end < start:
+        return None
+    return start, min(end, size - 1)
+
+
+def _file_chunks(fh, remaining, block=64 * 1024):
+    try:
+        while remaining > 0:
+            chunk = fh.read(min(block, remaining))
+            if not chunk:
+                break
+            remaining -= len(chunk)
+            yield chunk
+    finally:
+        fh.close()
+
+
 def serve_media(request, path):
-    """Serve MEDIA_ROOT with a content type the browser cannot be tricked by."""
-    response = static_serve(request, path, document_root=settings.MEDIA_ROOT)
-    ctype = (response.get('Content-Type') or '').split(';')[0].strip().lower()
-    if ctype not in _MEDIA_INLINE_TYPES:
-        response['Content-Type'] = 'application/octet-stream'
-        response['Content-Disposition'] = 'attachment'
-    response['X-Content-Type-Options'] = 'nosniff'
-    return response
+    """Serve MEDIA_ROOT to the people allowed to see each file.
+
+    Every file used to be public to anyone holding its URL, including journal
+    photos, boarding passes and the media of PIN-protected adventures. Access
+    is now decided per file by the rows that name it (_media_allowed), with a
+    signed URL (signed_media_url) for emails; anything else is a 404, the same
+    answer as a missing file. Single byte ranges are honoured (206/416) so
+    videos seek, and the content type stays on the small inline allow-list.
+    """
+    from django.http import Http404
+    from django.utils.http import http_date
+    from django.views.static import was_modified_since
+    import mimetypes
+    import posixpath
+
+    if request.method not in ('GET', 'HEAD'):
+        return HttpResponse(status=405, headers={'Allow': 'GET, HEAD'})
+    root = os.path.realpath(settings.MEDIA_ROOT)
+    norm = posixpath.normpath(path).lstrip('/')
+    if norm.startswith('..') or '\x00' in norm:
+        raise Http404
+    full = os.path.realpath(os.path.join(root, norm))
+    if not full.startswith(root + os.sep) or not os.path.isfile(full):
+        raise Http404
+    name = os.path.relpath(full, root).replace(os.sep, '/')
+    public = name.startswith('profiles/')
+    if not (public or _media_sig_ok(request, name) or _media_allowed_cached(request, name)):
+        raise Http404
+
+    st = os.stat(full)
+    size = st.st_size
+    if not was_modified_since(request.META.get('HTTP_IF_MODIFIED_SINCE'), st.st_mtime):
+        resp = HttpResponse(status=304)
+    else:
+        ctype = (mimetypes.guess_type(full)[0] or '').lower()
+        inline = ctype in _MEDIA_INLINE_TYPES
+        rng = _parse_byte_range(request.META.get('HTTP_RANGE'), size)
+        if rng == 'unsatisfiable':
+            resp = HttpResponse(status=416)
+            resp['Content-Range'] = f'bytes */{size}'
+        else:
+            start, end = rng if rng else (0, size - 1)
+            length = max(0, end - start + 1)
+            if request.method == 'HEAD':
+                resp = HttpResponse(status=206 if rng else 200)
+            else:
+                fh = open(full, 'rb')
+                fh.seek(start)
+                resp = StreamingHttpResponse(_file_chunks(fh, length), status=206 if rng else 200)
+            resp['Content-Length'] = str(length)
+            if rng:
+                resp['Content-Range'] = f'bytes {start}-{end}/{size}'
+        resp['Content-Type'] = ctype if inline else 'application/octet-stream'
+        if not inline:
+            resp['Content-Disposition'] = 'attachment'
+    resp['Last-Modified'] = http_date(st.st_mtime)
+    resp['Accept-Ranges'] = 'bytes'
+    resp['X-Content-Type-Options'] = 'nosniff'
+    # Private files must never land in a shared cache (a CDN caches .jpg by
+    # extension); the gzip middleware must not touch a byte range.
+    resp['Cache-Control'] = 'public, max-age=86400' if public else 'private, max-age=3600'
+    resp['Content-Encoding'] = 'identity'
+    return resp
 
 
 # ---------------------------------------------------------------------------
@@ -748,13 +964,19 @@ def error_500(request):
 # API Key Auth
 # ---------------------------------------------------------------------------
 
-def get_api_key_user(request):
-    """Extract and validate API key from request."""
+def get_api_key_user(request, allow_query=False):
+    """Extract and validate API key from request.
+
+    ``allow_query`` admits ``?api_key=`` in the URL, which ends up in proxy and
+    access logs and browser history. Only /api/push/ sets it: OwnTracks' HTTP
+    mode can put the key nowhere else. Everything else takes the Bearer
+    header (or a body field).
+    """
     auth_header = request.headers.get('Authorization', '')
     if auth_header.startswith('Bearer '):
         key = auth_header[7:]
     else:
-        key = request.GET.get('api_key') or request.POST.get('api_key')
+        key = (request.GET.get('api_key') if allow_query else None) or request.POST.get('api_key')
         if not key and request.body:
             try:
                 data = json.loads(request.body.decode('utf-8'))
@@ -769,11 +991,13 @@ def get_api_key_user(request):
     try:
         api_key = APIKey.objects.select_related('user').get(
             key=key, is_active=True, user__is_active=True)
-        api_key.last_used = timezone.now()
-        api_key.save(update_fields=['last_used'])
-        return api_key.user
     except APIKey.DoesNotExist:
         return None
+    # At most every 5 minutes, as ApiKeyAuthMiddleware does: a phone pushing
+    # every 30 s was an UPDATE on one hot row per point for a display field.
+    if cache.add(f'apikey_seen:{api_key.id}', 1, 300):
+        APIKey.objects.filter(pk=api_key.id).update(last_used=timezone.now())
+    return api_key.user
 
 
 # ---------------------------------------------------------------------------
@@ -1224,34 +1448,9 @@ def _is_app_client(request):
     return request.META.get('HTTP_X_ROAMLY_CLIENT') == 'app'
 
 
-def _client_ip(request):
-    """The client IP, read from the position our own proxies actually control.
-
-    X-Forwarded-For is append-only: each proxy adds the address it saw, so the
-    LAST entries are the ones our infrastructure wrote and everything before
-    them is whatever the client chose to send. Taking split(',')[0] — the
-    first entry — therefore read a value the client fully controls, and every
-    rate limit in the app keys on this, so rotating one header handed out a
-    fresh bucket on every request: unlimited password, email-code, TOTP and
-    backup-code guessing.
-
-    settings.TRUSTED_PROXY_COUNT says how many proxies sit in front of us (1 for
-    a single nginx/Caddy, 2 when Cloudflare is also in the path). We count that
-    many back from the end. A header shorter than expected was not written by
-    the chain we think we have, so fall back to REMOTE_ADDR rather than trust a
-    client-supplied entry.
-    """
-    n = getattr(settings, 'TRUSTED_PROXY_COUNT', 1)
-    remote = request.META.get('REMOTE_ADDR', '') or 'unknown'
-    if n <= 0:
-        return remote
-    xff = request.META.get('HTTP_X_FORWARDED_FOR', '')
-    if not xff:
-        return remote
-    parts = [p.strip() for p in xff.split(',') if p.strip()]
-    if len(parts) < n:
-        return remote
-    return parts[-n]
+# _client_ip lives in net_utils (middleware and the error log need it without
+# importing this module); the name stays here for every caller.
+_client_ip = client_ip
 
 
 def _rate_limit_ids(request, identifier='', include_ip=True):
@@ -3137,7 +3336,7 @@ def _parse_push_timestamp(value):
 @require_http_methods(["POST", "GET"])
 def push_location(request):
     """Receive location data from mobile devices (OwnTracks + standard format)."""
-    user = get_api_key_user(request)
+    user = get_api_key_user(request, allow_query=True)
     if not user:
         return JsonResponse({"error": "Invalid or missing API key"}, status=401)
 
@@ -4032,6 +4231,7 @@ def _local_match_segment(verts, stats):
     positions, legs = [None] * n, []
     eligible = [True] * n
     have_roads = False
+    failed = False
     try:
         ways = roads_mod.ways_near(raw)
         have_roads = bool(ways)
@@ -4042,8 +4242,10 @@ def _local_match_segment(verts, stats):
             positions, legs = road_match.match_track(
                 ways, [(v['rlng'], v['rlat'], v['acc']) for v in verts], eligible, honour)
     except Exception:
+        # Native panics arrive as RuntimeError, oversized input as ValueError.
         logger.exception('Trip-lines map matching failed')
         positions, legs = [None] * n, []
+        failed = True
     stats['match_ms'] = stats.get('match_ms', 0) + int((time.monotonic() - t0) * 1000)
 
     def reason(k):
@@ -4055,7 +4257,9 @@ def _local_match_segment(verts, stats):
             return 'no_candidate'        # no road within the search radius
         return 'no_path'                 # no road path explains the step
 
-    return _segment_from_match(verts, positions, legs, reason, stats), True
+    # A failed match is not complete: cached, its straight chords would stand
+    # in for the matched line until the run's points changed.
+    return _segment_from_match(verts, positions, legs, reason, stats), not failed
 
 
 def _remote_match_segment(profile, provider, verts, budget, stats):
@@ -4464,6 +4668,8 @@ def locations_api(request):
     """Get locations with spatial filtering."""
     try:
         return _locations_api_inner(request)
+    except (Http404, PermissionDenied):
+        raise   # a 404/403, not a server error
     except Exception as exc:
         import traceback
         logger.error("locations_api error: %s\n%s", exc, traceback.format_exc())
@@ -6414,14 +6620,14 @@ def flagged_locations_api(request):
     ?date=YYYY-MM-DD  — defaults to today
     ?group=day|week   — defaults to day
     Returns both the flagged-only list and a minimal all-points list for the map."""
-    from datetime import date as _date, timedelta as _td, datetime as _dt, timezone as _tz
+    from datetime import timedelta as _td, datetime as _dt
 
     group    = request.GET.get('group', 'day')
     date_str = request.GET.get('date', '')
     try:
-        current = _dt.strptime(date_str, '%Y-%m-%d').date() if date_str else _date.today()
+        current = _dt.strptime(date_str, '%Y-%m-%d').date() if date_str else timezone.localdate()
     except ValueError:
-        current = _date.today()
+        current = timezone.localdate()
 
     if group == 'week':
         start_d = current - _td(days=current.weekday())
@@ -6432,8 +6638,10 @@ def flagged_locations_api(request):
         end_d   = current + _td(days=1)
         label   = current.strftime('%b %-d, %Y')
 
-    t0 = _dt.combine(start_d, _dt.min.time()).replace(tzinfo=_tz.utc)
-    t1 = _dt.combine(end_d,   _dt.min.time()).replace(tzinfo=_tz.utc)
+    # The user's local day (the middleware activated their zone), the same
+    # boundary .dates() below draws the prev/next days with.
+    t0 = timezone.make_aware(_dt.combine(start_d, _dt.min.time()))
+    t1 = timezone.make_aware(_dt.combine(end_d,   _dt.min.time()))
     qs = Location.objects.filter(device__user=request.user, timestamp__gte=t0, timestamp__lt=t1)
 
     flagged_rows = list(
@@ -6971,6 +7179,8 @@ def _format_duration(seconds):
 def trip_detail(request, trip_id):
     try:
         return _trip_detail_inner(request, trip_id)
+    except (Http404, PermissionDenied):
+        raise   # a 404/403, not a server error
     except Exception as exc:
         import traceback
         logger.error("trip_detail error: %s\n%s", exc, traceback.format_exc())
@@ -7047,7 +7257,10 @@ def _trip_detail_inner(request, trip_id):
         "is_creator": is_creator,
         "is_public": bool(trip.public_slug),
         "public_slug": trip.public_slug,
-        "access_pin": trip.access_pin,
+        # The PIN is stored hashed, so the form gets a placeholder that a
+        # save sends back unchanged (see _ADVENTURE_PIN_PLACEHOLDER).
+        "access_pin": _ADVENTURE_PIN_PLACEHOLDER if trip.access_pin else '',
+        "has_pin": bool(trip.access_pin),
         "invite_token": trip.invite_token,
         "invite_url": request.build_absolute_uri(f"/adventure/join/{trip.invite_token}/") if trip.invite_token else None,
         "members": members,
@@ -7072,9 +7285,13 @@ def delete_trip(request, trip_id):
 def update_trip(request, trip_id):
     trip = _get_trip_for_user(trip_id, request.user)
     try:
-        data = json.loads(request.body)
-    except json.JSONDecodeError:
-        return JsonResponse({"error": "Invalid JSON"}, status=400)
+        data = json_body.object_body(request)
+        return _apply_trip_update(request, trip, data)
+    except json_body.BadBody as e:
+        return e.response()
+
+
+def _apply_trip_update(request, trip, data):
     # The window, the device and the public link/PIN decide whose track is
     # exposed and to whom, so only the owner of the adventure's device may
     # change them. Any member used to be able to: setting start_time to 1970
@@ -7092,19 +7309,20 @@ def update_trip(request, trip_id):
                 data.pop(key)
                 ignored.append(key)
     if 'description' in data:
-        trip.description = data['description']
+        trip.description = json_body.text(data, 'description')
     if 'name' in data:
-        trip.name = data['name']
+        trip.name = json_body.text(data, 'name', 200)
     if 'subtitle' in data:
-        trip.subtitle = data['subtitle'][:400]
+        trip.subtitle = json_body.text(data, 'subtitle', 400)
     if 'start_time' in data and data['start_time']:
+        raw = json_body.text(data, 'start_time')
         try:
-            start = datetime.fromisoformat(data['start_time'].replace('Z', '+00:00'))
+            start = datetime.fromisoformat(raw.replace('Z', '+00:00'))
             trip.start_time = aware_local(start) if timezone.is_naive(start) else start
         except (ValueError, TypeError):
             pass
     if 'end_time' in data:
-        raw = (data['end_time'] or '').strip()
+        raw = json_body.text(data, 'end_time', strip=True)
         if raw:
             try:
                 end = datetime.fromisoformat(raw.replace('Z', '+00:00'))
@@ -7115,12 +7333,12 @@ def update_trip(request, trip_id):
             trip.end_time = aware_local(datetime(2099, 12, 31, 23, 59, 59))
     if 'device_id' in data and data['device_id']:
         try:
-            device = Device.objects.get(user=request.user, device_id=data['device_id'])
+            device = Device.objects.get(user=request.user, device_id=json_body.text(data, 'device_id'))
             trip.device = device
         except Device.DoesNotExist:
             pass
     if 'public_slug' in data and trip.public_slug is not None:
-        new_slug = (data['public_slug'] or '').strip().lower()
+        new_slug = json_body.text(data, 'public_slug', strip=True).lower()
         new_slug = ''.join(c for c in new_slug if c.isalnum() or c in '-_')[:64]
         if new_slug and new_slug != trip.public_slug:
             if not Adventure.objects.filter(public_slug=new_slug).exclude(id=trip.id).exists():
@@ -7128,8 +7346,12 @@ def update_trip(request, trip_id):
             else:
                 return JsonResponse({"error": "That link is already taken"}, status=400)
     if 'access_pin' in data:
-        raw_pin = (data['access_pin'] or '').strip()
-        trip.access_pin = raw_pin[:20]
+        raw_pin = data['access_pin']
+        if raw_pin is not None and not isinstance(raw_pin, str):
+            return JsonResponse({"error": "access_pin must be a string"}, status=400)
+        raw_pin = (raw_pin or '').strip()
+        if raw_pin != _ADVENTURE_PIN_PLACEHOLDER:
+            _set_adventure_pin(trip, raw_pin[:20])
     trip.save()
     resp = {"status": "ok", "public_slug": trip.public_slug}
     if ignored:
@@ -7576,13 +7798,13 @@ def trip_join_view(request, token):
             'trip': trip,
             'confirm': True,
             'next': f"/adventure/join/{token}/",
-            'cover': trip.cover_image_thumbnail.url if trip.cover_image_thumbnail else (trip.cover_image.url if trip.cover_image else ''),
+            'cover': _invite_cover_url(trip),
         })
     # Anonymous: show a small landing with login/signup carrying ?next back here.
     return render(request, 'tracker/adventure_join.html', {
         'trip': trip,
         'next': f"/adventure/join/{token}/",
-        'cover': trip.cover_image_thumbnail.url if trip.cover_image_thumbnail else (trip.cover_image.url if trip.cover_image else ''),
+        'cover': _invite_cover_url(trip),
     })
 
 
@@ -7723,13 +7945,15 @@ def trip_create_blurb(request, trip_id):
     has_photos = bool(request.FILES.getlist('photos'))
     if not text and not title and not has_photos:
         return JsonResponse({"error": "Title, text, or a photo is required"}, status=400)
-    lat = request.POST.get('latitude')
-    lng = request.POST.get('longitude')
+    try:
+        lat = json_body.finite_float(request.POST.get('latitude'), 'latitude', -90, 90)
+        lng = json_body.finite_float(request.POST.get('longitude'), 'longitude', -180, 180)
+    except json_body.BadBody as e:
+        return e.response()
     blurb = AdventureBlurb.objects.create(
         adventure=trip, author=request.user, title=title[:200], text=text,
-        latitude=float(lat) if lat else None,
-        longitude=float(lng) if lng else None,
-        location_name=request.POST.get('location_name', ''),
+        latitude=lat, longitude=lng,
+        location_name=request.POST.get('location_name', '')[:300],
         rating=_clean_rating(request.POST.get('rating')),
         category=_clean_category(request.POST.get('category')),
     )
@@ -8014,9 +8238,9 @@ def trip_upload_cover(request, trip_id):
         return JsonResponse({"error": "File too large (max 20 MB)"}, status=400)
     full_file, thumb_file = resize_photo(photo_file, max_width=2000, thumb_size=600)
     if trip.cover_image:
-        trip.cover_image.delete(save=False)
+        delete_file(trip.cover_image)
     if trip.cover_image_thumbnail:
-        trip.cover_image_thumbnail.delete(save=False)
+        delete_file(trip.cover_image_thumbnail)
     trip.cover_image = full_file
     trip.cover_image_thumbnail = thumb_file
     trip.save(update_fields=['cover_image', 'cover_image_thumbnail'])
@@ -8032,9 +8256,9 @@ def trip_upload_cover(request, trip_id):
 def trip_delete_cover(request, trip_id):
     trip = _get_trip_for_user(trip_id, request.user)
     if trip.cover_image:
-        trip.cover_image.delete(save=False)
+        delete_file(trip.cover_image)
     if trip.cover_image_thumbnail:
-        trip.cover_image_thumbnail.delete(save=False)
+        delete_file(trip.cover_image_thumbnail)
     trip.cover_image = None
     trip.cover_image_thumbnail = None
     trip.save(update_fields=['cover_image', 'cover_image_thumbnail'])
@@ -8049,19 +8273,19 @@ def trip_update_blurb(request, trip_id, blurb_id):
     if blurb.author != request.user and trip.device.user != request.user:
         return JsonResponse({"error": "Permission denied"}, status=403)
     try:
-        data = json.loads(request.body)
-    except json.JSONDecodeError:
-        return JsonResponse({"error": "Invalid JSON"}, status=400)
-    if 'title' in data:
-        blurb.title = (data['title'] or '')[:200]
-    if 'text' in data:
-        blurb.text = data['text']
-    if 'latitude' in data:
-        blurb.latitude = float(data['latitude']) if data['latitude'] is not None else None
-    if 'longitude' in data:
-        blurb.longitude = float(data['longitude']) if data['longitude'] is not None else None
-    if 'location_name' in data:
-        blurb.location_name = data['location_name']
+        data = json_body.object_body(request)
+        if 'title' in data:
+            blurb.title = json_body.text(data, 'title', 200)
+        if 'text' in data:
+            blurb.text = json_body.text(data, 'text')
+        if 'latitude' in data:
+            blurb.latitude = json_body.finite_float(data['latitude'], 'latitude', -90, 90)
+        if 'longitude' in data:
+            blurb.longitude = json_body.finite_float(data['longitude'], 'longitude', -180, 180)
+        if 'location_name' in data:
+            blurb.location_name = json_body.text(data, 'location_name', 300)
+    except json_body.BadBody as e:
+        return e.response()
     blurb.save()
     return JsonResponse({"status": "ok"})
 
@@ -8089,12 +8313,49 @@ def trip_visits_api(request, trip_id):
 # Public Trip API (no auth required)
 # ---------------------------------------------------------------------------
 
+# What the adventure payload shows in place of a set PIN. The settings forms
+# echo the field back on every save, so update_trip reads this value as "keep
+# the current PIN". Bullets, which nobody types as a PIN, within maxlength 20.
+_ADVENTURE_PIN_PLACEHOLDER = '\u2022' * 6
+
+
+def _set_adventure_pin(trip, raw_pin):
+    """Store a new public-page PIN (blank removes it), hashed. A new hash also
+    changes _adventure_pin_marker, so every browser unlocked with the old PIN
+    has to enter the new one."""
+    from django.contrib.auth.hashers import make_password
+    trip.access_pin = make_password(raw_pin) if raw_pin else ''
+
+
+def _adventure_pin_marker(trip):
+    """What an unlocked session remembers: derived from the stored hash, so a
+    PIN change (new salt, new hash) revokes every earlier unlock."""
+    return hashlib.sha256(f"advpin:{trip.id}:{trip.access_pin}".encode()).hexdigest()[:24]
+
+
+def _adventure_pin_matches(trip, submitted):
+    from django.contrib.auth.hashers import check_password, identify_hasher
+    try:
+        identify_hasher(trip.access_pin)
+    except ValueError:
+        # Not migrated yet (0127 hashes every plain PIN). Compare as bytes:
+        # compare_digest on str raises for non-ASCII input.
+        return secrets.compare_digest(submitted.encode(), trip.access_pin.encode())
+    return check_password(submitted, trip.access_pin)
+
+
 def _check_public_pin(request, trip):
     """Return True if the request may access this public adventure."""
     if not trip.access_pin:
         return True
     session_key = f'adv_pin_ok_{trip.public_slug}'
-    return request.session.get(session_key) is True
+    return request.session.get(session_key) == _adventure_pin_marker(trip)
+
+
+# Wrong-PIN lockout, as for location share links: per IP, and across every IP
+# for one adventure so a botnet cannot spread a 4-digit search over addresses.
+_ADV_PIN_FAIL_IP = (5, 900)
+_ADV_PIN_FAIL_ALL = (30, 3600)
 
 
 @csrf_exempt
@@ -8105,16 +8366,31 @@ def trip_verify_pin(request, slug):
         return JsonResponse({"status": "ok"})
     try:
         data = json.loads(request.body)
-    except json.JSONDecodeError:
+    except (json.JSONDecodeError, UnicodeDecodeError):
         return JsonResponse({"error": "Invalid JSON"}, status=400)
-    # Unauthenticated and unthrottled, this was a 4-digit secret anyone could
-    # walk in seconds. compare_digest keeps the check off the timing channel.
+    if not isinstance(data, dict):
+        return JsonResponse({"error": "Invalid JSON"}, status=400)
+    # Unauthenticated, so throttled per IP on every attempt and locked out on
+    # repeated failures per IP and per adventure across all IPs.
     if _rate_limited(request, f'advpin:{slug}', 5, 900):
         return JsonResponse({"error": "Too many attempts. Try again later."}, status=429)
+    ip_key = f"advpinfail:{trip.id}:{_client_ip(request)}"
+    all_key = f"advpinfail_all:{trip.id}"
+    if ((cache.get(ip_key) or 0) >= _ADV_PIN_FAIL_IP[0]
+            or (cache.get(all_key) or 0) >= _ADV_PIN_FAIL_ALL[0]):
+        return JsonResponse({"error": "Too many wrong PINs. Try again in a while."}, status=429)
     submitted = str(data.get('pin', '')).strip()
-    if secrets.compare_digest(submitted, trip.access_pin):
-        request.session[f'adv_pin_ok_{slug}'] = True
+    if submitted and _adventure_pin_matches(trip, submitted):
+        request.session[f'adv_pin_ok_{slug}'] = _adventure_pin_marker(trip)
         return JsonResponse({"status": "ok"})
+    for key, ttl in ((ip_key, _ADV_PIN_FAIL_IP[1]), (all_key, _ADV_PIN_FAIL_ALL[1])):
+        try:
+            cache.add(key, 0, ttl)
+            cache.incr(key)
+        except ValueError:
+            cache.set(key, 1, ttl)
+        except Exception:
+            pass
     return JsonResponse({"error": "Incorrect PIN"}, status=403)
 
 
@@ -8520,7 +8796,7 @@ def _write_backup_json(user, f, progress=None):
     loc_total += hidden_qs.count()
 
     report('Collecting devices')
-    meta = {'version': 28, 'exported_at': timezone.now().isoformat(), 'username': user.username}
+    meta = {'version': 29, 'exported_at': timezone.now().isoformat(), 'username': user.username}
     devices = [{'device_id': d.device_id, 'name': d.name}
                for d in Device.objects.filter(user=user)]
     # The single backup builder: the scheduled S3 backup calls this too, so the
@@ -8738,6 +9014,20 @@ def export_backup_start(request):
     auto-backup uploads from, so the two files are identical by construction.
     """
     job_id = str(uuid.uuid4())
+    # One export per user at a time: each is a full copy of the history on
+    # disk and a long DB read, and a double click (or a script) started as
+    # many as it liked. A second start joins the running job instead.
+    lock_key = f'backup_export_lock:{request.user.id}'
+    if not cache.add(lock_key, job_id, timeout=3600):
+        running = cache.get(lock_key)
+        if running and cache.get(f'backup_job:{request.user.id}:{running}'):
+            return JsonResponse({'job_id': running, 'already_running': True})
+        cache.set(lock_key, job_id, timeout=3600)
+    try:
+        from .backup_tasks import sweep_old_backup_files
+        sweep_old_backup_files()
+    except OSError:
+        pass
     tmp_path = _backup_tmp_path(job_id)
     key = f'backup_job:{request.user.id}:{job_id}'
     started = time.time()
@@ -8764,6 +9054,13 @@ def export_backup_start(request):
         except Exception as e:
             logger.error(f'Backup generation failed: {e}')
             put({'status': 'error', 'message': str(e)})
+            try:
+                os.unlink(tmp_path)   # a partial archive of the whole history
+            except OSError:
+                pass
+        finally:
+            if cache.get(lock_key) == job_id:
+                cache.delete(lock_key)
 
     db_thread(generate).start()
     return JsonResponse({'job_id': job_id})
@@ -8877,19 +9174,15 @@ _RESTORE_MAX_JSON_BYTES = 2 * 1024 * 1024 * 1024    # 2 GiB of backup.json
 def _restore_media_dest(name):
     """Where a `media/...` zip entry may be written, or None to skip it.
 
-    Three checks, each blocking a different attack:
+    Two checks, each blocking a different attack:
 
     * **Extension allow-list.** Without it a `media/x.html` entry lands in
       MEDIA_ROOT and comes back as HTML on this origin — the same stored-XSS
       hole as a spoofed video upload, reached through the restore instead.
     * **Zip-slip.** The normalized, resolved path must stay inside MEDIA_ROOT.
-    * **No overwriting.** Entry paths are absolute *within* MEDIA_ROOT (the
-      restored DB rows reference them verbatim, so they cannot be re-rooted per
-      user), which means a crafted archive could otherwise clobber another
-      account's profile picture or adventure cover. Refusing to replace an
-      existing file closes that without breaking anything: the disaster-recovery
-      case writes into an empty MEDIA_ROOT, and a name that is already present
-      is uuid4-derived, so it is already the same file.
+
+    Whether an existing file may be replaced is _RestoreMedia.claim's call: it
+    refuses any name another row already references.
     """
     rel = name[len('media/'):]
     if not rel or os.path.splitext(rel)[1].lower() not in _RESTORE_MEDIA_EXTS:
@@ -8901,9 +9194,68 @@ def _restore_media_dest(name):
     dest = os.path.realpath(os.path.join(root, norm))
     if not (dest == root or dest.startswith(root + os.sep)):
         return None
-    if os.path.exists(dest):
-        return None
     return dest
+
+
+class _RestoreMedia:
+    """The media names one restore may put on its rows, and so must extract.
+
+    A name in a backup used to be accepted whenever it had the right folder and
+    shape, so a hand-made archive could point its own row at another account's
+    file, which a later "remove cover" then deleted. A name is now accepted only
+    when this archive carries the file itself, and either nothing is at that
+    path yet or what is there belongs to no row (a leftover from an earlier,
+    interrupted restore, which this one replaces). Only accepted names are
+    extracted: an archive cannot drop files that no restored row points at.
+    """
+
+    def __init__(self, entries=()):
+        self.entries = {}
+        for zi in entries:
+            self.entries.setdefault(zi.filename[len('media/'):], zi)
+        self.accepted = {}   # name -> ZipInfo
+
+    def claim(self, name):
+        if name in self.accepted:
+            return True
+        zi = self.entries.get(name)
+        if zi is None:
+            return False
+        dest = _restore_media_dest(zi.filename)
+        if dest is None:
+            return False
+        from .media_cleanup import name_referenced
+        if os.path.exists(dest) and name_referenced(name):
+            return False
+        self.accepted[name] = zi
+        return True
+
+
+def _extract_media_entry(zf, zi, dest):
+    """Write one zip entry to ``dest`` all-or-nothing.
+
+    Copied to a temp file in the same folder and renamed into place, so a
+    restore that dies mid-file (disk full, corrupt entry, killed worker) never
+    leaves a truncated photo at the path its row names.
+    """
+    folder = os.path.dirname(dest)
+    os.makedirs(folder, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(dir=folder, prefix='.restore-', suffix='.part')
+    try:
+        with os.fdopen(fd, 'wb') as out, zf.open(zi) as src:
+            shutil.copyfileobj(src, out)
+        os.chmod(tmp, 0o644)
+        os.replace(tmp, dest)
+    except BaseException:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
+
+
+# The running restore's _RestoreMedia (None outside a restore: accept nothing).
+_restore_media_ctx = contextvars.ContextVar('roamly_restore_media', default=None)
 
 
 # Characters Django's own storage ever produces in a saved name
@@ -8922,7 +9274,8 @@ def _restored_media(model, field_name, name):
     next export. A name must therefore sit under that field's own upload_to
     folder, with no '..' segment, only storage-safe characters (a quote in a
     name also became script in templates that build onclick handlers from
-    photo URLs) and an extension the media restore itself would accept.
+    photo URLs) and an extension the media restore itself would accept, and
+    the archive must carry the file (see _RestoreMedia).
     """
     if not name or not isinstance(name, str) or len(name) > 255:
         return ''
@@ -8932,6 +9285,9 @@ def _restored_media(model, field_name, name):
     if '..' in name.split('/') or '//' in name:
         return ''
     if os.path.splitext(name)[1].lower() not in _RESTORE_MEDIA_EXTS:
+        return ''
+    media = _restore_media_ctx.get()
+    if media is None or not media.claim(name):
         return ''
     return name
 
@@ -9140,6 +9496,66 @@ def _restore_bulk(model, rows, **kwargs):
     return failed
 
 
+def _restored_int(value, default, lo=None, hi=None):
+    """An int from a backup value, or ``default`` when it is not one."""
+    try:
+        n = int(value)
+    except (TypeError, ValueError, OverflowError):
+        return default
+    if (lo is not None and n < lo) or (hi is not None and n > hi):
+        return default
+    return n
+
+
+def _restore_activity_versions(act, versions):
+    """Put back an activity's version history (v28+).
+
+    Numbers come from the file, so they can be missing, 0, repeated or not
+    numbers at all; any of those broke unique_together(activity, number) and,
+    because this ran inside the activity's savepoint, rolled back the activity
+    itself. The versions keep their order and are renumbered 1..n, each in its
+    own savepoint, with their original creation time.
+    """
+    if not isinstance(versions, list):
+        return
+    good = [v for v in versions if isinstance(v, dict) and isinstance(v.get('snapshot'), dict)]
+    good.sort(key=lambda v: _restored_int(v.get('number'), 0))
+    for number, v in enumerate(good, 1):
+        try:
+            with transaction.atomic():
+                row = ActivityVersion.objects.create(
+                    activity=act, number=number,
+                    reason='restore' if v.get('reason') == 'restore' else 'edit',
+                    snapshot=v['snapshot'])
+                _restore_created_at(row, v)
+        except Exception as e:
+            logger.warning(f"Backup restore activity version error: {e}")
+
+
+def _restored_choice(model, field_name, value, default):
+    """``value`` if it is one of the field's declared choices, else ``default``.
+
+    Backup files are user-supplied: a role such as 'creator' or a kind the
+    app has no handling for must not reach the database just because the
+    column is a free CharField underneath.
+    """
+    choices = {c[0] for c in model._meta.get_field(field_name).choices or ()}
+    return value if isinstance(value, str) and value in choices else default
+
+
+def _restored_adventure_pin(value):
+    """A backup's adventure PIN as stored: format 29+ carries the hash, older
+    formats the plain PIN, which is hashed here."""
+    if not value or not isinstance(value, str):
+        return ''
+    from django.contrib.auth.hashers import identify_hasher, make_password
+    try:
+        identify_hasher(value)
+        return value[:128]
+    except ValueError:
+        return make_password(value.strip()[:20]) if value.strip() else ''
+
+
 def _restore_created_at(obj, record):
     """Put back a row's original creation time (auto_now_add ignores it on create)."""
     when = _parse_timestamp(record.get('created_at'))
@@ -9229,6 +9645,20 @@ def restore_backup(request):
         return JsonResponse({'error': 'Not a valid Roamly backup file (missing meta.version)'}, status=400)
 
     user = request.user
+    # Usernames in a backup that mean "the restoring user": their own, and the
+    # name the backup was exported under. Every other name is someone else.
+    # A restore never writes a row that acts for another existing account
+    # (creator, author, membership, alert): the file is user-supplied, so
+    # trusting its names let anyone attribute content to anyone, or enrol
+    # them in circles and adventures. Authors map to the restoring user;
+    # other people's memberships and alerts are dropped.
+    self_names = {user.username}
+    if isinstance(meta.get('username'), str) and meta['username']:
+        self_names.add(meta['username'])
+
+    def is_self(name):
+        return isinstance(name, str) and name in self_names
+
     counts = {'devices': 0, 'locations': 0, 'trips': 0, 'trip_places': 0,
               'adventures': 0, 'api_keys': 0, 'journals': 0,
               'custom_places': 0, 'media_files': 0,
@@ -9249,6 +9679,8 @@ def restore_backup(request):
     cell_lo = loc_end + w_other * unit_pct
     cell_hi = cell_lo + n_cell * unit_pct
 
+    restore_media = _RestoreMedia(media_entries)
+    media_token = _restore_media_ctx.set(restore_media)
     try:
         with transaction.atomic():
             progress.stage('Restoring devices', 0, 0)
@@ -9478,11 +9910,9 @@ def restore_backup(request):
                     errors += 1
                     logger.warning(f"Backup restore API key error: {e}")
 
-            # User model + datetime, used by the restore blocks below. (Legacy
+            # datetime, used by the restore blocks below. (Legacy
             # backups may carry a top-level "pals" key from the removed Pals
             # feature — it is deliberately ignored; everything else still restores.)
-            from django.contrib.auth import get_user_model
-            AuthUser = get_user_model()
             import datetime  # noqa: F401 (kept for parity with legacy restore paths)
 
             # Restore adventures (rich nested format, v4+). Legacy v2/v3 backups
@@ -9498,14 +9928,12 @@ def restore_backup(request):
                         start = _parse_timestamp(a['start_time'])
                         end = _parse_timestamp(a.get('end_time')) or start
                         creator = user
-                        if a.get('creator_username'):
-                            creator = AuthUser.objects.filter(username=a['creator_username']).first() or user
                         adv, adv_created = Adventure.objects.get_or_create(
                             device=device, name=a['name'], start_time=start,
                             defaults={
                                 'description': a.get('description', ''),
                                 'subtitle': a.get('subtitle', ''),
-                                'access_pin': a.get('access_pin', ''),
+                                'access_pin': _restored_adventure_pin(a.get('access_pin')),
                                 'end_time': end,
                                 'creator': creator,
                                 'public_slug': a.get('public_slug') or None,
@@ -9555,18 +9983,17 @@ def restore_backup(request):
 
                         # Members
                         for m in a.get('members', []):
-                            member_user = AuthUser.objects.filter(username=m.get('username')).first()
-                            if member_user:
-                                is_self = member_user.id == user.id
-                                AdventureMember.objects.get_or_create(
-                                    adventure=adv, user=member_user,
-                                    defaults={
-                                        'role': m.get('role', 'member'),
-                                        'accepted_at': (_parse_timestamp(m['accepted_at'])
-                                                        if is_self and m.get('accepted_at') else None),
-                                        'share_track': bool(m.get('share_track')) if is_self else False,
-                                    }
-                                )
+                            if not is_self(m.get('username')):
+                                continue
+                            AdventureMember.objects.get_or_create(
+                                adventure=adv, user=user,
+                                defaults={
+                                    'role': _restored_choice(AdventureMember, 'role', m.get('role'), 'member'),
+                                    'accepted_at': (_parse_timestamp(m['accepted_at'])
+                                                    if m.get('accepted_at') else None),
+                                    'share_track': bool(m.get('share_track')),
+                                }
+                            )
 
                         # Blurbs + milestones only on freshly-created adventures (avoid dupes)
                         if adv_created:
@@ -9580,9 +10007,8 @@ def restore_backup(request):
                                 new_photo_ids = {}
                                 try:
                                     with _restore_savepoint(counts):
-                                        blurb_author = AuthUser.objects.filter(username=b.get('author_username')).first() or user
                                         blurb = AdventureBlurb.objects.create(
-                                            adventure=adv, author=blurb_author,
+                                            adventure=adv, author=user,
                                             title=(b.get('title') or '')[:200],
                                             text=b.get('text', ''),
                                             latitude=b.get('latitude'), longitude=b.get('longitude'),
@@ -9606,12 +10032,13 @@ def restore_backup(request):
                                                 if isinstance(ph.get('id'), int):
                                                     new_photo_ids[ph['id']] = photo_obj
                                         for c in b.get('comments', []):
-                                            comment_author = None
-                                            if c.get('author_username'):
-                                                comment_author = AuthUser.objects.filter(username=c['author_username']).first()
+                                            # Someone else's comment comes back as
+                                            # a guest comment under their name.
+                                            mine = is_self(c.get('author_username'))
                                             comment = AdventureComment.objects.create(
-                                                blurb=blurb, author=comment_author,
-                                                guest_name=c.get('guest_name', ''),
+                                                blurb=blurb, author=user if mine else None,
+                                                guest_name=('' if mine else str(c.get('guest_name')
+                                                            or c.get('author_username') or '')[:100]),
                                                 text=c.get('text', ''),
                                             )
                                             _restore_created_at(comment, c)
@@ -9625,9 +10052,8 @@ def restore_backup(request):
                             for m in a.get('milestones', []):
                                 try:
                                     with _restore_savepoint(counts):
-                                        milestone_author = AuthUser.objects.filter(username=m.get('author_username')).first() or user
                                         milestone = AdventureMilestone.objects.create(
-                                            adventure=adv, author=milestone_author,
+                                            adventure=adv, author=user,
                                             title=m['title'], description=m.get('description', ''),
                                             emoji=m.get('emoji', '🏁'),
                                             date=_parse_timestamp(m['date']),
@@ -9663,7 +10089,6 @@ def restore_backup(request):
                                         note_date = _parse_date_only(n.get('date'))
                                         if not note_date:
                                             continue
-                                        note_author = AuthUser.objects.filter(username=n.get('author_username')).first() or user
                                         place = None
                                         pref = n.get('place_ref')
                                         if pref:
@@ -9671,7 +10096,7 @@ def restore_backup(request):
                                                 (pref.get('title') or '')[:200],
                                                 pref.get('latitude'), pref.get('longitude')))
                                         note = AdventureDayNote.objects.create(
-                                            adventure=adv, author=note_author, date=note_date,
+                                            adventure=adv, author=user, date=note_date,
                                             title=(n.get('title') or '')[:200],
                                             body=n.get('body', ''),
                                             place=place,
@@ -9774,12 +10199,12 @@ def restore_backup(request):
                     start = _parse_timestamp(hs.get('start_time'))
                     # v10 called this hc_id; v11 renamed it. Read either.
                     ext_id = hs.get('external_id') or hs.get('hc_id')
-                    if not start or not ext_id:
+                    if not start or not ext_id or _restored_choice(HealthSample, 'kind', hs.get('kind'), None) is None:
                         errors += 1
                         continue
                     health_batch.append(HealthSample(
                         user=user,
-                        kind=hs.get('kind', ''),
+                        kind=_restored_choice(HealthSample, 'kind', hs.get('kind'), None),
                         value=float(hs.get('value') or 0),
                         start_time=start,
                         end_time=_parse_timestamp(hs.get('end_time')) or start,
@@ -9831,7 +10256,7 @@ def restore_backup(request):
                         latitude=float(lat), longitude=float(lng),
                         accuracy=cs.get('accuracy'),
                         rat=cs.get('rat', '') or '',
-                        role=cs.get('role', '') or '',
+                        role=_restored_choice(CellSample, 'role', cs.get('role'), ''),
                         sim_slot=cs.get('sim_slot', -1),
                         carrier=cs.get('carrier', '') or '',
                         mcc=cs.get('mcc', '') or '', mnc=cs.get('mnc', '') or '',
@@ -9904,7 +10329,7 @@ def restore_backup(request):
                             user=user, client_id=client_id,
                             defaults={
                                 'device': device,
-                                'kind': a.get('kind') or 'other',
+                                'kind': _restored_choice(Activity, 'kind', a.get('kind'), 'other'),
                                 'title': a.get('title', '') or '',
                                 'notes': a.get('notes', '') or '',
                                 'start_time': start,
@@ -9914,7 +10339,7 @@ def restore_backup(request):
                                 'recorded_end': _parse_timestamp(a.get('recorded_end')),
                                 'pauses': a.get('pauses') if isinstance(a.get('pauses'), list) else [],
                                 'cuts': a.get('cuts') if isinstance(a.get('cuts'), list) else [],
-                                'revision': int(a.get('revision') or 0),
+                                'revision': _restored_int(a.get('revision'), 0, lo=0),
                                 # Left uncomputed on purpose: the first read derives
                                 # the stats from whatever locations actually restored,
                                 # rather than trusting figures from another database.
@@ -9923,12 +10348,7 @@ def restore_backup(request):
                         )
                         if created:
                             counts['activities'] += 1
-                            for v in a.get('versions') or []:
-                                if isinstance(v, dict) and isinstance(v.get('snapshot'), dict):
-                                    ActivityVersion.objects.create(
-                                        activity=restored_act, number=int(v.get('number') or 0),
-                                        reason=str(v.get('reason') or 'edit')[:16],
-                                        snapshot=v['snapshot'])
+                            _restore_activity_versions(restored_act, a.get('versions'))
                 except Exception as e:
                     errors += 1
                     logger.warning(f"Backup restore activity error: {e}")
@@ -9985,23 +10405,20 @@ def restore_backup(request):
                             counts['family_circles'] += 1
 
                         for m in fc.get('members', []):
-                            member_user = AuthUser.objects.filter(username=m.get('username')).first()
-                            if not member_user:
+                            if not is_self(m.get('username')):
                                 continue
-                            is_self = member_user.id == user.id
                             FamilyMembership.objects.get_or_create(
-                                circle=circle, user=member_user,
+                                circle=circle, user=user,
                                 defaults={
-                                    'role': m.get('role', 'member'),
+                                    'role': _restored_choice(FamilyMembership, 'role', m.get('role'), 'member'),
                                     'accepted_at': (_parse_timestamp(m['accepted_at'])
-                                                    if is_self and m.get('accepted_at') else None),
-                                    'share_location': bool(m.get('share_location')) if is_self else False,
+                                                    if m.get('accepted_at') else None),
+                                    'share_location': bool(m.get('share_location')),
                                 }
                             )
 
                         for p in fc.get('places', []):
-                            place_creator = (AuthUser.objects.filter(username=p.get('creator_username')).first()
-                                             or user)
+                            place_creator = user
                             place, _ = FamilyPlace.objects.get_or_create(
                                 circle=circle, name=(p.get('name') or '')[:200],
                                 latitude=p['latitude'], longitude=p['longitude'],
@@ -10013,11 +10430,10 @@ def restore_backup(request):
                                 }
                             )
                             for al in p.get('alerts', []):
-                                alert_user = AuthUser.objects.filter(username=al.get('username')).first()
-                                if not alert_user:
+                                if not is_self(al.get('username')):
                                     continue
                                 FamilyPlaceAlert.objects.get_or_create(
-                                    place=place, user=alert_user,
+                                    place=place, user=user,
                                     defaults={
                                         'on_enter': bool(al.get('on_enter', True)),
                                         'on_exit': bool(al.get('on_exit', True)),
@@ -10054,29 +10470,18 @@ def restore_backup(request):
                         blog.cover_image = _restored_media(TripBlog, 'cover_image', tbd.get('cover_image'))
                         blog.cover_thumbnail = _restored_media(TripBlog, 'cover_thumbnail', tbd.get('cover_thumbnail'))
                         blog.save(update_fields=['cover_image', 'cover_thumbnail'])
-                        members = {}
-                        for m in tbd.get('members', []):
-                            mu = AuthUser.objects.filter(username=m.get('username')).first()
-                            if not mu:
-                                continue
-                            is_self = mu.id == user.id
-                            TripBlogMember.objects.get_or_create(blog=blog, user=mu, defaults={
-                                'role': 'owner' if is_self else 'member',
-                                'accepted_at': (_parse_timestamp(m['accepted_at'])
-                                                if is_self and m.get('accepted_at') else None),
-                                'share_location': bool(m.get('share_location')) if is_self else False,
-                            })
-                            members[mu.username] = mu
-                        if user.username not in members:
-                            TripBlogMember.objects.get_or_create(blog=blog, user=user, defaults={
-                                'role': 'owner', 'accepted_at': timezone.now()})
-                            members[user.username] = user
+                        own = next((m for m in tbd.get('members', [])
+                                    if isinstance(m, dict) and is_self(m.get('username'))), None)
+                        TripBlogMember.objects.get_or_create(blog=blog, user=user, defaults={
+                            'role': 'owner',
+                            'accepted_at': (_parse_timestamp(own.get('accepted_at')) if own and own.get('accepted_at')
+                                            else None) or timezone.now(),
+                            'share_location': bool(own.get('share_location')) if own else False,
+                        })
                         for p in tbd.get('posts', []):
                             try:
                                 with _restore_savepoint(counts):
-                                    author = members.get(p.get('author_username'))
-                                    if not author:
-                                        continue
+                                    author = user
                                     ts = _parse_timestamp(p.get('taken_at')) or timezone.now()
                                     lat, lon = _safe_float(p.get('latitude')), _safe_float(p.get('longitude'))
                                     if lat is None or lon is None or not (-90 <= lat <= 90 and -180 <= lon <= 180):
@@ -10110,9 +10515,12 @@ def restore_backup(request):
                                         text = str(c.get('text') or '').strip()[:2000]
                                         if not text:
                                             continue
+                                        mine = is_self(c.get('member_username'))
                                         cm = TripComment.objects.create(
-                                            post=post, member=members.get(c.get('member_username')),
-                                            guest_name=str(c.get('guest_name') or '')[:60], text=text)
+                                            post=post, member=user if mine else None,
+                                            guest_name=('' if mine else str(c.get('guest_name')
+                                                        or c.get('member_username') or '')[:60]),
+                                            text=text)
                                         if c.get('created_at'):
                                             TripComment.objects.filter(pk=cm.pk).update(
                                                 created_at=_parse_timestamp(c['created_at']) or cm.created_at)
@@ -10144,7 +10552,7 @@ def restore_backup(request):
                         # only the exact shape resize_photo writes: anything else
                         # could point this flight at another account's media.
                         img = row.get('boarding_pass_image') or ''
-                        if _BOARDING_PASS_PATH_RE.match(img):
+                        if _BOARDING_PASS_PATH_RE.match(img) and _restored_media(Flight, 'boarding_pass_image', img):
                             flight.boarding_pass_image.name = img
                         # Track link (v23+), resolved through this restore's own
                         # devices so it can only ever point at the user's points.
@@ -10221,17 +10629,22 @@ def restore_backup(request):
     except Exception as e:
         logger.error(f"Backup restore failed: {e}")
         return JsonResponse({'error': f'Restore failed: {e}'}, status=500)
+    finally:
+        _restore_media_ctx.reset(media_token)
 
     # Media files (only present in the current .zip format). Extracted after
     # the DB transaction commits, at the same relative paths the just-restored
     # rows reference (Adventure.cover_image.name etc.), so the ImageField/
     # FileField values already written above resolve on disk without any
-    # further linking. Guards against zip-slip: an entry whose normalized path
-    # would land outside MEDIA_ROOT is skipped rather than followed.
-    if zf and media_entries:
-        progress.stage('Restoring media', data_end, 100, len(media_entries), 'files')
+    # further linking. Only the entries a restored row claimed are written
+    # (see _RestoreMedia); _restore_media_dest guards against zip-slip.
+    claimed_entries = list(restore_media.accepted.values())
+    if zf and not claimed_entries:
+        zf.close()
+    if zf and claimed_entries:
+        progress.stage('Restoring media', data_end, 100, len(claimed_entries), 'files')
         try:
-            for media_i, zi in enumerate(media_entries, 1):
+            for media_i, zi in enumerate(claimed_entries, 1):
                 progress.tick(media_i)
                 # A wildly compressible entry is a zip bomb, not a photo.
                 if zi.compress_size and zi.file_size / zi.compress_size > _RESTORE_MAX_RATIO:
@@ -10242,11 +10655,9 @@ def restore_backup(request):
                     errors += 1
                     continue
                 try:
-                    os.makedirs(os.path.dirname(dest), exist_ok=True)
-                    with zf.open(zi) as src, open(dest, 'wb') as out:
-                        shutil.copyfileobj(src, out)
+                    _extract_media_entry(zf, zi, dest)
                     counts['media_files'] += 1
-                except OSError as e:
+                except (OSError, zipfile.BadZipFile, EOFError) as e:
                     errors += 1
                     logger.warning(f"Backup restore media file error: {e}")
         finally:
@@ -10490,19 +10901,85 @@ class _ImportBuffer:
 
     def __init__(self):
         self.rows = []
+        self.inserted = 0     # rows actually written (duplicates excluded)
+        self.failed = 0       # rows the database refused
+        self.first_error = None
 
     def add(self, **kwargs):
+        """Queue one fix. Raises ValueError for a row that must not be stored:
+        no parsable time (it used to become "now", so a file without times
+        piled its whole track onto the moment of import), or coordinates that
+        are missing, not finite or out of range."""
+        lat, lon, ts = kwargs.get('latitude'), kwargs.get('longitude'), kwargs.get('timestamp')
+        if not isinstance(ts, datetime):
+            raise ValueError('Missing or unreadable timestamp')
+        if not isinstance(lat, (int, float)) or not isinstance(lon, (int, float)):
+            raise ValueError('Missing lat/lon')
+        if not (math.isfinite(lat) and math.isfinite(lon)
+                and -90 <= lat <= 90 and -180 <= lon <= 180):
+            raise ValueError(f'Coordinates out of range: lat={lat} lon={lon}')
         loc = Location(**kwargs)
         if HAS_POSTGIS and Point is not None:
-            loc.location = Point(kwargs['longitude'], kwargs['latitude'], srid=4326)
+            loc.location = Point(lon, lat, srid=4326)
         self.rows.append(loc)
         if len(self.rows) >= self.CHUNK:
             self.flush()
 
+    @staticmethod
+    def _key(loc):
+        return (loc.device_id, loc.latitude, loc.longitude, loc.timestamp)
+
     def flush(self):
-        if self.rows:
-            Location.objects.bulk_create(self.rows, ignore_conflicts=True)
-            self.rows = []
+        """Write the queued rows. Never raises: one chunk is one savepoint, and
+        a chunk the database refuses is retried row by row, so a bad row costs
+        only itself instead of a 500 after earlier chunks were committed."""
+        rows, self.rows = self.rows, []
+        if not rows:
+            return
+        # bulk_create(ignore_conflicts=True) cannot say how many rows it
+        # wrote, so count the ones already present (and repeats within the
+        # chunk) first: "imported" is what was actually added.
+        unique = {}
+        for loc in rows:
+            unique.setdefault(self._key(loc), loc)
+        existing = set(
+            Location.objects.filter(device_id__in={k[0] for k in unique},
+                                    timestamp__in={k[3] for k in unique})
+            .values_list('device_id', 'latitude', 'longitude', 'timestamp'))
+        fresh = [loc for key, loc in unique.items() if key not in existing]
+        if not fresh:
+            return
+        try:
+            with transaction.atomic():
+                Location.objects.bulk_create(fresh, ignore_conflicts=True)
+            self.inserted += len(fresh)
+            return
+        except Exception as e:
+            logger.warning(f"Import chunk failed, retrying row by row: {e}")
+        for loc in fresh:
+            loc.pk = None
+            try:
+                with transaction.atomic():
+                    Location.objects.bulk_create([loc], ignore_conflicts=True)
+                self.inserted += 1
+            except Exception as e:
+                self.failed += 1
+                if self.first_error is None:
+                    self.first_error = str(e)
+
+
+def _finish_import(user, buf, errors, first_error, **extra):
+    """Flush, refresh what an import changes, and build the response."""
+    buf.flush()
+    if buf.inserted:
+        _bust_user_cache(user.id)
+        ensure_auto_geocode(user.id)
+    errors += buf.failed
+    first_error = first_error or buf.first_error
+    result = {"status": "ok", "imported": buf.inserted, "errors": errors, **extra}
+    if first_error and errors > 0:
+        result["first_error"] = first_error
+    return result
 
 
 @login_required
@@ -10552,9 +11029,6 @@ def import_csv(request):
                     f"Missing lat/lon. Columns found: {list(row.keys())}"
                 )
 
-            if not (-90 <= lat <= 90) or not (-180 <= lon <= 180):
-                raise ValueError(f"Coordinates out of range: lat={lat} lon={lon}")
-
             ts_raw = _get_csv_field(
                 row, 'timestamp', 'time', 'datetime', 'date', 'created_at',
                 'Timestamp', 'Time', 'DateTime', 'Date', 'timestamp_iso',
@@ -10563,7 +11037,7 @@ def import_csv(request):
             )
             ts = _parse_timestamp(ts_raw)
             if ts is None:
-                ts = timezone.now()
+                raise ValueError(f"Missing or unreadable timestamp: {ts_raw!r}")
 
             buf.add(
                 device=device,
@@ -10599,11 +11073,7 @@ def import_csv(request):
                 first_error = str(e)
             logger.warning(f"CSV import error on row {count + errors}: {e}")
 
-    buf.flush()
-    result = {"status": "ok", "imported": count, "errors": errors}
-    if first_error and errors > 0:
-        result["first_error"] = first_error
-    return JsonResponse(result)
+    return JsonResponse(_finish_import(request.user, buf, errors, first_error))
 
 
 @login_required
@@ -10680,10 +11150,7 @@ def import_gpx(request):
             lon = float(pt.get('lon'))
 
             time_el = _find_child(pt, 'time')
-            if time_el is not None and time_el.text:
-                ts = _parse_timestamp(time_el.text)
-            else:
-                ts = timezone.now()
+            ts = _parse_timestamp(time_el.text) if time_el is not None and time_el.text else None
 
             ele_el = _find_child(pt, 'ele')
             alt = float(ele_el.text) if ele_el is not None and ele_el.text else None
@@ -10697,11 +11164,7 @@ def import_gpx(request):
                 first_error = str(e)
             logger.warning(f"GPX import error: {e}")
 
-    buf.flush()
-    result = {"status": "ok", "imported": count, "errors": errors}
-    if first_error and errors > 0:
-        result["first_error"] = first_error
-    return JsonResponse(result)
+    return JsonResponse(_finish_import(request.user, buf, errors, first_error))
 
 
 @login_required
@@ -10733,11 +11196,9 @@ def import_json(request):
         try:
             if lat is None or lon is None:
                 raise ValueError("Missing lat/lon")
-            if not (-90 <= lat <= 90) or not (-180 <= lon <= 180):
-                raise ValueError(f"Coordinates out of range: {lat}, {lon}")
             dev_id = override_device_id or device_id_val or 'json-import'
             buf.add(device=devices.get(dev_id), latitude=lat, longitude=lon,
-                    timestamp=ts or timezone.now(), **kwargs)
+                    timestamp=ts, **kwargs)
             count += 1
         except Exception as e:
             errors += 1
@@ -10746,12 +11207,13 @@ def import_json(request):
 
     # Google Takeout Records format (new): {"locations": [...], "timelineObjects": [...]}
     # or {"semanticSegments": [...]}
-    if isinstance(data, dict) and 'locations' in data:
+    if isinstance(data, dict) and isinstance(data.get('locations'), list):
         for loc in data['locations']:
-            lat_raw = loc.get('latitudeE7') or loc.get('latitude')
-            lon_raw = loc.get('longitudeE7') or loc.get('longitude')
-            lat = float(lat_raw) / 1e7 if lat_raw and abs(float(lat_raw)) > 90 else _safe_float(lat_raw)
-            lon = float(lon_raw) / 1e7 if lon_raw and abs(float(lon_raw)) > 180 else _safe_float(lon_raw)
+            if not isinstance(loc, dict):
+                _import_one(None, None, None, None)
+                continue
+            lat = _takeout_coord(loc.get('latitudeE7') or loc.get('latitude'), 90)
+            lon = _takeout_coord(loc.get('longitudeE7') or loc.get('longitude'), 180)
             ts_raw = loc.get('timestamp') or loc.get('timestampMs')
             ts = _parse_timestamp(ts_raw)
             _import_one(lat, lon, ts, 'google-takeout',
@@ -10761,6 +11223,9 @@ def import_json(request):
     # OwnTracks JSON array: [{"_type": "location", "lat": ..., "lon": ..., "tst": ...}, ...]
     elif isinstance(data, list) and data and isinstance(data[0], dict):
         for loc in data:
+            if not isinstance(loc, dict):
+                _import_one(None, None, None, None)
+                continue
             if loc.get('_type') == 'location' or ('lat' in loc and 'lon' in loc):
                 lat = _safe_float(loc.get('lat') or loc.get('latitude'))
                 lon = _safe_float(loc.get('lon') or loc.get('longitude'))
@@ -10783,11 +11248,16 @@ def import_json(request):
     else:
         return JsonResponse({"error": "Unrecognized JSON format. Expected Google Takeout {'locations':[...]} or OwnTracks array [{...}]."}, status=400)
 
-    buf.flush()
-    result = {"status": "ok", "imported": count, "errors": errors}
-    if first_error and errors > 0:
-        result["first_error"] = first_error
-    return JsonResponse(result)
+    return JsonResponse(_finish_import(request.user, buf, errors, first_error))
+
+
+def _takeout_coord(raw, limit):
+    """A Takeout coordinate: E7 integers are scaled, decimals kept; None when
+    unreadable (the row is then counted as an error, not a crash)."""
+    val = _safe_float(raw)
+    if val is None:
+        return None
+    return val / 1e7 if abs(val) > limit else val
 
 
 def _parse_kml_upload(f, meta=None):
@@ -11129,17 +11599,15 @@ def _store_kml_points(user, device, points):
         alt = desc_alt if desc_alt is not None else coord_alt
         try:
             buf.add(device=device, latitude=lat, longitude=lon,
-                    timestamp=ts or timezone.now(), altitude=alt, speed=speed)
+                    timestamp=ts, altitude=alt, speed=speed)
             count += 1
         except Exception as e:
             errors += 1
             if first_error is None:
                 first_error = str(e)
             logger.warning(f"KML import error: {e}")
-    buf.flush()
-    if count:
-        ensure_auto_geocode(user.id)
-    return count, errors, first_error
+    result = _finish_import(user, buf, errors, first_error)
+    return result['imported'], result['errors'], result.get('first_error')
 
 
 @login_required
@@ -11359,6 +11827,15 @@ def delete_location_data(request):
         locations = locations.filter(timestamp__gte=cutoff)
 
     count, _ = locations.delete()
+    if count:
+        # The single-point delete busts the cache; this one never did, so the
+        # map, stats and visits went on showing the deleted history.
+        _bust_user_cache(request.user.id, force_slow=True)
+        try:
+            from .stats_tasks import start_stats_compute
+            start_stats_compute(request.user.id)
+        except Exception:
+            logger.exception('Stats recompute after a data delete failed to start')
     _log_action(request, 'delete_data', description=f"range={range_val}, deleted={count}")
     return JsonResponse({"status": "ok", "deleted": count})
 
@@ -11478,7 +11955,7 @@ def _search_local_pois(query, user_locations_qs, radius_m=150):
             for v in visits:
                 if v.poi_id not in matching_ids:
                     continue
-                date_str = v.start_time.date().isoformat()
+                date_str = timezone.localtime(v.start_time).date().isoformat()
                 dur = (v.end_time - v.start_time).total_seconds()
                 poi_days[v.poi_id][date_str]['count'] += v.point_count
                 poi_days[v.poi_id][date_str]['time_spent'] += dur
@@ -11659,7 +12136,7 @@ def _group_by_day(qs, in_place=False):
     )
 
     for ts, city, state, device_name, lat, lon in rows.iterator(chunk_size=5000):
-        day_str = ts.date().isoformat()
+        day_str = timezone.localtime(ts).date().isoformat()
         day = by_day.get(day_str)
         if day is None:
             day = {
@@ -11777,7 +12254,7 @@ def _group_by_day_dicts(locs):
     by_day = {}
     for loc in locs:
         ts = loc['timestamp']
-        day_str = ts.date().isoformat()
+        day_str = timezone.localtime(ts).date().isoformat()
         day = by_day.get(day_str)
         if day is None:
             day = {
@@ -12446,7 +12923,7 @@ def _compute_place_detail(user, place):
         if first_ts is None:
             first_ts = ts
         last_ts = ts
-        d = ts.date().isoformat()
+        d = timezone.localtime(ts).date().isoformat()
         day = by_day.get(d)
         if day is None:
             day = {'date': d, 'count': 0, 'time_spent': 0, 'prev': None}
@@ -13099,9 +13576,9 @@ def upload_profile_picture(request):
         return JsonResponse({"error": "File too large (max 5MB)"}, status=400)
     profile, _ = UserProfile.objects.get_or_create(user=request.user)
     if profile.profile_picture:
-        profile.profile_picture.delete(save=False)
+        delete_file(profile.profile_picture)
     if profile.profile_picture_thumbnail:
-        profile.profile_picture_thumbnail.delete(save=False)
+        delete_file(profile.profile_picture_thumbnail)
     full = resize_image(pic, max_size=300)
     pic.seek(0)
     thumb = resize_image(pic, max_size=80)
@@ -13121,9 +13598,9 @@ def delete_profile_picture(request):
     try:
         profile = request.user.profile
         if profile.profile_picture:
-            profile.profile_picture.delete(save=False)
+            delete_file(profile.profile_picture)
         if profile.profile_picture_thumbnail:
-            profile.profile_picture_thumbnail.delete(save=False)
+            delete_file(profile.profile_picture_thumbnail)
         profile.profile_picture = None
         profile.profile_picture_thumbnail = None
         profile.save()
@@ -13769,33 +14246,38 @@ def journal_save_api(request, date_str):
     if d is None:
         return JsonResponse({'error': 'Invalid date'}, status=400)
 
+    # Every field is checked before the row is fetched or created, so a body
+    # with a wrong type is a 400 and leaves no empty entry behind.
     try:
-        data = json.loads(request.body)
-    except json.JSONDecodeError:
-        return JsonResponse({'error': 'Invalid JSON'}, status=400)
+        data = json_body.object_body(request)
+        fields = {}
+        for key, max_len in (('title', 300), ('body', None), ('mood', 20),
+                             ('weather', 60), ('location_name', 300)):
+            if key in data:
+                fields[key] = json_body.text(data, key, max_len)
+        if 'quick_note' in data:
+            fields['quick_note'] = json_body.text(data, 'quick_note', strip=True)[:_QUICK_NOTE_MAX]
+        if 'is_favorite' in data:
+            fields['is_favorite'] = bool(data.get('is_favorite'))
+        if 'pin' in data:
+            pin = data.get('pin')
+            if pin and isinstance(pin, (list, tuple)) and len(pin) == 2:
+                fields['pin_longitude'] = json_body.finite_float(pin[0], 'pin', -180, 180)
+                fields['pin_latitude'] = json_body.finite_float(pin[1], 'pin', -90, 90)
+            else:
+                fields['pin_latitude'] = fields['pin_longitude'] = None
+    except json_body.BadBody as e:
+        return e.response()
 
     entry, _ = JournalEntry.objects.get_or_create(user=request.user, date=d)
-    if 'title' in data:
-        entry.title = (data.get('title') or '')[:300]
-    if 'body' in data:
-        entry.body = data.get('body') or ''
-    if 'quick_note' in data:
-        entry.quick_note = str(data.get('quick_note') or '').strip()[:_QUICK_NOTE_MAX]
-    if 'mood' in data:
-        entry.mood = (data.get('mood') or '')[:20]
-    if 'weather' in data:
-        entry.weather = (data.get('weather') or '')[:60]
-    if 'is_favorite' in data:
-        entry.is_favorite = bool(data.get('is_favorite'))
-    if 'location_name' in data:
-        entry.location_name = (data.get('location_name') or '')[:300]
-    if 'pin' in data:
-        pin = data.get('pin')
-        if pin and isinstance(pin, (list, tuple)) and len(pin) == 2:
-            entry.pin_longitude, entry.pin_latitude = float(pin[0]), float(pin[1])
-        else:
-            entry.pin_latitude = entry.pin_longitude = None
-    entry.save()
+    for key, value in fields.items():
+        setattr(entry, key, value)
+    touched = list(fields)
+    # Only what this request carried: a full-row save wrote back every other
+    # field as read above, so a quick-note save from the map and a journal
+    # save from the editor racing each other lost one of the two.
+    if touched:
+        entry.save(update_fields=touched + ['updated_at'])
 
     return JsonResponse({'status': 'ok', 'date': entry.date.isoformat()})
 
@@ -14675,6 +15157,8 @@ def _fetch_latest_mobile_release(force=False):
         'asset_name': apk.get('name'),
         'asset_url': apk.get('browser_download_url'),
         'size': apk.get('size') or 0,
+        # GitHub's own "sha256:<hex>" of the asset, when it provides one.
+        'digest': apk.get('digest') or '',
         'release_notes': data.get('body') or '',
     }
     cache.set(_MOBILE_RELEASE_CACHE_KEY, parsed, _MOBILE_RELEASE_TTL)
@@ -14739,11 +15223,16 @@ def mobile_download_apk(request):
 
     if not os.path.exists(apk_path):
         # First request for this version — pull it from GitHub to disk once.
-        tmp_path = apk_path + '.part'
+        # A private temp file per request (two first requests used to share one
+        # .part and interleave), renamed into place only once its size (and
+        # GitHub's digest, when given) match the release, so a cut-off download
+        # is never cached and served as the APK.
+        fd, tmp_path = tempfile.mkstemp(dir=apk_dir, prefix='.dl-', suffix='.part')
         try:
             req = urllib.request.Request(asset_url, headers={'User-Agent': 'Roamly-update-check'})
             written = 0
-            with urllib.request.urlopen(req, timeout=120) as resp, open(tmp_path, 'wb') as out:
+            sha = hashlib.sha256()
+            with os.fdopen(fd, 'wb') as out, urllib.request.urlopen(req, timeout=120) as resp:
                 while True:
                     chunk = resp.read(65536)
                     if not chunk:
@@ -14753,7 +15242,15 @@ def mobile_download_apk(request):
                     # and the endpoint is public, so the disk is not ours to fill.
                     if written > _APK_MAX_BYTES:
                         raise ValueError('APK asset exceeds the size limit')
+                    sha.update(chunk)
                     out.write(chunk)
+            want_size = release.get('size') or 0
+            if not written or (want_size and written != want_size):
+                raise ValueError(f'APK download is {written} bytes, the release says {want_size}')
+            digest = str(release.get('digest') or '')
+            if digest.startswith('sha256:') and digest[7:].lower() != sha.hexdigest():
+                raise ValueError('APK download does not match the release digest')
+            os.chmod(tmp_path, 0o644)
             os.replace(tmp_path, apk_path)
         except Exception:
             logger.exception('Failed to fetch APK asset from GitHub')
@@ -17257,6 +17754,8 @@ def health_delete_api(request):
 def health_daily_api(request):
     try:
         return _health_daily_api_inner(request)
+    except (Http404, PermissionDenied):
+        raise   # a 404/403, not a server error
     except Exception as exc:
         import traceback
         logger.error("health_daily_api error: %s\n%s", exc, traceback.format_exc())
@@ -17287,6 +17786,8 @@ def _health_daily_api_inner(request):
 def health_day_api(request, date_str):
     try:
         return _health_day_api_inner(request, date_str)
+    except (Http404, PermissionDenied):
+        raise   # a 404/403, not a server error
     except Exception as exc:
         import traceback
         logger.error("health_day_api error: %s\n%s", exc, traceback.format_exc())
@@ -18510,18 +19011,31 @@ def _apply_activity_edit(act, data):
             act.kind = kind
             changed.append('kind')
     start, end = act.start_time, act.end_time
+    # A time within a second of the stored one is the same time: the web
+    # editor shows whole seconds, so echoing the field back used to crop the
+    # sub-second part off (and re-score) on every save.
     if 'start' in data:
         start = _parse_timestamp(data.get('start'))
         if not start:
             return [], 'Invalid start'
+        if abs((start - act.start_time).total_seconds()) < 1:
+            start = act.start_time
     if 'end' in data:
         end = _parse_timestamp(data.get('end'))
         if not end:
             return [], 'Invalid end'
-    if end <= start:
-        return [], 'The end must be after the start'
-    if (end - start).total_seconds() > _ACT_EDIT_MAX_S:
-        return [], f'An activity can be at most {_ACT_EDIT_MAX_S // 3600} hours long'
+        if abs((end - act.end_time).total_seconds()) < 1:
+            end = act.end_time
+    if (start, end) != (act.start_time, act.end_time):
+        # Only a moved window is validated: a title edit must not fail on an
+        # activity that was recorded longer than the edit limit.
+        if end <= start:
+            return [], 'The end must be after the start'
+        limit = _ACT_EDIT_MAX_S
+        if act.recorded_start and act.recorded_end:
+            limit = max(limit, (act.recorded_end - act.recorded_start).total_seconds())
+        if (end - start).total_seconds() > limit:
+            return [], f'An activity can be at most {int(limit) // 3600} hours long'
     if start != act.start_time:
         act.start_time = start
         changed.append('start_time')
@@ -18557,7 +19071,12 @@ def _rescore_after_edit(act, fields):
         pending = act._track_cache is not None and not act._track_cache.complete
         if not pending:
             _activity_stats(act, force=True)
-    _bust_activity_cache(act.user_id)
+    # Busted again after the commit: a read between this bust and the commit
+    # still sees the pre-edit rows and would cache them under the fresh
+    # generation, where they stayed until the next edit.
+    user_id = act.user_id
+    _bust_activity_cache(user_id)
+    transaction.on_commit(lambda: _bust_activity_cache(user_id))
 
 
 @login_required
@@ -18602,9 +19121,12 @@ def activity_versions_api(request, activity_id):
     act = _get_activity(request, activity_id)
     if not act:
         return JsonResponse({'error': 'Not found'}, status=404)
+    # The snapshot first: it can come from a restored backup, and must not
+    # be able to replace the id the restore button posts back.
     return JsonResponse({'versions': [
-        {'id': v.id, 'number': v.number, 'reason': v.reason,
-         'created_at': v.created_at.isoformat(), **v.snapshot}
+        {**(v.snapshot if isinstance(v.snapshot, dict) else {}),
+         'id': v.id, 'number': v.number, 'reason': v.reason,
+         'created_at': v.created_at.isoformat()}
         for v in act.versions.all()[:200]
     ], 'revision': act.revision})
 
@@ -20621,7 +21143,7 @@ def flight_delete_api(request, flight_id):
         return err
     f = get_object_or_404(Flight, id=flight_id, user=request.user)
     if f.boarding_pass_image:
-        f.boarding_pass_image.delete(save=False)
+        delete_file(f.boarding_pass_image)
     f.delete()
     return JsonResponse({'ok': True})
 
@@ -20659,7 +21181,7 @@ def flight_pass_api(request, flight_id):
     except Exception:
         return JsonResponse({'error': 'That file is not an image Roamly can read.'}, status=400)
     if f.boarding_pass_image:
-        f.boarding_pass_image.delete(save=False)
+        delete_file(f.boarding_pass_image)
     f.boarding_pass_image.save(full.name, full, save=False)
     f.save(update_fields=['boarding_pass_image', 'updated_at'])
     return JsonResponse({'flight': _flight_payload(f)})
@@ -20674,7 +21196,7 @@ def flight_pass_delete_api(request, flight_id):
         return err
     f = get_object_or_404(Flight, id=flight_id, user=request.user)
     if f.boarding_pass_image:
-        f.boarding_pass_image.delete(save=False)
+        delete_file(f.boarding_pass_image)
         f.boarding_pass_image = None
         f.save(update_fields=['boarding_pass_image', 'updated_at'])
     return JsonResponse({'flight': _flight_payload(f)})
