@@ -41,7 +41,7 @@ from django.db import connection, transaction
 from django.db.migrations.recorder import MigrationRecorder
 from django.utils import timezone
 
-from .auth import sign_headers
+from .auth import sign_headers, with_nonce
 
 logger = logging.getLogger(__name__)
 
@@ -194,6 +194,7 @@ def _peer():
 def peer_request(method, path, base=None, json_body=None, stream=False, timeout=HTTP_TIMEOUT):
     base = (base or _peer()).rstrip('/')
     body = json.dumps(json_body).encode() if json_body is not None else b''
+    path = with_nonce(path)
     headers = sign_headers(method, path, body)
     # The COPY streams are gzipped by the view itself; keep the GZip middleware
     # from wrapping them a second time.
