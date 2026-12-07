@@ -1,5 +1,8 @@
 """road_match: shortest road paths between snapped fixes over a corridor graph."""
+import math
 import time
+
+import pytest
 
 from tracker import road_match as rm
 
@@ -219,3 +222,105 @@ def test_native_matcher_agrees_with_python():
         pytest.skip('roamly_roadmatch is not installed here')
     from tracker import road_match_parity
     assert road_match_parity.main() == 0
+
+
+# -- Input guards (match_track) ----------------------------------------------
+STREET = [(-69.0, 44.400), (-69.0, 44.401), (-69.0, 44.402), (-69.0, 44.403)]
+DRIVE = [(-69.00004, 44.4003, 5), (-69.00004, 44.4012, 5), (-69.00004, 44.4027, 5)]
+
+
+@pytest.fixture(params=['python', 'native'])
+def side(request):
+    if request.param == 'native' and not rm.native_available():
+        pytest.skip('roamly_roadmatch is not installed here')
+    return request.param == 'native'
+
+
+@pytest.mark.parametrize('bad', [math.nan, math.inf, -math.inf, 1e300])
+def test_fixes_without_a_real_position_are_stepped_over(side, bad):
+    """A NaN/inf/huge fix used to raise in Python (int(nan // c)) and reach the
+    native matcher unchecked; now it is skipped and the chain carries on."""
+    pts = [DRIVE[0], (bad, 44.4008, 5), DRIVE[1], (-69.00004, bad, None), DRIVE[2]]
+    pos, legs = rm.match_track({1: W(STREET)}, pts, None, True, native=side)
+    assert len(pos) == 5 and pos[1] is None and pos[3] is None
+    assert all(pos[i] is not None for i in (0, 2, 4))
+    assert [(i, j) for i, j, _c in legs] == [(0, 2), (2, 4)]
+
+
+def test_a_non_finite_accuracy_reads_as_unknown(side):
+    a = rm.match_track({1: W(STREET)}, [(x, y, None) for x, y, _a in DRIVE], native=side)
+    b = rm.match_track({1: W(STREET)}, [(x, y, math.nan) for x, y, _a in DRIVE], native=side)
+    assert a == b
+
+
+def test_eligible_follows_the_kept_fixes(side):
+    pts = [DRIVE[0], (math.nan, math.nan, 5), DRIVE[1], DRIVE[2]]
+    pos, legs = rm.match_track({1: W(STREET)}, pts, [True, True, False, True], True, native=side)
+    assert pos[1] is None and pos[2] is None and legs == []
+
+
+def test_a_way_with_an_invalid_coordinate_is_dropped(side):
+    bad = [(-69.0, 44.400), (math.nan, 44.401), (-69.0, 44.403)]
+    pos, legs = rm.match_track({1: W(bad)}, DRIVE, native=side)
+    assert pos == [None, None, None] and legs == []
+    pos, _legs = rm.match_track({1: W(bad), 2: W(STREET)}, DRIVE, native=side)
+    assert all(p is not None for p in pos)
+
+
+def test_an_oversized_segment_is_cut_out_and_the_way_split(side, monkeypatch):
+    """The way that took a worker down ran from a real road to (0, 0): ~170
+    million index cells. Shown here just over a lowered cap, so a regressed
+    guard costs a few cells, not gigabytes."""
+    monkeypatch.setattr(rm, 'MAX_SEGMENT_CELLS', 100)
+    jump = (-69.0 + 0.0219, 44.403 + 0.0219)          # 12 x 12 cells away
+    way = STREET + [jump, (jump[0] + 0.0005, jump[1])]
+    parts = rm._sanitise_ways({7: W(way)})
+    assert [(k, len(cs)) for k, cs, _o in parts] == [((7, 0), 4), ((7, 1), 2)]
+    pos, legs = rm.match_track({7: W(way)}, DRIVE, native=side)
+    assert all(p is not None for p in pos) and len(legs) == 2
+
+
+def test_a_corridor_too_large_to_index_is_refused(side, monkeypatch):
+    monkeypatch.setattr(rm, 'MAX_INDEX_CELLS', 8)
+    with pytest.raises(ValueError):
+        rm.match_track({1: W(STREET), 2: W(LINK), 3: W(FAR)}, DRIVE, native=side)
+
+
+class _Boom(BaseException):
+    """Stands in for pyo3's PanicException, which derives from BaseException."""
+
+
+class _FailingNative:
+    def __init__(self, exc):
+        self.exc, self.calls = exc, 0
+
+    def match_track(self, *a):
+        self.calls += 1
+        raise self.exc
+
+
+@pytest.mark.parametrize('exc', [RuntimeError('panicked'), _Boom('panicked')])
+def test_a_native_failure_falls_back_to_python_and_logs_once(monkeypatch, caplog, exc):
+    stub = _FailingNative(exc)
+    monkeypatch.setattr(rm, '_native', stub)
+    monkeypatch.setattr(rm, '_native_failure_logged', False)
+    expected = rm.match_track({1: W(STREET)}, DRIVE, native=False)
+    with caplog.at_level('WARNING', logger='tracker.road_match'):
+        assert rm.match_track({1: W(STREET)}, DRIVE) == expected
+        assert rm.match_track({1: W(STREET)}, DRIVE) == expected
+    assert stub.calls == 2
+    assert sum('native matcher failed' in r.getMessage() for r in caplog.records) == 1
+
+
+def test_a_forced_native_failure_is_raised(monkeypatch):
+    """The parity check forces native=True: a failure must fail it, not quietly
+    compare Python with Python."""
+    monkeypatch.setattr(rm, '_native', _FailingNative(RuntimeError('panicked')))
+    with pytest.raises(RuntimeError):
+        rm.match_track({1: W(STREET)}, DRIVE, native=True)
+
+
+def test_keyboard_interrupt_is_not_swallowed(monkeypatch):
+    monkeypatch.setattr(rm, '_native', _FailingNative(KeyboardInterrupt()))
+    with pytest.raises(KeyboardInterrupt):
+        rm.match_track({1: W(STREET)}, DRIVE)

@@ -17,7 +17,7 @@ fingers — a device-authorisation flow run backwards.
 2. User presses the sequence on the tracker.
 3. Tracker → `POST /api/hw/pair/claim/` (public, JSON):
    ```json
-   {"code": "TMBBTMTB", "hw_id": "D0CF130AFFCC", "model": "feather-s3-revtft+neo6m", "fw": "0.1.0"}
+   {"code": "TMBBTMTB", "hw_id": "D0CF130AFFCC", "model": "feather-s3-revtft+l76k", "fw": "1.0.0"}
    ```
    → `200 {status:"ok", api_key, device_id:"hw-d0cf130affcc", name, max_batch, server_time, tz, tz_name, utc_offset_s}`
    or `404 {error:"bad_code"}`, `429 {error:"rate_limited"}`.
@@ -50,7 +50,7 @@ newest fix). `utc_offset_s` is a fallback for zones newlib can't parse.
   "batch_id": 123456,
   "status": {"battery": 81.5, "voltage": 3.95, "charging": true, "stored": 2210,
              "quarantined": 0, "free_kb": 870, "uptime_s": 86000, "gps_mode": "balanced",
-             "interval_s": 30, "rssi": -61, "boots": 3, "fw": "0.1.0"},
+             "interval_s": 30, "rssi": -61, "boots": 3, "fw": "1.0.0"},
   "points": [
     {"seq": 4865, "t": 1791237597, "lat": 44.4703005, "lon": -69.1195368,
      "alt": 99.6, "acc": 17.0, "spd": 0.39, "crs": 271.5, "sats": 7, "hdop": 1.2, "batt": 81}
@@ -61,7 +61,8 @@ newest fix). `utc_offset_s` is a fallback for zones newlib can't parse.
 * `seq` — the tracker's monotonic record id; the only thing the response refers to.
 * `t` — unix seconds UTC from GPS time. `lat`/`lon` always 7 decimals (exactly
   what is stored on flash).
-* `acc` — ~1σ horizontal metres from the NMEA `GST` sentence. `spd` m/s.
+* `acc` — estimated horizontal metres: HDOP × 3.5 m (the L76K sends no `GST`;
+  the NEO-6M of the first build reported a ~1σ figure from it). `spd` m/s.
   `batt` %. `crs`/`sats`/`hdop` are sent but not yet stored server-side.
 * Up to 200 points per request (the tracker sends 100); more → `413`.
 
@@ -82,11 +83,18 @@ Response:
 * **Idempotent.** If the response is lost and the tracker re-sends, the rows
   are already there: `Location.unique_together = (device, lat, lon, timestamp)`
   makes the insert a no-op and the read-back confirms them again.
-* **All-or-nothing per batch.** The tracker requires every `seq` it sent to come
-  back in `confirmed` ∪ `rejected`. Anything missing → retry (×3), then abort the
-  sync with everything still on flash.
+* **Only an accounted-for prefix leaves flash.** The log is retired strictly in
+  order, so the tracker walks the batch until the first `seq` that is in
+  neither `confirmed` nor `rejected`, commits everything before it, and sends
+  again from there. A batch whose *first* point is unaccounted is retried (×3),
+  then the sync stops with everything still on flash.
+* **One bad point can't block the queue forever.** If the same point is the
+  unaccounted head of the queue in 3 sync runs in a row (runs that got a valid
+  reply; a network or server error doesn't count), it is moved to
+  `/quarantine.bin` (kept, like a rejected point) and the points behind it flow.
+  The count lives in RAM, so a reboot starts it over.
 * **The cursor moves only after that check.** `/p/cursor` (segment id + offset)
-  is written after the batch is accounted for; whole segment files are deleted
+  is written after the prefix is accounted for; whole segment files are deleted
   only once fully behind the cursor.
 * **Rejections are kept.** Only impossible data is rejected (`bad_coords`,
   `bad_time` — before 2020 or more than a day in the future, `missing_field`),
@@ -122,7 +130,7 @@ encrypted, MITM-authenticated bond (passkey shown on the tracker).
 
 | UUID suffix | Props | Content |
 |---|---|---|
-| `0002` status | read, notify (every 2 s while connected) | JSON: `fw`, `batt{pct,v,state,hours,measured}`, `rec{user,phone_paused,handoff,lease_s,interval,adaptive,motion,recorded,missed}`, `gps{fix,sats,view,gps,bds,glo,hdop,acc,lat,lon,age,snr,asleep,duty,ver,aid}`, `store{pending,held,corrupt,free_kb}`, `sync{msg,running,last_ok,paired,auto}`, `boots`, `crashes`, `last_reset` |
+| `0002` status | read, notify (every 2 s while connected) | JSON: `fw`, `batt{pct,v,state,hours,measured}`, `rec{user,phone_paused,handoff,lease_s,interval,adaptive,motion,recorded,missed}`, `gps{fix,sats,view,gps,bds,glo,hdop,acc,lat,lon,age,snr,asleep,duty,ver,aid}`, `store{ok,low,werr,pending,held,corrupt,free_kb}` (`ok` false = the flash log didn't mount and nothing is recorded; `low` = under 5% free; `werr` = points that failed to write since boot), `sync{msg,running,last_ok,paired,auto}`, `boots`, `crashes`, `last_reset` |
 | `0003` settings | read, write, notify | JSON of console keys; write `{"key": value, ...}` (same keys and ranges as `set` on the serial console) |
 | `0004` command | write, notify | `{"cmd": "sync"\|"pause"\|"resume"\|"restart"\|"poweroff"\|"forget"}`, or `{"cmd":"lease","ttl":300,"t":<unix>}`; reply `{"ok","cmd","msg"}` |
 | `0005` console | write, notify | one console line; output in MTU-sized chunks, `0x04` ends it |
@@ -148,5 +156,5 @@ mode. The lease's `t` sets the clock if the GPS hasn't yet.
 | 26 | u8 | satellites used |
 | 27 | u8 | HDOP × 10 |
 | 28 | u8 | battery % (0xFF = unknown) |
-| 29 | u8 | flags: bit0 3D fix, bit1 accuracy from GST |
+| 29 | u8 | flags: bit0 3D fix, bit1 accuracy from GST (NEO-6M builds only) |
 | 30 | u16 | CRC-16/CCITT of bytes 0–29 |

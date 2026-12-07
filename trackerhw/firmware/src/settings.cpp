@@ -81,6 +81,11 @@ uint32_t nextSeq() {
 
 uint32_t bootCount() { return boots; }
 
+bool fsEverMounted() { return prefs.getBool("fs_init", false); }
+void markFsMounted() {
+  if (!fsEverMounted()) prefs.putBool("fs_init", true);
+}
+
 // ── Reset history ───────────────────────────────────────────────────────────
 // A tracker in a pocket has no console attached, so a crash would otherwise be
 // invisible: count every kind of reset and remember the last one.

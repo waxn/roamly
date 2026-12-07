@@ -68,6 +68,11 @@ bool removeWifi(int idx);
 uint32_t nextSeq();
 uint32_t bootCount();
 
+// Set once the point log has mounted on this tracker: from then on a failed
+// mount is an error to report, never a reason to format (storage.cpp).
+bool fsEverMounted();
+void markFsMounted();
+
 void recordReset();                 // call once at boot, after settingsLoad()
 const char* lastResetReason();
 uint32_t crashCount();              // crashes + watchdogs + brownouts, ever

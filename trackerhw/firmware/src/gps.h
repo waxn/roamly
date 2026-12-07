@@ -53,4 +53,14 @@ void gpsReset(bool cold);        // $PCAS10 hot / cold start
 void gpsHardReset();             // pulse the RESET pin
 bool gpsAid();                   // send a time/position hint (AID-INI); true if ACKed
 void gpsSetRawEcho(Stream* s);   // mirror NMEA to a stream (console "gps raw")
-bool gpsDetect(bool verbose);
+bool gpsDetect(bool verbose);    // blocking scan (boot only: tens of seconds)
+uint32_t gpsWokeAtMs();          // millis() of the last wake / power-up
+
+// Non-blocking re-probe, stepped by gpsProbeTick() from the main loop while
+// gpsPoll() keeps parsing. `scan` = the full pin/baud search (console
+// "gps detect"); otherwise only the saved pins are re-opened (the silence
+// watchdog). The saved pins are only replaced once a new set has answered.
+bool gpsProbeStart(bool scan);   // false if one is already running
+void gpsProbeTick();
+bool gpsProbing();
+const char* gpsProbeStatus();    // "idle", "scanning rx=.. @..", "found ..", "not found"

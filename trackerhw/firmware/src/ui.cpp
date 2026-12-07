@@ -61,7 +61,7 @@ static int storSel = 0;
 static int bleSel = 0;
 static char toast[48] = "";
 static uint32_t toastUntil = 0;
-static int confirmWhat = 0;   // 1 = erase points, 2 = clear quarantine, 3 = restart
+static int confirmWhat = 0;   // 1 = erase points, 2 = clear quarantine, 3 = restart, 4 = power off, 5 = forget phones, 6 = format storage
 static char pairBuf[9] = "";
 static int pairLen = 0;
 
@@ -267,6 +267,16 @@ static String dateStr() {
   return b;
 }
 
+// A flash problem that loses points: the log didn't mount, it is nearly full,
+// or appends have failed this boot. Empty when all is well.
+static String storageAlert(const StorageStats& s) {
+  if (!s.ok) return "Storage error!";
+  if (storageLow(s)) return "Flash nearly full!";
+  uint32_t we = loggerState().writeErrors;
+  if (we) return String(we) + (we == 1 ? " point lost" : " points lost");
+  return "";
+}
+
 // ── Status pages ────────────────────────────────────────────────────────────
 static void gpsLine(int y) {
   const GpsFix& f = gpsLatest();
@@ -320,8 +330,10 @@ static void drawStatusOverview() {
 
   StorageStats s = storageStats();
   const SyncStatus& sy = syncStatus();
+  String alert = storageAlert(s);
   snprintf(b, sizeof b, "%lu stored", (unsigned long)s.pending);
-  txt(6, 132, b, C_TEXT);
+  if (alert.length()) txt(6, 132, alert, C_BAD);
+  else txt(6, 132, b, C_TEXT);
   String sl;
   if (sy.running) sl = "syncing " + String(sy.sent) + "/" + String(sy.total);
   else if (sy.unpaired) sl = "unpaired!";
@@ -397,8 +409,10 @@ static void drawStatusSync() {
   txt(6, y, b, C_TEXT);
   snprintf(b, sizeof b, "%luK free", (unsigned long)s.freeKb);
   txtR(XR, y, b, C_MUTED); y += 18;
+  String alert = storageAlert(s);
+  if (alert.length()) { txt(6, y, alert, C_BAD); y += 18; }
   if (s.quarantined) { snprintf(b, sizeof b, "%lu refused by server (kept)", (unsigned long)s.quarantined); txt(6, y, b, C_BAD); y += 18; }
-  String last = String("Last: ") + sy.msg;
+  String last = String("Last: ") + syncMessage();
   if (sy.lastOkUnix && clockValid()) last += ", ok " + agoShort(time(nullptr) - sy.lastOkUnix) + " ago";
   txt(6, y, last, sy.lastOk || !sy.lastAttemptMs ? C_TEXT : C_WARN); y += 18;
   txt(6, y, isPaired() ? String("As ") + (cfg.deviceName[0] ? cfg.deviceName : "tracker") : String("Not paired"),
@@ -534,13 +548,21 @@ static void drawStorage() {
   title("Storage");
   StorageStats s = storageStats();
   char b[48];
-  snprintf(b, sizeof b, "%lu waiting to upload", (unsigned long)s.pending);
-  txt(6, 42, b, C_TEXT);
-  snprintf(b, sizeof b, "%lu refused, %lu corrupt", (unsigned long)s.quarantined, (unsigned long)s.corrupt);
-  txt(6, 60, b, C_MUTED);
-  snprintf(b, sizeof b, "%luK of %luK free", (unsigned long)s.freeKb, (unsigned long)s.totalKb);
-  txt(6, 78, b, C_MUTED);
-  const char* items[3] = {"Back", "Clear refused", "Erase all points"};
+  if (!s.ok) {
+    txt(6, 42, "Storage error: not logging", C_BAD);
+    txt(6, 60, "The flash log didn't mount.", C_MUTED);
+    txt(6, 78, "Formatting erases it.", C_MUTED);
+  } else {
+    snprintf(b, sizeof b, "%lu waiting to upload", (unsigned long)s.pending);
+    txt(6, 42, b, C_TEXT);
+    String alert = storageAlert(s);
+    if (alert.length()) snprintf(b, sizeof b, "%s", alert.c_str());
+    else snprintf(b, sizeof b, "%lu refused, %lu corrupt", (unsigned long)s.quarantined, (unsigned long)s.corrupt);
+    txt(6, 60, b, alert.length() ? C_BAD : C_MUTED);
+    snprintf(b, sizeof b, "%luK of %luK free", (unsigned long)s.freeKb, (unsigned long)s.totalKb);
+    txt(6, 78, b, C_MUTED);
+  }
+  const char* items[3] = {"Back", "Clear refused", s.ok ? "Erase all points" : "Format storage"};
   for (int i = 0; i < 3; i++) {
     int y = 86 + i * 16;
     if (i == storSel) cv->fillRect(0, y, W, 16, C_PANEL);
@@ -563,11 +585,16 @@ static void drawAbout() {
 static void drawConfirm() {
   title("Are you sure?");
   const char* q = confirmWhat == 1 ? "Erase ALL stored points?" : confirmWhat == 2 ? "Delete refused points?"
-                : confirmWhat == 4 ? "Power off?" : confirmWhat == 5 ? "Forget all paired phones?" : "Restart the tracker?";
+                : confirmWhat == 4 ? "Power off?" : confirmWhat == 5 ? "Forget all paired phones?"
+                : confirmWhat == 6 ? "Format the storage?" : "Restart the tracker?";
   txt(6, 56, q, C_TEXT, &FreeSansBold9pt7b);
   if (confirmWhat == 4) {
     txt(6, 78, "Stops tracking. To turn back", C_MUTED);
     txt(6, 96, "on, hold the middle button 3 s.", C_MUTED);
+  }
+  if (confirmWhat == 6) {
+    txt(6, 78, "Wipes the flash log and anything", C_BAD);
+    txt(6, 96, "still on it, then logs again.", C_BAD);
   }
   if (confirmWhat == 1) {
     char b[40];
@@ -686,7 +713,7 @@ static void onMenuSelect() {
   switch (menuSel) {
     case M_SYNC:
       if (netStartSync(true)) showToast("Sync started");
-      else showToast(syncStatus().running ? "Already syncing" : syncStatus().msg);
+      else showToast(syncStatus().running ? "Already syncing" : syncMessage());
       enterScreen(SCR_STATUS);
       statusPage = 3;
       break;
@@ -786,7 +813,8 @@ static void handle(Ev e) {
       if (e == EV_UP) storSel = (storSel + 2) % 3;
       else if (e == EV_DOWN) storSel = (storSel + 1) % 3;
       else if (e == EV_SEL_LONG || (e == EV_SEL && storSel == 0)) enterScreen(SCR_MENU);
-      else if (e == EV_SEL) { confirmWhat = storSel == 2 ? 1 : 2; enterScreen(SCR_CONFIRM); }
+      else if (e == EV_SEL && storSel == 1 && !storageOk()) showToast("Storage error");
+      else if (e == EV_SEL) { confirmWhat = storSel == 1 ? 2 : storageOk() ? 1 : 6; enterScreen(SCR_CONFIRM); }
       break;
     case SCR_ABOUT:
       if (e == EV_SEL || e == EV_SEL_LONG) enterScreen(SCR_MENU);
@@ -806,8 +834,15 @@ static void handle(Ev e) {
         else if (confirmWhat == 3) { uiBootMessage("Restarting..."); delay(300); ESP.restart(); }
         else if (confirmWhat == 4) appPowerOff();
         else if (confirmWhat == 5) { bleForgetPhones(); showToast("Phones forgotten"); enterScreen(SCR_BLE); break; }
+        else if (confirmWhat == 6) {
+          uiBootMessage("Formatting...", "keep it powered");
+          bool ok = storageFormat();
+          showToast(ok ? "Formatted; logging" : "Format failed");
+          if (ok) loggerReschedule();
+        }
         enterScreen(SCR_STORAGE);
-      } else if (e == EV_UP || e == EV_DOWN || e == EV_SEL_LONG) enterScreen(confirmWhat == 5 ? SCR_BLE : confirmWhat >= 3 ? SCR_MENU : SCR_STORAGE);
+      } else if (e == EV_UP || e == EV_DOWN || e == EV_SEL_LONG)
+        enterScreen(confirmWhat == 5 ? SCR_BLE : (confirmWhat == 3 || confirmWhat == 4) ? SCR_MENU : SCR_STORAGE);
       break;
   }
 }

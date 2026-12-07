@@ -12,7 +12,7 @@ Target: **30–40 h** on the 1500 mAh cell at a 30 s interval.
 | ESP32-S3 awake @ 80 MHz | ~25 mA | only during a fix window (~2–3 s per point) and while the screen is on |
 | ESP32-S3 light sleep + board quiescent | ~0.5–1 mA | regulator, fuel gauge, sleeping TFT |
 | TFT backlight | ~15–20 mA | 5 s per glance; negligible over a day |
-| Wi-Fi | ~100 mA | only while charging |
+| Wi-Fi | ~100 mA | auto-sync only while charging; a manual sync runs on battery |
 
 ## GPS modes
 

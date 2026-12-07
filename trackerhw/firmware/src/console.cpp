@@ -34,9 +34,8 @@ static void help(Print& out) {
       "  trace on|off           print each point as it's stored\n"
       "  trace ble on|off       print advert and fix-window edges\n"
       "  erase                  delete ALL stored points\n"
+      "  format CONFIRM         wipe and re-create the flash log (after a storage error)\n"
       "  sleeptest <ms>         light-sleep once (USB will drop)\n"
-      "  shot                   dump the screen (host converts to PNG)\n"
-      "  btn up|sel|down|back   press a button\n"
       "  shot                   dump the screen (host converts to PNG)\n"
       "  btn up|sel|down|back   press a button\n"
       "  poweroff               power off (hold middle 3 s to turn on)\n"
@@ -56,6 +55,7 @@ static void status(Print& out) {
   char rs[120];
   resetSummary(rs, sizeof rs);
   out.printf("resets: %s\n", rs);
+  out.printf("gps probe: %s%s\n", gpsProbeStatus(), gpsProbing() ? " (running)" : "");
   out.printf("gps: det=%d cfg=%d saved=%d rx=%d tx=%d baud=%lu ver='%s' bytes=%lu sent=%lu bad=%lu asleep=%d view gps/bds/glo=%u/%u/%u\n",
                 g.detected, g.configured, g.saved, g.rx, g.tx, (unsigned long)g.baud, g.version, (unsigned long)g.bytes,
                 (unsigned long)g.sentences, (unsigned long)g.badChecksum, g.asleep, g.inViewGps, g.inViewBds, g.inViewGlo);
@@ -79,11 +79,14 @@ static void status(Print& out) {
   out.printf("pwr: gauge=%s batt=%d %.3fV %.1f%% gaugeRate=%.2f measured=%.2f state=%u ext=%d usb=%d left=%.2fh (%s)\n",
                 p.gaugeName, p.batteryPresent, p.voltage, p.percent, p.gaugeRate, p.measuredRate, p.state, p.external,
                 p.usbHost, p.hoursLeft, p.estimateMeasured ? "measured" : "model");
-  out.printf("fs: pending=%lu quarantined=%lu corrupt=%lu segs=%lu free=%luK/%luK\n", (unsigned long)s.pending,
+  out.printf("fs: ok=%d low=%d pending=%lu quarantined=%lu corrupt=%lu segs=%lu free=%luK/%luK\n", s.ok, storageLow(s), (unsigned long)s.pending,
                 (unsigned long)s.quarantined, (unsigned long)s.corrupt, (unsigned long)s.segments, (unsigned long)s.freeKb,
                 (unsigned long)s.totalKb);
+  PairState ps = pairState();
+  out.printf("pair: %s %s\n", ps == PAIR_RUNNING ? "running" : ps == PAIR_OK ? "ok" : ps == PAIR_FAIL ? "failed" : "idle",
+             pairMessage());
   out.printf("net: server='%s' paired=%d name='%s' wifi=%u sync running=%d msg='%s' fails=%u unpaired=%d tz='%s' off=%ld\n",
-                cfg.server, isPaired(), cfg.deviceName, cfg.wifiCount, sy.running, sy.msg, sy.fails, sy.unpaired,
+                cfg.server, isPaired(), cfg.deviceName, cfg.wifiCount, sy.running, syncMessage(), sy.fails, sy.unpaired,
                 cfg.tzPosix, (long)cfg.tzOffsetS);
 }
 
@@ -141,7 +144,9 @@ void consoleExec(String cmd, Print& out) {
   else if (head == "gps") {
     if (arg == "raw on") gpsSetRawEcho(&Serial);
     else if (arg == "raw off") gpsSetRawEcho(nullptr);
-    else if (arg == "detect") { cfg.gpsRx = -1; out.println(gpsBegin() ? "ok" : "not found"); }
+    // Steps in the background (gpsProbeTick); the saved pins are kept until
+    // a new set answers. Progress: "status" (probe=...).
+    else if (arg == "detect") out.println(gpsProbeStart(true) ? "detecting; see 'status' (probe=...)" : "already probing");
     else if (arg.startsWith("mode ")) consoleSetKey("mode", arg.substring(5));
     else if (arg == "reset hot" || arg == "reset cold") { gpsReset(arg == "reset cold"); out.println("restart sent"); }
     else if (arg == "reset hard") { gpsHardReset(); out.println("RESET pin pulsed"); }
@@ -184,10 +189,13 @@ void consoleExec(String cmd, Print& out) {
     }
     out.printf("server = '%s'\n", cfg.server);
   } else if (head == "pair") {
+    // Runs in the network task; waiting here would stall the main loop (and,
+    // from the Bluetooth console, the link) for the whole Wi-Fi + HTTPS round.
     arg.toUpperCase();
+    if (pairState() == PAIR_RUNNING) { out.println("pairing already running; see 'status'"); return; }
     netStartPair(arg.c_str());
-    while (pairState() == PAIR_RUNNING) delay(100);
-    out.printf("pair: %s\n", pairMessage());
+    if (pairState() == PAIR_RUNNING) out.println("pairing started; 'status' shows the result");
+    else out.printf("pair: %s\n", pairMessage());
   } else if (head == "unpair") {
     cfg.apiKey[0] = 0;
     settingsSave();
@@ -197,15 +205,29 @@ void consoleExec(String cmd, Print& out) {
     else if (arg == "forget") { bleForgetPhones(); out.println("all phones forgotten"); }
     else out.println("ble pair | ble forget");
   } else if (head == "sync") {
-    if (!netStartSync(true)) { out.printf("can't: %s\n", syncStatus().msg); return; }
-    while (syncStatus().running) { delay(200); }
-    out.printf("sync: %s (ok=%d sent=%lu)\n", syncStatus().msg, syncStatus().lastOk, (unsigned long)syncStatus().sent);
+    if (syncStatus().running) { out.println("a sync is already running; see 'status'"); return; }
+    if (!netStartSync(true)) { out.printf("can't: %s\n", syncMessage()); return; }
+    out.println("sync started; 'status' shows progress (net: ... msg=)");
   } else if (head == "dump") storageDump(Serial, arg.length() ? arg.toInt() : 50);
   else if (head == "trace") {
     if (arg.startsWith("ble")) bleTrace = arg.endsWith("on");
     else tracePoints = arg == "on";
   }
-  else if (head == "erase") { storageEraseAll(); out.println("erased"); }
+  else if (head == "erase") out.println(storageEraseAll() ? "erased" : "storage error: nothing to erase");
+  else if (head == "format") {
+    // Never automatic after a failed mount (it would wipe unsent points), so
+    // it takes the word in capitals.
+    if (syncStatus().running) {
+      out.println("a sync is running; try again when it ends");
+    } else if (arg != "CONFIRM") {
+      out.printf("storage %s. This WIPES the flash log (%lu points not uploaded). Type: format CONFIRM\n",
+                 storageOk() ? "is fine" : "error", (unsigned long)storageStats().pending);
+    } else {
+      bool ok = storageFormat();
+      if (ok) loggerReschedule();
+      out.println(ok ? "formatted; logging again" : "format failed");
+    }
+  }
   else if (head == "sleeptest") {
     uint32_t ms = arg.toInt() ? arg.toInt() : 3000;
     out.printf("sleeping %lums\n", (unsigned long)ms);

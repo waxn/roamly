@@ -2,7 +2,8 @@
 
 A pocket GPS logger for the days you don't want to carry your phone. It records
 a point every 30 seconds to its own flash, and uploads to your Roamly server
-over Wi-Fi **only while it's charging** — deleting each point from flash only
+over Wi-Fi **on its own while it's charging** (or on battery whenever you
+choose Sync now) — deleting each point from flash only
 after the server has confirmed, by reading it back out of the database, that
 the point is stored.
 
@@ -255,6 +256,10 @@ GATT layout and advert format: [PROTOCOL.md](PROTOCOL.md#bluetooth).
 `status`, `trace on` (print each point as stored), `gps raw on`, `dump 20`,
 `sync`, `set interval 30`, `set mode 1`, `shot` (dump the screen) and
 `btn up|sel|down|back` (press a button) — enough to drive the whole UI remotely.
+`sync`, `pair <code>` and `gps detect` start the work and return at once (the
+tracker keeps logging meanwhile); `status` shows how it is going. After a
+"Storage error" on screen, `format CONFIRM` wipes and re-creates the flash log
+(it is never formatted automatically once it has held points).
 
 > On Linux, open the port *without* toggling DTR/RTS (plain `pyserial`
 > `Serial(port)` is fine). Toggling RTS on the S3's USB-Serial-JTAG resets the

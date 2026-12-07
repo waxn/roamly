@@ -45,7 +45,9 @@ static uint8_t bonds = 0;
 
 // Writes arrive on NimBLE's task; everything they trigger runs on the main
 // loop, which owns the GPS, storage and settings. One slot per characteristic.
-static portMUX_TYPE qMux = portMUX_INITIALIZER_UNLOCKED;
+// Guarded by a mutex, not a critical section: assigning a String allocates,
+// and the heap must not be entered with interrupts masked.
+static SemaphoreHandle_t qMtx = nullptr;   // created once, outlives stack restarts
 static String qCommand, qSettings, qConsole;
 static volatile bool hasCommand = false, hasSettings = false, hasConsole = false;
 
@@ -98,12 +100,15 @@ static String statusJson() {
   gj["ver"] = g.version;
   gj["aid"] = g.aid;
   JsonObject sj = d["store"].to<JsonObject>();
+  sj["ok"] = st.ok;               // false: the log didn't mount, nothing is being recorded
+  sj["low"] = storageLow(st);     // under 5% of the flash free
+  sj["werr"] = ls.writeErrors;    // points that failed to write this boot (lost)
   sj["pending"] = st.pending;
   sj["held"] = st.quarantined;
   sj["corrupt"] = st.corrupt;
   sj["free_kb"] = st.freeKb;
   JsonObject yj = d["sync"].to<JsonObject>();
-  yj["msg"] = sy.msg;
+  yj["msg"] = syncMessage();
   yj["running"] = (bool)sy.running;
   yj["last_ok"] = sy.lastOkUnix;
   yj["paired"] = isPaired();
@@ -168,11 +173,11 @@ class ServerCB : public NimBLEServerCallbacks {
 class WriteCB : public NimBLECharacteristicCallbacks {
   void onWrite(NimBLECharacteristic* c, NimBLEConnInfo&) override {
     String v = String(c->getValue().c_str());
-    portENTER_CRITICAL(&qMux);
-    if (c == chCommand) { qCommand = v; hasCommand = true; }
-    else if (c == chSettings) { qSettings = v; hasSettings = true; }
-    else if (c == chConsole) { qConsole = v; hasConsole = true; }
-    portEXIT_CRITICAL(&qMux);
+    xSemaphoreTake(qMtx, portMAX_DELAY);
+    if (c == chCommand) { qCommand = std::move(v); hasCommand = true; }
+    else if (c == chSettings) { qSettings = std::move(v); hasSettings = true; }
+    else if (c == chConsole) { qConsole = std::move(v); hasConsole = true; }
+    xSemaphoreGive(qMtx);
   }
 };
 
@@ -209,6 +214,7 @@ static void buildAdvert() {
 
 static void stackStart() {
   if (stackOn) return;
+  if (!qMtx) qMtx = xSemaphoreCreateMutex();   // before any callback can fire
   char name[24];
   snprintf(name, sizeof name, "Roamly-%s", hwId() + 8);
   NimBLEDevice::init(name);
@@ -317,7 +323,7 @@ static void runCommand(const String& text) {
     reply(true, "lease", bleHandoffPaused() ? "phone records" : "tracker records");
   } else if (cmd == "sync") {
     bool ok = netStartSync(true);
-    reply(ok, "sync", ok ? "started" : syncStatus().msg);
+    reply(ok, "sync", ok ? "started" : syncMessage());
   } else if (cmd == "pause" || cmd == "resume") {
     cfg.recording = cmd == "resume";
     settingsSave();
@@ -351,14 +357,15 @@ static void runSettings(const String& text) {
 }
 
 static void drainQueue() {
+  if (!hasCommand && !hasSettings && !hasConsole) return;   // cheap check, no lock
   String cmd, set, con;
   bool c1, c2, c3;
-  portENTER_CRITICAL(&qMux);
+  xSemaphoreTake(qMtx, portMAX_DELAY);
   c1 = hasCommand; c2 = hasSettings; c3 = hasConsole;
-  if (c1) { cmd = qCommand; hasCommand = false; }
-  if (c2) { set = qSettings; hasSettings = false; }
-  if (c3) { con = qConsole; hasConsole = false; }
-  portEXIT_CRITICAL(&qMux);
+  if (c1) { cmd = std::move(qCommand); qCommand = String(); hasCommand = false; }
+  if (c2) { set = std::move(qSettings); qSettings = String(); hasSettings = false; }
+  if (c3) { con = std::move(qConsole); qConsole = String(); hasConsole = false; }
+  xSemaphoreGive(qMtx);
   if (c2) runSettings(set);
   if (c1) runCommand(cmd);
   if (c3 && chConsole) {

@@ -5,7 +5,8 @@ extension: `python -m tracker.road_match_parity`. Exits non-zero (failing the
 image build) if the native matcher is missing or disagrees with
 road_match.match on any of a set of seeded noisy drives over a synthetic
 street grid with one-way streets, a roundabout, ineligible fixes and stray
-fixes far from any road.
+fixes far from any road, plus one drive through the input guards (invalid
+fixes, an invalid way, an oversized segment).
 """
 import math
 import random
@@ -68,6 +69,22 @@ def drives(ways, seed, count):
     return out
 
 
+def guarded_case(ways, pts):
+    """The input guards (road_match._sanitise_*) in front of both matchers:
+    fixes with NaN / infinite / out-of-range positions or a NaN accuracy, a
+    way with a NaN vertex, and a way with a segment just over
+    MAX_SEGMENT_CELLS (~0.6 degrees on the diagonal), which is cut out."""
+    ways = dict(ways)
+    ways['nan'] = {'coords': [(-69.0, 44.4), (float('nan'), 44.401), (-69.0, 44.402)], 'oneway': False}
+    ways['jump'] = {'coords': [(-69.0, 44.41), (-69.0005, 44.41), (-68.4, 45.01), (-68.3995, 45.01)],
+                    'oneway': False}
+    pts = list(pts)
+    for k, bad in enumerate([(float('nan'), 44.4, 5), (-69.0, float('inf'), 5), (1e300, 1e300, None),
+                             (pts[3][0], pts[3][1], float('nan'))]):
+        pts.insert(2 + 3 * k, bad)
+    return ways, pts
+
+
 def same(a, b):
     pa, la = a
     pb, lb = b
@@ -110,6 +127,12 @@ def main():
         if diff:
             print(f'road_match_parity: case {n} differs: {diff}', file=sys.stderr)
             return 1
+    gways, gpts = guarded_case(ways, cases[0][0])
+    diff = same(rm.match_track(gways, gpts, None, True, native=False),
+                rm.match_track(gways, gpts, None, True, native=True))
+    if diff:
+        print(f'road_match_parity: guarded case differs: {diff}', file=sys.stderr)
+        return 1
     print(f'road_match_parity: {len(cases)} drives, {legs} legs identical; '
           f'python {t_py * 1000:.0f}ms, native {t_rs * 1000:.0f}ms')
     return 0

@@ -5,6 +5,7 @@
 #include "power.h"
 #include "gps.h"
 #include "logger.h"
+#include "ui.h"
 #include <WiFi.h>
 #include <HTTPClient.h>
 #include <NetworkClientSecure.h>
@@ -17,13 +18,107 @@
 static SyncStatus ss;
 static char hwid[13] = "";
 static volatile PairState pState = PAIR_IDLE;
-static char pMsg[64] = "";
 static char pCode[16] = "";
+
+// ── State shared with the network tasks ─────────────────────────────────────
+// The sync/pair task runs beside the main loop, which owns cfg (the console,
+// the setup hotspot and Bluetooth change it), NVS and the TZ environment. So
+// a task works from a snapshot taken on the main loop when it starts, and
+// hands its results back through `results`; netApplyResults() applies them
+// on the main loop. The status messages are copied under a spinlock (plain
+// memcpy, no heap inside it).
+struct NetSnapshot {
+  char     server[sizeof(cfg.server)];
+  char     apiKey[sizeof(cfg.apiKey)];
+  WifiCred wifi[MAX_WIFI];
+  uint8_t  wifiCount;
+};
+static NetSnapshot snap;
+
+struct NetResults {
+  bool     time = false;        // tz + offset (+ maybe name and clock) arrived
+  char     tzPosix[sizeof(cfg.tzPosix)];
+  int32_t  tzOffsetS = 0;
+  bool     name = false;
+  char     deviceName[sizeof(cfg.deviceName)];
+  uint32_t serverTime = 0;      // 0 = none
+  uint32_t serverTimeAtMs = 0;  // millis() when it arrived (applied later)
+  bool     key = false;         // pairing succeeded: store this key
+  char     apiKey[sizeof(cfg.apiKey)];
+};
+static NetResults results;
+static volatile bool resultsReady = false;
+
+static portMUX_TYPE netMux = portMUX_INITIALIZER_UNLOCKED;
+static char msgBuf[64] = "never", pMsgBuf[64] = "";
+
+static void putText(char* dst, const char* src) {
+  char tmp[64];
+  strlcpy(tmp, src, sizeof tmp);
+  portENTER_CRITICAL(&netMux);
+  memcpy(dst, tmp, sizeof tmp);
+  portEXIT_CRITICAL(&netMux);
+}
+
+static const char* getText(const char* src) {
+  static char copy[2][64];   // one per message: both may be in one printf
+  char* out = copy[src == msgBuf ? 0 : 1];
+  portENTER_CRITICAL(&netMux);
+  memcpy(out, src, 64);
+  portEXIT_CRITICAL(&netMux);
+  out[63] = 0;
+  return out;
+}
+
+static void setPairMsg(const char* fmt, ...) {
+  char b[64];
+  va_list ap;
+  va_start(ap, fmt);
+  vsnprintf(b, sizeof b, fmt, ap);
+  va_end(ap);
+  putText(pMsgBuf, b);
+}
+
+void netApplyResults();
+
+static void takeSnapshot() {
+  // A finished task's results may not have been applied yet (it can end
+  // after this loop pass's netApplyResults()): apply them first, or a new
+  // pairing's key would be thrown away and the next sync use the old one.
+  netApplyResults();
+  strlcpy(snap.server, cfg.server, sizeof snap.server);
+  strlcpy(snap.apiKey, cfg.apiKey, sizeof snap.apiKey);
+  memcpy(snap.wifi, cfg.wifi, sizeof snap.wifi);
+  snap.wifiCount = cfg.wifiCount;
+  resultsReady = false;
+  results = NetResults();
+}
+
+void netApplyResults() {
+  if (!resultsReady || ss.running || pState == PAIR_RUNNING) return;   // only once the task is done with them
+  resultsReady = false;
+  if (results.key) strlcpy(cfg.apiKey, results.apiKey, sizeof cfg.apiKey);
+  if (results.time) {
+    strlcpy(cfg.tzPosix, results.tzPosix, sizeof cfg.tzPosix);
+    cfg.tzOffsetS = results.tzOffsetS;
+  }
+  if (results.name) strlcpy(cfg.deviceName, results.deviceName, sizeof cfg.deviceName);
+  if (results.key || results.time || results.name) settingsSave();
+  // Only fall back to the server's clock when the GPS hasn't given us one.
+  if (results.serverTime > 1700000000 && !gpsInfo().timeValid) {
+    // The sync may have run for minutes since the hello that carried it.
+    uint32_t aged = (millis() - results.serverTimeAtMs) / 1000;
+    struct timeval tv = {(time_t)(results.serverTime + aged), 0};
+    settimeofday(&tv, nullptr);
+  }
+  if (results.time) applyTimezone();
+}
 
 const char* hwId() { return hwid; }
 SyncStatus& syncStatus() { return ss; }
+const char* syncMessage() { return getText(msgBuf); }
 PairState pairState() { return pState; }
-const char* pairMessage() { return pMsg; }
+const char* pairMessage() { return getText(pMsgBuf); }
 void pairAcknowledge() { if (pState != PAIR_RUNNING) pState = PAIR_IDLE; }
 
 void netBegin() {
@@ -36,23 +131,23 @@ void netBegin() {
 
 // ── Wi-Fi ───────────────────────────────────────────────────────────────────
 static bool wifiConnect(char* err, size_t n) {
-  if (!cfg.wifiCount) { snprintf(err, n, "no Wi-Fi saved"); return false; }
+  if (!snap.wifiCount) { snprintf(err, n, "no Wi-Fi saved"); return false; }
   WiFi.mode(WIFI_STA);
   WiFi.setSleep(false);
   int found = WiFi.scanNetworks(false, true);
   // Known networks in descending signal order; ones the scan missed (hidden,
   // or a scan that came back short) are still tried, last.
   int order[MAX_WIFI], rssi[MAX_WIFI], cnt = 0;
-  for (int k = 0; k < cfg.wifiCount; k++) {
+  for (int k = 0; k < snap.wifiCount; k++) {
     int best = -1000;
-    for (int i = 0; i < found; i++) if (WiFi.SSID(i) == cfg.wifi[k].ssid && WiFi.RSSI(i) > best) best = WiFi.RSSI(i);
+    for (int i = 0; i < found; i++) if (WiFi.SSID(i) == snap.wifi[k].ssid && WiFi.RSSI(i) > best) best = WiFi.RSSI(i);
     order[cnt] = k; rssi[cnt] = best; cnt++;
   }
   WiFi.scanDelete();
   for (int a = 0; a < cnt; a++) for (int b = a + 1; b < cnt; b++)
     if (rssi[b] > rssi[a]) { std::swap(order[a], order[b]); std::swap(rssi[a], rssi[b]); }
   for (int a = 0; a < cnt; a++) {
-    const WifiCred& w = cfg.wifi[order[a]];
+    const WifiCred& w = snap.wifi[order[a]];
     WiFi.begin(w.ssid, w.pass);
     uint32_t t0 = millis();
     while (WiFi.status() != WL_CONNECTED && millis() - t0 < WIFI_CONNECT_MS) delay(100);
@@ -70,7 +165,7 @@ static void wifiOff() {
 
 // ── HTTP ────────────────────────────────────────────────────────────────────
 static String baseUrl() {
-  String s = cfg.server;
+  String s = snap.server;
   s.trim();
   while (s.endsWith("/")) s.remove(s.length() - 1);
   if (!s.startsWith("http://") && !s.startsWith("https://")) s = "https://" + s;
@@ -105,7 +200,7 @@ static int request(const char* method, const String& path, const String& body, S
   http.setTimeout(HTTP_TIMEOUT_MS);
   http.setReuse(true);
   http.addHeader("X-Roamly-Client", "tracker/" FW_VERSION);
-  if (auth) http.addHeader("Authorization", String("Bearer ") + cfg.apiKey);
+  if (auth) http.addHeader("Authorization", String("Bearer ") + snap.apiKey);
   int code;
   if (strcmp(method, "POST") == 0) {
     http.addHeader("Content-Type", "application/json");
@@ -118,28 +213,30 @@ static int request(const char* method, const String& path, const String& body, S
   return code;
 }
 
-static void applyTime(JsonDocument& d) {
-  if (d["tz"].is<const char*>() && strlen(d["tz"]) > 0) strlcpy(cfg.tzPosix, d["tz"], sizeof cfg.tzPosix);
-  else cfg.tzPosix[0] = 0;
-  cfg.tzOffsetS = d["utc_offset_s"] | 0;
-  if (d["name"].is<const char*>()) strlcpy(cfg.deviceName, d["name"], sizeof cfg.deviceName);
-  settingsSave();
-  // Only fall back to the server's clock when the GPS hasn't given us one.
-  uint32_t st = d["server_time"] | 0;
-  if (st > 1700000000 && !gpsInfo().timeValid) {
-    struct timeval tv = {(time_t)st, 0};
-    settimeofday(&tv, nullptr);
+// Called on the network task: only records the server's zone, name and
+// clock; netApplyResults() applies them on the main loop.
+static void takeTime(JsonDocument& d) {
+  if (d["tz"].is<const char*>() && strlen(d["tz"]) > 0) strlcpy(results.tzPosix, d["tz"], sizeof results.tzPosix);
+  else results.tzPosix[0] = 0;
+  results.tzOffsetS = d["utc_offset_s"] | 0;
+  results.time = true;
+  if (d["name"].is<const char*>()) {
+    strlcpy(results.deviceName, d["name"], sizeof results.deviceName);
+    results.name = true;
   }
-  extern void applyTimezone();
-  applyTimezone();
+  results.serverTime = d["server_time"] | 0;
+  results.serverTimeAtMs = millis();
+  resultsReady = true;
 }
 
 static void setMsg(const char* fmt, ...) {
+  char b[64];
   va_list ap;
   va_start(ap, fmt);
-  vsnprintf(ss.msg, sizeof ss.msg, fmt, ap);
+  vsnprintf(b, sizeof b, fmt, ap);
   va_end(ap);
-  Serial.printf("[sync] %s\n", ss.msg);
+  putText(msgBuf, b);
+  Serial.printf("[sync] %s\n", b);
 }
 
 static void statusJson(JsonObject st) {
@@ -163,17 +260,35 @@ static void statusJson(JsonObject st) {
 // that starved core 0's idle task, and the task watchdog rebooted the tracker
 // mid-handshake on every sync. Network tasks therefore run at idle priority
 // (time-sliced with IDLE0, so the watchdog stays fed) and at full clock, which
-// only costs battery during a sync — and syncs only run on external power.
-static void startNetTask(TaskFunction_t fn, const char* name) {
+// only costs battery during a sync (automatic syncs only run on external power).
+// False if the task couldn't be created (out of heap): nothing runs then.
+static bool startNetTask(TaskFunction_t fn, const char* name) {
   setCpuFrequencyMhz(240);
-  xTaskCreatePinnedToCore(fn, name, 16384, nullptr, tskIDLE_PRIORITY, nullptr, 0);
+  if (xTaskCreatePinnedToCore(fn, name, 16384, nullptr, tskIDLE_PRIORITY, nullptr, 0) == pdPASS) return true;
+  setCpuFrequencyMhz(80);
+  Serial.printf("[net] couldn't start the %s task (free heap %lu)\n", name, (unsigned long)ESP.getFreeHeap());
+  return false;
 }
 
 // ── Sync task ───────────────────────────────────────────────────────────────
 static PointRec batchBuf[UPLOAD_BATCH];
 static PointRec rejBuf[UPLOAD_BATCH];
+static uint16_t slotEnd[UPLOAD_BATCH];
 
-static bool uploadBatch(int n, uint32_t batchId, int& nRej, bool& fatal) {
+// A point the server keeps leaving unaccounted for (neither confirmed nor
+// rejected) would otherwise hold back everything recorded after it, forever.
+// After STUCK_SYNCS sync runs that each ended on it, it is moved to the
+// quarantine file (kept on flash, like a refused point) and the queue moves on.
+static constexpr uint8_t STUCK_SYNCS = 3;
+static uint32_t stuckSeq = 0;
+static uint8_t stuckRuns = 0;
+
+// Sends batchBuf[0..n). On a usable reply, `accounted` is how many points from
+// the start of the batch the server confirmed or rejected without a gap (only
+// that prefix can leave flash: the log is retired in order), and the rejected
+// ones among them are in rejBuf[0..nRej). Returns false if the request itself
+// failed.
+static bool uploadBatch(int n, uint32_t batchId, int& accounted, int& nRej, bool& fatal) {
   JsonDocument doc;
   doc["batch_id"] = batchId;
   statusJson(doc["status"].to<JsonObject>());
@@ -201,6 +316,7 @@ static bool uploadBatch(int n, uint32_t batchId, int& nRej, bool& fatal) {
   String resp;
   int code = request("POST", "/api/hw/upload/", body, resp, true);
   nRej = 0;
+  accounted = 0;
   if (code == 401) { ss.unpaired = true; fatal = true; setMsg("unpaired by server"); return false; }
   if (code != 200) { setMsg("upload HTTP %d", code); return false; }
   JsonDocument rd;
@@ -209,7 +325,6 @@ static bool uploadBatch(int n, uint32_t batchId, int& nRej, bool& fatal) {
   // Every point we sent must come back as confirmed or rejected. Anything
   // else means the server can't vouch for it, and it stays on flash.
   JsonArray conf = rd["confirmed"], rej = rd["rejected"];
-  int accounted = 0;
   for (int i = 0; i < n; i++) {
     uint32_t seq = batchBuf[i].seq;
     bool ok = false;
@@ -220,9 +335,10 @@ static bool uploadBatch(int n, uint32_t batchId, int& nRej, bool& fatal) {
         rejBuf[nRej++] = batchBuf[i]; ok = true; break;
       }
     }
-    if (ok) accounted++;
+    if (!ok) break;   // the first gap ends what can be committed
+    accounted++;
   }
-  if (accounted != n) { setMsg("server confirmed %d/%d", accounted, n); return false; }
+  if (accounted != n) setMsg("server confirmed %d/%d", accounted, n);
   return true;
 }
 
@@ -243,34 +359,53 @@ static void syncTask(void*) {
     JsonDocument hd;
     if (deserializeJson(hd, resp) || strcmp(hd["status"] | "", "ok") != 0) { setMsg("server: bad hello"); break; }
     ss.unpaired = false;
-    applyTime(hd);
+    takeTime(hd);
 
     uint32_t batchId = millis();
     bool failed = false;
     bool sentAny = false;
     for (;;) {
       int consumed = 0;
-      int n = storagePeek(batchBuf, UPLOAD_BATCH, consumed);
+      int n = storagePeek(batchBuf, UPLOAD_BATCH, consumed, slotEnd);
       if (consumed == 0) break;
-      if (n == 0) { storageCommit(consumed, nullptr, 0); continue; }   // only corrupt records
-      bool done = false, fatal = false;
-      int nRej = 0;
-      for (int attempt = 0; attempt < 3 && !done && !fatal; attempt++) {
-        setMsg("uploading %lu/%lu", (unsigned long)ss.sent, (unsigned long)ss.total);
-        done = uploadBatch(n, batchId, nRej, fatal);
-        if (!done && !fatal) delay(1500 * (attempt + 1));
+      if (n == 0) {   // only corrupt records
+        if (!storageCommit(consumed, 0, nullptr, 0)) { setMsg("flash commit failed"); failed = true; break; }
+        continue;
       }
-      if (!done) { failed = true; break; }
-      if (!storageCommit(consumed, rejBuf, nRej)) { setMsg("flash commit failed"); failed = true; break; }
-      ss.sent += n;
-      sentAny = true;
+      bool fatal = false, replied = false;
+      int accounted = 0, nRej = 0;
+      for (int attempt = 0; attempt < 3 && !fatal; attempt++) {
+        setMsg("uploading %lu/%lu", (unsigned long)ss.sent, (unsigned long)ss.total);
+        replied = uploadBatch(n, batchId, accounted, nRej, fatal);
+        // Any progress is committed below and the rest re-sent from there;
+        // only a batch whose very first point is unaccounted is retried as is.
+        if (replied && accounted > 0) break;
+        if (!fatal && attempt < 2) delay(1500 * (attempt + 1));
+      }
       batchId++;
+      if (fatal || !replied) { failed = true; break; }   // a network or server fault, not this point
+      if (accounted == 0) {
+        uint32_t seq = batchBuf[0].seq;
+        if (seq == stuckSeq) stuckRuns++;
+        else { stuckSeq = seq; stuckRuns = 1; }
+        if (stuckRuns < STUCK_SYNCS) { failed = true; break; }
+        // Set it aside (kept in /quarantine.bin) so the points behind it flow.
+        Serial.printf("[sync] seq %lu unaccounted in %u syncs: quarantined\n", (unsigned long)seq, STUCK_SYNCS);
+        if (!storageCommit(slotEnd[0], 1, &batchBuf[0], 1)) { setMsg("flash commit failed"); failed = true; break; }
+        stuckSeq = 0;
+        stuckRuns = 0;
+        continue;
+      }
+      // Commit only the accounted-for prefix; the rest is read again next.
+      if (!storageCommit(slotEnd[accounted - 1], accounted, rejBuf, nRej)) { setMsg("flash commit failed"); failed = true; break; }
+      ss.sent += accounted;
+      sentAny = true;
     }
     if (failed) break;
     if (!sentAny) {
       // Nothing to send: still report status so Settings shows the battery.
-      int nRej; bool fatal = false;
-      uploadBatch(0, batchId, nRej, fatal);
+      int accounted, nRej; bool fatal = false;
+      uploadBatch(0, batchId, accounted, nRej, fatal);
     }
     ok = true;
     setMsg(ss.sent ? "uploaded %lu" : "up to date", (unsigned long)ss.sent);
@@ -286,6 +421,7 @@ static void syncTask(void*) {
 }
 
 bool netCanSync(char* why, size_t n) {
+  if (!storageOk()) { snprintf(why, n, "storage error"); return false; }
   if (!cfg.server[0]) { snprintf(why, n, "no server set"); return false; }
   if (!cfg.apiKey[0]) { snprintf(why, n, "not paired"); return false; }
   if (!cfg.wifiCount) { snprintf(why, n, "no Wi-Fi saved"); return false; }
@@ -300,9 +436,17 @@ bool netStartSync(bool manual) {
   if (manual && netPortalActive()) netPortalStop();
   char why[40];
   if (!netCanSync(why, sizeof why)) { if (manual) setMsg("%s", why); return false; }
+  takeSnapshot();
   ss.running = true;
   ss.lastAttemptMs = millis();
-  startNetTask(syncTask, "sync");
+  if (!startNetTask(syncTask, "sync")) {
+    // Counted as a failed run, so the automatic retry backs off.
+    setMsg("out of memory");
+    ss.lastOk = false;
+    if (ss.fails < 250) ss.fails++;
+    ss.running = false;
+    return false;
+  }
   return true;
 }
 
@@ -310,9 +454,9 @@ bool netStartSync(bool manual) {
 static void pairTask(void*) {
   char err[64] = "";
   do {
-    snprintf(pMsg, sizeof pMsg, "connecting Wi-Fi");
-    if (!wifiConnect(err, sizeof err)) { snprintf(pMsg, sizeof pMsg, "%s", err); pState = PAIR_FAIL; break; }
-    snprintf(pMsg, sizeof pMsg, "contacting server");
+    setPairMsg("connecting Wi-Fi");
+    if (!wifiConnect(err, sizeof err)) { setPairMsg("%s", err); pState = PAIR_FAIL; break; }
+    setPairMsg("contacting server");
     JsonDocument d;
     d["code"] = pCode;
     d["hw_id"] = hwid;
@@ -321,16 +465,17 @@ static void pairTask(void*) {
     String body, resp;
     serializeJson(d, body);
     int code = request("POST", "/api/hw/pair/claim/", body, resp, false);
-    if (code == 404 && resp.indexOf("bad_code") >= 0) { snprintf(pMsg, sizeof pMsg, "wrong or expired code"); pState = PAIR_FAIL; break; }
-    if (code == 429) { snprintf(pMsg, sizeof pMsg, "too many tries, wait"); pState = PAIR_FAIL; break; }
-    if (code != 200) { snprintf(pMsg, sizeof pMsg, "server HTTP %d", code); pState = PAIR_FAIL; break; }
+    if (code == 404 && resp.indexOf("bad_code") >= 0) { setPairMsg("wrong or expired code"); pState = PAIR_FAIL; break; }
+    if (code == 429) { setPairMsg("too many tries, wait"); pState = PAIR_FAIL; break; }
+    if (code != 200) { setPairMsg("server HTTP %d", code); pState = PAIR_FAIL; break; }
     JsonDocument rd;
-    if (deserializeJson(rd, resp) || !rd["api_key"].is<const char*>()) { snprintf(pMsg, sizeof pMsg, "bad server reply"); pState = PAIR_FAIL; break; }
-    strlcpy(cfg.apiKey, rd["api_key"], sizeof cfg.apiKey);
-    settingsSave();
-    applyTime(rd);
+    if (deserializeJson(rd, resp) || !rd["api_key"].is<const char*>()) { setPairMsg("bad server reply"); pState = PAIR_FAIL; break; }
+    // Handed to the main loop (netApplyResults), which stores it.
+    strlcpy(results.apiKey, rd["api_key"], sizeof results.apiKey);
+    results.key = true;
+    takeTime(rd);
     ss.unpaired = false;
-    snprintf(pMsg, sizeof pMsg, "paired as %s", cfg.deviceName);
+    setPairMsg("paired as %s", results.name ? results.deviceName : "tracker");
     pState = PAIR_OK;
   } while (false);
   httpClose();
@@ -345,12 +490,16 @@ void netStartPair(const char* code) {
   if (netPortalActive()) netPortalStop();
   strlcpy(pCode, code, sizeof pCode);
   if (!cfg.server[0] || !cfg.wifiCount) {
-    snprintf(pMsg, sizeof pMsg, "set Wi-Fi + server first");
+    setPairMsg("set Wi-Fi + server first");
     pState = PAIR_FAIL;
     return;
   }
+  takeSnapshot();
   pState = PAIR_RUNNING;
-  startNetTask(pairTask, "pair");
+  if (!startNetTask(pairTask, "pair")) {
+    setPairMsg("out of memory, try again");
+    pState = PAIR_FAIL;
+  }
 }
 
 // ── Setup hotspot ───────────────────────────────────────────────────────────
@@ -363,11 +512,13 @@ const char* portalSsid() { return apSsid; }
 const char* portalPass() { return apPass; }
 bool netPortalActive() { return web != nullptr; }
 
+// HTML-escapes text for an element body or an attribute in either quote
+// style (the server URL sits in value='...').
 static String esc(const String& s) {
   String o;
   for (char c : s) {
     if (c == '<') o += "&lt;"; else if (c == '>') o += "&gt;"; else if (c == '&') o += "&amp;";
-    else if (c == '"') o += "&quot;"; else o += c;
+    else if (c == '"') o += "&quot;"; else if (c == '\'') o += "&#39;"; else o += c;
   }
   return o;
 }
@@ -377,7 +528,8 @@ static void sendPage(const String& note = "") {
                "<title>Roamly tracker</title><style>body{font:15px system-ui;background:#16130f;color:#e9e2d6;max-width:560px;margin:auto;padding:16px}"
                "input,button{font:inherit;padding:8px;margin:4px 0;width:100%;box-sizing:border-box;background:#221d17;color:#e9e2d6;border:1px solid #4a4036}"
                "button{background:#e8763d;color:#16130f;border:0;font-weight:600}h1{font-size:20px}h2{font-size:16px;margin-top:22px}"
-               ".n{padding:6px 0;border-bottom:1px solid #3a322a;display:flex;justify-content:space-between}a{color:#e8763d}.m{color:#a89a88;font-size:13px}</style>"
+               ".n{padding:6px 0;border-bottom:1px solid #3a322a;display:flex;justify-content:space-between;align-items:center}a{color:#e8763d}.m{color:#a89a88;font-size:13px}"
+               ".n form{margin:0}.n button{width:auto;margin:0;padding:2px 10px;background:none;color:#e8763d;border:1px solid #4a4036;font-weight:400}</style>"
                "<h1>Roamly tracker setup</h1>");
   h += "<p class=m>Tracker ID " + String(hwid) + " · firmware " FW_VERSION "</p>";
   if (note.length()) h += "<p><b>" + esc(note) + "</b></p>";
@@ -385,7 +537,10 @@ static void sendPage(const String& note = "") {
   h += esc(cfg.server);
   h += F("'><button>Save server</button></form><h2>Wi-Fi networks</h2>");
   for (int i = 0; i < cfg.wifiCount; i++)
-    h += "<div class=n><span>" + esc(cfg.wifi[i].ssid) + "</span><a href='/del?i=" + String(i) + "'>remove</a></div>";
+    // A POST form, not a link: a GET that deletes can be fired by a prefetch
+    // or any page the phone loads while joined to the hotspot.
+    h += "<div class=n><span>" + esc(cfg.wifi[i].ssid) + "</span><form method=post action=/del><input type=hidden name=i value=" +
+         String(i) + "><button>remove</button></form></div>";
   if (!cfg.wifiCount) h += F("<p class=m>None saved yet.</p>");
   h += F("<form method=post action=/wifi><input name=ssid placeholder='Network name' list=nets>"
          "<input name=pass type=password placeholder='Password'><button>Add network</button></form><datalist id=nets>");
@@ -393,7 +548,7 @@ static void sendPage(const String& note = "") {
   for (int i = 0; i < n; i++) h += "<option value=\"" + esc(WiFi.SSID(i)) + "\">";
   h += F("</datalist><h2>Pairing</h2><p class=m>");
   h += cfg.apiKey[0] ? "Paired as " + esc(cfg.deviceName) : String("Not paired. After saving the above, exit this hotspot on the tracker and choose Pair with Roamly.");
-  h += F("</p><p class=m>Up to 5 networks are kept; the tracker uses them only while charging.</p>");
+  h += F("</p><p class=m>Up to 5 networks are kept; the tracker syncs on its own while charging, and whenever you choose Sync now.</p>");
   web->send(200, "text/html", h);
 }
 
@@ -423,7 +578,7 @@ bool netPortalStart() {
   web->on("/wifi", HTTP_POST, [] {
     sendPage(addWifi(web->arg("ssid").c_str(), web->arg("pass").c_str()) ? "Network saved." : "Couldn't save that network.");
   });
-  web->on("/del", HTTP_GET, [] { sendPage(removeWifi(web->arg("i").toInt()) ? "Removed." : "Not found."); });
+  web->on("/del", HTTP_POST, [] { sendPage(removeWifi(web->arg("i").toInt()) ? "Removed." : "Not found."); });
   web->onNotFound([] {   // captive portal: send every stray URL to the form
     web->sendHeader("Location", String("http://") + WiFi.softAPIP().toString() + "/", true);
     web->send(302, "text/plain", "");
