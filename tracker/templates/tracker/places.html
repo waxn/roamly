@@ -669,10 +669,8 @@ document.getElementById('suggest-more').addEventListener('click', () => {
 async function dismissSuggestion(s, btn) {
     btn.disabled = true;
     try {
-        await fetch('/api/places/suggestions/dismiss/', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json', 'X-CSRFToken': '{{ csrf_token }}' },
-            body: JSON.stringify({ lat: s.lat, lng: s.lng }),
+        await roamlyFetch('/api/places/suggestions/dismiss/', {
+            method: 'POST', json: { lat: s.lat, lng: s.lng }, errorMessage: "Couldn't dismiss the suggestion",
         });
         suggestions = suggestions.filter(x => x !== s);
         renderSuggestions();
