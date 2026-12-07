@@ -677,9 +677,10 @@ function format(text) {
     return out.join('');
 }
 
-function post(url, body) {
-    return fetch(url, { method: 'POST', headers: { 'X-CSRFToken': CSRF, 'Content-Type': 'application/json' },
-        body: JSON.stringify(body) }).then(r => r.json());
+// Rejects on a refused or failed request; toasts errorMessage + the server's
+// reason when one is given (otherwise the caller reports it).
+function post(url, body, errorMessage) {
+    return roamlyFetch(url, { method: 'POST', json: body, toast: !!errorMessage, errorMessage });
 }
 
 // ── Sidebar ──────────────────────────────────────────────────────────────
@@ -750,9 +751,9 @@ function upsertChat(row) {
     if (row.id === chatId) $('ask-topbar-title').textContent = row.title;
 }
 function togglePin(c) {
-    post(`/api/ask/chats/${c.id}/pin/`, { pinned: !c.pinned }).then(d => {
+    post(`/api/ask/chats/${c.id}/pin/`, { pinned: !c.pinned }, "Couldn't pin the chat").then(d => {
         if (d.status === 'ok') { c.pinned = d.pinned; upsertChat(c); }
-    });
+    }).catch(() => {});
 }
 function startRename(row, c) {
     const box = row.querySelector('.ask-chat-title');
@@ -769,10 +770,9 @@ function startRename(row, c) {
         if (done) return; done = true;
         const title = input.value.trim();
         if (!save || !title || title === c.title) { renderChats(); return; }
-        post(`/api/ask/chats/${c.id}/rename/`, { title }).then(d => {
+        post(`/api/ask/chats/${c.id}/rename/`, { title }, "Couldn't rename the chat").then(d => {
             if (d.title) { c.title = d.title; if (c.id === chatId) $('ask-topbar-title').textContent = d.title; }
-            renderChats();
-        });
+        }).catch(() => {}).finally(renderChats);
     };
     input.addEventListener('keydown', e => { if (e.key === 'Enter') finish(true); if (e.key === 'Escape') finish(false); });
     input.addEventListener('blur', () => finish(true));
@@ -781,7 +781,7 @@ async function deleteChat(c) {
     const ok = await roamlyConfirm(`Delete “${c.title}”? This removes the conversation only — none of your history.`,
         { title: 'Delete chat', danger: true, confirmText: 'Delete' });
     if (!ok) return;
-    await post(`/api/ask/chats/${c.id}/delete/`, {});
+    try { await post(`/api/ask/chats/${c.id}/delete/`, {}, "Couldn't delete the chat"); } catch (e) { return; }
     chats = chats.filter(x => x.id !== c.id);
     if (c.id === chatId) newChat(); else renderChats();
 }
