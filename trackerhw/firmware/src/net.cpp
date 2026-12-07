@@ -42,6 +42,7 @@ struct NetResults {
   bool     name = false;
   char     deviceName[sizeof(cfg.deviceName)];
   uint32_t serverTime = 0;      // 0 = none
+  uint32_t serverTimeAtMs = 0;  // millis() when it arrived (applied later)
   bool     key = false;         // pairing succeeded: store this key
   char     apiKey[sizeof(cfg.apiKey)];
 };
@@ -105,7 +106,9 @@ void netApplyResults() {
   if (results.key || results.time || results.name) settingsSave();
   // Only fall back to the server's clock when the GPS hasn't given us one.
   if (results.serverTime > 1700000000 && !gpsInfo().timeValid) {
-    struct timeval tv = {(time_t)results.serverTime, 0};
+    // The sync may have run for minutes since the hello that carried it.
+    uint32_t aged = (millis() - results.serverTimeAtMs) / 1000;
+    struct timeval tv = {(time_t)(results.serverTime + aged), 0};
     settimeofday(&tv, nullptr);
   }
   if (results.time) applyTimezone();
@@ -222,6 +225,7 @@ static void takeTime(JsonDocument& d) {
     results.name = true;
   }
   results.serverTime = d["server_time"] | 0;
+  results.serverTimeAtMs = millis();
   resultsReady = true;
 }
 
