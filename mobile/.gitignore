@@ -11,3 +11,6 @@ local.properties
 *.jks
 *.keystore
 .kotlin
+# Firebase config: CI decodes it from a secret at build time (mobile-release.yml)
+# and deletes it after; a local copy must never be committed.
+app/google-services.json
