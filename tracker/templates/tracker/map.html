@@ -2590,14 +2590,14 @@ function renderReplayAt(frac) {
 function stopReplayPlayback() {
     replayPlaying = false;
     if (replayRAF) { cancelAnimationFrame(replayRAF); replayRAF = null; }
-    replayPlayBtn.textContent = 'play';
+    replayPlayBtn.textContent = 'Play';
 }
 
 function startReplayPlayback() {
     if (!replayDevices.length) return;
     if (parseInt(replaySlider.value, 10) >= REPLAY_STEPS) replaySlider.value = 0;
     replayPlaying = true;
-    replayPlayBtn.textContent = 'pause';
+    replayPlayBtn.textContent = 'Pause';
     replayCurrentFrac = parseInt(replaySlider.value, 10) / REPLAY_STEPS;
     const spanMs = Math.max(1, replayTMax - replayTMin);
     let lastTick = null;
@@ -2714,7 +2714,7 @@ map.on('contextmenu', (e) => {
     ctxLngLat = e.lngLat;
     ctxPoint = e.point;
     ctxCoordsEl.textContent = `${e.lngLat.lat.toFixed(5)}, ${e.lngLat.lng.toFixed(5)}`;
-    ctxCopyCoordsBtn.textContent = 'copy coordinates';
+    ctxCopyCoordsBtn.textContent = 'Copy coordinates';
 
     // Is an individual GPS point under the cursor? If so, offer to delete it. Rendered dots are
     // tried first; failing that, the nearest point among everything loaded (any layer, any zoom,
@@ -2853,8 +2853,8 @@ ctxAddPlaceBtn.addEventListener('click', () => {
 ctxCopyCoordsBtn.addEventListener('click', () => {
     if (!ctxLngLat) return;
     navigator.clipboard.writeText(`${ctxLngLat.lat.toFixed(6)}, ${ctxLngLat.lng.toFixed(6)}`).then(() => {
-        ctxCopyCoordsBtn.textContent = 'copied!';
-        setTimeout(() => { ctxCopyCoordsBtn.textContent = 'copy coordinates'; }, 1500);
+        ctxCopyCoordsBtn.textContent = 'Copied!';
+        setTimeout(() => { ctxCopyCoordsBtn.textContent = 'Copy coordinates'; }, 1500);
     });
     closeCtxMenu();
 });
@@ -2865,7 +2865,7 @@ addplaceSaveBtn.addEventListener('click', async () => {
     const ll = addplaceMarker ? addplaceMarker.getLngLat() : ctxLngLat;
     if (!ll) return;
     addplaceSaveBtn.disabled = true;
-    addplaceSaveBtn.textContent = 'saving…';
+    addplaceSaveBtn.textContent = 'Saving…';
     try {
         const res = await fetch('/api/places/', {
             method: 'POST',
@@ -2888,7 +2888,7 @@ addplaceSaveBtn.addEventListener('click', async () => {
         }
     } finally {
         addplaceSaveBtn.disabled = false;
-        addplaceSaveBtn.textContent = 'save';
+        addplaceSaveBtn.textContent = 'Save';
     }
 });
 
@@ -3077,7 +3077,7 @@ document.getElementById('addplace-cancel').addEventListener('click', closeAddPla
     }
 
     function renderListLabel() {
-        if (!rangeDays) { listLabel.textContent = 'all notes'; return; }
+        if (!rangeDays) { listLabel.textContent = 'All notes'; return; }
         listLabel.textContent = rangeDays.start === rangeDays.end
             ? fmtDay(rangeDays.start, true)
             : `${fmtDay(rangeDays.start)} – ${fmtDay(rangeDays.end)}`;
@@ -3122,7 +3122,7 @@ document.getElementById('addplace-cancel').addEventListener('click', closeAddPla
                 const show = document.createElement('button');
                 show.type = 'button';
                 show.className = 'dn-link';
-                show.textContent = 'show day';
+                show.textContent = 'Show day';
                 show.title = 'Show just this day on the map';
                 show.addEventListener('click', () => showDay(n.date));
                 headRow.appendChild(show);
@@ -3131,7 +3131,7 @@ document.getElementById('addplace-cancel').addEventListener('click', closeAddPla
                 const edit = document.createElement('button');
                 edit.type = 'button';
                 edit.className = 'dn-link';
-                edit.textContent = 'edit';
+                edit.textContent = 'Edit';
                 edit.addEventListener('click', () => { setEditing(n.date); ta.focus(); });
                 headRow.appendChild(edit);
             }

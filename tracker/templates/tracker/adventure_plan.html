@@ -508,7 +508,7 @@ document.getElementById('invite-rotate-btn').addEventListener('click', async ()=
 document.getElementById('invite-copy-btn').addEventListener('click', () => {
     const el = document.getElementById('invite-url');
     el.select(); navigator.clipboard.writeText(el.value);
-    const b = document.getElementById('invite-copy-btn'); b.textContent = 'copied'; setTimeout(()=>b.textContent='copy', 1200);
+    const b = document.getElementById('invite-copy-btn'); b.textContent = 'Copied'; setTimeout(()=>b.textContent='Copy', 1200);
 });
 const emailBtn = document.getElementById('invite-email-btn');
 if(emailBtn) emailBtn.addEventListener('click', emailInvite);

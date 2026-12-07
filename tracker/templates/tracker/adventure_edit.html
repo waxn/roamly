@@ -2205,7 +2205,7 @@ document.getElementById('st-slug-save').addEventListener('click', async function
 
 document.getElementById('st-copy-link').addEventListener('click', function(){
     const url = location.origin + '/adventure/' + tripData.public_slug + '/';
-    navigator.clipboard.writeText(url).then(()=>{ this.textContent='copied!'; setTimeout(()=>this.textContent='copy link', 1800); });
+    navigator.clipboard.writeText(url).then(()=>{ this.textContent='Copied!'; setTimeout(()=>this.textContent='Copy link', 1800); });
 });
 
 document.getElementById('st-pin-save').addEventListener('click', async function(){

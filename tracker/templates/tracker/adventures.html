@@ -1114,7 +1114,7 @@ async function createAdventure(btn) {
     // Disable while in flight. There was no guard and no .catch(), so a
     // double-click created two adventures and a network failure produced
     // nothing at all — no error, no dismissal, just an unchanged modal.
-    if (btn) { btn.disabled = true; btn.dataset.label = btn.textContent; btn.textContent = 'creating…'; }
+    if (btn) { btn.disabled = true; btn.dataset.label = btn.textContent; btn.textContent = 'Creating…'; }
     try {
         await window.roamlyFetch('/api/trips/create/', {
             method: 'POST',
@@ -1301,8 +1301,8 @@ function openSettings(){
     const ss=document.getElementById('settings-share-section'),la=document.getElementById('settings-link-area'),btn=document.getElementById('settings-public-btn');
     if(currentIsCreator){
         ss.style.display='';
-        if(data.is_public){btn.textContent='make private';btn.classList.remove('btn-outline');btn.classList.add('btn-primary');la.style.display='';document.getElementById('settings-slug-input').value=data.public_slug||'';document.getElementById('settings-pin-input').value=data.access_pin||'';}
-        else{btn.textContent='make public';btn.classList.add('btn-outline');btn.classList.remove('btn-primary');la.style.display='none';}
+        if(data.is_public){btn.textContent='Make private';btn.classList.remove('btn-outline');btn.classList.add('btn-primary');la.style.display='';document.getElementById('settings-slug-input').value=data.public_slug||'';document.getElementById('settings-pin-input').value=data.access_pin||'';}
+        else{btn.textContent='Make public';btn.classList.add('btn-outline');btn.classList.remove('btn-primary');la.style.display='none';}
     }else{ss.style.display='none';la.style.display='none';}
     document.getElementById('settings-modal-overlay').classList.add('active');
 }
@@ -1314,8 +1314,8 @@ function settingsTogglePublic(){
         if(currentTripData)Object.assign(currentTripData,{is_public:data.is_public,public_slug:data.public_slug});
         renderSharingOptions(currentTripData);
         const btn=document.getElementById('settings-public-btn'),la=document.getElementById('settings-link-area');
-        if(data.is_public){btn.textContent='make private';btn.classList.remove('btn-outline');btn.classList.add('btn-primary');la.style.display='';document.getElementById('settings-slug-input').value=data.public_slug||'';}
-        else{btn.textContent='make public';btn.classList.add('btn-outline');btn.classList.remove('btn-primary');la.style.display='none';}
+        if(data.is_public){btn.textContent='Make private';btn.classList.remove('btn-outline');btn.classList.add('btn-primary');la.style.display='';document.getElementById('settings-slug-input').value=data.public_slug||'';}
+        else{btn.textContent='Make public';btn.classList.add('btn-outline');btn.classList.remove('btn-primary');la.style.display='none';}
     }).catch(()=>{});
 }
 
@@ -1447,7 +1447,7 @@ function openPost(blurbId){
     const ev=timelineEventsMap[blurbId];
     if(!ev)return;
     currentPostId=blurbId;
-    const lbl=document.getElementById('post-modal-label');if(lbl)lbl.textContent='post';
+    const lbl=document.getElementById('post-modal-label');if(lbl)lbl.textContent='Post';
     const time=new Date(ev.created_at).toLocaleString([],{month:'long',day:'numeric',year:'numeric',hour:'2-digit',minute:'2-digit'});
     const bodyHtml=renderMarkdown(ev.text||'');
     const photosHtml=ev.photos&&ev.photos.length?`<div class="adv-post-photos">${ev.photos.map(p=>`<img src="${p.thumb}" role="button" tabindex="0" onclick="window.open('${p.url}','_blank')" alt="Open photo" loading="lazy">`).join('')}</div>`:'';
@@ -1600,7 +1600,7 @@ function openCompose(){
             <button class="btn btn-primary" style="margin-left:auto;" onclick="submitBlurb()">Publish</button>
         </div>
         <div class="adv-photo-preview" id="compose-photo-preview" style="margin-top:0.5rem;"></div>`;
-    const lbl=document.getElementById('post-modal-label');if(lbl)lbl.textContent='new post';
+    const lbl=document.getElementById('post-modal-label');if(lbl)lbl.textContent='New post';
     document.getElementById('post-modal-overlay').classList.add('active');
     const ta=document.getElementById('compose-text');
     if(draft)ta.value=draft;
@@ -1687,7 +1687,7 @@ async function uploadAdventurePhotos(input){const files=Array.from(input.files).
 
 function renderSharingOptions(data){
     const cr=document.getElementById('creator-share-section'),ml=document.getElementById('member-share-link'),la=document.getElementById('share-link-area'),btn=document.getElementById('toggle-public-btn');
-    if(currentIsCreator){cr.style.display='';ml.style.display='none';if(data.is_public){btn.textContent='make private';btn.classList.remove('btn-outline');btn.classList.add('btn-primary');la.style.display='';document.getElementById('share-slug-input').value=data.public_slug||'';document.getElementById('share-pin-input').value=data.access_pin||'';}else{btn.textContent='make public';btn.classList.add('btn-outline');btn.classList.remove('btn-primary');la.style.display='none';}}
+    if(currentIsCreator){cr.style.display='';ml.style.display='none';if(data.is_public){btn.textContent='Make private';btn.classList.remove('btn-outline');btn.classList.add('btn-primary');la.style.display='';document.getElementById('share-slug-input').value=data.public_slug||'';document.getElementById('share-pin-input').value=data.access_pin||'';}else{btn.textContent='Make public';btn.classList.add('btn-outline');btn.classList.remove('btn-primary');la.style.display='none';}}
     else{cr.style.display='none';if(data.is_public){ml.style.display='';document.getElementById('share-link-input').value=`${window.location.origin}/adventure/${data.public_slug}/`;}else ml.style.display='none';}
 }
 

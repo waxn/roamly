@@ -168,7 +168,7 @@ async function checkPoiStatus() {
                 info.textContent = `downloading places... ${data.processed}/${data.total} cities (${data.pois_added} pois)`;
                 progressWrap.style.display = 'block';
                 progressBar.style.width = pct + '%';
-                btn.textContent = 'stop';
+                btn.textContent = 'Stop';
                 btn.onclick = stopPoiDownload;
                 if (!poiPollTimer) poiPollTimer = setInterval(checkPoiStatus, 3000);
             } else {
@@ -178,13 +178,13 @@ async function checkPoiStatus() {
                     banner.style.display = 'flex';
                     info.textContent = `${data.total_pois.toLocaleString()} places indexed`;
                     progressWrap.style.display = 'none';
-                    btn.textContent = 're-download';
+                    btn.textContent = 'Re-download';
                     btn.onclick = startPoiDownload;
                 } else {
                     banner.style.display = 'flex';
                     info.textContent = 'download place data to search for stores, restaurants, airports, etc.';
                     progressWrap.style.display = 'none';
-                    btn.textContent = 'download places';
+                    btn.textContent = 'Download places';
                     btn.onclick = startPoiDownload;
                 }
             }

@@ -750,7 +750,7 @@ async function savePlace() {
     if (!editCenter) { await roamlyAlert('click the map to set the center first'); return; }
     const btn = document.getElementById('edit-save');
     btn.disabled = true;
-    btn.textContent = 'saving…';
+    btn.textContent = 'Saving…';
     const payload = { name, lat: editCenter[1], lng: editCenter[0], radius_m: editRadius };
     const url = editId ? `/api/places/${editId}/update/` : '/api/places/';
     try {
@@ -762,7 +762,7 @@ async function savePlace() {
         await Promise.all([loadPlaces(), loadSuggestions()]);
     } finally {
         btn.disabled = false;
-        btn.textContent = 'save';
+        btn.textContent = 'Save';
     }
 }
 
@@ -927,7 +927,7 @@ async function openDetail(id) {
         tbody.innerHTML = renderDayRows(d.days.slice(0, DAYS_INITIAL));
         if (d.days.length > DAYS_INITIAL) {
             moreBtn.style.display = 'block';
-            moreBtn.textContent = `show ${d.days.length - DAYS_INITIAL} more`;
+            moreBtn.textContent = `Show ${d.days.length - DAYS_INITIAL} more`;
             moreBtn.onclick = () => { tbody.innerHTML = renderDayRows(d.days); moreBtn.style.display = 'none'; };
         } else {
             moreBtn.style.display = 'none';
