@@ -3286,8 +3286,8 @@ async function toggleShareLog(id, btn) {
         const d = await window.roamlyFetch(`/api/shares/${id}/views/`, {toast: false});
         if (!d.views.length) { box.innerHTML = '<span class="share-meta">Nobody has opened this link yet.</span>'; return; }
         box.innerHTML = `<div class="share-meta" style="margin-bottom:0.3rem;">${d.total} visit${d.total === 1 ? '' : 's'}, ${d.unique_users} signed-in viewer${d.unique_users === 1 ? '' : 's'} &mdash; latest 100 shown</div>`
-            + '<table><tbody>' + d.views.map(v => `<tr><td>${escapeHtml(new Date(v.at).toLocaleString())}</td>
-                <td style="color:var(--text-muted);">${v.username ? escapeHtml(v.username) : 'Not signed in'}</td></tr>`).join('') + '</tbody></table>';
+            + '<div class="settings-table-wrap"><table><tbody>' + d.views.map(v => `<tr><td>${escapeHtml(new Date(v.at).toLocaleString())}</td>
+                <td style="color:var(--text-muted);">${v.username ? escapeHtml(v.username) : 'Not signed in'}</td></tr>`).join('') + '</tbody></table></div>';
     } catch (e) {
         box.innerHTML = '<span class="share-meta" style="color:var(--danger);">Could not load the access log.</span>';
     }
