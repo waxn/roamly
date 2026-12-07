@@ -165,3 +165,49 @@ def test_byte_ranges(client, settings, owner):
     r = client.head(f'/media/{name}')
     assert r.status_code == 200 and r['Content-Length'] == '10' and r['Accept-Ranges'] == 'bytes'
     assert r['Content-Type'] == 'image/jpeg' and r['X-Content-Type-Options'] == 'nosniff'
+
+
+def test_signed_urls_expire_and_cover_one_path(client, settings, owner, monkeypatch):
+    """A signed URL carries its own timestamp and stops working after
+    MEDIA_SIG_MAX_AGE_S; it never opens a different file."""
+    import time as real_time
+    from types import SimpleNamespace
+    from django.core import signing
+    from tracker import views
+
+    entry = JournalEntry.objects.create(user=owner, date=date(2024, 5, 1))
+    name = _file(settings, 'journals/sig.jpg')
+    other = _file(settings, 'journals/other.jpg')
+    JournalPhoto.objects.create(entry=entry, image=name)
+    JournalPhoto.objects.create(entry=entry, image=other)
+    url = signed_media_url(name)
+    assert client.get(url).status_code == 200
+    assert client.get(url.replace(name, other)).status_code == 404
+
+    later = real_time.time() + views.MEDIA_SIG_MAX_AGE_S + 60
+    monkeypatch.setattr(signing, 'time', SimpleNamespace(time=lambda: later))
+    assert client.get(url).status_code == 404
+
+
+def test_old_untimed_signatures_still_open_email_images_only(client, settings, owner):
+    """Digest mails sent before signatures carried a timestamp keep their
+    pictures, but an untimed signature opens nothing outside those folders."""
+    from django.core.signing import Signer
+
+    def legacy(n):
+        return f'/media/{n}?sig=' + Signer(salt='roamly.media').signature(n)
+
+    blog = TripBlog.objects.create(name='T', creator=owner, start_date=date(2024, 5, 1))
+    post = TripPost.objects.create(blog=blog, author=owner, text='x', taken_at=WHEN,
+                                   local_date=date(2024, 5, 1), published=True)
+    thumb = _file(settings, 'tripblog/photos/thumbs/t.jpg')
+    video = _file(settings, 'tripblog/videos/v.mp4')
+    TripPostMedia.objects.create(post=post, image=_file(settings, 'tripblog/photos/t.jpg'), thumbnail=thumb)
+    TripPostMedia.objects.create(post=post, media_type='video', video=video)
+    entry = JournalEntry.objects.create(user=owner, date=date(2024, 5, 1))
+    journal = _file(settings, 'journals/j.jpg')
+    JournalPhoto.objects.create(entry=entry, image=journal)
+
+    assert client.get(legacy(thumb)).status_code == 200
+    assert client.get(legacy(video)).status_code == 404
+    assert client.get(legacy(journal)).status_code == 404

@@ -692,23 +692,48 @@ _MEDIA_INLINE_TYPES = {
 }
 
 
-_MEDIA_SIG_SALT = 'roamly.media'
+_MEDIA_SIG_TS_SALT = 'roamly.media.t'
+# How long a signed /media/ URL works. Long enough for a digest email read
+# weeks later or a feed left open; short enough that a URL that leaked, or one
+# handed out under a share link that was since revoked, stops working.
+MEDIA_SIG_MAX_AGE_S = 90 * 24 * 3600
+
+# The first signed URLs (digest images, invite covers) carried a signature
+# with no timestamp, which never expires. They are still honoured so mails
+# already sent keep their pictures, but only for the image folders those two
+# places ever signed: a never-expiring signature can never open a video, a
+# journal photo or a boarding pass.
+_MEDIA_SIG_LEGACY_SALT = 'roamly.media'
+_MEDIA_SIG_LEGACY_PREFIXES = ('tripblog/photos/thumbs/', 'tripblog/videos/posters/', 'adventures/covers/')
 
 
 def signed_media_url(name):
     """A /media/ URL that works without a session, for places that cannot send
-    one: images in a digest email. The signature covers this one path only."""
-    from django.core.signing import Signer
-    sig = Signer(salt=_MEDIA_SIG_SALT).signature(name)
-    return f"{settings.MEDIA_URL}{name}?sig={sig}"
+    one: images in a digest email, a video handed to the phone's own player.
+    The signature covers this one path only and expires after
+    MEDIA_SIG_MAX_AGE_S."""
+    from django.core.signing import TimestampSigner
+    from django.utils.encoding import filepath_to_uri
+    signed = TimestampSigner(salt=_MEDIA_SIG_TS_SALT).sign(name)   # name:timestamp:signature
+    return f"{settings.MEDIA_URL}{filepath_to_uri(name)}?sig={signed[len(name) + 1:]}"
 
 
 def _media_sig_ok(request, name):
     sig = request.GET.get('sig') or ''
     if not sig:
         return False
-    from django.core.signing import Signer
-    return secrets.compare_digest(sig.encode(), Signer(salt=_MEDIA_SIG_SALT).signature(name).encode())
+    from django.core import signing
+    if ':' in sig:
+        try:
+            signing.TimestampSigner(salt=_MEDIA_SIG_TS_SALT).unsign(
+                f'{name}:{sig}', max_age=MEDIA_SIG_MAX_AGE_S)
+            return True
+        except (signing.BadSignature, ValueError):   # SignatureExpired is a BadSignature
+            return False
+    if not name.startswith(_MEDIA_SIG_LEGACY_PREFIXES):
+        return False
+    expected = signing.Signer(salt=_MEDIA_SIG_LEGACY_SALT).signature(name)
+    return secrets.compare_digest(sig.encode(), expected.encode())
 
 
 def _invite_cover_url(trip):
