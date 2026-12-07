@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -274,11 +275,13 @@ fun ActivityEditScreen(id: Int, onBack: () -> Unit, viewModel: ActivityEditViewM
 
             AtlasField(state.title, viewModel::setTitle, Modifier.fillMaxWidth(), label = "Name",
                 placeholder = KINDS.firstOrNull { it.slug == state.kind }?.label ?: "Activity")
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                KINDS.take(3).forEach { k -> AtlasChip(k.label, state.kind == k.slug, { viewModel.setKind(k.slug) }, icon = k.icon) }
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                KINDS.drop(3).forEach { k -> AtlasChip(k.label, state.kind == k.slug, { viewModel.setKind(k.slug) }, icon = k.icon) }
+            // Wraps rather than two fixed rows of three, which ran off the edge at large font sizes.
+            androidx.compose.foundation.layout.FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                KINDS.forEach { k -> AtlasChip(k.label, state.kind == k.slug, { viewModel.setKind(k.slug) }, icon = k.icon) }
             }
             AtlasField(state.notes, viewModel::setNotes, Modifier.fillMaxWidth(), label = "Notes",
                 singleLine = false, minLines = 2)
@@ -373,8 +376,10 @@ fun ActivityEditScreen(id: Int, onBack: () -> Unit, viewModel: ActivityEditViewM
 private fun TimeNudgeRow(label: String, ms: Long, is24: Boolean, onNudge: (Long) -> Unit) {
     val c = Atlas.colors
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(label, style = MaterialTheme.typography.labelMedium, color = c.textMuted, modifier = Modifier.width(40.dp))
-        Text(clockTimeSeconds(ms, is24), style = MaterialTheme.typography.labelLarge, color = c.text, modifier = Modifier.weight(1f))
+        Text(label, style = MaterialTheme.typography.labelMedium, color = c.textMuted, maxLines = 1,
+            modifier = Modifier.widthIn(min = 40.dp))
+        Text(clockTimeSeconds(ms, is24), style = MaterialTheme.typography.labelLarge, color = c.text, maxLines = 1,
+            softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
         AtlasButton("−1m", { onNudge(-60_000L) }, kind = ButtonKind.Secondary, compact = true)
         AtlasButton("+1m", { onNudge(60_000L) }, kind = ButtonKind.Secondary, compact = true)
     }

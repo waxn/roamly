@@ -80,6 +80,7 @@ internal fun FloatingNav(
         exit = slideOutVertically(tween(160)) { it * 2 } + fadeOut(tween(100)),
     ) {
         val shape = SquircleShape(50)
+        val dockH = dockHeight()
         Box(
             Modifier
                 .navigationBarsPadding()
@@ -89,7 +90,7 @@ internal fun FloatingNav(
                 .clip(shape)
                 .background(c.glass)
                 .border(1.dp, c.lineStrong, shape)
-                .height(DOCK_HEIGHT)
+                .height(dockH)
                 .padding(horizontal = 6.dp),
         ) {
             androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -100,7 +101,7 @@ internal fun FloatingNav(
                         Modifier
                             .offset(x = x + 5.dp)
                             .align(Alignment.CenterStart)
-                            .size(width = slot - 10.dp, height = DOCK_HEIGHT - 14.dp)
+                            .size(width = slot - 10.dp, height = dockH - 14.dp)
                             .clip(SquircleShape(50))
                             .background(c.accentSoft)
                     )

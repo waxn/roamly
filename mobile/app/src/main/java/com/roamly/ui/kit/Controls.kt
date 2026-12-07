@@ -190,9 +190,12 @@ fun SegmentedSwitch(
     val c = Atlas.colors
     val haptics = rememberHaptics()
     val shape = SquircleShape(50)
+    // 44dp at the default font size, taller as the user's font scale grows, so
+    // the labels are not clipped (the segments fill whatever height this is).
+    val height = 44.dp * androidx.compose.ui.platform.LocalDensity.current.fontScale.coerceAtLeast(1f)
     BoxWithConstraints(
         modifier = modifier
-            .height(44.dp)
+            .height(height)
             .clip(shape)
             .background(if (glass) c.glass else c.surfaceHigh)
             .then(if (glass) Modifier.border(1.dp, c.lineStrong, shape) else Modifier)

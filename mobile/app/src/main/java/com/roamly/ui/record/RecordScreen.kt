@@ -86,6 +86,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -365,7 +366,10 @@ private fun Recording(
             Spacer(Modifier.weight(1f))
             if (!paused) GpsBadge(state)
         }
-        Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().navigationBarsPadding().padding(14.dp)) {
+        // Scrolls when it outgrows the screen (large fonts, a small phone in landscape)
+        // instead of pushing Stop off the bottom.
+        Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().navigationBarsPadding()
+            .verticalScroll(rememberScrollState()).padding(14.dp)) {
             state.error?.let { ErrorNote(it, Modifier.padding(bottom = 10.dp)) }
             Panel(Modifier.fillMaxWidth(), tone = PanelTone.Glass, padding = PaddingValues(20.dp)) {
                 Text(formatDuration(state.elapsedMs), style = MaterialTheme.typography.displayLarge,
