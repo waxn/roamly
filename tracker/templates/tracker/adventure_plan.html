@@ -425,10 +425,13 @@ async function moveStop(id, dir){
     const i = stops.findIndex(s=>s.id===id), j = i+dir;
     if(i<0 || j<0 || j>=stops.length) return;
     const tmp = stops[i]; stops[i] = stops[j]; stops[j] = tmp;
-    await Promise.all(stops.map((s,idx) => {
+    const results = await Promise.all(stops.map((s,idx) => {
         s.order = idx;
-        return fetch(`/api/trips/${TRIP_ID}/plan/${s.id}/update/`, {method:'POST', headers:{'Content-Type':'application/json','X-CSRFToken':CSRF}, body: JSON.stringify({order:idx})});
+        return roamlyRawFetch(`/api/trips/${TRIP_ID}/plan/${s.id}/update/`, {method:'POST', headers:{'Content-Type':'application/json','X-CSRFToken':CSRF}, body: JSON.stringify({order:idx})});
     }));
+    const bad = results.find(r => !r.ok);
+    // The new order is already on screen; reload the server's if any stop refused it.
+    if (bad) { roamlyToastFailure(bad, "Couldn't reorder the stops"); await load(); return; }
     refreshPlan();
 }
 
