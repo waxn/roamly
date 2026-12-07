@@ -9237,24 +9237,39 @@ class _RestoreMedia:
     path yet or what is there belongs to no row (a leftover from an earlier,
     interrupted restore, which this one replaces). Only accepted names are
     extracted: an archive cannot drop files that no restored row points at.
+
+    A data-only zip or a legacy .json carries no files at all; restoring one
+    onto a server whose MEDIA_ROOT still holds them (files copied over, or an
+    account deleted and restored) used to drop every photo row, with its
+    caption, order and Story photo_grid id. A name the archive does not carry
+    is therefore also accepted when the file is already on disk and no row
+    names it, the same "belongs to no row" rule. A name whose file is in
+    neither place is still refused: a row pointing at a missing file shows a
+    broken picture, and its free path could later be filled by another
+    account's restore (claim accepts any free path).
     """
 
     def __init__(self, entries=()):
         self.entries = {}
         for zi in entries:
             self.entries.setdefault(zi.filename[len('media/'):], zi)
-        self.accepted = {}   # name -> ZipInfo
+        self.accepted = {}   # name -> ZipInfo, extracted after the restore
+        self.in_place = set()   # names already on disk, nothing to extract
 
     def claim(self, name):
-        if name in self.accepted:
+        if name in self.accepted or name in self.in_place:
             return True
+        from .media_cleanup import name_referenced
         zi = self.entries.get(name)
         if zi is None:
-            return False
+            dest = _restore_media_dest('media/' + name)
+            if dest is None or not os.path.isfile(dest) or name_referenced(name):
+                return False
+            self.in_place.add(name)
+            return True
         dest = _restore_media_dest(zi.filename)
         if dest is None:
             return False
-        from .media_cleanup import name_referenced
         if os.path.exists(dest) and name_referenced(name):
             return False
         self.accepted[name] = zi
@@ -9305,7 +9320,8 @@ def _restored_media(model, field_name, name):
     folder, with no '..' segment, only storage-safe characters (a quote in a
     name also became script in templates that build onclick handlers from
     photo URLs) and an extension the media restore itself would accept, and
-    the archive must carry the file (see _RestoreMedia).
+    the archive must carry the file, or the file must already be on disk with
+    no row naming it (see _RestoreMedia).
     """
     if not name or not isinstance(name, str) or len(name) > 255:
         return ''

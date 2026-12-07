@@ -360,3 +360,69 @@ def test_round_trip_keeps_every_user_content_section(client, user, django_user_m
     assert (note.date, note.title, note.body, note.author_id) == (date(2024, 5, 2), 'Day 2', 'Rain', fresh.id)
     stop = adv.planned_stops.get()
     assert (stop.name, stop.nights) == ('Hut', 2)
+
+
+@pytest.mark.parametrize('as_zip', [True, False], ids=['data-only zip', 'legacy json'])
+def test_restore_without_media_keeps_photos_whose_files_are_on_disk(
+        client, user, django_user_model, settings, as_zip):
+    """A data-only zip or a .json carries no files. When MEDIA_ROOT still has
+    them, the photo rows come back with captions, order and Story ids;
+    restore used to drop every one of them."""
+    from datetime import date
+
+    from django.contrib.auth.models import User
+    from tracker.models import AdventureBlurbPhoto, JournalPhoto
+    from tracker.views import _write_backup_json
+
+    def put(name):
+        path = os.path.join(settings.MEDIA_ROOT, name)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, 'wb') as fh:
+            fh.write(b'jpg')
+        return name
+
+    device = Device.objects.create(user=user, device_id='p1', name='Phone')
+    entry = JournalEntry.objects.create(user=user, date=date(2024, 5, 1), title='Day')
+    JournalPhoto.objects.create(entry=entry, image=put('journals/a.jpg'),
+                                thumbnail=put('journals/thumbs/a.jpg'), caption='Lake', order=1)
+    JournalPhoto.objects.create(entry=entry, image=put('journals/b.jpg'), caption='Hill', order=0)
+    adv = Adventure.objects.create(device=device, name='Alps', creator=user,
+                                   start_time=WHEN, end_time=WHEN + timedelta(days=1))
+    blurb = AdventureBlurb.objects.create(adventure=adv, author=user, title='Hut', text='')
+    photo = AdventureBlurbPhoto.objects.create(blurb=blurb, image=put('adventures/blurbs/h.jpg'))
+    adv.body = [{'type': 'photo_grid', 'content': {'photo_ids': [photo.id]}}]
+    adv.save(update_fields=['body'])
+    # Another account's file, also unchanged on disk: never attachable.
+    victim = django_user_model.objects.create_user('victim', password='pw-123456')
+    v_entry = JournalEntry.objects.create(user=victim, date=date(2024, 5, 1))
+    JournalPhoto.objects.create(entry=v_entry, image=put('journals/victim.jpg'))
+
+    buf = io.BytesIO()
+    _write_backup_json(user, buf)
+    doc = json.loads(buf.getvalue())
+    doc['journals'][0]['photos'].append({'image': 'journals/victim.jpg', 'caption': 'stolen'})
+    User.objects.filter(pk=user.pk).delete()   # rows go, the files stay
+
+    fresh = django_user_model.objects.create_user('fresh3', password='pw-123456')
+    r = _restore(client, fresh, doc, media={} if as_zip else None)
+    assert r.status_code == 200, r.content
+
+    photos = JournalPhoto.objects.filter(entry__user=fresh).order_by('order')
+    assert [(p.image.name, p.caption) for p in photos] == [('journals/b.jpg', 'Hill'), ('journals/a.jpg', 'Lake')]
+    assert photos[1].thumbnail.name == 'journals/thumbs/a.jpg'
+    adv = Adventure.objects.get(device__user=fresh)
+    new_photo = AdventureBlurbPhoto.objects.get(blurb__adventure=adv)
+    assert new_photo.image.name == 'adventures/blurbs/h.jpg'
+    assert adv.body[0]['content']['photo_ids'] == [new_photo.id]
+    assert JournalPhoto.objects.filter(image='journals/victim.jpg').count() == 1
+    assert r.json()['restored']['media_files'] == 0
+
+
+def test_restore_without_media_still_drops_photos_whose_files_are_gone(client, user):
+    """No file in the archive and none on disk: the row is not created, so its
+    free name cannot later be filled by someone else's restore."""
+    from tracker.models import JournalPhoto
+    doc = {'meta': {'version': 28},
+           'journals': [{'date': '2024-05-01', 'photos': [{'image': 'journals/gone.jpg'}]}]}
+    assert _restore(client, user, doc, media={}).status_code == 200
+    assert not JournalPhoto.objects.exists()
