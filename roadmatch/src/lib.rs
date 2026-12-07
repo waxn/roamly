@@ -11,6 +11,13 @@
 //! cell scan order, heap tie-breaks on the vertex key, first-max on ties) so
 //! that ties resolve the same way and the two implementations agree exactly,
 //! not just approximately.
+//!
+//! This runs inside a gunicorn worker, so it must never take the process
+//! down. `road_match.match_track` sanitises the input first (`_sanitise_ways`,
+//! `_sanitise_points`); this module re-checks it anyway and returns an error
+//! instead of aborting: coordinates must be real longitudes/latitudes, and the
+//! candidate index is sized before anything is allocated (one bogus segment
+//! once asked for ~170 million cells and the allocator aborted the worker).
 
 use pyo3::prelude::*;
 use std::cmp::Ordering;
@@ -33,6 +40,24 @@ struct Params {
     beta_m: f64,
     max_candidates: usize,
     cell_deg: f64,
+    /// Index cells one segment may cover, and the whole index (see build_index).
+    max_segment_cells: u64,
+    max_index_cells: u64,
+}
+
+/// Why a match was refused. Both become ValueError in Python.
+#[derive(Debug, PartialEq)]
+enum MatchError {
+    /// A coordinate or accuracy that isn't a real number in range, or
+    /// mismatched argument lengths.
+    Invalid(String),
+    /// The candidate index would be larger than the configured caps.
+    TooLarge(String),
+}
+
+fn valid_lnglat(c: Pt) -> bool {
+    // NaN fails both comparisons; inf and 1e300 fail the range.
+    (-180.0..=180.0).contains(&c.0) && (-90.0..=90.0).contains(&c.1)
 }
 
 fn vkey(c: Pt) -> Key {
@@ -200,7 +225,7 @@ impl PartialOrd for HeapItem {
 }
 
 impl Graph {
-    fn new(ways: Vec<(Vec<Pt>, bool)>, honour: bool, p: Params) -> Graph {
+    fn new(ways: Vec<(Vec<Pt>, bool)>, honour: bool, p: Params) -> Result<Graph, MatchError> {
         let mut seen: HashSet<Key> = HashSet::new();
         let mut junctions: HashSet<Key> = HashSet::new();
         for (coords, _) in &ways {
@@ -240,19 +265,44 @@ impl Graph {
             }
         }
         let mut g = Graph { edges, honour, adj, adj_free, index: HashMap::new(), p };
-        g.build_index();
-        g
+        g.build_index()?;
+        Ok(g)
     }
 
-    fn build_index(&mut self) {
+    /// The cell box of segment a->b: (x0, x1, y0, y1), inclusive.
+    fn cell_box(&self, a: Pt, b: Pt) -> (i64, i64, i64, i64) {
         let c = self.p.cell_deg;
+        (
+            py_floordiv(a.0.min(b.0), c) as i64,
+            py_floordiv(a.0.max(b.0), c) as i64,
+            py_floordiv(a.1.min(b.1), c) as i64,
+            py_floordiv(a.1.max(b.1), c) as i64,
+        )
+    }
+
+    fn build_index(&mut self) -> Result<(), MatchError> {
+        // Count first, allocate after: an allocation failure aborts the
+        // process, which no error handling can catch. i128 so even a
+        // degenerate cell size can't overflow the count.
+        let mut total: i128 = 0;
+        for e in &self.edges {
+            for s in 0..e.coords.len() - 1 {
+                let (x0, x1, y0, y1) = self.cell_box(e.coords[s], e.coords[s + 1]);
+                let n = (x1 as i128 - x0 as i128 + 1) * (y1 as i128 - y0 as i128 + 1);
+                if n > self.p.max_segment_cells as i128 {
+                    return Err(MatchError::TooLarge(format!(
+                        "a segment covers {n} index cells (max {})", self.p.max_segment_cells)));
+                }
+                total += n;
+                if total > self.p.max_index_cells as i128 {
+                    return Err(MatchError::TooLarge(format!(
+                        "the index needs over {} cells", self.p.max_index_cells)));
+                }
+            }
+        }
         for (e_i, e) in self.edges.iter().enumerate() {
             for s in 0..e.coords.len() - 1 {
-                let (a, b) = (e.coords[s], e.coords[s + 1]);
-                let x0 = py_floordiv(a.0.min(b.0), c) as i64;
-                let x1 = py_floordiv(a.0.max(b.0), c) as i64;
-                let y0 = py_floordiv(a.1.min(b.1), c) as i64;
-                let y1 = py_floordiv(a.1.max(b.1), c) as i64;
+                let (x0, x1, y0, y1) = self.cell_box(e.coords[s], e.coords[s + 1]);
                 for x in x0..=x1 {
                     for y in y0..=y1 {
                         self.index.entry((x, y)).or_default().push((e_i, s));
@@ -260,6 +310,7 @@ impl Graph {
                 }
             }
         }
+        Ok(())
     }
 
     fn oneway(&self, e: usize, honour: bool) -> bool {
@@ -579,12 +630,40 @@ fn run_match(g: &Graph, pts: &[(f64, f64, Option<f64>)], eligible: Option<&[bool
     (positions, legs)
 }
 
+/// The whole match, pure Rust: input checks, graph, HMM.
+fn match_core(ways: Vec<(Vec<Pt>, bool)>, pts: &[(f64, f64, Option<f64>)], eligible: Option<&[bool]>,
+              honour_oneway: bool, p: Params) -> Result<MatchResult, MatchError> {
+    if let Some(el) = eligible {
+        if el.len() != pts.len() {
+            return Err(MatchError::Invalid("eligible must match pts".into()));
+        }
+    }
+    if !(p.cell_deg.is_finite() && p.cell_deg > 0.0) {
+        return Err(MatchError::Invalid("cell_deg must be a positive number".into()));
+    }
+    for (i, &(lng, lat, acc)) in pts.iter().enumerate() {
+        if !valid_lnglat((lng, lat)) || acc.is_some_and(|a| !a.is_finite()) {
+            return Err(MatchError::Invalid(format!("point {i} is not a valid fix")));
+        }
+    }
+    for (i, (coords, _)) in ways.iter().enumerate() {
+        if !coords.iter().all(|&c| valid_lnglat(c)) {
+            return Err(MatchError::Invalid(format!("way {i} has an invalid coordinate")));
+        }
+    }
+    let g = Graph::new(ways, honour_oneway, p)?;
+    Ok(run_match(&g, pts, eligible, honour_oneway))
+}
+
 /// match_track(ways, pts, eligible, honour_oneway, params) -> (positions, legs)
 ///
 /// `ways`: [(coords, oneway)] in the same order Python would iterate them.
 /// `pts`: [(lng, lat, accuracy or None)]. `eligible`: [bool] or None.
 /// `params`: (max_detour, detour_slack_m, oneway_wobble_m, sigma_min_m,
-/// sigma_max_m, radius_min_m, radius_max_m, beta_m, max_candidates, cell_deg).
+/// sigma_max_m, radius_min_m, radius_max_m, beta_m, max_candidates, cell_deg,
+/// max_segment_cells, max_index_cells).
+///
+/// Invalid or oversized input raises ValueError.
 #[pyfunction]
 #[pyo3(signature = (ways, pts, eligible, honour_oneway, params))]
 #[allow(clippy::type_complexity)]
@@ -594,7 +673,7 @@ fn match_track(
     pts: Vec<(f64, f64, Option<f64>)>,
     eligible: Option<Vec<bool>>,
     honour_oneway: bool,
-    params: (f64, f64, f64, f64, f64, f64, f64, f64, usize, f64),
+    params: (f64, f64, f64, f64, f64, f64, f64, f64, usize, f64, u64, u64),
 ) -> PyResult<(Vec<Option<Pt>>, Vec<(usize, usize, Vec<Pt>)>)> {
     let p = Params {
         max_detour: params.0,
@@ -607,17 +686,14 @@ fn match_track(
         beta_m: params.7,
         max_candidates: params.8,
         cell_deg: params.9,
+        max_segment_cells: params.10,
+        max_index_cells: params.11,
     };
-    if let Some(el) = &eligible {
-        if el.len() != pts.len() {
-            return Err(pyo3::exceptions::PyValueError::new_err("eligible must match pts"));
-        }
-    }
     // The heavy part runs without the GIL, so gunicorn's other threads keep serving.
-    Ok(py.detach(move || {
-        let g = Graph::new(ways, honour_oneway, p);
-        run_match(&g, &pts, eligible.as_deref(), honour_oneway)
-    }))
+    match py.detach(move || match_core(ways, &pts, eligible.as_deref(), honour_oneway, p)) {
+        Ok(r) => Ok(r),
+        Err(MatchError::Invalid(m)) | Err(MatchError::TooLarge(m)) => Err(pyo3::exceptions::PyValueError::new_err(m)),
+    }
 }
 
 #[pymodule]
@@ -625,4 +701,127 @@ fn roamly_roadmatch(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(match_track, m)?)?;
     m.add("VERSION", env!("CARGO_PKG_VERSION"))?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The constants tracker/road_match.py passes (_native_params).
+    fn params() -> Params {
+        Params {
+            max_detour: 2.5,
+            detour_slack_m: 40.0,
+            oneway_wobble_m: 15.0,
+            sigma_min_m: 8.0,
+            sigma_max_m: 20.0,
+            radius_min_m: 30.0,
+            radius_max_m: 60.0,
+            beta_m: 8.0,
+            max_candidates: 6,
+            cell_deg: 0.002,
+            max_segment_cells: 65536,
+            max_index_cells: 6_000_000,
+        }
+    }
+
+    /// A north-south street, ~333 m, 4 vertices.
+    fn street() -> Vec<Pt> {
+        vec![(-69.0, 44.400), (-69.0, 44.401), (-69.0, 44.402), (-69.0, 44.403)]
+    }
+
+    fn drive() -> Vec<(f64, f64, Option<f64>)> {
+        vec![(-69.00004, 44.4003, Some(5.0)), (-69.00004, 44.4012, Some(5.0)), (-69.00004, 44.4027, None)]
+    }
+
+    fn invalid(r: Result<MatchResult, MatchError>) -> bool {
+        matches!(r, Err(MatchError::Invalid(_)))
+    }
+
+    #[test]
+    fn nan_inf_and_huge_inputs_are_refused_not_panicked_on() {
+        for bad in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY, 1e300, -1e300] {
+            let mut pts = drive();
+            pts[1].0 = bad;
+            assert!(invalid(match_core(vec![(street(), false)], &pts, None, true, params())), "point lng {bad}");
+            let mut pts = drive();
+            pts[1].1 = bad;
+            assert!(invalid(match_core(vec![(street(), false)], &pts, None, true, params())), "point lat {bad}");
+            let mut way = street();
+            way[2] = (bad, 44.402);
+            assert!(invalid(match_core(vec![(way, false)], &drive(), None, true, params())), "way lng {bad}");
+            let mut way = street();
+            way[2] = (-69.0, bad);
+            assert!(invalid(match_core(vec![(way, false)], &drive(), None, true, params())), "way lat {bad}");
+        }
+        let mut pts = drive();
+        pts[0].2 = Some(f64::NAN);
+        assert!(invalid(match_core(vec![(street(), false)], &pts, None, true, params())), "NaN accuracy");
+        assert!(invalid(match_core(vec![(street(), false)], &drive(), Some(&[true]), true, params())),
+                "eligible of the wrong length");
+    }
+
+    #[test]
+    fn a_single_edge_matches_every_fix_onto_it() {
+        let (pos, legs) = match_core(vec![(street(), false)], &drive(), None, true, params()).unwrap();
+        assert_eq!(pos.len(), 3);
+        for p in &pos {
+            let p = p.expect("every fix is next to the street");
+            assert!((p.0 + 69.0).abs() < 1e-9, "snapped onto the street: {p:?}");
+        }
+        let pairs: Vec<(usize, usize)> = legs.iter().map(|l| (l.0, l.1)).collect();
+        assert_eq!(pairs, vec![(0, 1), (1, 2)]);
+        // The second leg passes the interior vertex at 44.402.
+        assert!(legs[1].2.contains(&(-69.0, 44.402)));
+    }
+
+    #[test]
+    fn a_one_way_street_is_not_driven_backwards() {
+        let g = Graph::new(vec![(street(), true)], true, params()).unwrap();
+        let len = g.edges[0].length;
+        let from = (0usize, len * 0.8);
+        let back = [(0usize, len * 0.2)];   // ~200 m behind, far beyond the 15 m wobble
+        assert!(g.routes_from(from, &back, 5000.0, true).is_empty(), "honouring one-way");
+        let free = g.routes_from(from, &back, 5000.0, false);
+        let (d, coords) = &free[&0];
+        assert!((d - len * 0.6).abs() < 1e-6);
+        assert!(coords.first().unwrap().1 > coords.last().unwrap().1, "walked southwards");
+        let ahead = [(0usize, len * 0.9)];
+        assert_eq!(g.routes_from(from, &ahead, 5000.0, true).len(), 1, "forwards is fine");
+    }
+
+    #[test]
+    fn the_segment_cell_cap_is_enforced_before_allocating() {
+        // The real case: one way from (0, 0) to a road at (13, 52) wanted
+        // ~170 million cells. Refused straight away, nothing allocated.
+        let bogus = vec![(0.0, 0.0), (13.0, 52.0)];
+        let r = match_core(vec![(street(), false), (bogus, false)], &drive(), None, true, params());
+        assert!(matches!(r, Err(MatchError::TooLarge(_))));
+
+        // Just over / at the cap: a box of 11 x 11 cells against caps of 120 and 121.
+        let p = Params { max_segment_cells: 120, ..params() };
+        let diag = vec![(0.0001, 0.0001), (0.0219, 0.0219)];
+        let r = match_core(vec![(diag.clone(), false)], &drive(), None, true, p);
+        assert!(matches!(r, Err(MatchError::TooLarge(_))));
+        let p = Params { max_segment_cells: 121, ..params() };
+        assert!(match_core(vec![(diag, false)], &drive(), None, true, p).is_ok());
+    }
+
+    #[test]
+    fn the_total_index_cap_is_enforced() {
+        // 3 segments of 1 cell each (plus the street's few).
+        let p = Params { max_index_cells: 4, ..params() };
+        let r = match_core(vec![(street(), false)], &drive(), None, true, p);
+        assert!(matches!(r, Err(MatchError::TooLarge(_))));
+        let p = Params { max_index_cells: 100, ..params() };
+        assert!(match_core(vec![(street(), false)], &drive(), None, true, p).is_ok());
+    }
+
+    #[test]
+    fn a_bad_cell_size_is_refused() {
+        for c in [0.0, -0.002, f64::NAN] {
+            let p = Params { cell_deg: c, ..params() };
+            assert!(invalid(match_core(vec![(street(), false)], &drive(), None, true, p)));
+        }
+    }
 }

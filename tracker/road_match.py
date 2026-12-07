@@ -19,7 +19,10 @@ real day, and everything after it was drawn as a straight chord.
 """
 
 import heapq
+import logging
 import math
+
+logger = logging.getLogger(__name__)
 
 # A path this much longer than the straight line between its ends is a bad
 # match (the wrong carriageway, round the block) and loses to the chord. Plus
@@ -422,7 +425,7 @@ class RoadGraph:
 
 # Bump when the matcher's output changes (constants included): it is part of
 # the Trip Lines run-cache key, so cached lines from the old matcher expire.
-MATCHER_VERSION = '1'
+MATCHER_VERSION = '2'
 
 # Map matching (hidden Markov model, after Newson & Krumm 2009). Each fix has
 # a few candidate positions on nearby roads; the chosen sequence is the one
@@ -523,6 +526,107 @@ def match(graph, pts, eligible=None, free_graph=None):
     return positions, legs
 
 
+# -- Input guards ------------------------------------------------------------
+#
+# match_track sanitises its input before either matcher sees it, so both get
+# the same thing (parity) and neither can be taken down by it. The index
+# buckets every segment's bounding box into _CELL_DEG cells, so one bogus
+# segment -- a way from (0, 0) to a real road, or one jumping the
+# antimeridian -- asked for ~170 million cells: gigabytes in Python, and an
+# allocation abort in the native matcher that killed the whole gunicorn worker.
+
+# Cells one segment may cover: a ~70 km diagonal hop between two nodes, far
+# beyond any real road segment, while 1/2500th of the case above.
+MAX_SEGMENT_CELLS = 65536
+# Cells the whole corridor may cover, counting every short segment (inside one
+# cell in both axes) as 4. A 40,000-way corridor (roads._CORRIDOR_MAX_WAYS) of
+# 20-node ways counts ~3 million.
+MAX_INDEX_CELLS = 6_000_000
+
+
+def _valid_lnglat(x, y):
+    # NaN fails every comparison; inf and 1e300 fail the range.
+    return -180.0 <= x <= 180.0 and -90.0 <= y <= 90.0
+
+
+def _segment_cells(a, b, c=None):
+    """Index cells the segment a->b covers (RoadGraph._ensure_index's box)."""
+    c = c or RoadGraph._CELL_DEG
+    return ((int(max(a[0], b[0]) // c) - int(min(a[0], b[0]) // c) + 1)
+            * (int(max(a[1], b[1]) // c) - int(min(a[1], b[1]) // c) + 1))
+
+
+def _sanitise_ways(ways):
+    """`ways` as [(key, coords, oneway)], safe to index.
+
+    A way with a coordinate that isn't a real longitude/latitude is dropped
+    whole. A segment covering more than MAX_SEGMENT_CELLS is cut out and the
+    way split around it (the pieces keep their own keys). Raises ValueError if
+    the whole corridor would still cover more than MAX_INDEX_CELLS.
+    """
+    c = RoadGraph._CELL_DEG
+    out, total, dropped, cut = [], 0, 0, 0
+    for wid, w in ways.items():
+        oneway = bool(w.get('oneway'))
+        coords = []
+        for p in w['coords']:
+            x, y = float(p[0]), float(p[1])
+            if not _valid_lnglat(x, y):
+                coords = None
+                break
+            coords.append((x, y))
+        if coords is None:
+            dropped += 1
+            continue
+        pieces, piece = [], coords[:1]
+        for i in range(1, len(coords)):
+            a, b = coords[i - 1], coords[i]
+            if -c < b[0] - a[0] < c and -c < b[1] - a[1] < c:
+                total += 4             # fast path: inside one cell in both axes, so at most 2 x 2
+            else:
+                n = _segment_cells(a, b, c)
+                if n > MAX_SEGMENT_CELLS:
+                    cut += 1
+                    pieces.append(piece)
+                    piece = [b]
+                    continue
+                total += n
+            piece.append(b)
+        if not pieces:
+            out.append((wid, piece, oneway))        # the common case: untouched
+            continue
+        pieces.append(piece)
+        out.extend(((wid, k), p, oneway) for k, p in enumerate(pieces) if len(p) >= 2)
+    if dropped or cut:
+        logger.warning('road_match: dropped %d way(s) with invalid coordinates, cut %d oversized segment(s)',
+                       dropped, cut)
+    if total > MAX_INDEX_CELLS:
+        raise ValueError(f'road corridor too large to index ({total} cells > {MAX_INDEX_CELLS})')
+    return out
+
+
+def _sanitise_points(pts, eligible):
+    """(kept, pts, eligible): fixes without a real position are dropped (the
+    chain steps over them, as over a fix with no road near), `kept` maps the
+    remaining ones back to their original index. A non-finite accuracy reads
+    as unknown."""
+    kept, out, el = [], [], []
+    for i, p in enumerate(pts):
+        x, y = float(p[0]), float(p[1])
+        if not _valid_lnglat(x, y):
+            continue
+        acc = p[2]
+        if acc is not None:
+            acc = float(acc)
+            if not math.isfinite(acc):
+                acc = None
+        kept.append(i)
+        out.append((x, y, acc))
+        if eligible is not None:
+            el.append(bool(eligible[i]))
+    return kept, out, (el if eligible is not None else None)
+
+
 # -- Native fast path -------------------------------------------------------
 #
 # roadmatch/ (Rust, built into the Docker image) is a line-for-line port of
@@ -539,11 +643,25 @@ except ImportError:          # not built (CI, a bare checkout): pure Python
 
 def _native_params():
     return (MAX_DETOUR, DETOUR_SLACK_M, ONEWAY_WOBBLE_M, SIGMA_MIN_M, SIGMA_MAX_M,
-            RADIUS_MIN_M, RADIUS_MAX_M, BETA_M, MAX_CANDIDATES, RoadGraph._CELL_DEG)
+            RADIUS_MIN_M, RADIUS_MAX_M, BETA_M, MAX_CANDIDATES, RoadGraph._CELL_DEG,
+            MAX_SEGMENT_CELLS, MAX_INDEX_CELLS)
 
 
 def native_available():
     return _native is not None
+
+
+def _match_native(way_list, pts, eligible, honour_oneway):
+    positions, legs = _native.match_track(
+        [(cs, ow) for _k, cs, ow in way_list], pts, eligible, bool(honour_oneway), _native_params())
+    return [tuple(p) if p else None for p in positions], [(i, j, [tuple(c) for c in cs]) for i, j, cs in legs]
+
+
+def _match_python(way_list, pts, eligible, honour_oneway):
+    ways = {k: {'coords': cs, 'oneway': ow} for k, cs, ow in way_list}
+    graph = RoadGraph(ways, honour_oneway=honour_oneway)
+    free = RoadGraph(ways, honour_oneway=False) if honour_oneway else None
+    return match(graph, pts, eligible, free_graph=free)
 
 
 def match_track(ways, pts, eligible=None, honour_oneway=True, native=None):
@@ -552,19 +670,27 @@ def match_track(ways, pts, eligible=None, honour_oneway=True, native=None):
     `ways` is way_id -> {'coords', 'oneway'}; `pts` (lng, lat, accuracy).
     Uses the Rust extension when it is installed (`native=None`), or forces one
     side with `native=True/False` (the parity check does). Same result either
-    way; see road_match_parity.
+    way; see road_match_parity. The input goes through the guards above first;
+    the result is indexed like `pts`.
     """
+    n = len(pts)
+    if eligible is not None and len(eligible) != n:
+        raise ValueError('eligible must match pts')
+    way_list = _sanitise_ways(ways)
+    kept, clean, el = _sanitise_points(pts, eligible)
+
     use_native = _native is not None if native is None else native
+    if use_native and _native is None:
+        raise RuntimeError('roamly_roadmatch is not installed')
     if use_native:
-        if _native is None:
-            raise RuntimeError('roamly_roadmatch is not installed')
-        way_list = [([(float(c[0]), float(c[1])) for c in w['coords']], bool(w.get('oneway')))
-                    for w in ways.values()]
-        pt_list = [(float(p[0]), float(p[1]), float(p[2]) if p[2] is not None else None) for p in pts]
-        positions, legs = _native.match_track(
-            way_list, pt_list, list(eligible) if eligible is not None else None,
-            bool(honour_oneway), _native_params())
-        return [tuple(p) if p else None for p in positions], [(i, j, [tuple(c) for c in cs]) for i, j, cs in legs]
-    graph = RoadGraph(ways, honour_oneway=honour_oneway)
-    free = RoadGraph(ways, honour_oneway=False) if honour_oneway else None
-    return match(graph, pts, eligible, free_graph=free)
+        result = _match_native(way_list, clean, el, honour_oneway)
+    else:
+        result = _match_python(way_list, clean, el, honour_oneway)
+
+    positions, legs = result
+    if len(kept) == n:
+        return positions, legs
+    full = [None] * n
+    for k, p in zip(kept, positions, strict=True):
+        full[k] = p
+    return full, [(kept[i], kept[j], cs) for i, j, cs in legs]

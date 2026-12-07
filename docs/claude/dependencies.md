@@ -61,6 +61,22 @@ on the same input. **The Python stays the reference and the fallback**:
 `road_match.match_track` uses the extension when it is importable, else the
 Python, and the two must agree exactly (iteration orders, tie-breaks and float
 evaluation order are mirrored on purpose; see the header of `src/lib.rs`).
+- **Input guards, shared by both sides.** `match_track` sanitises before either
+  matcher runs (`_sanitise_points`, `_sanitise_ways`): fixes whose position
+  isn't a real lng/lat (NaN, ±inf, 1e300) are dropped and the result is
+  re-indexed to the caller's list (the chain steps over them, like a fix with
+  no road near); a non-finite accuracy reads as unknown; a way with an invalid
+  vertex is dropped; a segment whose bounding box covers more than
+  `MAX_SEGMENT_CELLS` (65,536) index cells is cut out and its way split around
+  it; a corridor over `MAX_INDEX_CELLS` (6 M, short segments counted as 4)
+  raises `ValueError`. One way from (0, 0) to a real road once asked the index
+  for ~170 M cells: gigabytes in Python, and an allocation **abort** in Rust
+  that killed the gunicorn worker. `lib.rs` re-checks everything (the caps
+  arrive in `_native_params`) and counts the index cells *before* allocating,
+  returning `ValueError` instead — an allocation failure can't be caught, only
+  prevented. Rust unit tests (`cargo test` in `roadmatch/`) cover NaN/inf/1e300
+  input, a single edge, a one-way street and both caps; the parity script runs
+  one drive through the guards.
 
 - **Pins:** `pyo3 = "0.30"` with `abi3-py313` (one wheel for CPython ≥ 3.13),
   `Cargo.lock` committed and built with `--locked`; Rust toolchain `1.100.0`
