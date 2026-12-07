@@ -72,6 +72,9 @@ android {
     buildTypes {
         release {
             isMinifyEnabled = true
+            // Drops resources nothing references; the icon pack, which launchers
+            // read by name, is pinned in res/raw/keep.xml.
+            isShrinkResources = true
             signingConfig = if (hasUploadSigning) {
                 signingConfigs.getByName("release")
             } else {

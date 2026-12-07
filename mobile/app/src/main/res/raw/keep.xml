@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Resource shrinking keeps only what code and resources reference. The icon
+     pack is looked up BY NAME from other apps (launchers read xml/appfilter and
+     xml/drawable, then the drawables they name), so nothing here references it. -->
+<resources xmlns:tools="http://schemas.android.com/tools"
+    tools:keep="@xml/appfilter,@xml/drawable,@drawable/roamly_outline_chroma,@drawable/roamly_favicon" />
