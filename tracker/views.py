@@ -7490,9 +7490,14 @@ def _looks_like_video(f):
 
 
 def _media_payload(p):
-    """Serialize a photo/video row uniformly for the client (type + urls)."""
+    """Serialize a photo/video row uniformly for the client (type + urls).
+
+    A video's URL is signed: the Android app hands it to the phone's own
+    player, which sends no session, and /media/ would 404 it. Images stay
+    plain (the app's image loader authenticates)."""
     if getattr(p, 'media_type', 'image') == 'video' and getattr(p, 'video', None):
-        return {"id": p.id, "type": "video", "url": p.video.url, "video": p.video.url,
+        video = signed_media_url(p.video.name)
+        return {"id": p.id, "type": "video", "url": video, "video": video,
                 "thumb": (p.thumbnail.url if p.thumbnail else None)}
     return {"id": p.id, "type": "image", "url": p.image.url, "video": None,
             "thumb": (p.thumbnail.url if p.thumbnail else p.image.url)}

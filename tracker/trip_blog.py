@@ -440,8 +440,12 @@ def _avatar(user):
 
 def media_payload(m):
     if m.media_type == 'video':
+        # Signed: the Android app plays it in the phone's own player, which
+        # sends no session or viewer cookie, so /media/ would 404 it.
+        from .views import signed_media_url
         return {'id': m.id, 'type': 'video', 'status': m.status,
-                'url': m.video.url if (m.video and m.status in ('ready', 'failed')) else None,
+                'url': (signed_media_url(m.video.name)
+                        if (m.video and m.status in ('ready', 'failed')) else None),
                 'poster': m.poster.url if m.poster else None,
                 'w': m.width, 'h': m.height, 'duration': m.duration_s}
     return {'id': m.id, 'type': 'image', 'status': 'ready',

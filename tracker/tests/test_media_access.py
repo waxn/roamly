@@ -211,3 +211,38 @@ def test_old_untimed_signatures_still_open_email_images_only(client, settings, o
     assert client.get(legacy(thumb)).status_code == 200
     assert client.get(legacy(video)).status_code == 404
     assert client.get(legacy(journal)).status_code == 404
+
+
+def _session_free(url):
+    """Fetch as the phone's external video player would: no session, no cookie."""
+    from django.test import Client
+    return Client().get(url).status_code
+
+
+def test_api_video_urls_play_without_a_session(client, settings, owner):
+    """The app hands a video URL to the phone's own player, which sends no
+    session: the URL an authorized API response carries must work on its own,
+    while the bare path still needs the session."""
+    # Trip blog: the feed a member reads.
+    blog = TripBlog.objects.create(name='T', creator=owner, start_date=date(2024, 5, 1))
+    TripBlogMember.objects.create(blog=blog, user=owner, role='owner', accepted_at=timezone.now())
+    post = TripPost.objects.create(blog=blog, author=owner, text='x', taken_at=WHEN,
+                                   local_date=date(2024, 5, 1), published=True)
+    clip = _file(settings, 'tripblog/videos/clip.mp4')
+    TripPostMedia.objects.create(post=post, media_type='video', video=clip, status='ready')
+    # Adventure: a private adventure's blurb video, read through the detail API.
+    adv, _ = _adventure(owner, settings)
+    vid = _file(settings, 'adventures/blurbs/videos/hut.mp4')
+    AdventureBlurbPhoto.objects.create(blurb=adv.blurbs.get(), media_type='video', video=vid)
+
+    client.force_login(owner)
+    feed = client.get(f'/api/tripblog/{blog.id}/feed/').json()
+    blog_url = next(m['url'] for d in feed['days'] for p in d['posts'] for m in p['media'] if m['type'] == 'video')
+    detail = client.get(f'/api/trips/{adv.id}/').json()
+    adv_media = next(m for m in detail['photos'].values() if m['type'] == 'video')
+    assert adv_media['url'] == adv_media['video']
+
+    for url, name in ((blog_url, clip), (adv_media['url'], vid)):
+        assert url.startswith(f'/media/{name}?sig=')
+        assert _session_free(url) == 200
+        assert _session_free(f'/media/{name}') == 404
