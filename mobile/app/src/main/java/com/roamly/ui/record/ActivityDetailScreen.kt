@@ -62,7 +62,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import org.osmdroid.util.GeoPoint
-import java.util.Locale
 import javax.inject.Inject
 
 data class ActivityDetailState(
@@ -326,20 +325,20 @@ Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(hori
             if (act != null) {
                 Panel(Modifier.fillMaxWidth(), padding = PaddingValues(20.dp)) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceAround) {
-                        StatBlock(String.format(Locale.US, "%.2f", Units.dist(act.distanceKm ?: 0.0)), "distance", unit = Units.distUnit, color = c.accent)
+                        StatBlock(String.format("%.2f", Units.dist(act.distanceKm ?: 0.0)), "distance", unit = Units.distUnit, color = c.accent)
                         StatBlock(formatDuration((act.movingSeconds ?: act.elapsedSeconds) * 1000L), "moving")
                     }
                     Spacer(Modifier.height(16.dp))
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceAround) {
-                        StatBlock(String.format(Locale.US, "%.1f", Units.speed(act.avgSpeedKmh ?: 0.0)), "avg ${Units.speedUnit}", small = true)
-                        StatBlock(String.format(Locale.US, "%.1f", Units.speed(act.maxSpeedKmh ?: 0.0)), "max ${Units.speedUnit}", small = true)
-                        if (!state.pending) StatBlock(String.format(Locale.US, "%.0f", act.elevationGainM ?: 0.0), "climb m", small = true)
+                        StatBlock(String.format("%.1f", Units.speed(act.avgSpeedKmh ?: 0.0)), "avg ${Units.speedUnit}", small = true)
+                        StatBlock(String.format("%.1f", Units.speed(act.maxSpeedKmh ?: 0.0)), "max ${Units.speedUnit}", small = true)
+                        if (!state.pending) StatBlock(String.format("%.0f", Units.elev(act.elevationGainM ?: 0.0)), "climb ${Units.elevUnit}", small = true)
                     }
                 }
                 if (!state.pending) Panel(Modifier.fillMaxWidth(), padding = PaddingValues(horizontal = 20.dp, vertical = 14.dp)) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceAround) {
                         StatBlock(formatDuration(act.elapsedSeconds * 1000L), "elapsed", small = true)
-                        StatBlock(String.format(Locale.US, "%.0f", act.elevationLossM ?: 0.0), "descent m", small = true)
+                        StatBlock(String.format("%.0f", Units.elev(act.elevationLossM ?: 0.0)), "descent ${Units.elevUnit}", small = true)
                         StatBlock("%,d".format(act.pointCount), "points", small = true)
                     }
                 }
@@ -347,7 +346,7 @@ Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(hori
                     ChartPanel("Speed", state.chartTimes, state.chartSpeeds.map { v -> v?.let { Units.speed(it) } }, Units.speedUnit, c.accent, floorZero = true)
                 }
                 if (state.chartElev.count { it != null } > 1) {
-                    ChartPanel("Elevation", state.chartTimes, state.chartElev, "m", c.lime, floorZero = false)
+                    ChartPanel("Elevation", state.chartTimes, state.chartElev.map { v -> v?.let { Units.elev(it) } }, Units.elevUnit, c.lime, floorZero = false)
                 }
                 if (act.notes.isNotBlank()) {
                     Panel(Modifier.fillMaxWidth()) { Text(act.notes, style = MaterialTheme.typography.bodyMedium, color = c.text) }
@@ -403,8 +402,8 @@ private fun ChartPanel(title: String, times: List<Double>, values: List<Double?>
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text(title, style = MaterialTheme.typography.labelLarge, color = c.text)
             Text(
-                if (v != null) String.format(Locale.US, "%.1f %s · %s", v, unit, formatDuration((times[sel] * 1000).toLong()))
-                else String.format(Locale.US, "up to %.0f %s · drag to read", hi, unit),
+                if (v != null) String.format("%.1f %s · %s", v, unit, formatDuration((times[sel] * 1000).toLong()))
+                else String.format("up to %.0f %s · drag to read", hi, unit),
                 style = MaterialTheme.typography.labelMedium, color = if (v != null) c.accent else c.textMuted,
             )
         }

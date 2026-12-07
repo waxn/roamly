@@ -258,9 +258,9 @@ private fun BadgeTile(b: AchBadge, miles: Boolean, modifier: Modifier) {
 private fun valueText(b: AchBadge, miles: Boolean): String {
     val v = b.value ?: return "no data yet"
     fun fmt(x: Double): String = when (b.unit) {
-        "km" -> if (miles) "%,.0f mi".format(x * 0.621371) else "%,.0f km".format(x)
-        "km/h" -> if (miles) "%,.0f mph".format(x * 0.621371) else "%,.0f km/h".format(x)
-        "m" -> if (miles) "%,.0f ft".format(x * 3.28084) else "%,.0f m".format(x)
+        "km" -> if (miles) "%,.0f mi".format(x * Units.KM_TO_MI) else "%,.0f km".format(x)
+        "km/h" -> if (miles) "%,.0f mph".format(x * Units.KM_TO_MI) else "%,.0f km/h".format(x)
+        "m" -> if (miles) "%,.0f ft".format(x * Units.M_TO_FT) else "%,.0f m".format(x)
         "%" -> "%,.1f%%".format(x)
         else -> "%,.0f ${b.unit}".format(Locale.getDefault(), x).trim()
     }
