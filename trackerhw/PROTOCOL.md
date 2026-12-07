@@ -61,7 +61,8 @@ newest fix). `utc_offset_s` is a fallback for zones newlib can't parse.
 * `seq` — the tracker's monotonic record id; the only thing the response refers to.
 * `t` — unix seconds UTC from GPS time. `lat`/`lon` always 7 decimals (exactly
   what is stored on flash).
-* `acc` — ~1σ horizontal metres from the NMEA `GST` sentence. `spd` m/s.
+* `acc` — estimated horizontal metres: HDOP × 3.5 m (the L76K sends no `GST`;
+  the NEO-6M of the first build reported a ~1σ figure from it). `spd` m/s.
   `batt` %. `crs`/`sats`/`hdop` are sent but not yet stored server-side.
 * Up to 200 points per request (the tracker sends 100); more → `413`.
 
@@ -155,5 +156,5 @@ mode. The lease's `t` sets the clock if the GPS hasn't yet.
 | 26 | u8 | satellites used |
 | 27 | u8 | HDOP × 10 |
 | 28 | u8 | battery % (0xFF = unknown) |
-| 29 | u8 | flags: bit0 3D fix, bit1 accuracy from GST |
+| 29 | u8 | flags: bit0 3D fix, bit1 accuracy from GST (NEO-6M builds only) |
 | 30 | u16 | CRC-16/CCITT of bytes 0–29 |
