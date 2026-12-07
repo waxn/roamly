@@ -241,7 +241,7 @@ fun RoamlyNavHost() {
 
     val showDock = isLoggedIn == true && currentRoute in tabRoutes && !(recording && currentRoute == Tab.Record.route)
     val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    val dockSpace = DOCK_HEIGHT + DOCK_MARGIN + navBottom
+    val dockSpace = dockHeight() + DOCK_MARGIN + navBottom
     val toMap = { navController.toTab(Tab.Map.route) }
     val toMapDate = { date: String -> mapViewModel.navigateToDate(date); toMap() }
     val open = { route: String -> navController.navigate(route) }
@@ -518,6 +518,11 @@ private fun android.content.Context.findActivity(): android.app.Activity? {
 }
 
 internal val DOCK_HEIGHT = 68.dp
+
+/** [DOCK_HEIGHT] plus room for the tab labels to grow with the font scale. */
+@Composable
+internal fun dockHeight(): androidx.compose.ui.unit.Dp =
+    DOCK_HEIGHT + 16.dp * (androidx.compose.ui.platform.LocalDensity.current.fontScale - 1f).coerceAtLeast(0f)
 internal val DOCK_MARGIN = 14.dp
 /** Same side inset as the map's controls, so the dock lines up with them. */
 internal val DOCK_SIDE = 14.dp

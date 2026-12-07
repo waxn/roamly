@@ -99,6 +99,7 @@ fun YouScreen(
             Spacer(Modifier.height(8.dp))
             TrackingHeroCard(viewModel, state)
 
+            SignInNeededNotice(viewModel::signInAgain)
             NotificationsOffNotice()
 
             if (featuredBlogName != null) {
@@ -147,6 +148,14 @@ fun YouScreen(
         }
     }
 
+    // Count afresh each time the dialog opens, and keep counting while it is open
+    // so "Upload now" visibly empties the list.
+    LaunchedEffect(confirmSignOut) {
+        while (confirmSignOut) {
+            viewModel.checkUnsent()
+            kotlinx.coroutines.delay(3_000L)
+        }
+    }
     if (confirmSignOut) {
         AtlasDialog(
             title = "Sign out?",
@@ -158,22 +167,49 @@ fun YouScreen(
             body = {
                 Column {
                     Text("Tracking stops on this phone and its cached map history is cleared. Your data on the server stays.")
-                    if (state.cachedPointCount > 0) {
+                    val u = state.unsent
+                    if (u != null && u.any) {
                         Spacer(Modifier.height(10.dp))
+                        val parts = buildList {
+                            if (u.points > 0) add("%,d location point%s".format(u.points, if (u.points == 1) "" else "s"))
+                            if (u.recordings > 0) add("${u.recordings} recorded activit${if (u.recordings == 1) "y" else "ies"}")
+                            if (u.posts > 0) add("${u.posts} trip post${if (u.posts == 1) "" else "s"}")
+                            if (u.drafts > 0) add("${u.drafts} journal draft${if (u.drafts == 1) "" else "s"}")
+                        }
                         Text(
-                            "${state.cachedPointCount} location points haven't uploaded yet. Signing out deletes them, " +
-                                "along with any unsent recordings, trip posts and journal drafts. " +
-                                "To keep them, upload now and wait for this warning to disappear.",
+                            "Not uploaded yet: ${parts.joinToString(", ")}. Signing out deletes them from this phone. " +
+                                "To keep them, upload now and wait until this list is empty.",
                             color = c.danger,
                         )
-                        TextButton(onClick = viewModel::syncNow) { Text("Upload now") }
-                    } else {
+                        TextButton(onClick = { viewModel.uploadBeforeSignOut(); viewModel.checkUnsent() }) { Text("Upload now") }
+                    } else if (u != null) {
                         Spacer(Modifier.height(10.dp))
-                        Text("Anything still waiting to upload from this phone is deleted.")
+                        Text("Everything on this phone has been uploaded.")
                     }
                 }
             },
         )
+    }
+}
+
+/** Shown while the server refuses this phone's credentials: every upload is waiting on a sign-in. */
+@Composable
+private fun SignInNeededNotice(onSignIn: () -> Unit) {
+    val context = LocalContext.current
+    val c = Atlas.colors
+    var needed by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        needed = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            com.roamly.notify.AppNotices.isSignInNeeded(context)
+        }
+    }
+    if (!needed) return
+    Spacer(Modifier.height(12.dp))
+    Panel(Modifier.fillMaxWidth(), tone = com.roamly.ui.kit.PanelTone.Accent, padding = PaddingValues(16.dp), onClick = onSignIn) {
+        Text("Sign in again", style = MaterialTheme.typography.titleSmall, color = c.danger)
+        Text("Your server stopped accepting this phone, so uploads are waiting. Tap to sign in; " +
+            "everything still on this phone is kept for the same account.",
+            style = MaterialTheme.typography.bodySmall, color = c.textMuted)
     }
 }
 

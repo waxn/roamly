@@ -123,13 +123,13 @@ class UpdateRepository @Inject constructor(
         Build.VERSION.SDK_INT < Build.VERSION_CODES.O ||
             context.packageManager.canRequestPackageInstalls()
 
-    /** Send the user to the system "install unknown apps" screen for this app. */
-    fun openUnknownSourcesSettings() {
+    /** Send the user to the system "install unknown apps" screen for this app. False if no screen answers. */
+    fun openUnknownSourcesSettings(): Boolean {
         val intent = Intent(
             Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
             Uri.parse("package:${context.packageName}"),
         ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        context.startActivity(intent)
+        return runCatching { context.startActivity(intent) }.isSuccess
     }
 
     /**
@@ -188,9 +188,11 @@ class UpdateRepository @Inject constructor(
      * once Roamly is the installer of record the OS can apply later updates
      * without the confirmation screen (it still shows one when it can't, which the
      * result receiver launches). Falls back to the plain VIEW intent if the
-     * session can't be created.
+     * session can't be created. Copies the whole APK, so it runs on the IO
+     * dispatcher. False when neither path could even start; the session's own
+     * outcome arrives later at [InstallResultReceiver].
      */
-    fun install(file: File) {
+    suspend fun install(file: File): Boolean = withContext(Dispatchers.IO) {
         try {
             val installer = context.packageManager.packageInstaller
             val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
@@ -216,13 +218,14 @@ class UpdateRepository @Inject constructor(
                 )
                 session.commit(pending.intentSender)
             }
+            true
         } catch (e: Exception) {
             installViaIntent(file)
         }
     }
 
-    /** Plain system installer screen — the fallback path. */
-    private fun installViaIntent(file: File) {
+    /** Plain system installer screen — the fallback path. False if nothing can open it. */
+    private fun installViaIntent(file: File): Boolean = runCatching {
         val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
         val intent = Intent(Intent.ACTION_VIEW).apply {
             setDataAndType(uri, "application/vnd.android.package-archive")
@@ -230,7 +233,7 @@ class UpdateRepository @Inject constructor(
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
         context.startActivity(intent)
-    }
+    }.isSuccess
 
     /** Semver-ish compare: is [remote] a higher version than [local]? */
     private fun isNewer(remote: String, local: String): Boolean {

@@ -4,7 +4,10 @@ import android.content.Context
 import android.util.Log
 import com.roamly.data.prefs.ActivitySession
 import com.roamly.data.prefs.UserPreferences
-import kotlinx.coroutines.delay
+import androidx.work.WorkManager
+import androidx.work.await
+import com.roamly.data.activity.PendingActivity
+import com.roamly.data.activity.PendingActivityStore
 import kotlinx.coroutines.flow.first
 import java.util.UUID
 
@@ -54,20 +57,21 @@ object ActivityCoordinator {
     /**
      * Finish recording and hand the envelope and track off to be saved.
      *
-     * Order matters: clear the session **first** so capture returns to the user's
-     * normal settings immediately (the service stops the recorder, which writes out
-     * its buffer), then enqueue the save. The worker waits for that last write to
-     * land before it reads the track. A crash anywhere after the clear leaves
-     * tracking correct; the recorded fixes are already on disk and the queued
-     * worker still delivers them.
+     * Order matters: queue the save **first** and wait until WorkManager has it
+     * persisted, then clear the session. Cleared first, a process kill between
+     * the two left the recorded fixes in Room with no session and no save — an
+     * orphan only [ActivityRecovery] could find. Clearing after costs nothing:
+     * the worker waits for the recorder's last write (the service stops the
+     * recorder when the session goes) before it reads the track.
      */
     suspend fun stop(context: Context, prefs: UserPreferences): ActivitySession? {
         val session = prefs.activitySession.first() ?: return null
-        prefs.clearActivity()
         // Stopped while paused: the activity ends where the pause began. Normal
         // tracking after that is not part of it (the editor can still extend it).
         val endedAt = session.pausedAtMs ?: System.currentTimeMillis()
-        ActivitySaveWorker.enqueue(context, session, endedAt)
+        runCatching { ActivitySaveWorker.enqueue(context, session, endedAt).await() }
+            .onFailure { Log.e(TAG, "Could not queue the save for ${session.id}; recovery picks it up", it) }
+        prefs.clearActivity()
         Log.i(TAG, "Recording stopped: ${session.kind} (${session.id})")
         return session
     }
@@ -85,12 +89,21 @@ object ActivityCoordinator {
 
     /**
      * Resume. [keepPath] decides what the paused stretch becomes on the server:
-     * filled from normal tracking, or left as a gap.
+     * filled from normal tracking, or left as a gap. False, and nothing changes,
+     * when tracking is off (see the body).
      */
-    suspend fun resume(context: Context, prefs: UserPreferences, keepPath: Boolean) {
+    suspend fun resume(context: Context, prefs: UserPreferences, keepPath: Boolean): Boolean {
+        // The recorder lives in the tracking service, and starting the service
+        // turns all-day tracking back on. After a full Stop the user said "off";
+        // resuming a ride must not quietly overrule that.
+        if (!prefs.trackingEnabled.first()) {
+            Log.w(TAG, "Not resuming: tracking is off")
+            return false
+        }
         prefs.resumeActivity(System.currentTimeMillis(), keepPath)
         LocationTrackingService.start(context)
         Log.i(TAG, "Recording resumed (keep paused path: $keepPath)")
+        return true
     }
 
     /**
@@ -104,10 +117,27 @@ object ActivityCoordinator {
     suspend fun discard(context: Context, prefs: UserPreferences) {
         val session = prefs.activitySession.first() ?: return
         prefs.clearActivity()
-        // Give the service a moment to stop the recorder and write its buffer, so
-        // the delete below catches those rows too rather than leaving orphans.
-        delay(1_500L)
-        TrackingDatabase.getInstance(context).activityPointDao().deleteActivity(session.id)
+        // No settling delay: rows the recorder still buffers for this id are
+        // dropped at flush, and a flush already writing finishes before the delete.
+        ActivityRecorder.discardRows(TrackingDatabase.getInstance(context).activityPointDao(), session.id)
         Log.i(TAG, "Recording discarded: ${session.id}")
+    }
+
+    /** Retry a save that stopped, from the envelope its card kept. */
+    suspend fun retrySave(context: Context, store: PendingActivityStore, p: PendingActivity) {
+        store.clearFailed(p.clientId)
+        runCatching { ActivitySaveWorker.enqueue(context, p.clientId, p.kind, p.startMs, p.endMs, p.pauses).await() }
+            .onFailure {
+                Log.e(TAG, "Could not queue the retry for ${p.clientId}", it)
+                store.markFailed(p.clientId, "Couldn't queue the upload. Try again.") { p }
+            }
+    }
+
+    /** Give up on a stopped save: cancel it and delete the recorded track from the phone. */
+    suspend fun discardSave(context: Context, store: PendingActivityStore, clientId: String) {
+        WorkManager.getInstance(context).cancelUniqueWork(ActivitySaveWorker.uniqueName(clientId)).await()
+        ActivityRecorder.discardRows(TrackingDatabase.getInstance(context).activityPointDao(), clientId)
+        store.remove(clientId)
+        Log.i(TAG, "Unsent recording discarded: $clientId")
     }
 }

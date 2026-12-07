@@ -17,7 +17,7 @@ import androidx.sqlite.execSQL
  * too; it moved to [com.roamly.data.local.MapCacheDatabase] in v3 so that map
  * queries can no longer take the write lock GPS capture needs. See that file.)
  */
-@Database(entities = [CachedPoint::class, CellSample::class, ActivityPoint::class], version = 5, exportSchema = false)
+@Database(entities = [CachedPoint::class, CellSample::class, ActivityPoint::class], version = 5, exportSchema = true)
 abstract class TrackingDatabase : RoomDatabase() {
     abstract fun pointDao(): PointDao
     abstract fun cellDao(): CellSampleDao

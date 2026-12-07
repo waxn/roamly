@@ -62,7 +62,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import org.osmdroid.util.GeoPoint
-import java.util.Locale
 import javax.inject.Inject
 
 data class ActivityDetailState(
@@ -76,6 +75,10 @@ data class ActivityDetailState(
     val error: String? = null,
     /** Showing the phone's own figures for a save the server has not scored yet. */
     val pending: Boolean = false,
+    /** That save stopped (see [com.roamly.data.activity.PendingActivity.failed]): why, for the Retry note. */
+    val saveError: String? = null,
+    /** Stopped checking for the server's copy; pull to refresh looks again. */
+    val pendingStalled: Boolean = false,
 )
 
 /** Bumped when an activity is edited or restored, so open screens reload it. */
@@ -105,14 +108,18 @@ class ActivityDetailViewModel @Inject constructor(
      * once, then wait for the server's copy and switch to it when it is scored.
      */
     fun loadPending(clientId: String) {
-        if (pendingClient == clientId) return
+        if (pendingClient == clientId && pendingJob?.isActive == true) return
         pendingClient = clientId
-        pendingStore.get(clientId)?.let { _state.value = fromPending(it) }
+        pendingJob?.cancel()
         pendingJob = viewModelScope.launch {
-            var round = 0
-            while (true) {
+            // Every 3 s for about five minutes: long enough for a normal save to be
+            // scored, short of polling forever behind a save that is waiting for a
+            // connection. Pull to refresh starts another round.
+            for (round in 0 until PENDING_POLL_LIMIT) {
                 val p = pendingStore.get(clientId)
-                if (p != null && _state.value.activity == null) _state.value = fromPending(p)
+                if (p != null && (_state.value.activity == null || _state.value.pending)) _state.value = fromPending(p)
+                // A failed save waits for Retry; there is nothing to poll for.
+                if (p?.failed == true) return@launch
                 // The worker records the id when the envelope is accepted; failing
                 // that (an older save, a cleared cache) look for it in the list.
                 val sid = p?.serverId ?: if (round % 3 == 0) runCatching {
@@ -127,9 +134,29 @@ class ActivityDetailViewModel @Inject constructor(
                         return@launch
                     }
                 }
-                round++
                 kotlinx.coroutines.delay(3_000L)
             }
+            _state.update { it.copy(pendingStalled = true) }
+        }
+    }
+
+    /** Queue a stopped save again; the screen goes back to "Saving". */
+    fun retrySave(context: android.content.Context) {
+        val clientId = pendingClient ?: return
+        viewModelScope.launch {
+            val p = pendingStore.get(clientId) ?: return@launch
+            com.roamly.tracking.ActivityCoordinator.retrySave(context, pendingStore, p)
+            loadPending(clientId)
+        }
+    }
+
+    /** Give up on a stopped save: the recorded track is deleted from the phone. */
+    fun discardSave(context: android.content.Context, onDone: () -> Unit) {
+        val clientId = pendingClient ?: return
+        pendingJob?.cancel()
+        viewModelScope.launch {
+            com.roamly.tracking.ActivityCoordinator.discardSave(context, pendingStore, clientId)
+            onDone()
         }
     }
 
@@ -147,6 +174,7 @@ class ActivityDetailViewModel @Inject constructor(
             segments = p.segments.map { seg -> seg.map { GeoPoint(it[0], it[1]) } }.filter { it.size >= 2 },
             loading = false,
             pending = true,
+            saveError = if (p.failed) p.error ?: "The upload stopped." else null,
         )
     }
 
@@ -157,14 +185,14 @@ class ActivityDetailViewModel @Inject constructor(
         viewModelScope.launch {
             // Last-seen copy first, then refresh. After an edit ([force]) the copy is
             // the old version, so it is not painted; the fresh one overwrites it.
-            val cAct = if (force) null else disk.get<ActivityDto>("activity_$id", ActivityDto::class.java)
-            val cTrack = if (force) null else disk.get<com.roamly.data.api.ActivityTrackResponse>("activity_track_$id", com.roamly.data.api.ActivityTrackResponse::class.java)
+            val cAct = if (force) null else disk.read<ActivityDto>("activity_$id", ActivityDto::class.java)
+            val cTrack = if (force) null else disk.read<com.roamly.data.api.ActivityTrackResponse>("activity_track_$id", com.roamly.data.api.ActivityTrackResponse::class.java)
             if (cAct != null || cTrack != null) _state.value = build(cAct, cTrack, loading = false)
             val act = runCatching { api.getActivity(id).body()?.activity }.getOrNull()
-            if (act != null) disk.put("activity_$id", act)
+            if (act != null) disk.write("activity_$id", act)
             if (cTrack == null) _state.update { it.copy(activity = act ?: it.activity, loading = act == null && it.segments.isEmpty()) }
             val fresh = runCatching { api.getActivityTrack(id).body() }.getOrNull()
-            if (fresh != null) disk.put("activity_track_$id", fresh)
+            if (fresh != null) disk.write("activity_track_$id", fresh)
             val track = fresh ?: cTrack
             _state.value = build(act ?: cAct, track, loading = false)
         }
@@ -197,6 +225,8 @@ class ActivityDetailViewModel @Inject constructor(
     /** Pull-to-refresh: fetch again, keeping what is on screen meanwhile. */
     fun reload(id: Int) {
         if (pendingJob?.isActive == true) return
+        // A pending save the poll gave up on: look again rather than doing nothing.
+        if (loadedId <= 0) { pendingClient?.let { _state.update { s -> s.copy(pendingStalled = false) }; loadPending(it) }; return }
         val target = if (loadedId > 0) loadedId else id
         if (target <= 0) return
         if (_state.value.activity == null && _state.value.segments.isEmpty()) _state.value = ActivityDetailState()
@@ -206,12 +236,19 @@ class ActivityDetailViewModel @Inject constructor(
     fun delete(onDone: () -> Unit) {
         val id = loadedId
         viewModelScope.launch {
-            runCatching { api.deleteActivity(id) }
+            // 404 means it is already gone, which is what was asked for.
+            val ok = runCatching { api.deleteActivity(id) }.getOrNull()?.let { it.isSuccessful || it.code() == 404 } == true
+            if (!ok) {
+                _state.update { it.copy(error = "Couldn't delete this activity. Check your connection and try again.") }
+                return@launch
+            }
             RecordViewModel.clearRecentCache()
             onDone()
         }
     }
 }
+
+private const val PENDING_POLL_LIMIT = 100
 
 @Composable
 fun ActivityDetailScreen(
@@ -256,29 +293,52 @@ Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(hori
                     }
                 }
             }
-            if (state.pending) {
+            if (state.pending && state.saveError != null) {
+                val context = androidx.compose.ui.platform.LocalContext.current
+                var confirmDiscard by remember { mutableStateOf(false) }
                 Panel(Modifier.fillMaxWidth(), padding = PaddingValues(horizontal = 16.dp, vertical = 12.dp)) {
-                    Text("Saving. These are the phone's figures; the cleaned-up ones replace them as soon as the upload is processed.",
+                    Text("Not saved", style = MaterialTheme.typography.titleSmall, color = c.danger)
+                    Text("${state.saveError} The recorded track is safe on this phone.",
+                        style = MaterialTheme.typography.bodySmall, color = c.textMuted)
+                    Spacer(Modifier.height(10.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        com.roamly.ui.kit.AtlasButton("Retry", { viewModel.retrySave(context) }, compact = true)
+                        com.roamly.ui.kit.AtlasButton("Discard", { confirmDiscard = true }, kind = com.roamly.ui.kit.ButtonKind.Ghost, compact = true)
+                    }
+                }
+                if (confirmDiscard) AtlasDialog(
+                    title = "Discard this recording?",
+                    onDismiss = { confirmDiscard = false },
+                    confirmText = "Discard",
+                    onConfirm = { confirmDiscard = false; viewModel.discardSave(context, onBack) },
+                    destructive = true,
+                    body = { Text("Its recorded track is deleted from this phone and can't be uploaded later.") },
+                )
+            } else if (state.pending) {
+                Panel(Modifier.fillMaxWidth(), padding = PaddingValues(horizontal = 16.dp, vertical = 12.dp)) {
+                    Text(
+                        if (state.pendingStalled) "Still uploading. It may be waiting for a connection; pull down to check again."
+                        else "Saving. These are the phone's figures; the cleaned-up ones replace them as soon as the upload is processed.",
                         style = MaterialTheme.typography.bodySmall, color = c.textMuted)
                 }
             }
             if (act != null) {
                 Panel(Modifier.fillMaxWidth(), padding = PaddingValues(20.dp)) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceAround) {
-                        StatBlock(String.format(Locale.US, "%.2f", Units.dist(act.distanceKm ?: 0.0)), "distance", unit = Units.distUnit, color = c.accent)
+                        StatBlock(String.format("%.2f", Units.dist(act.distanceKm ?: 0.0)), "distance", unit = Units.distUnit, color = c.accent)
                         StatBlock(formatDuration((act.movingSeconds ?: act.elapsedSeconds) * 1000L), "moving")
                     }
                     Spacer(Modifier.height(16.dp))
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceAround) {
-                        StatBlock(String.format(Locale.US, "%.1f", Units.speed(act.avgSpeedKmh ?: 0.0)), "avg ${Units.speedUnit}", small = true)
-                        StatBlock(String.format(Locale.US, "%.1f", Units.speed(act.maxSpeedKmh ?: 0.0)), "max ${Units.speedUnit}", small = true)
-                        if (!state.pending) StatBlock(String.format(Locale.US, "%.0f", act.elevationGainM ?: 0.0), "climb m", small = true)
+                        StatBlock(String.format("%.1f", Units.speed(act.avgSpeedKmh ?: 0.0)), "avg ${Units.speedUnit}", small = true)
+                        StatBlock(String.format("%.1f", Units.speed(act.maxSpeedKmh ?: 0.0)), "max ${Units.speedUnit}", small = true)
+                        if (!state.pending) StatBlock(String.format("%.0f", Units.elev(act.elevationGainM ?: 0.0)), "climb ${Units.elevUnit}", small = true)
                     }
                 }
                 if (!state.pending) Panel(Modifier.fillMaxWidth(), padding = PaddingValues(horizontal = 20.dp, vertical = 14.dp)) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceAround) {
                         StatBlock(formatDuration(act.elapsedSeconds * 1000L), "elapsed", small = true)
-                        StatBlock(String.format(Locale.US, "%.0f", act.elevationLossM ?: 0.0), "descent m", small = true)
+                        StatBlock(String.format("%.0f", Units.elev(act.elevationLossM ?: 0.0)), "descent ${Units.elevUnit}", small = true)
                         StatBlock("%,d".format(act.pointCount), "points", small = true)
                     }
                 }
@@ -286,7 +346,7 @@ Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(hori
                     ChartPanel("Speed", state.chartTimes, state.chartSpeeds.map { v -> v?.let { Units.speed(it) } }, Units.speedUnit, c.accent, floorZero = true)
                 }
                 if (state.chartElev.count { it != null } > 1) {
-                    ChartPanel("Elevation", state.chartTimes, state.chartElev, "m", c.lime, floorZero = false)
+                    ChartPanel("Elevation", state.chartTimes, state.chartElev.map { v -> v?.let { Units.elev(it) } }, Units.elevUnit, c.lime, floorZero = false)
                 }
                 if (act.notes.isNotBlank()) {
                     Panel(Modifier.fillMaxWidth()) { Text(act.notes, style = MaterialTheme.typography.bodyMedium, color = c.text) }
@@ -342,8 +402,8 @@ private fun ChartPanel(title: String, times: List<Double>, values: List<Double?>
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text(title, style = MaterialTheme.typography.labelLarge, color = c.text)
             Text(
-                if (v != null) String.format(Locale.US, "%.1f %s · %s", v, unit, formatDuration((times[sel] * 1000).toLong()))
-                else String.format(Locale.US, "up to %.0f %s · drag to read", hi, unit),
+                if (v != null) String.format("%.1f %s · %s", v, unit, formatDuration((times[sel] * 1000).toLong()))
+                else String.format("up to %.0f %s · drag to read", hi, unit),
                 style = MaterialTheme.typography.labelMedium, color = if (v != null) c.accent else c.textMuted,
             )
         }

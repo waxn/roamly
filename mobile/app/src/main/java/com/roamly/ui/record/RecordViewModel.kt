@@ -10,6 +10,7 @@ import com.roamly.data.api.ActivityDto
 import com.roamly.data.api.RoamlyApi
 import com.roamly.data.prefs.ActivitySession
 import com.roamly.data.prefs.UserPreferences
+import com.roamly.data.prefs.encodePauses
 import com.roamly.tracking.ActivityCoordinator
 import com.roamly.tracking.ActivitySport
 import com.roamly.tracking.KalmanFilter2D
@@ -90,6 +91,7 @@ class RecordViewModel @Inject constructor(
     private var pointsJob: Job? = null
     private var tickJob: Job? = null
     private var pollJob: Job? = null
+    private var polledFor: Set<String> = emptySet()
     private var watchingId: String? = null
 
     // Fold state for the live accumulation.
@@ -116,12 +118,20 @@ class RecordViewModel @Inject constructor(
         viewModelScope.launch {
             pendingStore.items.collect { items ->
                 _state.update { it.copy(pending = items) }
-                // While a save is in flight, check back until the server has it.
-                if (items.isEmpty()) { pollJob?.cancel(); pollJob = null }
-                else if (pollJob?.isActive != true) pollJob = viewModelScope.launch {
-                    while (isActive) {
-                        kotlinx.coroutines.delay(POLL_MS)
-                        loadRecent()
+                // While a save is in flight, check back until the server has it —
+                // for a while. A save waiting on a connection can take hours, and
+                // the list refreshes on every visit anyway; a failed one waits for
+                // the user, so it is not polled at all.
+                val inFlight = items.filter { !it.failed }.map { it.clientId }.toSet()
+                if (inFlight.isEmpty()) { pollJob?.cancel(); pollJob = null; polledFor = emptySet() }
+                else if (inFlight != polledFor || pollJob?.isActive != true) {
+                    polledFor = inFlight
+                    pollJob?.cancel()
+                    pollJob = viewModelScope.launch {
+                        repeat(POLL_LIMIT) {
+                            kotlinx.coroutines.delay(POLL_MS)
+                            loadRecent()
+                        }
                     }
                 }
             }
@@ -280,6 +290,7 @@ class RecordViewModel @Inject constructor(
                 distanceM = st.distanceM, movingMs = st.movingMs,
                 activeMs = session.activeMs(endMs), maxSpeedMps = st.maxSpeedMps,
                 segments = thinForSnapshot(st.segments),
+                pauses = encodePauses(session.pauses),
             ))
             ActivityCoordinator.stop(context, prefs)
             _state.update { it.copy(saving = false) }
@@ -293,7 +304,13 @@ class RecordViewModel @Inject constructor(
 
     /** [keepPath]: fill the paused stretch from normal tracking, or leave a gap. */
     fun resume(keepPath: Boolean) {
-        viewModelScope.launch { ActivityCoordinator.resume(context, prefs, keepPath) }
+        viewModelScope.launch {
+            val ok = ActivityCoordinator.resume(context, prefs, keepPath)
+            _state.update {
+                it.copy(error = if (ok) null else
+                    "Tracking is off, so this recording can't resume. Start tracking on the You tab, or save it now.")
+            }
+        }
     }
 
     /** At most [SNAPSHOT_POINTS] vertices across all stretches, for the stored snapshot. */
@@ -307,6 +324,16 @@ class RecordViewModel @Inject constructor(
 
     fun discard() {
         viewModelScope.launch { ActivityCoordinator.discard(context, prefs) }
+    }
+
+    /** A save that stopped: queue it again from the stored envelope. */
+    fun retrySave(p: PendingActivity) {
+        viewModelScope.launch { ActivityCoordinator.retrySave(context, pendingStore, p) }
+    }
+
+    /** Give up on a save that stopped: its recorded track is deleted from the phone. */
+    fun discardSave(p: PendingActivity) {
+        viewModelScope.launch { ActivityCoordinator.discardSave(context, pendingStore, p.clientId) }
     }
 
     fun loadRecent() {
@@ -325,7 +352,9 @@ class RecordViewModel @Inject constructor(
 
     fun deleteActivity(id: Int) {
         viewModelScope.launch {
-            runCatching { api.deleteActivity(id) }
+            // 404 means it is already gone, which is what was asked for.
+            val ok = runCatching { api.deleteActivity(id) }.getOrNull()?.let { it.isSuccessful || it.code() == 404 } == true
+            _state.update { it.copy(error = if (ok) null else "Couldn't delete that activity. Check your connection and try again.") }
             loadRecent()
         }
     }
@@ -343,5 +372,7 @@ class RecordViewModel @Inject constructor(
         const val SNAPSHOT_POINTS = 1500
         /** How often the list checks back while a save is still being scored. */
         const val POLL_MS = 8_000L
+        /** …and for how many rounds (about five minutes) before it waits for the next visit. */
+        const val POLL_LIMIT = 40
     }
 }

@@ -12,6 +12,7 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.roamly.data.api.RoamlyApi
+import com.roamly.notify.AppNotices
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
@@ -28,8 +29,14 @@ import java.util.concurrent.TimeUnit
  *
  * Every step is recorded in the manifest as it lands, so a retry — after a
  * dropped connection, a killed process, a reboot — resumes rather than starts
- * over. A 4xx on one file marks that file failed and moves on (the server will
- * never accept it); anything else is a retry with backoff.
+ * over.
+ *
+ * Nothing the user wrote is ever thrown away here. 401/403 means this phone has
+ * to sign in again, which a retry survives (with a notification saying so). A
+ * refusal (any other 4xx) stops the post in a persisted failed state the
+ * trip-blog screen shows with Retry and Discard; a refused or vanished file does
+ * the same rather than publishing the post without it, unless the user chose
+ * "Post without it". Running out of attempts fails what is left the same way.
  */
 @HiltWorker
 class TripPostWorker @AssistedInject constructor(
@@ -39,32 +46,60 @@ class TripPostWorker @AssistedInject constructor(
 ) : CoroutineWorker(appContext, params) {
 
     override suspend fun doWork(): Result {
+        val ctx = applicationContext
         var retry = false
-        for (p in TripPostOutbox.all(applicationContext)) {
+        var authFailed = false
+        val waiting = mutableListOf<TripPostOutbox.Pending>()
+        for (p in TripPostOutbox.all(ctx)) {
+            if (p.failed) continue
             try {
                 when (send(p)) {
-                    Outcome.DONE -> TripPostOutbox.remove(applicationContext, p.clientId)
-                    Outcome.RETRY -> retry = true
-                    Outcome.DROP -> TripPostOutbox.remove(applicationContext, p.clientId)
+                    Outcome.DONE -> TripPostOutbox.remove(ctx, p.clientId)
+                    Outcome.RETRY -> { retry = true; waiting += p }
+                    Outcome.AUTH -> {
+                        authFailed = true; retry = true; waiting += p
+                        p.error = "Sign in again to send this post."
+                        TripPostOutbox.save(ctx, p)
+                    }
+                    Outcome.FAILED -> { p.failed = true; TripPostOutbox.save(ctx, p) }
                 }
             } catch (e: Exception) {
                 Log.w(TAG, "trip post ${p.clientId} failed", e)
                 p.error = e.message
-                TripPostOutbox.save(applicationContext, p)
+                runCatching { TripPostOutbox.save(ctx, p) }
                 retry = true
+                waiting += p
             }
         }
-        return if (retry && runAttemptCount < MAX_ATTEMPTS) Result.retry() else Result.success()
+        if (authFailed) AppNotices.signInNeeded(ctx)
+        if (!retry) return Result.success()
+        if (runAttemptCount + 1 < MAX_ATTEMPTS) return Result.retry()
+        // Out of attempts: say so on each post instead of leaving it "uploading"
+        // with no worker behind it. Retry on the card starts a fresh run.
+        for (p in waiting) {
+            p.failed = true
+            p.error = p.error?.let { "Gave up after $MAX_ATTEMPTS tries: $it" } ?: "Gave up after $MAX_ATTEMPTS tries."
+            runCatching { TripPostOutbox.save(ctx, p) }
+        }
+        return Result.success()
     }
 
-    private enum class Outcome { DONE, RETRY, DROP }
+    internal enum class Outcome { DONE, RETRY, AUTH, FAILED }
+
+    /** How one HTTP answer is handled. Pure, so it is unit-tested. */
+    internal enum class Answer { OK, AUTH, REFUSED, LATER }
 
     private suspend fun send(p: TripPostOutbox.Pending): Outcome {
         val ctx = applicationContext
         val dir = TripPostOutbox.dir(ctx, p.clientId)
         if (p.draftId == null) {
             val r = api.createTripPost(p.blogId, mapOf("client_id" to p.clientId, "publish" to false))
-            if (r.code() in 400..499 && r.code() != 408 && r.code() != 429) return Outcome.DROP
+            when (answer(r.code())) {
+                Answer.AUTH -> return Outcome.AUTH
+                Answer.REFUSED -> { p.error = refusal(r.code(), "post"); return Outcome.FAILED }
+                Answer.LATER -> { p.error = "Server answered ${r.code()}; trying again."; return Outcome.RETRY }
+                Answer.OK -> {}
+            }
             val id = r.body()?.id ?: return Outcome.RETRY
             p.draftId = id
             TripPostOutbox.save(ctx, p)
@@ -74,34 +109,39 @@ class TripPostWorker @AssistedInject constructor(
             if (item.done || item.failed) continue
             val f = File(dir, item.file)
             if (!f.exists()) { item.failed = true; TripPostOutbox.save(ctx, p); continue }
-            val ok = if (item.kind == "video") sendVideo(p, postId, item, f) else sendPhoto(p.blogId, postId, item, f)
-            if (ok == null) return Outcome.RETRY
-            if (ok) item.done = true else item.failed = true
+            val step = if (item.kind == "video") sendVideo(p, postId, item, f) else sendPhoto(p.blogId, postId, item, f)
+            when (step) {
+                Answer.OK -> item.done = true
+                Answer.REFUSED -> item.failed = true
+                Answer.AUTH -> return Outcome.AUTH
+                Answer.LATER -> return Outcome.RETRY
+            }
             TripPostOutbox.save(ctx, p)
+        }
+        val refused = p.items.count { it.failed }
+        if (refused > 0 && !p.skipFailedMedia) {
+            p.error = if (refused == 1) "1 photo or video couldn't be uploaded."
+                      else "$refused photos or videos couldn't be uploaded."
+            return Outcome.FAILED
         }
         val body = mutableMapOf<String, Any>("text" to p.text, "publish" to true)
         if (p.lat != null && p.lon != null) { body["lat"] = p.lat; body["lon"] = p.lon }
         p.takenAt?.let { body["taken_at"] = it }
         val r = api.updateTripPost(p.blogId, postId, body)
-        return when {
-            r.isSuccessful -> Outcome.DONE
-            r.code() == 404 -> Outcome.DROP      // trip or draft gone
-            else -> Outcome.RETRY
+        return when (answer(r.code())) {
+            Answer.OK -> Outcome.DONE
+            Answer.AUTH -> Outcome.AUTH
+            Answer.REFUSED -> { p.error = refusal(r.code(), "post"); Outcome.FAILED }
+            Answer.LATER -> Outcome.RETRY
         }
     }
 
-    /** true = stored, false = refused for good, null = try again later. */
-    private suspend fun sendPhoto(blogId: Int, postId: Int, item: TripPostOutbox.Item, f: File): Boolean? {
+    private suspend fun sendPhoto(blogId: Int, postId: Int, item: TripPostOutbox.Item, f: File): Answer {
         val part = MultipartBody.Part.createFormData("file", item.name, f.asRequestBody("image/*".toMediaTypeOrNull()))
-        val r = api.uploadTripPhoto(blogId, postId, part, item.order.toString().toRequestBody())
-        return when {
-            r.isSuccessful -> true
-            r.code() in 400..499 && r.code() != 408 && r.code() != 429 -> false
-            else -> null
-        }
+        return answer(api.uploadTripPhoto(blogId, postId, part, item.order.toString().toRequestBody()).code())
     }
 
-    private suspend fun sendVideo(p: TripPostOutbox.Pending, postId: Int, item: TripPostOutbox.Item, f: File): Boolean? {
+    private suspend fun sendVideo(p: TripPostOutbox.Pending, postId: Int, item: TripPostOutbox.Item, f: File): Answer {
         val size = f.length()
         val total = maxOf(1, ((size + CHUNK - 1) / CHUNK).toInt())
         RandomAccessFile(f, "r").use { raf ->
@@ -125,21 +165,23 @@ class TripPostWorker @AssistedInject constructor(
                     // Out of order: the server says where it actually is.
                     val next = runCatching {
                         com.google.gson.JsonParser.parseString(r.errorBody()?.string()).asJsonObject.get("next_chunk").asInt
-                    }.getOrNull() ?: return null
+                    }.getOrNull() ?: return Answer.LATER
                     item.nextChunk = next
-                } else if (r.isSuccessful && b != null) {
-                    if (b.mediaId != null) item.mediaId = b.mediaId
-                    if (b.status == "complete") { item.nextChunk = total; return true }
-                    item.nextChunk = b.nextChunk ?: (i + 1)
-                } else if (r.code() in 400..499 && r.code() != 408 && r.code() != 429) {
-                    return false
                 } else {
-                    return null
+                    when (answer(r.code())) {
+                        Answer.OK -> {
+                            if (b == null) return Answer.LATER
+                            if (b.mediaId != null) item.mediaId = b.mediaId
+                            if (b.status == "complete") { item.nextChunk = total; return Answer.OK }
+                            item.nextChunk = b.nextChunk ?: (i + 1)
+                        }
+                        else -> return answer(r.code())
+                    }
                 }
                 TripPostOutbox.save(applicationContext, p)
             }
         }
-        return true
+        return Answer.OK
     }
 
     companion object {
@@ -147,6 +189,18 @@ class TripPostWorker @AssistedInject constructor(
         private const val UNIQUE = "roamly_trip_post_outbox"
         private const val CHUNK = 8 * 1024 * 1024
         private const val MAX_ATTEMPTS = 40
+
+        internal fun answer(code: Int): Answer = when {
+            code in 200..299 -> Answer.OK
+            code == 401 || code == 403 -> Answer.AUTH
+            code == 408 || code == 429 -> Answer.LATER
+            code in 400..499 -> Answer.REFUSED
+            else -> Answer.LATER
+        }
+
+        private fun refusal(code: Int, what: String): String =
+            if (code == 404) "The trip or this $what no longer exists on the server."
+            else "The server refused this $what ($code)."
 
         fun cancel(context: Context) {
             WorkManager.getInstance(context).cancelUniqueWork(UNIQUE)

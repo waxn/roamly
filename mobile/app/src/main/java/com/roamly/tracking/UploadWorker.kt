@@ -11,6 +11,7 @@ import com.roamly.data.api.LocationPushPayload
 import com.roamly.data.api.RoamlyApi
 import com.roamly.data.api.isPointRejection
 import com.roamly.data.prefs.UserPreferences
+import com.roamly.notify.AppNotices
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 import kotlinx.coroutines.flow.first
@@ -89,6 +90,11 @@ class UploadWorker @AssistedInject constructor(
             runCatching { uploadCellSamples(deviceId, serverConfirmed = pointsOutcome == null && uploaded > 0) }
                 .onFailure { Log.w(TAG, "Cell upload failed", it) }
         }
+
+        // A revoked key or expired session stops every upload: say so where it can't
+        // be missed (notification + the You tab), rather than only in the sync line.
+        if (authFailed) AppNotices.signInNeeded(applicationContext)
+        else if (uploaded > 0) AppNotices.clearSignIn(applicationContext)
 
         pointsOutcome?.let { return it }
 

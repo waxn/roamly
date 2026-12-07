@@ -34,7 +34,8 @@ data class TripBlogUiState(
     val loading: Boolean = false,
     val loadingMore: Boolean = false,
     val error: String? = null,
-    val pendingPosts: Int = 0,
+    /** Posts still in the outbox: uploading, or stopped and waiting for the user. */
+    val outbox: List<TripPostOutbox.Summary> = emptyList(),
 )
 
 /** A media item picked in the composer, with what its EXIF said. */
@@ -49,6 +50,8 @@ data class ComposerState(
     val takenAt: String? = null,      // ISO with offset, from EXIF
     val takenLabel: String? = null,
     val busy: Boolean = false,
+    /** Why Post did not go through; the draft is kept so the user can fix it. */
+    val error: String? = null,
 )
 
 /**
@@ -76,14 +79,15 @@ class TripBlogViewModel @Inject constructor(
                 return@launch
             }
             val switched = _state.value.blogId != id
+            val outbox = readOutbox()
             _state.update {
                 it.copy(blogId = id, serverUrl = prefs.serverUrl.first().orEmpty(),
                     loading = it.days.isEmpty() || switched, error = null,
-                    pendingPosts = TripPostOutbox.count(context),
+                    outbox = outbox,
                     days = if (switched) emptyList() else it.days,
                     status = if (switched) null else it.status)
             }
-            if (TripPostOutbox.count(context) > 0) TripPostWorker.schedule(context)
+            if (outbox.any { !it.failed }) TripPostWorker.schedule(context)
             refresh(id)
             // The featured trip may have changed on the web.
             repo.refreshFeatured()
@@ -107,8 +111,42 @@ class TripBlogViewModel @Inject constructor(
     fun reload() {
         val id = _state.value.blogId ?: return load()
         viewModelScope.launch {
-            _state.update { it.copy(pendingPosts = TripPostOutbox.count(context)) }
+            val outbox = readOutbox()
+            _state.update { it.copy(outbox = outbox) }
             refresh(id)
+        }
+    }
+
+    private suspend fun readOutbox(): List<TripPostOutbox.Summary> =
+        withContext(Dispatchers.IO) { runCatching { TripPostOutbox.summaries(context) }.getOrDefault(emptyList()) }
+
+    /**
+     * Re-read the outbox while the screen shows uploads. When one drops out the
+     * worker has delivered it, so the feed is refreshed to show it.
+     */
+    fun refreshOutbox() {
+        viewModelScope.launch {
+            val before = _state.value.outbox.filter { !it.failed }.map { it.clientId }.toSet()
+            val outbox = readOutbox()
+            _state.update { it.copy(outbox = outbox) }
+            val id = _state.value.blogId
+            if (id != null && before.any { c -> outbox.none { it.clientId == c } }) refresh(id)
+        }
+    }
+
+    /** Send a failed post again; [withoutFailedMedia] publishes it without the files the server refused. */
+    fun retryPost(clientId: String, withoutFailedMedia: Boolean = false) {
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) { TripPostOutbox.retry(context, clientId, withoutFailedMedia) }
+            TripPostWorker.schedule(context)
+            refreshOutbox()
+        }
+    }
+
+    fun discardPost(clientId: String) {
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) { TripPostOutbox.discard(context, clientId) }
+            refreshOutbox()
         }
     }
 
@@ -245,15 +283,28 @@ class TripBlogViewModel @Inject constructor(
         val id = _state.value.blogId ?: return
         val c = _composer.value
         if (c.text.isBlank() && c.media.isEmpty()) return
-        _composer.update { it.copy(busy = true) }
+        _composer.update { it.copy(busy = true, error = null) }
         viewModelScope.launch {
-            withContext(Dispatchers.IO) {
-                TripPostOutbox.enqueue(context, id, c.text.trim(), c.lat, c.lon, c.takenAt,
-                    c.media.map { it.uri to it.kind })
+            val queued = runCatching {
+                withContext(Dispatchers.IO) {
+                    TripPostOutbox.enqueue(context, id, c.text.trim(), c.lat, c.lon, c.takenAt,
+                        c.media.map { it.uri to it.kind })
+                }
+            }
+            queued.exceptionOrNull()?.let { e ->
+                val msg = when (e) {
+                    is TripPostOutbox.UnreadableMedia ->
+                        if (e.count == 1) "One photo or video couldn't be read. Remove it, or pick it again, and post."
+                        else "${e.count} photos or videos couldn't be read. Remove them, or pick them again, and post."
+                    else -> "Couldn't save the post on this phone (${e.message ?: e.javaClass.simpleName}). It wasn't sent."
+                }
+                _composer.update { it.copy(busy = false, error = msg) }
+                return@launch
             }
             TripPostWorker.schedule(context)
             _composer.value = ComposerState()
-            _state.update { it.copy(pendingPosts = TripPostOutbox.count(context)) }
+            val outbox = readOutbox()
+            _state.update { it.copy(outbox = outbox) }
             onQueued()
         }
     }

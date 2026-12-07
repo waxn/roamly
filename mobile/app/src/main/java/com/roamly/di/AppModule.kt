@@ -53,6 +53,9 @@ object AppModule {
     @AuthInterceptor
     fun provideAuthInterceptor(prefs: UserPreferences): Interceptor {
         return Interceptor { chain ->
+            if (chain.request().tag(DirectRequest::class.java) != null) {
+                return@Interceptor chain.proceed(chain.request().newBuilder().header("X-Roamly-Client", "app").build())
+            }
             val sid = runBlocking { prefs.sessionId.first() }
             val key = runBlocking { prefs.apiKey.first() }
             val req = chain.request().newBuilder().apply {
@@ -79,6 +82,7 @@ object AppModule {
     @BaseUrlInterceptor
     fun provideBaseUrlInterceptor(prefs: UserPreferences): Interceptor {
         return Interceptor { chain ->
+            if (chain.request().tag(DirectRequest::class.java) != null) return@Interceptor chain.proceed(chain.request())
             val target = runBlocking { prefs.serverUrl.first() }?.trimEnd('/')?.toHttpUrlOrNull()
             if (target == null) {
                 chain.proceed(chain.request())
@@ -118,14 +122,20 @@ object AppModule {
     @Provides
     @Singleton
     fun provideOkHttpClient(
+        @ApplicationContext context: Context,
         @AuthInterceptor authInterceptor: Interceptor,
         @BaseUrlInterceptor baseUrlInterceptor: Interceptor,
         @SessionGuardInterceptor sessionGuardInterceptor: Interceptor
     ): OkHttpClient {
         // BASIC (request line + status only) — BODY serialized every full
         // response (e.g. large location/sync payloads) to a string on each call,
-        // which is wasteful churn for no user benefit.
-        val logging = HttpLoggingInterceptor().apply { level = HttpLoggingInterceptor.Level.BASIC }
+        // which is wasteful churn for no user benefit. Debug builds only: request
+        // lines carry the server address, share tokens and date ranges, and a
+        // release build's logcat is readable by anything with adb or a bug report.
+        val debuggable = context.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0
+        val logging = HttpLoggingInterceptor().apply {
+            level = if (debuggable) HttpLoggingInterceptor.Level.BASIC else HttpLoggingInterceptor.Level.NONE
+        }
         return OkHttpClient.Builder()
             .addInterceptor(baseUrlInterceptor)       // rewrite URL first
             .addInterceptor(authInterceptor)          // then add auth header

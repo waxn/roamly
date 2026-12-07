@@ -62,4 +62,11 @@ interface ActivityPointDao {
     /** Activity ids with points still on the phone, for orphan recovery. */
     @Query("SELECT DISTINCT activityId FROM activity_points")
     suspend fun activityIds(): List<String>
+
+    /** First and last fix time of one recording: an orphan's envelope when nothing else knows it. */
+    @Query("SELECT MIN(t) FROM activity_points WHERE activityId = :activityId")
+    suspend fun firstFixAt(activityId: String): Long?
+
+    @Query("SELECT MAX(t) FROM activity_points WHERE activityId = :activityId")
+    suspend fun lastFixAt(activityId: String): Long?
 }

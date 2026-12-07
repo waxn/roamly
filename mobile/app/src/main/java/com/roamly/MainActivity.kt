@@ -104,6 +104,11 @@ class MainActivity : ComponentActivity() {
         // a plain KEEP enqueue can't break — so opening the app would otherwise show
         // fresh local points that never reach the server. replace=true cancels the stuck
         // job and runs immediately; it's a no-op cost when the backlog is already empty.
+        // Tracking that should be running but may not be (it can't come back from
+        // the background without "Allow all the time"): the app is in front now,
+        // which is enough to start it. A repeat start of a running service is a
+        // cheap no-op. (tracking_active is no guide: a killed process never clears it.)
+        lifecycleScope.launch { TrackingCoordinator.resumeTrackingIfNeeded(this@MainActivity, prefs) }
         lifecycleScope.launch {
             if (db.pointDao().unsyncedCount() > 0) {
                 UploadWorker.scheduleNow(this@MainActivity, prefs.syncOnMobileData.first(), replace = true)

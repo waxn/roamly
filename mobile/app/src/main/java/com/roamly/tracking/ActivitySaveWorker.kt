@@ -4,6 +4,7 @@ import android.content.Context
 import android.util.Log
 import androidx.hilt.work.HiltWorker
 import androidx.work.*
+import com.roamly.data.activity.PendingActivity
 import com.roamly.data.activity.PendingActivityStore
 import com.roamly.data.api.ActivityCreateRequest
 import com.roamly.data.api.ActivityRangeDto
@@ -13,6 +14,7 @@ import com.roamly.data.prefs.ActivitySession
 import com.roamly.data.prefs.UserPreferences
 import com.roamly.data.prefs.decodePauses
 import com.roamly.data.prefs.encodePauses
+import com.roamly.notify.AppNotices
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 import kotlinx.coroutines.delay
@@ -63,10 +65,11 @@ class ActivitySaveWorker @AssistedInject constructor(
 
         val deviceId = prefs.deviceId.first()?.trim().orEmpty()
         if (deviceId.isBlank()) {
-            // Unreachable in practice: a recording can only start while tracking is
-            // enabled, which requires a registered device. Retrying would not help.
+            // A recording can only start while tracking is enabled, which needs a
+            // registered device, so this means the device was reset since. Asking
+            // again would not help; the card says so and offers Retry.
             Log.e(TAG, "Device ID not set — cannot save activity $clientId")
-            return Result.failure()
+            return fail(clientId, "This phone has no tracking device set up. Start tracking once, then retry.")
         }
 
         val dao = db.activityPointDao()
@@ -103,11 +106,18 @@ class ActivitySaveWorker @AssistedInject constructor(
                         uploadTrack(dao, clientId)
                     } else Result.success()
                 }
-                // Auth and malformed-envelope failures do not fix themselves by being
-                // asked again; anything else might, so let WorkManager back off.
-                resp.code() in 400..499 -> {
-                    Log.e(TAG, "Activity save rejected (${resp.code()}) — giving up on $clientId")
-                    Result.failure()
+                // Signed out on the server: keep trying (it resumes after a sign-in)
+                // and say why the ride is not appearing.
+                resp.code() == 401 || resp.code() == 403 -> {
+                    Log.w(TAG, "Activity save unauthorised (${resp.code()}) — will retry")
+                    AppNotices.signInNeeded(applicationContext)
+                    Result.retry()
+                }
+                // A malformed envelope does not fix itself by being asked again; the
+                // card turns into "Not saved" with Retry, and the track stays on disk.
+                resp.code() in 400..499 && resp.code() != 408 && resp.code() != 429 -> {
+                    Log.e(TAG, "Activity save rejected (${resp.code()}) — stopping for $clientId")
+                    fail(clientId, "The server refused this activity (${resp.code()}).")
                 }
                 else -> {
                     Log.w(TAG, "Activity save failed (${resp.code()}) — will retry")
@@ -118,6 +128,20 @@ class ActivitySaveWorker @AssistedInject constructor(
             Log.w(TAG, "Activity save error — will retry", e)
             Result.retry()
         }
+    }
+
+    /** Stop for good and leave a "Not saved" card with Retry; the track stays in Room. */
+    private suspend fun fail(clientId: String, error: String): Result {
+        pending.markFailed(clientId, error) {
+            PendingActivity(
+                clientId = clientId,
+                kind = inputData.getString(KEY_KIND) ?: "other",
+                startMs = inputData.getLong(KEY_STARTED_AT, 0L),
+                endMs = inputData.getLong(KEY_ENDED_AT, 0L),
+                pauses = inputData.getString(KEY_PAUSES),
+            )
+        }
+        return Result.failure()
     }
 
     /**
@@ -175,12 +199,16 @@ class ActivitySaveWorker @AssistedInject constructor(
                     return Result.retry()
                 }
                 resp.code() == 404 -> return Result.retry()  // envelope not there yet
-                resp.code() in 400..499 -> {
+                resp.code() == 401 || resp.code() == 403 -> {
+                    AppNotices.signInNeeded(applicationContext)
+                    return Result.retry()
+                }
+                resp.code() in 400..499 && resp.code() != 408 && resp.code() != 429 -> {
                     // Keep the local rows: losing a recorded ride over a server
                     // complaint is worse than a buffer that lingers.
                     Log.e(TAG, "Track upload rejected (${resp.code()}) — keeping local copy of $clientId")
                     CaptureStats.bump(CaptureStats.Counter.ACTIVITY_UPLOAD_FAILED)
-                    return Result.failure()
+                    return fail(clientId, "The server refused this activity's track (${resp.code()}).")
                 }
                 else -> {
                     CaptureStats.bump(CaptureStats.Counter.ACTIVITY_UPLOAD_FAILED)
@@ -203,6 +231,8 @@ class ActivitySaveWorker @AssistedInject constructor(
 
         const val TAG_SAVE = "roamly_activity_save"
 
+        fun uniqueName(clientId: String) = "$TAG_SAVE:$clientId"
+
         /** Rows per upload request: ~100 KB of JSON, well under the server's cap. */
         private const val CHUNK_SIZE = 2000
         private const val SETTLE_CHECK_MS = 1_500L
@@ -215,20 +245,26 @@ class ActivitySaveWorker @AssistedInject constructor(
          * would make two rides finished back to back collide, and KEEP would silently
          * drop the second envelope.
          */
-        fun enqueue(context: Context, session: ActivitySession, endedAtMs: Long,
-                    title: String = "", notes: String = "") {
+        fun enqueue(context: Context, session: ActivitySession, endedAtMs: Long): Operation =
+            enqueue(context, session.id, session.kind, session.startedAtMs, endedAtMs, encodePauses(session.pauses))
+
+        /** Queue a save from a stored envelope: Retry on a failed card, or orphan recovery. */
+        fun enqueue(context: Context, clientId: String, kind: String, startedAtMs: Long, endedAtMs: Long,
+                    pauses: String?): Operation {
             val data = Data.Builder()
-                .putString(KEY_CLIENT_ID, session.id)
-                .putString(KEY_KIND, session.kind)
-                .putLong(KEY_STARTED_AT, session.startedAtMs)
+                .putString(KEY_CLIENT_ID, clientId)
+                .putString(KEY_KIND, kind)
+                .putLong(KEY_STARTED_AT, startedAtMs)
                 .putLong(KEY_ENDED_AT, endedAtMs)
-                .putString(KEY_TITLE, title)
-                .putString(KEY_NOTES, notes)
-                .putString(KEY_PAUSES, encodePauses(session.pauses))
+                .putString(KEY_TITLE, "")
+                .putString(KEY_NOTES, "")
+                .putString(KEY_PAUSES, pauses ?: "")
                 .build()
 
-            WorkManager.getInstance(context).enqueueUniqueWork(
-                "$TAG_SAVE:${session.id}", ExistingWorkPolicy.KEEP,
+            // KEEP leaves a save already queued or running alone; a finished one
+            // (the failed save a Retry follows) does not block a new one.
+            return WorkManager.getInstance(context).enqueueUniqueWork(
+                uniqueName(clientId), ExistingWorkPolicy.KEEP,
                 OneTimeWorkRequestBuilder<ActivitySaveWorker>()
                     .setInputData(data)
                     .setConstraints(

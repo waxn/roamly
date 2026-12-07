@@ -96,6 +96,9 @@ class UserPreferences @Inject constructor(
         // Tracking state
         private val KEY_TRACKING_ACTIVE        = booleanPreferencesKey("tracking_active")
         private val KEY_TRACKING_ENABLED       = booleanPreferencesKey("tracking_enabled")
+        // The notification's Pause: survives the service (and the process) being
+        // restarted, which used to resume capture the user had paused.
+        private val KEY_TRACKING_PAUSED        = booleanPreferencesKey("tracking_paused")
         private val KEY_TRACKING_INTERVAL_SECS = intPreferencesKey("tracking_interval_secs")
         private val KEY_MAX_ACCURACY_M         = intPreferencesKey("max_accuracy_m")
         private val KEY_MIN_DISTANCE_M         = intPreferencesKey("min_distance_m")
@@ -167,6 +170,29 @@ class UserPreferences @Inject constructor(
         private val KEY_HEALTH_LAST_SYNC_SUCCESS = booleanPreferencesKey("health_last_sync_success")
         private val KEY_HEALTH_LAST_SYNC_COUNT   = intPreferencesKey("health_last_sync_count")
         private val KEY_HEALTH_LAST_SYNC_ERROR   = stringPreferencesKey("health_last_sync_error")
+
+        /**
+         * Everything [clear] forgets at sign-out: whatever belongs to the account
+         * rather than to the phone. Declared last so every key above exists.
+         *
+         * Health state is account-scoped — the changes token in particular is
+         * bound to a (package, account) pairing that no longer applies, so
+         * carrying it across a sign-out would silently skip the new account's
+         * history. Deliberate contrast with KEY_DEVICE_COOKIE, kept on purpose.
+         * The activity session is too: left behind, the next account would find
+         * the previous one's ride still "recording" and save it as its own.
+         */
+        internal val SIGN_OUT_KEYS = listOf(
+            KEY_FEATURED_TRIP_ID, KEY_FEATURED_TRIP_NAME,
+            KEY_SERVER_URL, KEY_SESSION_ID, KEY_API_KEY, KEY_USERNAME,
+            KEY_QUEUE_SERVER, KEY_QUEUE_USER, KEY_QUEUE_KEY,
+            KEY_MAPBOX_TOKEN, KEY_ASK_ENABLED,
+            KEY_HEALTH_ENABLED, KEY_HEALTH_CHANGES_TOKEN, KEY_HEALTH_BACKFILL_CURSOR,
+            KEY_HEALTH_BACKFILL_DONE, KEY_HEALTH_BACKFILL_DAYS, KEY_HEALTH_LAST_SYNC_TIME,
+            KEY_HEALTH_LAST_SYNC_SUCCESS, KEY_HEALTH_LAST_SYNC_COUNT, KEY_HEALTH_LAST_SYNC_ERROR,
+            KEY_ACTIVITY_ID, KEY_ACTIVITY_STARTED_AT, KEY_ACTIVITY_KIND,
+            KEY_ACTIVITY_PAUSED_AT, KEY_ACTIVITY_PAUSES,
+        )
     }
 
     // ── Auth / connection ──────────────────────────────────────────────────
@@ -190,6 +216,8 @@ class UserPreferences @Inject constructor(
     val isTrackingActive:      Flow<Boolean> = context.dataStore.data.map { it[KEY_TRACKING_ACTIVE] ?: false }
     /** User intent — tracking should be on (survives reboots and OS kills). */
     val trackingEnabled:       Flow<Boolean> = context.dataStore.data.map { it[KEY_TRACKING_ENABLED] ?: false }
+    /** The user paused tracking from the notification; capture stays off until Resume. */
+    val trackingPaused:        Flow<Boolean> = context.dataStore.data.map { it[KEY_TRACKING_PAUSED] ?: false }
     val trackingIntervalSecs:  Flow<Int>     = context.dataStore.data.map { it[KEY_TRACKING_INTERVAL_SECS] ?: 30 }
     val maxAccuracyM:          Flow<Int>     = context.dataStore.data.map { it[KEY_MAX_ACCURACY_M] ?: 100 }
     /** Minimum metres of movement before a new point is recorded (0 = record every fix). */
@@ -372,6 +400,10 @@ class UserPreferences @Inject constructor(
         context.dataStore.edit { it[KEY_API_KEY] = key }
     }
 
+    suspend fun setTrackingPaused(paused: Boolean) {
+        context.dataStore.edit { it[KEY_TRACKING_PAUSED] = paused }
+    }
+
     suspend fun setTrackingActive(active: Boolean) {
         context.dataStore.edit { it[KEY_TRACKING_ACTIVE] = active }
     }
@@ -541,31 +573,6 @@ class UserPreferences @Inject constructor(
     }
 
     suspend fun clear() {
-        context.dataStore.edit { prefs ->
-            prefs.remove(KEY_FEATURED_TRIP_ID)
-            prefs.remove(KEY_FEATURED_TRIP_NAME)
-            prefs.remove(KEY_SERVER_URL)
-            prefs.remove(KEY_SESSION_ID)
-            prefs.remove(KEY_API_KEY)
-            prefs.remove(KEY_USERNAME)
-            prefs.remove(KEY_QUEUE_SERVER)
-            prefs.remove(KEY_QUEUE_USER)
-            prefs.remove(KEY_QUEUE_KEY)
-            prefs.remove(KEY_MAPBOX_TOKEN)
-            prefs.remove(KEY_ASK_ENABLED)
-            // Health state is account-scoped — the changes token in particular is
-            // bound to a (package, account) pairing that no longer applies, so
-            // carrying it across a sign-out would silently skip the new account's
-            // history. Deliberate contrast with KEY_DEVICE_COOKIE, kept on purpose.
-            prefs.remove(KEY_HEALTH_ENABLED)
-            prefs.remove(KEY_HEALTH_CHANGES_TOKEN)
-            prefs.remove(KEY_HEALTH_BACKFILL_CURSOR)
-            prefs.remove(KEY_HEALTH_BACKFILL_DONE)
-            prefs.remove(KEY_HEALTH_BACKFILL_DAYS)
-            prefs.remove(KEY_HEALTH_LAST_SYNC_TIME)
-            prefs.remove(KEY_HEALTH_LAST_SYNC_SUCCESS)
-            prefs.remove(KEY_HEALTH_LAST_SYNC_COUNT)
-            prefs.remove(KEY_HEALTH_LAST_SYNC_ERROR)
-        }
+        context.dataStore.edit { prefs -> SIGN_OUT_KEYS.forEach { prefs.remove(it) } }
     }
 }

@@ -55,6 +55,8 @@ data class SettingsUiState(
     val isRefreshing: Boolean = false,
     /** Points logged locally but not yet uploaded. */
     val cachedPointCount: Int = 0,
+    /** Everything sign-out would delete; read when the sign-out dialog opens. */
+    val unsent: com.roamly.data.Unsent? = null,
     // API key (mandatory for tracking) — prompt shown when starting without one
     val apiKeyRequired: Boolean = false,
     val apiKeyBusy: Boolean = false,
@@ -154,8 +156,12 @@ class SettingsViewModel @Inject constructor(
         // The Doze battery-optimization exemption is gated *before* this in the UI
         // (the block-until-granted screen), so by here it's either granted or the user
         // has explicitly chosen the degraded path.
-        viewModelScope.launch { prefs.setAutoStartTracking(true) }
-        LocationTrackingService.start(context)
+        viewModelScope.launch {
+            prefs.setAutoStartTracking(true)
+            // An explicit Start means capture now, whatever a past Pause left stored.
+            prefs.setTrackingPaused(false)
+            LocationTrackingService.start(context)
+        }
     }
 
     /** Create (or reuse) the account's single durable tracking key, then continue
@@ -182,6 +188,22 @@ class SettingsViewModel @Inject constructor(
      *  tracking is completely off and stays off across reboot. */
     fun stopTrackingCompletely() {
         viewModelScope.launch { TrackingCoordinator.stopCompletely(context, prefs) }
+    }
+
+    /** "Sign in again" from the You tab: only the session goes, so the login screen
+     *  opens and the same account keeps everything still waiting to upload. */
+    fun signInAgain() {
+        viewModelScope.launch { prefs.clearSession() }
+    }
+
+    fun checkUnsent() {
+        viewModelScope.launch { _state.update { it.copy(unsent = accountData.unsent()) } }
+    }
+
+    /** Sign-out's "Upload now": push points and trip posts, then count again. */
+    fun uploadBeforeSignOut() {
+        syncNow()
+        com.roamly.tripblog.TripPostWorker.schedule(context)
     }
 
     fun syncNow() {

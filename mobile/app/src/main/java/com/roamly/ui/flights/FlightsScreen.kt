@@ -56,6 +56,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.roamly.data.api.FlightDto
+import com.roamly.ui.kit.Units
 import com.roamly.ui.kit.RefreshBox
 import com.roamly.ui.kit.AtlasButton
 import com.roamly.ui.kit.ButtonKind
@@ -157,7 +158,7 @@ internal fun durationMin(f: FlightDto): Long? {
 }
 
 internal fun fmtDist(km: Double?, miles: Boolean): String =
-    if (km == null) "–" else if (miles) "%,d mi".format((km * 0.621371).toLong()) else "%,d km".format(km.toLong())
+    if (km == null) "–" else if (miles) "%,d mi".format((km * Units.KM_TO_MI).toLong()) else "%,d km".format(km.toLong())
 
 internal fun fmtDur(min: Long?): String =
     if (min == null) "–" else if (min >= 60) "${min / 60}h ${"%02d".format(min % 60)}m" else "${min}m"

@@ -16,6 +16,7 @@ import com.roamly.RoamlyApp
 import com.roamly.data.prefs.ActivitySession
 import com.roamly.data.prefs.TrackingEnabledMirror
 import com.roamly.data.prefs.UserPreferences
+import com.roamly.notify.AppNotices
 import com.roamly.receiver.RestarterReceiver
 import com.roamly.receiver.TrackingAlarmReceiver
 import dagger.hilt.android.AndroidEntryPoint
@@ -224,6 +225,8 @@ class LocationTrackingService : Service() {
     /** What capture actually obeys: the user's pause or the hand-off. */
     private val capturePaused get() = isPaused || handoffPaused
     private var initialized = false
+    /** Set by [abandonStart]: onDestroy must not ask the restarter to try again. */
+    private var foregroundRefused = false
     private var lastUploadScheduleAt = System.currentTimeMillis()
     private var syncOnMobileData = true
     /** True while the screen is on (interactive). */
@@ -386,7 +389,7 @@ class LocationTrackingService : Service() {
         // Defensive #1: enter the foreground immediately on EVERY start path, before
         // anything else, so we always satisfy Android 8+'s 5-second deadline for a
         // started foreground service and never get ANR-killed.
-        goForeground()
+        if (!goForeground() && intent?.action != ACTION_STOP) return abandonStart()
 
         when (intent?.action) {
             ACTION_STOP   -> {
@@ -397,6 +400,7 @@ class LocationTrackingService : Service() {
                 runBlocking {
                     prefs.setTrackingEnabled(false)
                     prefs.setAutoStartTracking(false)
+                    prefs.setTrackingPaused(false)
                 }
                 cancelNextFix()
                 TrackingAlarmReceiver.cancel(applicationContext)
@@ -407,6 +411,7 @@ class LocationTrackingService : Service() {
             ACTION_PAUSE  -> {
                 trackerLink.phoneTracking = false
                 isPaused = true; filter.reset(); driftAnchor.reset(); CellScanner.reset(); cancelNextFix()
+                scope.launch { prefs.setTrackingPaused(true) }
                 stillRef = null; stillParked = false
                 recorder.stop()
                 stopLocationUpdates(); streamArmed = false; pinWakeLock = false; releaseWakeLock()
@@ -416,6 +421,7 @@ class LocationTrackingService : Service() {
             ACTION_RESUME -> {
                 trackerLink.phoneTracking = true
                 isPaused = false
+                scope.launch { prefs.setTrackingPaused(false) }
                 currentConfig?.let { applyCapture(it) }
                 updateNotification()
                 return START_STICKY
@@ -468,6 +474,12 @@ class LocationTrackingService : Service() {
         // Defensive #2.
         goForeground()
 
+        // A repeat start is usually the 15-min heartbeat: the one wake-up that
+        // reaches us in Doze while a hand-off has the GPS resting. Let presence
+        // expire now; if the tracker is gone, phoneShouldPause drops and the
+        // collector in onCreate restarts capture.
+        if (initialized && handoffPaused) runCatching { trackerLink.reevaluate() }
+
         if (!initialized) {
             initTracking()
         } else if (!capturePaused) {
@@ -490,6 +502,7 @@ class LocationTrackingService : Service() {
     /** One-time setup of the live observers, watchdog and heartbeat. The config
      *  observer's first emission picks the mode and takes the first point. */
     private fun initTracking() {
+        AppNotices.clearBackgroundLocation(applicationContext)
         scope.launch {
             prefs.setTrackingEnabled(true)
             prefs.setTrackingActive(true)
@@ -498,6 +511,11 @@ class LocationTrackingService : Service() {
             (getSystemService(Context.POWER_SERVICE) as PowerManager).isInteractive
         }.getOrDefault(true)
         powerSave = readPowerSave()
+        // A pause the user set before this service (or process) was restarted still
+        // holds: it used to live only in memory, so a restart quietly resumed capture.
+        // One read at start-up, before the first config applies capture.
+        isPaused = runCatching { runBlocking { prefs.trackingPaused.first() } }.getOrDefault(false)
+        if (isPaused) trackerLink.phoneTracking = false
         startPointWriter()
         startStreamConsumer()
         startCellScanner()
@@ -531,11 +549,25 @@ class LocationTrackingService : Service() {
         wakeLock = null
     }
 
-    /** Promote to a foreground service. Idempotent; safe to call repeatedly. */
-    private fun goForeground() {
+    /** Promote to a foreground service. Idempotent; safe to call repeatedly. False if Android refused. */
+    private fun goForeground(): Boolean =
         runCatching {
             startForeground(NOTIFICATION_ID, buildNotification())
-        }.onFailure { Log.e(TAG, "startForeground failed", it) }
+        }.onFailure { Log.e(TAG, "startForeground failed", it) }.isSuccess
+
+    /**
+     * Android refused the foreground start — on 10+ typically a start from the
+     * background without "Allow all the time" location, or a background start the
+     * OS no longer exempts. Running on without the foreground state only ends in
+     * the OS killing us (and the restarter bringing us straight back to fail
+     * again), so stop cleanly and tell the user what would fix it. tracking_enabled
+     * stays set: opening the app, or the next allowed start, resumes tracking.
+     */
+    private fun abandonStart(): Int {
+        foregroundRefused = true
+        AppNotices.backgroundLocationNeeded(applicationContext)
+        stopSelf()
+        return START_NOT_STICKY
     }
 
     override fun onDestroy() {
@@ -582,7 +614,7 @@ class LocationTrackingService : Service() {
         // purpose — it's an extra independent restart path; the revived service re-anchors
         // the cadence cleanly via applyCapture().
         val shouldRun = runBlocking { prefs.trackingEnabled.first() }
-        if (shouldRun) {
+        if (shouldRun && !foregroundRefused) {
             Log.w(TAG, "Destroyed while still enabled — broadcasting restart")
             RestarterReceiver.broadcast(applicationContext)
         }
@@ -594,7 +626,7 @@ class LocationTrackingService : Service() {
      *  restart as insurance on OEMs that kill the process anyway. */
     override fun onTaskRemoved(rootIntent: Intent?) {
         val shouldRun = runCatching { runBlocking { prefs.trackingEnabled.first() } }.getOrDefault(false)
-        if (shouldRun) RestarterReceiver.broadcast(applicationContext)
+        if (shouldRun && !foregroundRefused) RestarterReceiver.broadcast(applicationContext)
         super.onTaskRemoved(rootIntent)
     }
 

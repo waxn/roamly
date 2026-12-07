@@ -86,6 +86,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -193,7 +194,9 @@ fun RecordScreen(
                             body = "Tap the Record button below, pick what you're doing and go. Your rides, runs and walks will gather here.",
                         )
                         else -> LazyVerticalGrid(
-                            columns = GridCells.Fixed(2),
+                            // Two columns on a phone (150dp fits two in 320dp of
+                            // content), more on a tablet or in landscape.
+                            columns = GridCells.Adaptive(minSize = 150.dp),
                             contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = dock + 16.dp),
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                             verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -299,10 +302,11 @@ private fun PendingCard(p: com.roamly.data.activity.PendingActivity, is24: Boole
             Text(whenLabel(p.startMs, null, is24), style = MaterialTheme.typography.labelMedium, color = c.textMuted, maxLines = 1)
             Spacer(Modifier.height(6.dp))
             Text(
-                String.format(Locale.US, "%.1f %s · %s", Units.dist(p.distanceM / 1000.0), Units.distUnit, formatDuration(p.movingMs)),
+                String.format("%.1f %s · %s", Units.dist(p.distanceM / 1000.0), Units.distUnit, formatDuration(p.movingMs)),
                 style = MaterialTheme.typography.labelLarge, color = c.text, maxLines = 1,
             )
-            Text("Saving…", style = MaterialTheme.typography.labelSmall, color = c.textMuted, maxLines = 1)
+            if (p.failed) Text("Not saved · tap to retry", style = MaterialTheme.typography.labelSmall, color = c.danger, maxLines = 1)
+            else Text("Saving…", style = MaterialTheme.typography.labelSmall, color = c.textMuted, maxLines = 1)
         }
     }
 }
@@ -330,7 +334,7 @@ private fun ActivityCard(act: ActivityDto, is24: Boolean, onClick: () -> Unit, o
             // Null until the server computes stats: say so, not a confident zero.
             Text(
                 if (act.computedAt == null) "Waiting for points"
-                else String.format(Locale.US, "%.1f %s · %s", Units.dist(act.distanceKm ?: 0.0), Units.distUnit, formatDuration((act.movingSeconds ?: 0) * 1000L)),
+                else String.format("%.1f %s · %s", Units.dist(act.distanceKm ?: 0.0), Units.distUnit, formatDuration((act.movingSeconds ?: 0) * 1000L)),
                 style = MaterialTheme.typography.labelLarge, color = c.text, maxLines = 1,
             )
         }
@@ -364,7 +368,10 @@ private fun Recording(
             Spacer(Modifier.weight(1f))
             if (!paused) GpsBadge(state)
         }
-        Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().navigationBarsPadding().padding(14.dp)) {
+        // Scrolls when it outgrows the screen (large fonts, a small phone in landscape)
+        // instead of pushing Stop off the bottom.
+        Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().navigationBarsPadding()
+            .verticalScroll(rememberScrollState()).padding(14.dp)) {
             state.error?.let { ErrorNote(it, Modifier.padding(bottom = 10.dp)) }
             Panel(Modifier.fillMaxWidth(), tone = PanelTone.Glass, padding = PaddingValues(20.dp)) {
                 Text(formatDuration(state.elapsedMs), style = MaterialTheme.typography.displayLarge,
@@ -492,10 +499,10 @@ private fun LiveTrackMap(segments: List<List<TrackPoint>>, modifier: Modifier = 
 internal fun formatDuration(ms: Long): String {
     val total = (ms / 1000L).coerceAtLeast(0)
     val h = total / 3600; val m = (total % 3600) / 60; val s = total % 60
-    return if (h > 0) String.format(Locale.US, "%d:%02d:%02d", h, m, s) else String.format(Locale.US, "%d:%02d", m, s)
+    return if (h > 0) String.format("%d:%02d:%02d", h, m, s) else String.format("%d:%02d", m, s)
 }
 
-private fun formatKm(metres: Double): String = String.format(Locale.US, "%.2f", Units.dist(metres / 1000.0))
+private fun formatKm(metres: Double): String = String.format("%.2f", Units.dist(metres / 1000.0))
 
 private fun formatSpeed(mps: Float): String =
-    ((Units.speed(mps * 3.6).toFloat()) * 10).roundToInt().let { String.format(Locale.US, "%.1f", it / 10f) }
+    ((Units.speed(mps * 3.6).toFloat()) * 10).roundToInt().let { String.format("%.1f", it / 10f) }

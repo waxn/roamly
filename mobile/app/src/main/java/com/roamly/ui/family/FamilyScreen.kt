@@ -35,6 +35,7 @@ import com.roamly.ui.kit.AtlasButton
 import com.roamly.ui.kit.AtlasField
 import com.roamly.ui.kit.AtlasSheet
 import com.roamly.ui.kit.EmptyState
+import com.roamly.ui.kit.ErrorNote
 import com.roamly.ui.kit.Feel
 import com.roamly.ui.kit.IconAction
 import com.roamly.ui.kit.ListRow
@@ -65,6 +66,10 @@ fun FamilyScreen(onBack: () -> Unit, viewModel: FamilyViewModel = hiltViewModel(
     ) {
         when {
             state.loading && state.circles.isEmpty() -> Box(Modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator(color = c.accent) }
+            // A failed load is not "no circle yet": offering Create there would make
+            // a second circle for someone who already has one.
+            state.error != null && state.circles.isEmpty() ->
+                ErrorNote(state.error!!, Modifier.padding(20.dp), onRetry = viewModel::refreshCircles)
             state.circles.isEmpty() -> EmptyState(
                 Icons.Rounded.Groups, "No Family Circle yet",
                 body = "Create a circle to see where your people are and get a nudge when someone arrives at or leaves a place.",
@@ -76,6 +81,7 @@ fun FamilyScreen(onBack: () -> Unit, viewModel: FamilyViewModel = hiltViewModel(
                 tint = c.textMuted,
             )
             else -> {
+                state.error?.let { ErrorNote(it, Modifier.padding(horizontal = 20.dp, vertical = 6.dp), onRetry = viewModel::refreshCircles) }
                 SegmentedSwitch(listOf("Map", "Places", "Circle"), tab, { tab = it }, Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp))
                 Box(Modifier.weight(1f).padding(top = 6.dp)) {
                     AnimatedContent(tab, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "familyTab") { t ->

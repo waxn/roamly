@@ -2,6 +2,7 @@ package com.roamly.data.repository
 
 import com.roamly.data.api.RoamlyApi
 import com.roamly.data.prefs.UserPreferences
+import com.roamly.di.DirectRequest
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
@@ -43,12 +44,15 @@ class AuthRepository @Inject constructor(
         return try {
             val base = serverUrl.trimEnd('/')
             rememberQueueOwner()  // before the stored account is overwritten
-            prefs.save(base, "", "", username)  // save URL so interceptors target the right host
+            // Nothing is stored until the server accepts the sign-in (finishLogin):
+            // the requests below are DirectRequests, so they need no stored URL, and
+            // a failed or abandoned attempt leaves the working account — its session
+            // and the API key uploads run on — exactly as it was.
 
             val noRedirect = okHttpClient.newBuilder().followRedirects(false).build()
 
             val csrfToken = withContext(Dispatchers.IO) {
-                val req = Request.Builder().url("$base/login/").get()
+                val req = Request.Builder().tag(DirectRequest::class.java, DirectRequest).url("$base/login/").get()
                     .header("X-Roamly-Client", "app").build()
                 extractCookie(noRedirect.newCall(req).execute(), "csrftoken")
             } ?: return LoginResult.Error("Could not get CSRF token from server")
@@ -62,7 +66,7 @@ class AuthRepository @Inject constructor(
                     append("csrftoken=").append(csrfToken)
                     if (!deviceCookie.isNullOrBlank()) append("; roamly_device=").append(deviceCookie)
                 }
-                val req = Request.Builder().url("$base/login/").post(body)
+                val req = Request.Builder().tag(DirectRequest::class.java, DirectRequest).url("$base/login/").post(body)
                     .header("X-Roamly-Client", "app")
                     .header("Cookie", cookie).build()
                 noRedirect.newCall(req).execute()
@@ -116,7 +120,7 @@ class AuthRepository @Inject constructor(
             val noRedirect = okHttpClient.newBuilder().followRedirects(false).build()
             // A fresh CSRF token (double-submit — any matching cookie+field value works).
             val csrfToken = withContext(Dispatchers.IO) {
-                val req = Request.Builder().url("$base/login/").get()
+                val req = Request.Builder().tag(DirectRequest::class.java, DirectRequest).url("$base/login/").get()
                     .header("X-Roamly-Client", "app").build()
                 extractCookie(noRedirect.newCall(req).execute(), "csrftoken")
             } ?: return LoginResult.Error("Could not get CSRF token")
@@ -130,7 +134,7 @@ class AuthRepository @Inject constructor(
                     if (!pending.isNullOrBlank()) append("; sessionid=").append(pending)
                     if (!deviceCookie.isNullOrBlank()) append("; roamly_device=").append(deviceCookie)
                 }
-                val req = Request.Builder().url("$base/verify/").post(body)
+                val req = Request.Builder().tag(DirectRequest::class.java, DirectRequest).url("$base/verify/").post(body)
                     .header("X-Roamly-Client", "app")
                     .header("Cookie", cookie).build()
                 noRedirect.newCall(req).execute()
@@ -160,7 +164,7 @@ class AuthRepository @Inject constructor(
         return try {
             val noRedirect = okHttpClient.newBuilder().followRedirects(false).build()
             val csrfToken = withContext(Dispatchers.IO) {
-                val req = Request.Builder().url("$base/login/").get()
+                val req = Request.Builder().tag(DirectRequest::class.java, DirectRequest).url("$base/login/").get()
                     .header("X-Roamly-Client", "app").build()
                 extractCookie(noRedirect.newCall(req).execute(), "csrftoken")
             } ?: return LoginResult.Error("Could not get CSRF token")
@@ -174,7 +178,7 @@ class AuthRepository @Inject constructor(
                     if (!pending.isNullOrBlank()) append("; sessionid=").append(pending)
                     if (!deviceCookie.isNullOrBlank()) append("; roamly_device=").append(deviceCookie)
                 }
-                val req = Request.Builder().url("$base/totp/").post(body)
+                val req = Request.Builder().tag(DirectRequest::class.java, DirectRequest).url("$base/totp/").post(body)
                     .header("X-Roamly-Client", "app")
                     .header("Cookie", cookie).build()
                 noRedirect.newCall(req).execute()
@@ -219,7 +223,7 @@ class AuthRepository @Inject constructor(
         return try {
             val noRedirect = okHttpClient.newBuilder().followRedirects(false).build()
             val csrfToken = withContext(Dispatchers.IO) {
-                val req = Request.Builder().url("$base/login/").get()
+                val req = Request.Builder().tag(DirectRequest::class.java, DirectRequest).url("$base/login/").get()
                     .header("X-Roamly-Client", "app").build()
                 extractCookie(noRedirect.newCall(req).execute(), "csrftoken")
             } ?: return LoginResult.Error("Could not get CSRF token")
@@ -230,7 +234,7 @@ class AuthRepository @Inject constructor(
                     append("csrftoken=").append(csrfToken)
                     if (!pending.isNullOrBlank()) append("; sessionid=").append(pending)
                 }
-                val req = Request.Builder().url("$base$path").post(body)
+                val req = Request.Builder().tag(DirectRequest::class.java, DirectRequest).url("$base$path").post(body)
                     .header("X-Roamly-Client", "app")
                     .header("Cookie", cookie).build()
                 noRedirect.newCall(req).execute()
@@ -274,10 +278,15 @@ class AuthRepository @Inject constructor(
         val key = fetchApiKey(base, sessionId)
         val owner = QueueOwner(serverIdentity(base), username, key)
         val previous = prefs.queueOwner()
-        if (previous != null && !isSameAccount(previous, owner)) accountData.discardQueued()
-        prefs.save(base, sessionId, key ?: "", username)
+        val same = previous != null && isSameAccount(previous, owner)
+        if (previous != null && !same) accountData.discardQueued()
+        // The key fetch can fail on a flaky connection; the same account's stored
+        // key is still good, so keep it rather than stop uploads until next sign-in.
+        val keep = if (key == null && same) prefs.apiKey.first()?.takeIf { it.isNotBlank() } else null
+        prefs.save(base, sessionId, key ?: keep ?: "", username)
         prefs.setQueueOwner(owner)
         prefs.setDeviceIdIfUnset(defaultDeviceId())
+        accountData.signedIn()
     }
 
     /**
@@ -286,7 +295,7 @@ class AuthRepository @Inject constructor(
      */
     private suspend fun fetchApiKey(base: String, sessionId: String): String? = runCatching {
         withContext(Dispatchers.IO) {
-            val req = Request.Builder().url("$base/api/keys/app/").post(FormBody.Builder().build())
+            val req = Request.Builder().tag(DirectRequest::class.java, DirectRequest).url("$base/api/keys/app/").post(FormBody.Builder().build())
                 .header("X-Roamly-Client", "app")
                 .header("Cookie", "sessionid=$sessionId").build()
             okHttpClient.newBuilder().followRedirects(false).build().newCall(req).execute().use { resp ->

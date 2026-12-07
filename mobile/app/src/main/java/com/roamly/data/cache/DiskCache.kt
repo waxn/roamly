@@ -48,6 +48,14 @@ class DiskCache @Inject constructor(
         }
     }
 
+    /** [get] on the IO dispatcher: screens call this, and a cached response can be large. */
+    suspend fun <T> read(key: String, type: Type): T? =
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { get<T>(key, type) }
+
+    /** [put] on the IO dispatcher. */
+    suspend fun write(key: String, value: Any) =
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { put(key, value) }
+
     /** Wipe every cached response. Called on sign-out. */
     fun clearAll() {
         try {

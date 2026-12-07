@@ -60,6 +60,8 @@ data class HealthUiState(
     val message: String? = null,
 
     val workoutsLoading: Boolean = false,
+    /** Health Connect refused the read; the list below is not "no workouts". */
+    val workoutsError: String? = null,
     val workouts: List<WorkoutRow> = emptyList(),
     val workoutWindowDays: Long = 90,
 )
@@ -221,14 +223,15 @@ class HealthViewModel @Inject constructor(
     fun loadWorkouts(windowDays: Long = _state.value.workoutWindowDays) {
         viewModelScope.launch {
             if (health.availability() != HealthConnectManager.Availability.AVAILABLE) return@launch
-            _state.update { it.copy(workoutsLoading = true, workoutWindowDays = windowDays) }
+            _state.update { it.copy(workoutsLoading = true, workoutsError = null, workoutWindowDays = windowDays) }
 
             val end = Instant.now()
             val start = end.minus(windowDays, ChronoUnit.DAYS)
             val sessions = try {
                 health.exerciseSessions(start, end)
             } catch (e: Exception) {
-                _state.update { it.copy(workoutsLoading = false, message = "Could not read workouts") }
+                _state.update { it.copy(workoutsLoading = false, workouts = emptyList(),
+                    workoutsError = "Couldn't read workouts from Health Connect (${e.message ?: e.javaClass.simpleName}).") }
                 return@launch
             }
 

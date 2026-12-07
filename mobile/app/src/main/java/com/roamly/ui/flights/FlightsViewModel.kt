@@ -145,14 +145,14 @@ class FlightsViewModel @Inject constructor(
     private suspend fun fetch() {
         _state.update { it.copy(loading = !it.loaded, error = null) }
         when (val t = repo.tracks()) {
-            is Result.Success -> { disk.put("flights_tracks", t.data); _state.update { s ->
+            is Result.Success -> { disk.write("flights_tracks", t.data); _state.update { s ->
                 s.copy(tracks = t.data.tracks.mapNotNull { (k, v) -> k.toIntOrNull()?.let { it to v } }.toMap(),
                        trackSources = t.data.sources.mapNotNull { (k, v) -> k.toIntOrNull()?.let { it to v } }.toMap())
             } }
             is Result.Error -> {}   // the map falls back to great-circle arcs
         }
         when (val r = repo.list()) {
-            is Result.Success -> { disk.put("flights_list", r.data); _state.update {
+            is Result.Success -> { disk.write("flights_list", r.data); _state.update {
                 it.copy(flights = r.data.flights, lookupEnabled = r.data.lookupEnabled,
                         loading = false, loaded = true)
             } }
@@ -207,7 +207,7 @@ class FlightsViewModel @Inject constructor(
                       else "Could not delete $failed of ${ids.size} point(s).", error = failed > 0)
             loadEditTrack()
             when (val t = repo.tracks()) {
-                is Result.Success -> { disk.put("flights_tracks", t.data); _state.update { s ->
+                is Result.Success -> { disk.write("flights_tracks", t.data); _state.update { s ->
                     s.copy(tracks = t.data.tracks.mapNotNull { (k, v) -> k.toIntOrNull()?.let { it to v } }.toMap(),
                            trackSources = t.data.sources.mapNotNull { (k, v) -> k.toIntOrNull()?.let { it to v } }.toMap())
                 } }

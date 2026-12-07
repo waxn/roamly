@@ -266,7 +266,7 @@ private fun Pad(content: @Composable () -> Unit) = Box(Modifier.padding(horizont
 @Composable
 private fun Hero(trip: TripResponse, onOpenMap: () -> Unit) {
     val c = Atlas.colors
-    val lines = remember(trip) {
+    val lines = remember(trip, c.violet) {
         buildList {
             if (!trip.locations.isNullOrEmpty()) add(trip.locations.map { it.lat to it.lng } to Color(MEMBER_TRACK_COLORS[0]))
             var idx = 1
@@ -274,7 +274,7 @@ private fun Hero(trip: TripResponse, onOpenMap: () -> Unit) {
                 if (pts.isNotEmpty()) { add(pts.map { it.lat to it.lng } to Color(MEMBER_TRACK_COLORS[idx % MEMBER_TRACK_COLORS.size])); idx++ }
             }
             val stops = trip.plannedStops.filter { it.latitude != null && it.longitude != null }.sortedBy { it.order }
-            if (stops.size >= 2) add(stops.map { it.latitude!! to it.longitude!! } to Color(0xFFA990FF))
+            if (stops.size >= 2) add(stops.map { it.latitude!! to it.longitude!! } to c.violet)
         }
     }
     val hasMap = lines.isNotEmpty()

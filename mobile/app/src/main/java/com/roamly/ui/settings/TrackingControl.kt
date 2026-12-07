@@ -100,8 +100,16 @@ fun TrackingHeroCard(viewModel: SettingsViewModel, state: SettingsUiState, modif
     var manualKey by remember { mutableStateOf(false) }
 
     fun toggle() { haptics.thud(); viewModel.toggleTracking() }
-    fun startGated() {
+    fun gate() {
         if (TrackingCoordinator.isIgnoringBatteryOptimizations(context)) toggle() else showGate = true
+    }
+    // Asked after location, never alongside it: two permission requests launched
+    // together race, and Android shows one and drops the other.
+    val notifLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { gate() }
+    fun startGated() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PermissionChecker.PERMISSION_GRANTED
+        ) notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS) else gate()
     }
     val bgLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { startGated() }
     val fineLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -110,7 +118,6 @@ fun TrackingHeroCard(viewModel: SettingsViewModel, state: SettingsUiState, modif
             ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_BACKGROUND_LOCATION) != PermissionChecker.PERMISSION_GRANTED
         ) showBgRationale = true else startGated()
     }
-    val notifLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
     val batteryLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
         viewModel.refreshBatteryOptimizationState()
         // Back from the system dialog: granted mid start-flow → carry on into tracking.
@@ -123,10 +130,8 @@ fun TrackingHeroCard(viewModel: SettingsViewModel, state: SettingsUiState, modif
             if (runCatching { batteryLauncher.launch(intent) }.isSuccess) return
         }
     }
+    // Location → background location → notifications → battery exemption, one at a time.
     fun start() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PermissionChecker.PERMISSION_GRANTED
-        ) notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
         when {
             ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) != PermissionChecker.PERMISSION_GRANTED ->
                 fineLauncher.launch(Manifest.permission.ACCESS_FINE_LOCATION)

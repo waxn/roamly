@@ -14,7 +14,8 @@ import java.util.Locale
 object Units {
     private const val PREFS = "roamly_units"
     private const val KEY = "distance_unit"
-    private const val KM_TO_MI = 0.621371
+    const val KM_TO_MI = 0.621371
+    const val M_TO_FT = 3.28084
 
     private val _miles = MutableStateFlow(localeUsesMiles())
     val miles: StateFlow<Boolean> = _miles
@@ -47,4 +48,9 @@ object Units {
     fun dist(km: Double): Double = if (isMiles) km * KM_TO_MI else km
     /** Km/h in, the display unit out. */
     fun speed(kmh: Double): Double = dist(kmh)
+
+    /** Height (climb, descent, altitude): feet alongside miles, metres alongside km. */
+    val elevUnit: String get() = if (isMiles) "ft" else "m"
+    /** Metres in, the display unit out. */
+    fun elev(m: Double): Double = if (isMiles) m * M_TO_FT else m
 }

@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -72,7 +73,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import org.osmdroid.util.GeoPoint
-import java.util.Locale
 import javax.inject.Inject
 
 /** One vertex of the current track, with its time, for the edit preview. */
@@ -115,6 +115,9 @@ class ActivityEditViewModel @Inject constructor(private val api: RoamlyApi) : Vi
         viewModelScope.launch {
             val act = runCatching { api.getActivity(id).body()?.activity }.getOrNull()
             if (act == null) {
+                // Forget the id, so Retry (or reopening the screen) loads again
+                // instead of being swallowed by the guard above.
+                loadedId = -1
                 _state.update { it.copy(loading = false, error = "Couldn't load this activity.") }
                 return@launch
             }
@@ -123,6 +126,11 @@ class ActivityEditViewModel @Inject constructor(private val api: RoamlyApi) : Vi
             val tr = runCatching { api.getActivityTrack(id).body() }.getOrNull()
             if (tr != null) _track.value = timed(tr)
         }
+    }
+
+    fun retryLoad(id: Int) {
+        _state.update { it.copy(loading = true, error = null) }
+        load(id)
     }
 
     private fun adopt(act: ActivityDto) {
@@ -249,7 +257,7 @@ fun ActivityEditScreen(id: Int, onBack: () -> Unit, viewModel: ActivityEditViewM
                 .padding(horizontal = 20.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            state.error?.let { ErrorNote(it) }
+            state.error?.let { ErrorNote(it, onRetry = if (state.activity == null) ({ viewModel.retryLoad(id) }) else null) }
             if (state.loading) {
                 Skeleton(Modifier.fillMaxWidth().height(220.dp), SquircleShape(SquircleRadius.panel))
                 return@Column
@@ -266,11 +274,13 @@ fun ActivityEditScreen(id: Int, onBack: () -> Unit, viewModel: ActivityEditViewM
 
             AtlasField(state.title, viewModel::setTitle, Modifier.fillMaxWidth(), label = "Name",
                 placeholder = KINDS.firstOrNull { it.slug == state.kind }?.label ?: "Activity")
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                KINDS.take(3).forEach { k -> AtlasChip(k.label, state.kind == k.slug, { viewModel.setKind(k.slug) }, icon = k.icon) }
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                KINDS.drop(3).forEach { k -> AtlasChip(k.label, state.kind == k.slug, { viewModel.setKind(k.slug) }, icon = k.icon) }
+            // Wraps rather than two fixed rows of three, which ran off the edge at large font sizes.
+            androidx.compose.foundation.layout.FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                KINDS.forEach { k -> AtlasChip(k.label, state.kind == k.slug, { viewModel.setKind(k.slug) }, icon = k.icon) }
             }
             AtlasField(state.notes, viewModel::setNotes, Modifier.fillMaxWidth(), label = "Notes",
                 singleLine = false, minLines = 2)
@@ -331,7 +341,7 @@ fun ActivityEditScreen(id: Int, onBack: () -> Unit, viewModel: ActivityEditViewM
                             Column(Modifier.weight(1f)) {
                                 val what = listOfNotNull(
                                     v.title.ifBlank { KINDS.firstOrNull { it.slug == v.kind }?.label ?: "Activity" },
-                                    v.distanceKm?.let { String.format(Locale.US, "%.2f %s", Units.dist(it), Units.distUnit) },
+                                    v.distanceKm?.let { String.format("%.2f %s", Units.dist(it), Units.distUnit) },
                                     v.elapsedSeconds?.takeIf { it > 0 }?.let { formatDuration(it * 1000L) },
                                 ).joinToString(" · ")
                                 Text(what, style = MaterialTheme.typography.labelLarge, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -365,8 +375,10 @@ fun ActivityEditScreen(id: Int, onBack: () -> Unit, viewModel: ActivityEditViewM
 private fun TimeNudgeRow(label: String, ms: Long, is24: Boolean, onNudge: (Long) -> Unit) {
     val c = Atlas.colors
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(label, style = MaterialTheme.typography.labelMedium, color = c.textMuted, modifier = Modifier.width(40.dp))
-        Text(clockTimeSeconds(ms, is24), style = MaterialTheme.typography.labelLarge, color = c.text, modifier = Modifier.weight(1f))
+        Text(label, style = MaterialTheme.typography.labelMedium, color = c.textMuted, maxLines = 1,
+            modifier = Modifier.widthIn(min = 40.dp))
+        Text(clockTimeSeconds(ms, is24), style = MaterialTheme.typography.labelLarge, color = c.text, maxLines = 1,
+            softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
         AtlasButton("−1m", { onNudge(-60_000L) }, kind = ButtonKind.Secondary, compact = true)
         AtlasButton("+1m", { onNudge(60_000L) }, kind = ButtonKind.Secondary, compact = true)
     }

@@ -80,18 +80,18 @@ class HealthDataViewModel @Inject constructor(
     private fun tzOffset() = -TimeZone.getDefault().getOffset(System.currentTimeMillis()) / 60000
 
     fun load(rangeDays: Int) {
-        if (cache[rangeDays] == null) {
-            disk.get<HealthDailyResponse>("health_daily_$rangeDays", HealthDailyResponse::class.java)?.let { cache[rangeDays] = it }
-        }
-        cache[rangeDays]?.let { c -> _state.update { it.copy(daily = c, loading = false, failed = false, day = null) } }
         viewModelScope.launch {
+            if (cache[rangeDays] == null) {
+                disk.read<HealthDailyResponse>("health_daily_$rangeDays", HealthDailyResponse::class.java)?.let { cache[rangeDays] = it }
+            }
+            cache[rangeDays]?.let { c -> _state.update { it.copy(daily = c, loading = false, failed = false, day = null) } }
             _state.update { it.copy(loading = it.daily == null || cache[rangeDays] == null) }
             val end = LocalDate.now()
             val start = end.minusDays((rangeDays - 1).toLong())
             val body = runCatching {
                 api.getHealthDaily(start.toString(), end.toString(), tzOffset()).body()
             }.getOrNull()
-            if (body != null) { cache[rangeDays] = body; disk.put("health_daily_$rangeDays", body) }
+            if (body != null) { cache[rangeDays] = body; disk.write("health_daily_$rangeDays", body) }
             _state.update { it.copy(daily = body ?: it.daily, loading = false, failed = body == null && it.daily == null, day = null) }
         }
     }
@@ -99,10 +99,10 @@ class HealthDataViewModel @Inject constructor(
     fun openDay(date: String) {
         viewModelScope.launch {
             val key = "health_day_$date"
-            val cached = disk.get<HealthDayResponse>(key, HealthDayResponse::class.java)
+            val cached = disk.read<HealthDayResponse>(key, HealthDayResponse::class.java)
             _state.update { it.copy(day = cached ?: it.day, dayLoading = cached == null) }
             val body = runCatching { api.getHealthDay(date, tzOffset()).body() }.getOrNull()
-            if (body != null) disk.put(key, body)
+            if (body != null) disk.write(key, body)
             _state.update { it.copy(day = body ?: cached, dayLoading = false) }
         }
     }
@@ -120,7 +120,7 @@ private fun HealthBucket.valueOf(m: Metric): Double = when (m) {
 
 private fun fmt(m: Metric, v: Double): String = when (m) {
     Metric.Steps -> "%,d".format(v.toLong())
-    Metric.Distance -> String.format(Locale.US, "%.1f", v)
+    Metric.Distance -> String.format("%.1f", v)
     Metric.Calories -> "%,d".format(v.toLong())
 }
 
@@ -159,7 +159,7 @@ fun HealthDataSection(viewModel: HealthDataViewModel = hiltViewModel()) {
                 Panel(Modifier.fillMaxWidth(), padding = PaddingValues(18.dp)) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         StatBlock("%,d".format(t.steps.toLong()), "steps", small = true)
-                        StatBlock(String.format(Locale.US, "%.1f", Units.dist(t.distanceM / 1000.0)), Units.distUnit, small = true)
+                        StatBlock(String.format("%.1f", Units.dist(t.distanceM / 1000.0)), Units.distUnit, small = true)
                         StatBlock("%,d".format(t.caloriesActive.toLong()), "active kcal", small = true)
                     }
                     Spacer(Modifier.height(4.dp))
@@ -258,7 +258,7 @@ private fun DayDetail(day: HealthDayResponse, metric: Metric) {
     Panel(Modifier.fillMaxWidth(), padding = PaddingValues(18.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             StatBlock("%,d".format((day.totals["steps"] ?: 0.0).toLong()), "steps", small = true)
-            StatBlock(String.format(Locale.US, "%.1f", Units.dist((day.totals["distance"] ?: 0.0) / 1000.0)), Units.distUnit, small = true)
+            StatBlock(String.format("%.1f", Units.dist((day.totals["distance"] ?: 0.0) / 1000.0)), Units.distUnit, small = true)
             StatBlock("%,d".format((day.totals["calories_active"] ?: 0.0).toLong()), "active kcal", small = true)
         }
         if (hourly.size == 24 && hourly.any { it > 0 }) {
@@ -283,7 +283,7 @@ private fun DayDetail(day: HealthDayResponse, metric: Metric) {
             Text(
                 listOfNotNull(
                     w.durationS?.let { "${it / 60} min" },
-                    w.distanceM?.takeIf { it > 0 }?.let { String.format(Locale.US, "%.1f %s", Units.dist(it / 1000.0), Units.distUnit) },
+                    w.distanceM?.takeIf { it > 0 }?.let { String.format("%.1f %s", Units.dist(it / 1000.0), Units.distUnit) },
                     w.caloriesKcal?.takeIf { it > 0 }?.let { "${it.toInt()} kcal" },
                     w.avgHeartRate?.takeIf { it > 0 }?.let { "${it.toInt()} bpm" },
                 ).joinToString(" · "),
