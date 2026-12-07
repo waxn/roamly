@@ -20,7 +20,7 @@ What 1.0 changes for an install:
   mounts an old migrations folder there now stops at `migrate` with check
   `tracker.E001` instead of starting on a half-migrated database.
 - **Uploaded files are access-checked**, and phones need **app 1.47**: 1.46
-  and older shows no private photos. See [step 6](#6-apps-integrations-and-users).
+  and older shows no private photos. See [Apps, integrations and users](#apps-integrations-and-users).
 - `?api_key=` in a URL works only on `/api/push/`; adventure PINs are stored
   hashed (migration 0127, one way); backups are format 29 (28 still restores).
 - With a backup server, both nodes must move to 1.0 together (step 5).
@@ -185,7 +185,7 @@ over.
 1. **On the backup server**, in Admin Panel → Backup server, untick **Take over
    automatically when the main server is unreachable** and save. Do the same on
    the main server if you use automatic failback.
-2. **Upgrade the main server** (step 3 or 4), and check it (step 7). Sync
+2. **Upgrade the main server** (step 3 or 4), and check it (step 6). Sync
    pauses now, with an error that the two nodes run different Roamly versions.
    That is expected; phones keep uploading to the main server.
 3. **Upgrade the backup server promptly**, with its override file:
@@ -205,7 +205,23 @@ over.
 
 More on how the nodes work: [docs/claude/ha.md](claude/ha.md).
 
-## 6. Apps, integrations and users
+## 6. Verify
+
+- `docker compose ps` shows `web` as **healthy** after a minute or two (the
+  image carries its own health check).
+- `curl -s http://127.0.0.1:8001/healthz/` (use your `ROAMLY_PORT`) answers
+  `{"status": "ok", ...}` with both checks `ok`.
+- The page footer shows the new version.
+- You can sign in, and the map shows your history.
+- A test point arrives: send one from the phone app, or
+
+  ```bash
+  curl -X POST http://127.0.0.1:8001/api/push/ \
+    -H "Authorization: Bearer YOUR_API_KEY" -H "Content-Type: application/json" \
+    -d '{"device_id": "upgrade-check", "latitude": 51.5, "longitude": -0.12}'
+  ```
+
+### Apps, integrations and users
 
 What changes for the people and tools using the instance. None of it needs a
 command; check each that applies.
@@ -234,23 +250,7 @@ command; check each that applies.
    without a timestamp), which used to be stored at the moment of import. The
    result counts them under errors.
 
-## 7. Verify
-
-- `docker compose ps` shows `web` as **healthy** after a minute or two (the
-  image carries its own health check).
-- `curl -s http://127.0.0.1:8001/healthz/` (use your `ROAMLY_PORT`) answers
-  `{"status": "ok", ...}` with both checks `ok`.
-- The page footer shows the new version.
-- You can sign in, and the map shows your history.
-- A test point arrives: send one from the phone app, or
-
-  ```bash
-  curl -X POST http://127.0.0.1:8001/api/push/ \
-    -H "Authorization: Bearer YOUR_API_KEY" -H "Content-Type: application/json" \
-    -d '{"device_id": "upgrade-check", "latitude": 51.5, "longitude": -0.12}'
-  ```
-
-## 8. Roll back
+## 7. Roll back
 
 Migrations are forward-only: an older image cannot run on a database a newer one
 has migrated. Rolling back means the old image **and** the dump from step 1.
