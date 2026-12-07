@@ -744,7 +744,12 @@ def _backup_scheduler_loop():
             # below), silently stopping scheduled backups while manual "backup now"
             # (request-driven) still works. Force a fresh connection each sweep.
             close_old_connections()
-            sweep_old_backup_files()
+            # Housekeeping only: a temp dir that cannot be listed (a full or
+            # read-only volume) must not skip every scheduled backup below.
+            try:
+                sweep_old_backup_files()
+            except OSError as e:
+                logger.warning(f"Backup temp sweep failed: {e}")
 
             now = timezone.now()
             configs = BackupConfig.objects.filter(

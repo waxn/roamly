@@ -184,3 +184,29 @@ def test_a_failed_run_counts_and_a_success_resets(user, monkeypatch):
     backup_tasks._run_backup(user.id)
     config.refresh_from_db()
     assert config.last_backup_status == 'failed' and config.consecutive_failures == 2
+
+
+def test_an_unlistable_temp_dir_does_not_skip_scheduled_backups(user, monkeypatch):
+    """The temp-file sweep runs first in each scheduler pass; an OSError there
+    used to abandon the pass, so no scheduled backup ever ran."""
+    from tracker import scheduler_utils
+
+    class Stop(Exception):
+        pass
+
+    def sweep():
+        raise OSError('read-only file system')
+
+    def stop(_seconds):
+        raise Stop
+
+    ran = []
+    _config(user)
+    monkeypatch.setattr(scheduler_utils, 'wait_for_app_registry', lambda: None)
+    monkeypatch.setattr(backup_tasks, 'close_old_connections', lambda: None)   # the test's transaction
+    monkeypatch.setattr(backup_tasks, 'sweep_old_backup_files', sweep)
+    monkeypatch.setattr(backup_tasks, 'idle_sleep', stop)
+    monkeypatch.setattr(backup_tasks, 'run_backup_now', ran.append)
+    with pytest.raises(Stop):
+        backup_tasks._backup_scheduler_loop()
+    assert ran == [user.id]
