@@ -284,3 +284,79 @@ def test_restore_never_acts_for_another_account(client, user, django_user_model)
 
     assert not HealthSample.objects.exists()
     assert not victim.adventure_memberships.exists() and not victim.family_memberships.exists()
+
+
+def test_round_trip_keeps_every_user_content_section(client, user, django_user_model, settings):
+    """Export, wipe the account, restore into a fresh one: each section comes back."""
+    from datetime import date
+
+    from django.contrib.auth.models import User
+    from tracker.models import (
+        Activity, ActivityVersion, AdventureDayNote, CustomPlace, FamilyCircle,
+        FamilyMembership, FamilyPlace, FamilyPlaceAlert, Flight, HealthSample, HealthWorkout,
+        PlannedStop,
+    )
+    from tracker.views import _write_backup_json
+
+    device = Device.objects.create(user=user, device_id='p1', name='Phone')
+    Location.objects.create(device=device, latitude=50.0, longitude=1.0, timestamp=WHEN)
+    act = Activity.objects.create(user=user, device=device, client_id='c1', kind='ride',
+                                  title='Ride', start_time=WHEN, end_time=WHEN + timedelta(hours=1))
+    ActivityVersion.objects.create(activity=act, number=1, reason='edit',
+                                   snapshot={'title': 'Before'})
+    pass_name = 'boarding_passes/0123456789ab.jpg'   # restore only takes generated names
+    Flight.objects.create(user=user, date=date(2024, 5, 2), flight_number='LH123',
+                          dep_iata='MUC', arr_iata='LHR', seat='12A', booking_ref='ABC123',
+                          boarding_pass_image=pass_name)
+    circle = FamilyCircle.objects.create(name='Fam', creator=user)
+    FamilyMembership.objects.create(circle=circle, user=user)
+    fplace = FamilyPlace.objects.create(circle=circle, creator=user, name='School',
+                                        latitude=50.1, longitude=1.1)
+    FamilyPlaceAlert.objects.create(place=fplace, user=user, on_enter=True)
+    HealthSample.objects.create(user=user, kind='steps', value=4321, start_time=WHEN,
+                                end_time=WHEN + timedelta(hours=1), external_id='hs1')
+    HealthWorkout.objects.create(user=user, external_id='hw1', start_time=WHEN,
+                                 end_time=WHEN + timedelta(hours=1), title='Swim')
+    CustomPlace.objects.create(user=user, name='Office', latitude=50.2, longitude=1.2,
+                               radius_m=80, notes='desk')
+    adv = Adventure.objects.create(device=device, name='Alps', creator=user,
+                                   start_time=WHEN, end_time=WHEN + timedelta(days=3))
+    AdventureDayNote.objects.create(adventure=adv, author=user, date=date(2024, 5, 2),
+                                    title='Day 2', body='Rain')
+    PlannedStop.objects.create(adventure=adv, name='Hut', nights=2, latitude=46.5, longitude=11.3)
+
+    buf = io.BytesIO()
+    _write_backup_json(user, buf)
+    doc = json.loads(buf.getvalue())
+    User.objects.filter(pk=user.pk).delete()
+    assert not Activity.objects.exists() and not Flight.objects.exists()
+
+    fresh = django_user_model.objects.create_user('fresh2', password='pw-123456')
+    r = _restore(client, fresh, doc, media={pass_name: b'jpg'})
+    assert r.status_code == 200 and r.json()['errors'] == 0, r.content
+
+    assert Location.objects.filter(device__user=fresh).count() == 1
+    act = Activity.objects.get(user=fresh)
+    assert (act.kind, act.title) == ('ride', 'Ride')
+    ver = act.versions.get()
+    assert (ver.number, ver.reason, ver.snapshot['title']) == (1, 'edit', 'Before')
+    flight = Flight.objects.get(user=fresh)
+    assert (flight.flight_number, flight.dep_iata, flight.seat, flight.booking_ref) == \
+        ('LH123', 'MUC', '12A', 'ABC123')
+    assert flight.boarding_pass_image.name == pass_name
+    assert os.path.exists(os.path.join(settings.MEDIA_ROOT, pass_name))
+    circle = FamilyCircle.objects.get(creator=fresh)
+    assert circle.name == 'Fam'
+    assert FamilyMembership.objects.filter(circle=circle, user=fresh).exists()
+    place = FamilyPlace.objects.get(circle=circle)
+    assert place.name == 'School'
+    assert FamilyPlaceAlert.objects.filter(place=place, user=fresh, on_enter=True).exists()
+    assert HealthSample.objects.get(user=fresh).value == 4321
+    assert HealthWorkout.objects.get(user=fresh).title == 'Swim'
+    cp = CustomPlace.objects.get(user=fresh)
+    assert (cp.name, cp.radius_m, cp.notes) == ('Office', 80, 'desk')
+    adv = Adventure.objects.get(device__user=fresh)
+    note = adv.day_notes.get()
+    assert (note.date, note.title, note.body, note.author_id) == (date(2024, 5, 2), 'Day 2', 'Rain', fresh.id)
+    stop = adv.planned_stops.get()
+    assert (stop.name, stop.nights) == ('Hut', 2)
