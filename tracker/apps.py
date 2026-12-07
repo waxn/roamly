@@ -1,7 +1,10 @@
+import logging
 import os
 import sys
 
 from django.apps import AppConfig
+
+logger = logging.getLogger(__name__)
 
 
 def _is_server_process(argv, modules):
@@ -33,95 +36,55 @@ class TrackerConfig(AppConfig):
                 from .ha.scheduler import start_ha_scheduler
                 start_ha_scheduler()
             except Exception:
-                pass
+                logger.exception('Could not start the HA scheduler')
             # One switch for every scheduler below: ROAMLY_SCHEDULERS=off, or an
             # HA standby (their advisory locks live on each node's own DB, so
             # they could not stop a second node repeating the nightly jobs).
             from .ha.config import schedulers_enabled
             if not schedulers_enabled():
                 return
-            try:
-                from .backup_tasks import start_backup_scheduler
-                start_backup_scheduler()
-            except Exception:
-                pass
-            try:
-                from .stats_tasks import start_stats_scheduler
-                start_stats_scheduler()
-            except Exception:
-                pass
+            # Every worker: it only warms this process's release cache, which
+            # is per worker when there is no Redis (LocMemCache).
             try:
                 from .mobile_release_tasks import start_mobile_release_scheduler
                 start_mobile_release_scheduler()
             except Exception:
-                pass
-            try:
-                from .summary_email_tasks import start_summary_email_scheduler
-                start_summary_email_scheduler()
-            except Exception:
-                pass
-            try:
-                from .alert_tasks import start_alert_scheduler
-                start_alert_scheduler()
-            except Exception:
-                pass
-            try:
-                from .log_cleanup_tasks import start_log_cleanup_scheduler
-                start_log_cleanup_scheduler()
-            except Exception:
-                pass
-            try:
-                from .auto_download_tasks import start_auto_download_scheduler
-                start_auto_download_scheduler()
-            except Exception:
-                pass
-            try:
-                from .zepp_tasks import start_zepp_scheduler
-                start_zepp_scheduler()
-            except Exception:
-                pass
-            try:
-                from .family_tasks import start_family_scheduler
-                start_family_scheduler()
-            except Exception:
-                pass
-            try:
-                from .overlap_tasks import start_overlap_scheduler
-                start_overlap_scheduler()
-            except Exception:
-                pass
-            try:
-                from .gapfill_tasks import start_gapfill_scheduler
-                start_gapfill_scheduler()
-            except Exception:
-                pass
-            try:
-                from .achievement_tasks import start_achievement_scheduler
-                start_achievement_scheduler()
-            except Exception:
-                pass
-            try:
-                from .opensky import start_opensky_scheduler
-                start_opensky_scheduler()
-            except Exception:
-                pass
-            try:
-                from .video_tasks import start_trip_video_scheduler
-                start_trip_video_scheduler()
-            except Exception:
-                pass
-            try:
-                from .trip_digest_tasks import start_trip_digest_scheduler
-                start_trip_digest_scheduler()
-            except Exception:
-                pass
-            try:
-                from .year_ago_tasks import start_year_ago_scheduler
-                start_year_ago_scheduler()
-            except Exception:
-                pass
-            try:
-                from .journal_title_tasks import start_journal_title_scheduler
-                start_journal_title_scheduler()
-            except Exception:
-                pass
+                logger.exception('Could not start the mobile release refresher')
+            # The rest in one worker only: see scheduler_leader.
+            from .scheduler_leader import run_schedulers_once
+            run_schedulers_once(start_schedulers)
+
+
+# (module, starter) for every scheduler that runs in the leader process.
+SCHEDULERS = [
+    ('backup_tasks', 'start_backup_scheduler'),
+    ('stats_tasks', 'start_stats_scheduler'),
+    ('summary_email_tasks', 'start_summary_email_scheduler'),
+    ('alert_tasks', 'start_alert_scheduler'),
+    ('log_cleanup_tasks', 'start_log_cleanup_scheduler'),
+    ('auto_download_tasks', 'start_auto_download_scheduler'),
+    ('zepp_tasks', 'start_zepp_scheduler'),
+    ('family_tasks', 'start_family_scheduler'),
+    ('overlap_tasks', 'start_overlap_scheduler'),
+    ('gapfill_tasks', 'start_gapfill_scheduler'),
+    ('achievement_tasks', 'start_achievement_scheduler'),
+    ('opensky', 'start_opensky_scheduler'),
+    ('video_tasks', 'start_trip_video_scheduler'),
+    ('trip_digest_tasks', 'start_trip_digest_scheduler'),
+    ('year_ago_tasks', 'start_year_ago_scheduler'),
+    ('journal_title_tasks', 'start_journal_title_scheduler'),
+]
+
+
+def start_schedulers():
+    """Start every scheduler; one that fails to start is logged, not fatal.
+
+    These used to sit in ``except Exception: pass``, so a scheduler that failed
+    to import or start was simply never running, with nothing in any log.
+    """
+    import importlib
+    for module, starter in SCHEDULERS:
+        try:
+            getattr(importlib.import_module(f'tracker.{module}'), starter)()
+        except Exception:
+            logger.exception('Could not start %s.%s', module, starter)
