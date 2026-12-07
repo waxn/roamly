@@ -783,7 +783,7 @@
         {% if user.is_authenticated %}
             <a href="{% url 'tracker:map' %}" class="btn btn-primary">open app →</a>
         {% else %}
-            <a href="{% url 'tracker:login' %}" class="btn btn-ghost">login</a>
+            <a href="{% url 'tracker:login' %}" class="btn btn-ghost">Log in</a>
             <a href="{% url 'tracker:signup' %}" class="btn btn-primary">get started →</a>
         {% endif %}
     </div>
