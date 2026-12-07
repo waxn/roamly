@@ -280,7 +280,7 @@ a.h-w-link:hover .h-w-title { text-decoration: underline; }
             <div class="card h-day-card" id="h-day-card" style="grid-column: 1 / -1;">
                 <div class="card-header" style="display:flex;align-items:baseline;justify-content:space-between;gap:1rem;">
                     <span id="h-day-title">&nbsp;</span>
-                    <button class="h-day-close" id="h-day-close">close</button>
+                    <button class="h-day-close" id="h-day-close">Close</button>
                 </div>
                 <div id="h-day-loading" class="h-empty-state">Loading&hellip;</div>
                 <div id="h-day-content" style="display:none;">
@@ -505,7 +505,7 @@ function renderSources(status) {
     el.innerHTML = `
         <div class="h-source">
             <input type="radio" name="h-source" value="" id="h-src-auto" ${preferred ? '' : 'checked'}>
-            <label class="h-source-name" for="h-src-auto">automatic (most complete each day)</label>
+            <label class="h-source-name" for="h-src-auto">Automatic (most complete each day)</label>
         </div>
     ` + rows.map(([name, count], i) => `
         <div class="h-source">

@@ -1563,7 +1563,7 @@ curl -X POST {{ request.scheme }}://{{ request.get_host }}/api/push/ \
         <a href="{% url 'tracker:terms' %}">terms</a>
         <a href="{% url 'tracker:privacy' %}">privacy</a>
         {% if CONTACT_EMAIL %}
-        {% if EMAIL_ENABLED %}<button type="button" class="settings-footer-btn" onclick="openContactForm()">contact</button>
+        {% if EMAIL_ENABLED %}<button type="button" class="settings-footer-btn" onclick="openContactForm()">Contact</button>
         {% else %}<a href="mailto:{{ CONTACT_EMAIL }}">contact</a>{% endif %}
         {% endif %}
     </div>

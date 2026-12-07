@@ -1045,7 +1045,7 @@
                         <input type="date" id="start-date" title="Start day — leave the end blank to show the selected time range from this day">
                         <input type="date" id="end-date" title="End day (optional) — set both for an exact range">
                         <div class="date-hint" id="date-hint" hidden></div>
-                        <button class="date-reset-btn" id="date-reset" type="button" hidden>reset to default view</button>
+                        <button class="date-reset-btn" id="date-reset" type="button" hidden>Reset to default view</button>
                     </div>
                 </div>
 
@@ -1231,13 +1231,13 @@
             <div class="day-notes-panel" id="day-notes-panel" role="region" aria-label="Day notes" hidden>
                 <div class="dn-compose">
                     <div class="dn-compose-head">
-                        <label class="dn-day" for="day-notes-input" id="day-notes-day">today</label>
-                        <button class="dn-link" id="day-notes-today" type="button" hidden>back to today</button>
+                        <label class="dn-day" for="day-notes-input" id="day-notes-day">Today</label>
+                        <button class="dn-link" id="day-notes-today" type="button" hidden>Back to today</button>
                     </div>
                     <textarea id="day-notes-input" rows="2" maxlength="2000" placeholder="coffee with sam, long walk by the river…" autocomplete="off"></textarea>
                     <div class="dn-compose-foot">
                         <span class="dn-status" id="day-notes-status" aria-live="polite"></span>
-                        <button class="dn-save" id="day-notes-save" type="button" disabled>save</button>
+                        <button class="dn-save" id="day-notes-save" type="button" disabled>Save</button>
                     </div>
                 </div>
                 <div class="dn-list-head">
@@ -1252,7 +1252,7 @@
     <!-- Replay panel (contextual, bottom center) -->
     <div class="replay-panel" id="replay-panel">
         <input type="date" id="replay-date" title="Day to replay">
-        <button class="rp-btn" id="replay-play" type="button" disabled>play</button>
+        <button class="rp-btn" id="replay-play" type="button" disabled>Play</button>
         <input aria-label="Replay position" type="range" id="replay-slider" min="0" max="1000" value="0" disabled>
         <select id="replay-speed" title="Playback speed (track time per real second)">
             <option value="60">1 min/s</option>
@@ -1271,7 +1271,7 @@
         <div class="map-ctx-divider"></div>
         <button class="map-ctx-item map-ctx-danger" id="ctx-delete-point" style="display:none;">× delete this point</button>
         <button class="map-ctx-item" id="ctx-add-place">+ add place here</button>
-        <button class="map-ctx-item" id="ctx-copy-coords">copy coordinates</button>
+        <button class="map-ctx-item" id="ctx-copy-coords">Copy coordinates</button>
     </div>
 
     <!-- Quick add-place panel -->
@@ -1284,8 +1284,8 @@
         </div>
         <div class="map-addplace-hint">drag the marker to reposition.</div>
         <div class="map-addplace-actions">
-            <button class="btn-save" id="addplace-save">save</button>
-            <button class="btn-cancel" id="addplace-cancel">cancel</button>
+            <button class="btn-save" id="addplace-save">Save</button>
+            <button class="btn-cancel" id="addplace-cancel">Cancel</button>
         </div>
     </div>
 
@@ -1294,7 +1294,7 @@
         <div class="map-info" id="map-info">loading...</div>
         <div class="map-detail-controls" id="map-detail-controls">
             <span id="map-detail-hint"></span>
-            <button id="map-load-more-btn" type="button">load all points</button>
+            <button id="map-load-more-btn" type="button">Load all points</button>
         </div>
     </div>
     <div id="map"></div>

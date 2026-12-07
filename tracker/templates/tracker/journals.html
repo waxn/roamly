@@ -670,7 +670,7 @@
             <input type="file" id="j-photo-input" accept="image/*" multiple style="display:none">
 
             <div class="j-edit-footer">
-                <button class="btn btn-outline btn-sm" id="j-delete" style="color:var(--danger)">delete entry</button>
+                <button class="btn btn-outline btn-sm" id="j-delete" style="color:var(--danger)">Delete entry</button>
                 <span style="font-size:0.72rem;color:var(--text-dim);font-weight:700" id="j-wordcount"></span>
             </div>
         </div>
@@ -857,7 +857,7 @@ function renderFeed() {
     });
     if (open) html += '</div>';
     if (feedEntries.length > feedShown) {
-        html += `<button type="button" class="btn btn-outline j-feed-more" onclick="feedShown+=FEED_STEP;renderFeed();">show older entries</button>`;
+        html += `<button type="button" class="btn btn-outline j-feed-more" onclick="feedShown+=FEED_STEP;renderFeed();">Show older entries</button>`;
     }
     el.innerHTML = html;
 }
@@ -954,7 +954,7 @@ function recapSetupNote() {
 
 function recapError(message) {
     recapBody.innerHTML = `<p class="j-recap-error">${escapeHtml(message)}</p>
-        <button class="btn btn-outline btn-sm" id="j-recap-retry">try again</button>`;
+        <button class="btn btn-outline btn-sm" id="j-recap-retry">Try again</button>`;
     document.getElementById('j-recap-retry').addEventListener('click', loadRecap);
 }
 

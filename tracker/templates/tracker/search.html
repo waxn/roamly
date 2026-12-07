@@ -107,7 +107,7 @@ table tbody tr[onclick]:hover {
                 <div class="poi-progress-bar" id="poi-progress-bar"></div>
             </div>
         </div>
-        <button class="btn btn-primary btn-sm" id="poi-btn" onclick="startPoiDownload()">download places</button>
+        <button class="btn btn-primary btn-sm" id="poi-btn" onclick="startPoiDownload()">Download places</button>
     </div>
 
     <div class="search-box">
@@ -354,7 +354,7 @@ function renderResults(data) {
             html += '<div class="card place-card">';
             html += `<div class="place-card-header">${esc(place.place_name)} <small>${place.total_points} point${place.total_points !== 1 ? 's' : ''}</small></div>`;
             html += '<div class="table-responsive"><table>';
-            html += '<thead><tr><th>date</th><th>points</th><th>time spent</th></tr></thead><tbody>';
+            html += '<thead><tr><th>Date</th><th>Points</th><th>Time spent</th></tr></thead><tbody>';
             for (const day of place.days) {
                 const d = new Date(day.date + 'T00:00:00');
                 const dateStr = d.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
@@ -374,7 +374,7 @@ function renderResults(data) {
 
 function renderLocationTable(rows) {
     let html = '<div class="card"><div class="table-responsive"><table>';
-    html += '<thead><tr><th>date</th><th>location</th><th>points</th><th>time spent</th><th>device</th></tr></thead>';
+    html += '<thead><tr><th>Date</th><th>Location</th><th>Points</th><th>Time spent</th><th>Device</th></tr></thead>';
     html += '<tbody>';
     for (const r of rows) {
         const d = new Date(r.date + 'T00:00:00');

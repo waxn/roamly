@@ -327,13 +327,13 @@
 {% if requires_pin %}
 <div class="name-gate" id="pin-gate">
     <div class="name-gate-card">
-        <h3>this adventure is private</h3>
+        <h3>This adventure is private</h3>
         <p>enter the access pin provided by the creator to view this adventure.</p>
         <input type="text" class="pin-input" id="pin-input" inputmode="numeric" pattern="[0-9a-zA-Z]*"
             placeholder="PIN" maxlength="20"
             onkeydown="if(event.key==='Enter') verifyPin()">
         <div class="pin-error" id="pin-error"></div>
-        <button class="btn btn-primary" style="width:100%;" onclick="verifyPin()">unlock</button>
+        <button class="btn btn-primary" style="width:100%;" onclick="verifyPin()">Unlock</button>
     </div>
 </div>
 {% endif %}
@@ -342,14 +342,14 @@
      without a stored name (their name persists in localStorage thereafter). -->
 <div class="name-gate" id="name-gate" style="display:none;">
     <div class="name-gate-card">
-        <h3>leave a comment?</h3>
+        <h3>Leave a comment?</h3>
         <p>enter your name to post comments. it's saved locally.</p>
         <div id="name-chips" style="margin-bottom:0.75rem;"></div>
         <input type="text" id="gate-name-input" class="form-control" placeholder="your name" style="margin-bottom:0.75rem;"
                onkeydown="if(event.key==='Enter') confirmName()">
-        <button class="btn btn-primary" style="width:100%;" onclick="confirmName()">continue</button>
+        <button class="btn btn-primary" style="width:100%;" onclick="confirmName()">Continue</button>
         <button class="btn" style="width:100%;margin-top:0.5rem;background:none;border:1px solid var(--border);color:var(--text-muted);"
-                onclick="skipName()">skip (no comments)</button>
+                onclick="skipName()">Skip (no comments)</button>
     </div>
 </div>
 
@@ -679,7 +679,7 @@ function renderBlurb(b){
             <div class="pub-comment-form">
                 <input type="text" placeholder="leave a comment…" id="comment-input-${b.id}"
                     onkeydown="if(event.key==='Enter') postComment(${b.id})">
-                <button onclick="postComment(${b.id})">post</button>
+                <button onclick="postComment(${b.id})">Post</button>
             </div>
         </div>
     </div>`;
