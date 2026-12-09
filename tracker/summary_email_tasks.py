@@ -231,11 +231,15 @@ def _named_places(user):
     """``[(name, lat, lon, radius_m)]`` a stay is labelled with before its POI or
     town: the user's own Custom Places first, then their home. Best-effort: a
     failure here leaves the labels as they were rather than losing the recap."""
+    from django.db import transaction
     from .models import CustomPlace
     try:
-        places = [(p.name, p.latitude, p.longitude, p.radius_m or 150)
-                  for p in CustomPlace.objects.filter(user=user) if p.name]
-        home = _home_point(user)
+        # A savepoint, so a failed query here can't leave the caller's
+        # transaction aborted for every query after it.
+        with transaction.atomic():
+            places = [(p.name, p.latitude, p.longitude, p.radius_m or 150)
+                      for p in CustomPlace.objects.filter(user=user) if p.name]
+            home = _home_point(user)
     except Exception:
         logger.exception("Named places failed for user %s", getattr(user, 'id', None))
         return []
