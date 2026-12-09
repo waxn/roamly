@@ -272,3 +272,22 @@ def test_page_starts_closed_and_escapes_the_reply(client):
     assert 'class="j-recap" id="j-recap"' in html       # no "open" class
     assert 'const AI_READY = true' in html
     assert 'recapParas(paras) { return paras.map(p=>`<p>${escapeHtml(p)}</p>`)' in html
+
+
+def test_stays_where_the_user_sleeps_are_home(client, device, provider):
+    """Fixes at 02:00 Maine time on five nights make that spot Home, so the
+    recap says "home" instead of narrating a day in a town."""
+    for back in range(1, 6):
+        Location.objects.create(
+            device=device, latitude=44.4, longitude=-69.0,
+            timestamp=NOW.replace(hour=6) - timedelta(days=back),   # 02:00 EDT
+            city='Waldo', state='Maine', country='United States', country_code='US')
+    Visit.objects.create(
+        device=device, latitude=44.4005, longitude=-69.0, city='Thorndike', state='Maine',
+        start_time=NOW.replace(hour=12), end_time=NOW.replace(hour=15))
+    client.post(URL)
+    _, payload = sent(provider)
+    day = {d['date']: d for d in payload['days']}
+    [stay] = day['2026-06-19']['stays']
+    assert stay.endswith(') Home')
+    assert 'calories' not in json.dumps(payload)
