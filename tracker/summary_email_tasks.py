@@ -496,11 +496,15 @@ def _narrative(profile, period, label, summary, timeline=None, journey=None):
     fallback = [f"Here's a look back at your {label} on Roamly."]
     if period == 'daily' and timeline:
         system_prompt = SUMMARY_SYSTEM_PROMPT_DAILY
+        # Only what the story needs: town rankings and point/city counts are
+        # where "brief passes through Brooks and Knox" and "across the state"
+        # came from, and the timeline already says where the day went.
+        day = {k: summary[k] for k in ('distance', 'distance_unit', 'health') if k in summary}
         user_content = (
-            f"My chronological stay timeline for {summary['from']} (24h local time):\n"
+            f"My stays on {summary['from']}, in order (24h local time):\n"
             + "\n".join(timeline)
             + (f"\n\nJourney: {json.dumps(journey)}" if journey else "")
-            + f"\n\nHeadline stats: {json.dumps(summary)}\n\nWrite my recap."
+            + f"\n\nDay totals: {json.dumps(day)}\n\nWrite my recap."
         )
     else:
         system_prompt = SUMMARY_SYSTEM_PROMPT_PERIOD
