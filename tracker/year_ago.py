@@ -188,7 +188,7 @@ def build_year_ago(profile, offset=0, today=None, viewed=False):
     from .views import _health_summary_window
     health = _health_summary_window(profile.user, start, end)
     if health:
-        payload['health'] = health
+        payload['health'] = health_calc.for_narrative(health)
     data = ai_tasks._provider_chat(profile, [
         {'role': 'system', 'content': SYSTEM_PROMPT},
         {'role': 'user', 'content': (

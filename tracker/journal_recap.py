@@ -248,7 +248,7 @@ def build_recap(profile):
     from .views import _health_summary_window
     health = _health_summary_window(profile.user, start, end)
     if health:
-        payload['health'] = health
+        payload['health'] = health_calc.for_narrative(health)
     if earlier:
         payload['earlier'] = earlier
 
