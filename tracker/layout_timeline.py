@@ -718,14 +718,15 @@ def build_day_recap(profile, day):
     qs = Location.objects.filter(device__user=user, timestamp__gte=start, timestamp__lt=end)
     dist = _compute_distance_from_qs(qs, 'daily')
     value, unit = se._format_distance(dist['total_km'], profile.distance_unit)
-    top_places = [{'name': n, 'time': t} for n, t in se._top_places(visits)]
+    places = se._named_places(user)
+    top_places = [{'name': n, 'time': t} for n, t in se._top_places(visits, places=places)]
     summary = {
         'from': day.isoformat(), 'to': day.isoformat(),
         'distance': round(value, 1), 'distance_unit': unit,
         'top_places': top_places,
     }
-    timeline = se._stay_timeline(visits)
-    journey = se._journey(visits)
+    timeline = se._stay_timeline(visits, places)
+    journey = se._journey(visits, places)
     in_progress = day >= timezone.localdate()
     content = f"My chronological stay timeline for {day.isoformat()} (24h local time):\n" + '\n'.join(timeline)
     if journey:

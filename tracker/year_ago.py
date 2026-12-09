@@ -19,7 +19,7 @@ from django.utils import timezone
 from . import health_calc
 from .journal_recap import _journal_rows
 from .summary_email_tasks import (
-    _JOURNEY_RULES, _format_distance, _journey, _local_midnight, _period_visits, _stay_timeline, _top_cities, _top_places,
+    _JOURNEY_RULES, _format_distance, _journey, _local_midnight, _named_places, _period_visits, _stay_timeline, _top_cities, _top_places,
 )
 
 logger = logging.getLogger(__name__)
@@ -169,6 +169,7 @@ def build_year_ago(profile, offset=0, today=None, viewed=False):
         return {'status': 'none', 'date': day.isoformat()}
 
     visits = _period_visits(profile.user, start, end)
+    named = _named_places(profile.user)
     km = _compute_distance_from_qs(qs, 'daily')['total_km']
     value, unit = _format_distance(km, profile.distance_unit)
     payload = {
@@ -176,11 +177,11 @@ def build_year_ago(profile, offset=0, today=None, viewed=False):
         'weekday': day.strftime('%A'),
         'distance': round(value, 1),
         'distance_unit': unit,
-        'stays': _stay_timeline(visits)[:MAX_STAYS],
-        'top_places': [{'name': n, 'time': t} for n, t in _top_places(visits, limit=3)],
+        'stays': _stay_timeline(visits, named)[:MAX_STAYS],
+        'top_places': [{'name': n, 'time': t} for n, t in _top_places(visits, limit=3, places=named)],
         'top_towns': [{'name': n, 'time': t} for n, t in _top_cities(profile.user, start, end, limit=3)],
     }
-    journey = _journey(visits)
+    journey = _journey(visits, named)
     if journey:
         payload['journey'] = journey
     if journals:
@@ -196,7 +197,7 @@ def build_year_ago(profile, offset=0, today=None, viewed=False):
         ) + f':\n\n{json.dumps(payload)}\n\nWrite it up.'},
     ])
     headline, summary = _split_reply(data)
-    places = [name for name, _ in _top_places(visits, limit=3)]
+    places = [name for name, _ in _top_places(visits, limit=3, places=named)]
     fields = {
         'headline': headline[:80],
         'summary': summary,
