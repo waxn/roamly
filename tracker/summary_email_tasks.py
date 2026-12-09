@@ -483,7 +483,7 @@ def _send_period(profile, period, allow_empty=False, is_test=False):
     from .views import _health_summary_window
     health = _health_summary_window(user, win_start, win_end, include_days=period == 'daily')
     if health:
-        summary["health"] = health
+        summary["health"] = health_calc.for_narrative(health)
 
     stat_rows = [
         ("Distance", f"{dist_value:,.0f} {dist_unit}"),

@@ -194,9 +194,33 @@ def estimate_daily_burn(bmr_kcal, active_recorded_kcal=None, workouts_kcal=None,
 
 # Appended to the recap and summary prompts that are given a ``health`` block.
 AI_PROMPT_RULE = (
-    " If the JSON has a `health` block you may mention steps, workouts and "
-    "calories in a clause, using only its figures. Its estimated_total_burn_kcal "
-    "is an estimate (a resting burn from a default body profile plus active "
-    "calories), so say \"about\" or \"an estimated\" and never present it as "
-    "measured."
+    " If the JSON has a `health` block, mention at most one thing from it, and "
+    "only when it stands out: a workout by name, or a step count that is "
+    "clearly high. Otherwise leave health out entirely. Never mention "
+    "calories, and never say that no workout was logged."
 )
+
+_NARRATIVE_DROP = ('active_calories_kcal', 'total_calories_recorded_kcal', 'estimated_total_burn_kcal',
+                   'estimated_rest_kcal', 'estimated_active_kcal', 'active_kcal_basis',
+                   'total_active_calories_kcal', 'average_estimated_total_burn_kcal',
+                   'calories_kcal', 'calories_estimated_kcal', 'note')
+
+
+def for_narrative(health):
+    """A ``views._health_summary`` block cut down for a written recap.
+
+    Calories (the estimated burn above all) are dropped rather than left to a
+    prompt rule: a model handed a resting burn will recite it, and a recap that
+    reads out "around 1,760 total" is a stats dump, not a recap. Steps and
+    workouts stay. The Ask tool still gets the full block.
+    """
+    if not health:
+        return health
+
+    def strip(obj):
+        if isinstance(obj, dict):
+            return {k: strip(v) for k, v in obj.items() if k not in _NARRATIVE_DROP and v is not None}
+        if isinstance(obj, list):
+            return [strip(v) for v in obj]
+        return obj
+    return strip(health)
