@@ -141,7 +141,7 @@ def _period_visits(user, win_start, win_end):
     )
 
 
-def _top_places(visits, limit=5):
+def _top_places(visits, limit=5, places=None):
     """Top ``limit`` distinct stay locations by total dwell time, as
     ``(label, duration)`` rows.
 
@@ -151,7 +151,11 @@ def _top_places(visits, limit=5):
     """
     groups = {}
     for v in visits:
-        if v.poi_id:
+        named = _named_place(v, places)
+        if named:
+            key = ('named', named)
+            label = named
+        elif v.poi_id:
             key = ('poi', v.poi_id)
             label = v.poi.name
         else:
@@ -181,8 +185,85 @@ def _part_of_day(dt):
     return 'night'
 
 
-def _stay_label(v):
-    """Most specific name first: the business or place, then the town."""
+_HOME_RADIUS_M = 250          # a stay this close to the most-slept-at spot is "Home"
+_HOME_LOOKBACK_DAYS = 60
+_HOME_MIN_NIGHTS = 5
+_HOME_CELL = 500              # 1/500 degree, about 220 m: the same grid Achievements uses
+
+
+def _home_point(user):
+    """Where the user sleeps, as ``(lat, lon)``, or None.
+
+    The ~220 m cell with fixes on the most distinct nights (00:00-05:00 local)
+    over the last two months, so a move is picked up within weeks. Falls back
+    to the all-time home on the Achievements snapshot. Coordinates rather than
+    a town name: a house near a town line is geocoded both ways, and a recap
+    that knows only "Waldo" then narrates the Thorndike half as an outing.
+    """
+    from django.db.models import Count, F
+    from django.db.models.functions import ExtractHour, Round, TruncDate
+    from .models import AchievementSnapshot, Location
+
+    tz = timezone.get_current_timezone()
+    since = timezone.now() - timedelta(days=_HOME_LOOKBACK_DAYS)
+    best = (Location.objects
+            .filter(device__user=user, timestamp__gte=since)
+            .exclude(flag='suspect')
+            .filter(Q(accuracy__isnull=True) | Q(accuracy__lte=100))
+            .annotate(h=ExtractHour('timestamp', tzinfo=tz))
+            .filter(h__lt=5)
+            .annotate(gy=Round(F('latitude') * _HOME_CELL), gx=Round(F('longitude') * _HOME_CELL))
+            .values('gy', 'gx')
+            .annotate(nights=Count(TruncDate('timestamp', tzinfo=tz), distinct=True))
+            .order_by('-nights')
+            .first())
+    if best and best['nights'] >= _HOME_MIN_NIGHTS:
+        return best['gy'] / _HOME_CELL, best['gx'] / _HOME_CELL
+    snap = AchievementSnapshot.objects.filter(user=user).values_list('payload_json', flat=True).first()
+    home = ((snap or {}).get('globe') or {}).get('home')
+    if home and home.get('lat') is not None:
+        return home['lat'], home['lon']
+    return None
+
+
+def _named_places(user):
+    """``[(name, lat, lon, radius_m)]`` a stay is labelled with before its POI or
+    town: the user's own Custom Places first, then their home. Best-effort: a
+    failure here leaves the labels as they were rather than losing the recap."""
+    from .models import CustomPlace
+    try:
+        places = [(p.name, p.latitude, p.longitude, p.radius_m or 150)
+                  for p in CustomPlace.objects.filter(user=user) if p.name]
+        home = _home_point(user)
+    except Exception:
+        logger.exception("Named places failed for user %s", getattr(user, 'id', None))
+        return []
+    if home and not any(_m_between(home, (lat, lon)) <= r for _n, lat, lon, r in places):
+        places.append(('Home', home[0], home[1], _HOME_RADIUS_M))
+    return places
+
+
+def _m_between(a, b):
+    from math import asin, cos, radians, sin, sqrt
+    la1, lo1, la2, lo2 = map(radians, (a[0], a[1], b[0], b[1]))
+    h = sin((la2 - la1) / 2) ** 2 + cos(la1) * cos(la2) * sin((lo2 - lo1) / 2) ** 2
+    return 6371000 * 2 * asin(sqrt(h))
+
+
+def _named_place(v, places):
+    """The name of the user's own place this stay is inside, else None."""
+    for name, lat, lon, radius in places or ():
+        if _m_between((v.latitude, v.longitude), (lat, lon)) <= radius:
+            return name
+    return None
+
+
+def _stay_label(v, places=None):
+    """Most specific name first: the user's own place (Home, a Custom Place),
+    then the business or place, then the town."""
+    named = _named_place(v, places)
+    if named:
+        return named
     town = f"{v.city}, {v.state}" if v.state else v.city
     place = v.poi.name if v.poi_id else v.place_name
     if place and place != town:
@@ -201,7 +282,7 @@ def _km_between(a, b):
     return 6371 * 2 * asin(sqrt(h))
 
 
-def _journey(visits):
+def _journey(visits, places=None):
     """Describe a travel day (waking up far from where the day ends), else None.
 
     The stay list alone reads as a pile of errands — fuel, fast food, a scale —
@@ -221,14 +302,14 @@ def _journey(visits):
             states.append(v.state)
     return {
         'travel_day': True,
-        'started_in': _stay_label(first),
-        'ended_in': _stay_label(last),
+        'started_in': _stay_label(first, places),
+        'ended_in': _stay_label(last, places),
         'start_to_end_km': round(km),
         'states_passed_through': states,
     }
 
 
-def _stay_timeline(visits):
+def _stay_timeline(visits, places=None):
     """Ordered ``"HH:MM–HH:MM (part of day, duration) place"`` lines for the
     narrative prompts — the chronological story an AI can narrate.
 
@@ -250,7 +331,7 @@ def _stay_timeline(visits):
             keep.append(v)
     merged = []
     for v in keep:
-        label = _stay_label(v)
+        label = _stay_label(v, places)
         if merged and merged[-1]['label'] == label:
             merged[-1]['end'] = v.end_time
             continue
@@ -460,8 +541,9 @@ def _send_period(profile, period, allow_empty=False, is_test=False):
     dist_value, dist_unit = _format_distance(dist['total_km'], profile.distance_unit)
 
     visits = _period_visits(user, win_start, win_end)
+    places = _named_places(user)
     top_cities = _top_cities(user, win_start, win_end)
-    top_places = _top_places(visits)
+    top_places = _top_places(visits, places=places)
 
     summary = {
         "period": label,
@@ -493,9 +575,9 @@ def _send_period(profile, period, allow_empty=False, is_test=False):
     if overview['states']:
         stat_rows.append(("States / regions", str(overview['states'])))
 
-    timeline = _stay_timeline(visits) if period == 'daily' else None
+    timeline = _stay_timeline(visits, places) if period == 'daily' else None
     narrative = _narrative(profile, period, label, summary, timeline=timeline,
-                           journey=_journey(visits) if period == 'daily' else None)
+                           journey=_journey(visits, places) if period == 'daily' else None)
 
     token = email_utils._ensure_unsub_token(profile)
     unsubscribe_url = f"{settings.SITE_URL}/email/unsubscribe/{token}/?period={period}"

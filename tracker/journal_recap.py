@@ -23,7 +23,7 @@ from django.utils import timezone
 from .summary_email_tasks import (
     _JOURNEY_RULES,
     _journey,
-    _format_distance, _local_midnight, _period_visits, _stay_timeline, _top_cities, _top_places,
+    _format_distance, _local_midnight, _named_places, _period_visits, _stay_timeline, _top_cities, _top_places,
 )
 from . import health_calc
 from .tz_utils import aware_local
@@ -111,7 +111,7 @@ def _stretch_stats(profile, start, end):
     }
 
 
-def _day_rows(profile, visits, stats, days):
+def _day_rows(profile, visits, stats, days, places=None):
     """One entry per day of the stretch: its distance and its stays, in order."""
     per_day = defaultdict(list)
     for v in visits:
@@ -119,13 +119,13 @@ def _day_rows(profile, visits, stats, days):
     rows = []
     for d in days:
         day_visits = per_day.get(d, [])
-        journey = _journey(day_visits)
+        journey = _journey(day_visits, places)
         km = stats['daily_distance'].get(d.isoformat(), 0)
         rows.append({
             'date': d.isoformat(),
             'weekday': d.strftime('%A'),
             'distance': round(_format_distance(km, profile.distance_unit)[0], 1),
-            'stays': _stay_timeline(day_visits)[:MAX_STAYS_PER_DAY],
+            'stays': _stay_timeline(day_visits, places)[:MAX_STAYS_PER_DAY],
         })
         if journey:
             rows[-1]['journey'] = journey
@@ -231,6 +231,7 @@ def build_recap(profile):
         return {'status': 'empty', **span}
 
     visits = _period_visits(profile.user, start, end)
+    places = _named_places(profile.user)
     earlier = _earlier(profile, today, now, current)
     payload = {
         'today': today.isoformat(),
@@ -239,9 +240,9 @@ def build_recap(profile):
         'distance_unit': current['distance_unit'],
         'days_tracked': current['tracked_days'],
         'countries': current['countries'],
-        'days': _day_rows(profile, visits, current, days),
+        'days': _day_rows(profile, visits, current, days, places),
         'top_towns': [{'name': name, 'time': spent} for name, spent in _top_cities(profile.user, start, end)],
-        'top_places': [{'name': name, 'time': spent} for name, spent in _top_places(visits)],
+        'top_places': [{'name': name, 'time': spent} for name, spent in _top_places(visits, places=places)],
     }
     if journals:
         payload['journal_entries'] = journals
