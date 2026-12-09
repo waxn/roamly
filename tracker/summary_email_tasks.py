@@ -342,7 +342,13 @@ def _stay_timeline(visits, places=None):
         start_local = timezone.localtime(m['start'])
         end_local = timezone.localtime(m['end'])
         dur = _human_duration((m['end'] - m['start']).total_seconds())
-        lines.append(f"{start_local:%H:%M}–{end_local:%H:%M} ({_part_of_day(start_local)}, {dur}) {m['label']}")
+        # Both ends of a long stay: "morning" alone made a stay that ran into
+        # the night read as a morning outing.
+        part = _part_of_day(start_local)
+        end_part = _part_of_day(end_local - timedelta(seconds=1))
+        if end_part != part:
+            part = f"{part} to {end_part}"
+        lines.append(f"{start_local:%H:%M}–{end_local:%H:%M} ({part}, {dur}) {m['label']}")
     return lines
 
 
