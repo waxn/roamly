@@ -35,6 +35,7 @@ Daemon thread from ``apps.ready()``, hourly, per-user advisory lock (namespace
 """
 
 import logging
+import math
 import threading
 from bisect import bisect_right
 from contextlib import contextmanager
@@ -56,7 +57,7 @@ MAX_ACCURACY_M = 100
 MAX_DETOUR = 1.5            # route length vs the straight line between the anchors
 CONTEXT_ROWS = 3            # neighbours snappable() needs on each side
 CADENCE_ROWS = 6            # intervals each side the cadence is read from
-DEFAULT_CADENCE_S = 10      # the app's default interval, when nothing is around
+MIN_CADENCE_GAPS = 1.75     # a gap shorter than this many intervals missed nothing
 MAX_FILL = 8                # points in one gap, at most
 FIRST_SCAN_DAYS = 30
 CHUNK = 5000
@@ -85,24 +86,32 @@ def _user_lock(user_id):
 def cadence_at(rows, i):
     """The recording interval around the gap ``rows[i]``→``rows[i+1]``, in seconds.
 
-    The median of up to ``CADENCE_ROWS`` intervals each side, the gap left out.
+    The median of up to ``CADENCE_ROWS`` intervals each side, the gap left out,
+    or ``None`` with nothing around it to read one from: a guessed cadence would
+    invent points on a drive that was simply recorded slowly.
     """
     dts = []
     for j in range(max(0, i - CADENCE_ROWS), min(len(rows) - 1, i + 1 + CADENCE_ROWS)):
         if j == i:
             continue
         dt = (rows[j + 1]['timestamp'] - rows[j]['timestamp']).total_seconds()
-        if 0 < dt < GAP_MIN_S * 4:
+        if 0 < dt <= GAP_MAX_S:
             dts.append(dt)
     if not dts:
-        return DEFAULT_CADENCE_S
+        return None
     dts.sort()
     return max(1.0, dts[len(dts) // 2])
 
 
 def missed_count(gap_s, cadence_s):
-    """How many fixes the phone should have recorded inside a gap."""
-    return min(MAX_FILL, int(round(gap_s / cadence_s)) - 1)
+    """How many fixes the phone should have recorded inside a gap (0: none).
+
+    A gap under ``MIN_CADENCE_GAPS`` intervals is the phone's own rhythm, not a
+    miss; past that, the nearest whole number of intervals, rounded half down.
+    """
+    if not cadence_s or gap_s < MIN_CADENCE_GAPS * cadence_s:
+        return 0
+    return max(1, min(MAX_FILL, math.ceil(gap_s / cadence_s - 0.5) - 1))
 
 
 def find_candidates(rows):

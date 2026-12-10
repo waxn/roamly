@@ -34,6 +34,21 @@ def fake_route(profile, a, b, mode=''):
     return [a, b]
 
 
+def ctx(rows):
+    """Wrap a two-fix gap in 10 s fixes either side, so it has a cadence and the
+    road gates are what decide."""
+    a, b = rows
+    before = row(90, -10, a['lng'] - 0.0005)
+    before['timestamp'] = a['timestamp'] - timedelta(seconds=10)
+    after = row(91, 0, b['lng'] + 0.0005)
+    after['timestamp'] = b['timestamp'] + timedelta(seconds=10)
+    return [before, a, b, after]
+
+
+def test_road_gates_see_a_real_candidate():
+    assert gapfill_tasks.find_candidates(ctx([row(1, 0, -69.0), row(2, 30, -68.996)])) == [(1, 2)]
+
+
 @pytest.fixture
 def road(monkeypatch):
     monkeypatch.setattr(roads, 'snap_points', fake_snap)
@@ -72,6 +87,17 @@ def test_missing_speed_spreads_points_evenly(road):
     assert out[0][0] - (-68.999) == pytest.approx(out[1][0] - out[0][0])
 
 
+def test_steady_slow_recording_gets_nothing(road):
+    # Adaptive interval drives at one fix a minute: that is the rhythm, not a miss.
+    rows = [row(i, i * 60, -69.0 + i * 0.01) for i in range(6)]
+    rows.append(row(9, 5 * 60 + 90, -69.0 + 5 * 0.01 + 0.015))
+    assert gapfill_tasks.fill_window(None, rows, []) == []
+
+
+def test_lone_gap_with_no_cadence_is_left_alone(road):
+    assert gapfill_tasks.fill_window(None, [row(1, 0, -69.0), row(2, 30, -68.996)], []) == []
+
+
 def test_count_follows_the_phones_cadence(road):
     # 5 s cadence: a 20 s gap is three missed fixes.
     rows = [row(1, 0, -69.000), row(2, 5, -68.9995), row(3, 10, -68.999),
@@ -81,32 +107,34 @@ def test_count_follows_the_phones_cadence(road):
 
 @pytest.mark.parametrize('gap', [14, 91])
 def test_gap_outside_bounds_is_left_alone(road, gap):
-    rows = [row(1, 0, -69.000), row(2, gap, -68.996)]
+    rows = ctx([row(1, 0, -69.000), row(2, gap, -68.996)])
     assert gapfill_tasks.fill_window(None, rows, []) == []
 
 
 def test_unsnapped_neighbour_does_nothing(monkeypatch):
-    monkeypatch.setattr(roads, 'snap_points', lambda p, pts: {pts[0]['id']: (pts[0]['lng'], pts[0]['lat'])})
+    # Everything on the road but the fix after the gap.
+    monkeypatch.setattr(roads, 'snap_points',
+                        lambda p, pts: {q['id']: (q['lng'], q['lat']) for q in pts if q['id'] != 2})
     monkeypatch.setattr(roads, 'route_between', fake_route)
-    rows = [row(1, 0, -69.000), row(2, 30, -68.996)]
+    rows = ctx([row(1, 0, -69.000), row(2, 30, -68.996)])
     assert gapfill_tasks.fill_window(None, rows, []) == []
 
 
 def test_no_route_does_nothing(monkeypatch):
     monkeypatch.setattr(roads, 'snap_points', fake_snap)
     monkeypatch.setattr(roads, 'route_between', lambda *a, **k: None)
-    assert gapfill_tasks.fill_window(None, [row(1, 0, -69.0), row(2, 30, -68.996)], []) == []
+    assert gapfill_tasks.fill_window(None, ctx([row(1, 0, -69.0), row(2, 30, -68.996)]), []) == []
 
 
 def test_detour_route_does_nothing(monkeypatch):
     monkeypatch.setattr(roads, 'snap_points', fake_snap)
     monkeypatch.setattr(roads, 'route_between',
                         lambda p, a, b, m='': [a, (a[0], a[1] + 0.01), b])
-    assert gapfill_tasks.fill_window(None, [row(1, 0, -69.0), row(2, 30, -68.996)], []) == []
+    assert gapfill_tasks.fill_window(None, ctx([row(1, 0, -69.0), row(2, 30, -68.996)]), []) == []
 
 
 def test_already_filled_gap_is_skipped(road):
-    rows = [row(1, 0, -69.000), row(2, 30, -68.996)]
+    rows = ctx([row(1, 0, -69.000), row(2, 30, -68.996)])
     assert gapfill_tasks.fill_window(None, rows, [T0 + timedelta(seconds=15)]) == []
 
 
