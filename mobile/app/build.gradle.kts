@@ -23,7 +23,7 @@ android {
     defaultConfig {
         applicationId = "com.roamly"
         minSdk = 26
-        targetSdk = 36
+        targetSdk = 37
         versionCode = 82
         versionName = "1.47.0"
 
