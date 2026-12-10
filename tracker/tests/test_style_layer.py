@@ -121,10 +121,11 @@ def test_old_style_lab_url_redirects_to_settings(client, user):
 # ── Layouts (Classic / Atlas / Chronicle / Hearth) ───────────────────────────
 
 def test_layout_is_kept_by_sanitize_and_ignored_by_presets():
-    assert ap.DEFAULT['layout'] == 'classic'
-    assert ap.sanitize({})['layout'] == 'classic'
+    assert ap.DEFAULT['layout'] == 'chronicle'
+    assert ap.DEFAULT['shape'] == 'squircle'
+    assert ap.sanitize({})['layout'] == 'chronicle'
     assert ap.sanitize({'layout': 'atlas'})['layout'] == 'atlas'
-    assert ap.sanitize({'layout': 'nope'})['layout'] == 'classic'
+    assert ap.sanitize({'layout': 'nope'})['layout'] == 'chronicle'
     # a preset names a look, never a layout, so it can't reset the layout
     assert ap.sanitize({'preset': 'jelly', 'layout': 'hearth'})['layout'] == 'hearth'
     assert ap.matching_preset(ap.sanitize({'preset': 'jelly', 'layout': 'hearth'})) == 'jelly'
@@ -161,7 +162,10 @@ def test_every_layout_renders_the_key_pages(client, user, layout):
 
 def test_layout_pages_belong_to_their_layout(client, user):
     client.force_login(user)
+    # A new account starts on Chronicle, which has both pages
+    assert client.get('/timeline/').status_code == 200
     # Classic has neither page, so both go back to the map
+    UserProfile.objects.filter(user=user).update(appearance={'layout': 'classic'})
     assert client.get('/home/').status_code == 302
     assert client.get('/timeline/').status_code == 302
     UserProfile.objects.filter(user=user).update(appearance={'layout': 'hearth'})
@@ -176,7 +180,7 @@ def test_layout_preview_param_and_embed_mode(client, user):
     client.force_login(user)
     body = client.get('/stats/?rly_layout=atlas').content.decode()
     assert "__RLY_LAYOUT__ = 'atlas'" in body
-    assert "__RLY_LAYOUT__ = 'classic'" in client.get('/stats/?rly_layout=bogus').content.decode()
+    assert "__RLY_LAYOUT__ = 'chronicle'" in client.get('/stats/?rly_layout=bogus').content.decode()
     r = client.get('/places/?embed=1')
     assert r.status_code == 200
     assert r['X-Frame-Options'] == 'SAMEORIGIN'
@@ -189,6 +193,7 @@ def test_layout_preview_param_and_embed_mode(client, user):
 
 
 def test_classic_keeps_the_navbar(client, user):
+    UserProfile.objects.filter(user=user).update(appearance={'layout': 'classic'})
     client.force_login(user)
     body = client.get('/stats/').content.decode()
     assert '<nav class="navbar">' in body and 'class="bottom-nav"' in body

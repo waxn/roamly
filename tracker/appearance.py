@@ -189,7 +189,9 @@ _IDS = {
 _EXTRA_IDS = [e[0] for e in EXTRAS]
 _EXCLUSIVE = {e[0]: e[3] for e in EXTRAS if e[3]}
 PRESET_IDS = [p[0] for p in PRESETS]
-DEFAULT = dict(PRESETS[0][3], size='m', motion='full', layout='classic')
+# Chronicle is the layout an account starts on (Field Journal's look, squircle corners); Classic stays
+# one click away in Settings -> Appearance, and signed-out pages always use it (layouts.request_layout).
+DEFAULT = dict(PRESETS[0][3], size='m', motion='full', layout='chronicle')
 
 
 def preset(pid):

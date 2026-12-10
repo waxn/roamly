@@ -49,17 +49,17 @@ def request_layout(request):
     cached = getattr(request, '_rly_layout', None)
     if cached:
         return cached
-    layout = 'classic'
+    layout = 'classic'          # signed-out pages (login, signup, shares) keep the classic shell
     user = getattr(request, 'user', None)
     if user is not None and user.is_authenticated:
         preview = request.GET.get('rly_layout')
         if preview in _VALID:
             layout = preview
         else:
+            # An account that never chose one gets the default (Chronicle).
             profile = getattr(user, 'profile', None)
             stored = getattr(profile, 'appearance', None) if profile else None
-            if stored:
-                layout = appearance.sanitize(stored).get('layout', 'classic')
+            layout = appearance.sanitize(stored or {}).get('layout') or appearance.DEFAULT['layout']
     request._rly_layout = layout
     return layout
 

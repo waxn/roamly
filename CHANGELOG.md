@@ -8,6 +8,12 @@ line, read [docs/upgrading.md](docs/upgrading.md).
 
 ## [Unreleased]
 
+### Changed
+
+- **Chronicle is the default layout.** Accounts that never picked a layout
+  now open in Chronicle with squircle corners. Anyone who chose Classic, Atlas
+  or Hearth keeps it, and Classic is one click away in Settings → Appearance.
+
 ### Added
 
 - **The Achievements highlight maps fill in as you zoom.** Your points were

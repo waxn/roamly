@@ -31,6 +31,7 @@ def user():
     UserProfile.objects.update_or_create(user=u, defaults={
         'ai_ask_enabled': True, 'ai_base_url': 'https://llm.example/v1',
         'ai_api_key': 'k', 'ai_model': 'm', 'distance_unit': 'kmh',
+        'appearance': {'layout': 'classic'},    # the recap markup these tests read is the classic page's
     })
     return u
 
