@@ -953,7 +953,7 @@ html[data-layout="atlas"] .lx-at-row {
     font: inherit;
     text-align: left;
     text-decoration: none;
-    transition: background-color 120ms ease-out;
+    transition: background-color 120ms ease-out; border-radius: 0;
 }
 html[data-layout="atlas"] :is(a.lx-at-row, button.lx-at-row, .lx-at-row.is-interactive) { cursor: pointer; }
 html[data-layout="atlas"] :is(a.lx-at-row, button.lx-at-row, .lx-at-row.is-interactive):hover { background: var(--lx-at-hover); }

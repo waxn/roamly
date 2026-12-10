@@ -198,3 +198,22 @@ def test_classic_keeps_the_navbar(client, user):
     body = client.get('/stats/').content.decode()
     assert '<nav class="navbar">' in body and 'class="bottom-nav"' in body
     assert 'id="yago"' in body and 'id="notif"' in body
+
+
+def test_underlines_are_never_rounded():
+    """Under a rounded shape (squircle by default) the role layer gives every
+    input and button a corner radius. A rule that draws only a bottom border
+    must then set its own radius, or the line bends up at both ends."""
+    import glob
+    import re
+    files = glob.glob('tracker/templates/**/*.html', recursive=True) + \
+        glob.glob('tracker/static/tracker/**/*.css', recursive=True)
+    bad = []
+    for f in files:
+        src = open(f, encoding='utf-8').read()
+        for m in re.finditer(r'([^{}]+)\{([^{}]*)\}', src):
+            body = m.group(2).replace(' ', '')
+            if ('border-bottom:' in body and re.search(r'border:(none|0)(;|$)', body)
+                    and 'border-radius' not in body):
+                bad.append(f'{f}:{src[:m.start()].count(chr(10)) + 1}')
+    assert not bad, bad

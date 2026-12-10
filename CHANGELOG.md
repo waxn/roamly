@@ -40,6 +40,10 @@ line, read [docs/upgrading.md](docs/upgrading.md).
 
 ### Fixed
 
+- **Underlines stay straight.** With rounded corners (squircle is the
+  default), tabs, journal date buttons, list rows and similar underlined
+  items picked up the control corner radius, so their underline bent up at
+  both ends. They are square again, and a test keeps new ones that way.
 - **The Journals map settings open full height.** The basemap and view panel
   was capped at the height of the four map buttons (about 145px) and
   scrolled straight away; it now uses the map's height. The map-source "i"

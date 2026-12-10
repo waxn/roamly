@@ -515,7 +515,7 @@ html[data-layout="chronicle"] .lx-ch-row {
     display: flex; align-items: baseline; gap: 12px;
     width: 100%; padding: 12px 0;
     background: none; border: 0; border-bottom: 1px solid var(--border);
-    font: inherit; color: var(--text); text-align: left; text-decoration: none;
+    font: inherit; color: var(--text); text-align: left; text-decoration: none; border-radius: 0;
 }
 html[data-layout="chronicle"] .lx-ch-row-main { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 html[data-layout="chronicle"] .lx-ch-row-meta {
