@@ -36,6 +36,44 @@ and Adventures pages (#roamly-basemaps). Layout-agnostic: classes are lx-am-, co
 }
 .lx-am-btn:hover, .lx-am-sel:hover { border-color: var(--border-strong); }
 .lx-am-sel { max-width: 180px; }
+/* The basemap <select> is replaced by RoamlyForms' trigger, which every components facet draws as a
+   form field (inset well, input background) and which only copies the native control's padding, so it
+   sat shorter than the List button beside it and looked like a different control. Inside the toolbar it
+   is drawn as the same floating button as its neighbours. */
+.lx-am-tools .rly-select { display: block; max-width: 200px; min-width: 0 !important; }
+.lx-am .lx-am-tools .rly-select-trigger {
+    min-height: 36px; padding: 0 12px !important; gap: 8px; background: var(--bg-elevated); color: var(--text);
+    border: 1px solid var(--border); border-radius: var(--r-2, 0px) !important; box-shadow: none;
+    font-family: var(--font-body) !important; font-size: 13px !important; font-weight: 500 !important;
+    letter-spacing: normal !important; text-transform: none !important; line-height: 1.2 !important;
+}
+.lx-am .lx-am-tools .rly-select-trigger:hover { border-color: var(--border-strong); }
+.lx-am .lx-am-tools .rly-select.open .rly-select-trigger,
+.lx-am .lx-am-tools .rly-select-trigger:focus-visible { border-color: var(--border-strong); box-shadow: none; outline: 2px solid var(--primary); outline-offset: 2px; }
+.lx-am .lx-am-tools .rly-select-trigger:active { transform: none; }
+.lx-am-tools .rly-select-arrow { color: var(--text-muted); }
+/* Everything that floats over the map gets the same lift as the main map's controls. */
+.lx-am-head, .lx-am-panel, .lx-am-btn, .lx-am-sel, .lx-am .lx-am-tools .rly-select-trigger, .lx-am-banner { box-shadow: 0 4px 16px rgba(0, 0, 0, 0.2); }
+.lx-am-btn[aria-expanded="true"] { border-color: var(--border-strong); background: color-mix(in srgb, var(--primary) 10%, var(--bg-elevated)); }
+/* MapLibre's zoom group and attribution "i" ship white; draw them like the rest of the page. They sit
+   bottom-left (see initMap), clear of the list panel on the right. */
+.lx-am .maplibregl-ctrl-group {
+    background: var(--bg-elevated); border: 1px solid var(--border); border-radius: var(--r-2, 0px);
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.2); overflow: hidden;
+}
+.lx-am .maplibregl-ctrl-group button { width: 32px; height: 32px; }
+.lx-am .maplibregl-ctrl-group button + button { border-top: 1px solid var(--border); }
+.lx-am .maplibregl-ctrl-group button:not(:disabled):hover { background: color-mix(in srgb, var(--text) 8%, transparent); }
+:root:not([data-theme="light"]) .lx-am .maplibregl-ctrl-group button .maplibregl-ctrl-icon { filter: invert(0.88); }
+.lx-am .maplibregl-ctrl-bottom-left .maplibregl-ctrl { margin: 0 0 8px 16px; }
+.lx-am .maplibregl-ctrl-bottom-left .maplibregl-ctrl:last-child { margin-bottom: 16px; }
+.lx-am .maplibregl-ctrl.maplibregl-ctrl-attrib.maplibregl-compact {
+    background: var(--bg-elevated); border: 1px solid var(--border); box-shadow: 0 4px 16px rgba(0, 0, 0, 0.2);
+    color: var(--text-muted); font-size: 11px;
+}
+.lx-am .maplibregl-ctrl-attrib.maplibregl-compact a { color: var(--text-muted); }
+.lx-am .maplibregl-ctrl-attrib.maplibregl-compact a:hover { color: var(--text); }
+:root:not([data-theme="light"]) .lx-am .maplibregl-ctrl-attrib-button { filter: invert(0.88); }
 .lx-am-panel {
     position: absolute; z-index: 5; top: 88px; bottom: 16px; right: 16px; width: 320px; display: flex; flex-direction: column;
     background: var(--bg-elevated); border: 1px solid var(--border); border-radius: var(--r-3, 0px); overflow: hidden;
@@ -69,7 +107,11 @@ and Adventures pages (#roamly-basemaps). Layout-agnostic: classes are lx-am-, co
     .lx-am-head { top: 8px; left: 8px; right: 8px; max-width: none; padding: 10px 12px 12px; }
     .lx-am-head h1 { font-size: 22px; }
     .lx-am-tools { top: auto; bottom: 16px; right: 8px; }
-    .lx-am-btn, .lx-am-sel { min-height: 44px; }
+    .lx-am-btn, .lx-am-sel, .lx-am .lx-am-tools .rly-select-trigger { min-height: 44px; }
+    /* Pinch zooms on a phone; the bottom-left corner keeps only the source credit, below the list sheet. */
+    .lx-am .maplibregl-ctrl-group { display: none; }
+    .lx-am .maplibregl-ctrl-bottom-left .maplibregl-ctrl { margin-left: 8px; }
+    .lx-am .maplibregl-ctrl-bottom-left .maplibregl-ctrl:last-child { margin-bottom: 20px; }
     .lx-am-panel { top: auto; left: 8px; right: 8px; bottom: 68px; width: auto; height: 46%; }
     .lx-am-banner { bottom: 76px; }
     .lx-am-row { min-height: 48px; }
@@ -193,9 +235,12 @@ and Adventures pages (#roamly-basemaps). Layout-agnostic: classes are lx-am-, co
     function initMap() {
         if (!window.maplibregl) { banner('The map library did not load.'); return; }
         colors();
-        map = new maplibregl.Map({ container: 'am-map', style: cloneStyle(basemap.style), center: [-40, 30], zoom: 1.4, attributionControl: { compact: true }, dragRotate: false, pitchWithRotate: false });
+        map = new maplibregl.Map({ container: 'am-map', style: cloneStyle(basemap.style), center: [-40, 30], zoom: 1.4, attributionControl: false, dragRotate: false, pitchWithRotate: false });
         map.touchZoomRotate.disableRotation();
-        map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'bottom-right');
+        // Bottom-left: the list panel covers the right edge. A bottom corner stacks the newest control on
+        // top, so the source credit is added first and sits in the corner under the zoom buttons.
+        map.addControl(new maplibregl.AttributionControl({ compact: true }), 'bottom-left');
+        map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'bottom-left');
         map.on('style.load', function () { styleReady = true; addLayers(); });
         map.on('moveend', onMoveEnd);
         armWatch();

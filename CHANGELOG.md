@@ -6,6 +6,15 @@ Notable changes to the Roamly server and its Docker image. The format follows
 in [`mobile/changelog/`](mobile/changelog/). Before moving to a new release
 line, read [docs/upgrading.md](docs/upgrading.md).
 
+## [Unreleased]
+
+### Fixed
+
+- **The Achievements highlight maps look finished.** The map-background
+  picker matches the List button beside it in every theme, the zoom buttons
+  and the map-source credit follow the theme instead of showing white boxes,
+  and both moved to the bottom-left so the list panel no longer covers them.
+
 ## [1.0.1] - 2026-12-09
 
 ### Fixed
