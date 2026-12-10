@@ -16,6 +16,15 @@ line, read [docs/upgrading.md](docs/upgrading.md).
 
 ### Added
 
+- **Ask plans trips.** It checks the weather for your dates, finds real
+  restaurants, sights and places to stay from OpenStreetMap, and draws custom
+  maps: pins coloured by kind, grouped by day, and joined along real roads
+  with each leg's distance and drive time. When a plan is ready it can save it
+  as a planned adventure with its stops, once you approve.
+- **Ask can search the web** for current hours, prices and events, if your
+  server's admin sets up SearXNG, Brave Search or Tavily (Admin Panel → Web
+  search) and you turn it on in Settings → AI Ask. It can only read pages its
+  own searches found or links you gave it.
 - **The Achievements highlight maps fill in as you zoom.** Your points were
   one coarse grid over the whole selection, so a zoomed-in street showed a
   scatter. Zooming in now loads the visible area on a finer grid, down to a

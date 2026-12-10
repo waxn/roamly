@@ -95,16 +95,19 @@
                 <td>Whenever a map style that uses it is opened</td></tr>
             <tr><td>Overpass API mirrors</td>
                 <td>Bounding boxes of areas this Instance's users travelled through, and town names</td>
-                <td>When road, subway, water or place data is downloaded (Operator-controlled; on by default)</td></tr>
+                <td>When road, subway, water or place data is downloaded (Operator-controlled; on by default); and, when you use AI Ask to plan a trip, the point and kind of place it is looking for (not your history)</td></tr>
             <tr><td>geoBoundaries<br><span class="dim">hosted on GitHub</span></td>
                 <td>A country code and administrative level; the server's IP address</td>
                 <td>When an administrator imports boundary data</td></tr>
             <tr><td>Open-Meteo</td>
                 <td>A location rounded to about 1 km and a date</td>
-                <td><strong>On by default</strong>, when a journal day has no weather. Can be switched off in the journals settings</td></tr>
+                <td><strong>On by default</strong>, when a journal day has no weather. Can be switched off in the journals settings. Also when AI Ask checks the weather for a place you are planning to visit</td></tr>
             <tr><td>Road-snapping and routing service<br><span class="dim">Mapbox, or an OSRM server whose address is set in an account's settings</span></td>
                 <td>The coordinates of points being snapped to roads, or of the start and end of a route being filled in</td>
-                <td>When road snapping or gap filling runs and no downloaded local road data is available, if a Mapbox token or OSRM address is set</td></tr>
+                <td>When road snapping or gap filling runs and no downloaded local road data is available, if a Mapbox token or OSRM address is set; and when AI Ask routes the stops of a trip it suggests</td></tr>
+            <tr><td>Web search service and websites<br><span class="dim">SearXNG, Brave Search or Tavily, as the Operator sets up; the sites in their results</span></td>
+                <td>The search text AI Ask writes (it is told not to include your own places or dates unless you asked about them), and requests for pages from the results or links you gave, from the server's IP address</td>
+                <td>Opt-in, off by default: only if the Operator configured a search service and you turned on web search in Settings → AI Ask</td></tr>
             <tr><td>AeroDataBox, OpenSky Network</td>
                 <td>A flight number and date, or an aircraft identifier, airport and time window, using the Operator's key</td>
                 <td>When a flight is looked up or saved, if the Operator has set the keys</td></tr>

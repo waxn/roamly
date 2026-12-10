@@ -184,7 +184,7 @@
             <tr>
                 <td><strong>Overpass API mirrors</strong><br><span class="dim">OpenStreetMap data</span></td>
                 <td>Bounding boxes of areas that users of the Service have travelled through, and names of towns. These are not tied to your account, but they do reveal that someone was there</td>
-                <td>When the Operator downloads road, subway, water or place data; enabled by default</td>
+                <td>When the Operator downloads road, subway, water or place data; enabled by default. Also when AI Ask looks for places near a point you are planning to visit (the point and the kind of place, not your history)</td>
             </tr>
             <tr>
                 <td><strong>geoBoundaries</strong><br><span class="dim">hosted on GitHub</span></td>
@@ -194,12 +194,17 @@
             <tr>
                 <td><strong>Open-Meteo</strong><br><span class="dim">weather</span></td>
                 <td>A location rounded to about 1 km and a date</td>
-                <td><strong>On by default</strong>, when you open a journal day with no weather. You can turn it off in the journals settings</td>
+                <td><strong>On by default</strong>, when you open a journal day with no weather. You can turn it off in the journals settings. Also when AI Ask checks the weather for a place you are planning to visit</td>
             </tr>
             <tr>
                 <td><strong>Road-snapping and routing service</strong><br><span class="dim">Mapbox, or an OSRM server whose address is set in an account's settings</span></td>
                 <td>The coordinates of points being snapped to roads, or of the start and end of a route being filled in. If you enter a Mapbox token for maps, it may also be used for snapping</td>
-                <td>When road snapping or gap filling runs and no downloaded local road data is available, if a Mapbox token or OSRM address is set</td>
+                <td>When road snapping or gap filling runs and no downloaded local road data is available, if a Mapbox token or OSRM address is set; and when AI Ask routes the stops of a trip it suggests</td>
+            </tr>
+            <tr>
+                <td><strong>Web search service and websites</strong><br><span class="dim">SearXNG, Brave Search or Tavily, as the Operator sets up; the sites in their results</span></td>
+                <td>The search text AI Ask writes (it is told not to include your own places or dates unless you asked about them), and requests for pages from the results or links you gave. These come from the server and are not tied to your name</td>
+                <td><strong>Optional, off by default:</strong> only if the Operator configured a search service and you turned on web search in Settings → AI Ask</td>
             </tr>
             <tr>
                 <td><strong>Flight data services</strong><br><span class="dim">AeroDataBox, OpenSky Network</span></td>

@@ -200,7 +200,7 @@ LEGAL_OPERATOR_NAME = os.environ.get('LEGAL_OPERATOR_NAME', '').strip()
 LEGAL_GOVERNING_LAW = os.environ.get('LEGAL_GOVERNING_LAW', '').strip()
 # Bump when the terms or privacy policy change in substance. Shown as the
 # "last updated" date and written into the signup log with each acceptance.
-LEGAL_VERSION = '2026-12-04'
+LEGAL_VERSION = '2026-12-10'
 
 # GitHub repo (owner/name) whose latest `mobile-v*` release the in-app updater
 # checks. Self-hosters / forks can repoint this to their own release repo.
