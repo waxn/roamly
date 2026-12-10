@@ -50,6 +50,9 @@ TRACK_POINT_CAP = 3000  # points returned for one town's track
 CACHE_TTL = 600
 TOWN_TTL = 3600
 GROUP_POINT_CAP = 3000  # inside points returned for a group of towns (the context ring gets the same)
+DETAIL_CELLS = 300      # grid cells across the viewport when the map asks for detail (`bbox=`)
+DETAIL_MIN_STEP = 0.00003  # ~3 m: finer than a fix's own accuracy is pointless
+DETAIL_TTL = 600
 TOP_TOWNS = 10          # the "most-visited towns" list on the page
 
 
@@ -517,7 +520,26 @@ def _cached_towns(user, sel):
     return data
 
 
-def group_points(user, ids, gjs=()):
+def parse_bbox(raw):
+    """``"x0,y0,x1,y1"`` -> a tuple clamped to the world, ``None`` when absent,
+    ``False`` when it can't be read or is empty. Rounded to 4 decimals (~10 m) so
+    tiny pans share a cache entry."""
+    if not raw:
+        return None
+    try:
+        x0, y0, x1, y1 = (float(v) for v in raw.split(','))
+    except (TypeError, ValueError):
+        return False
+    if not all(math.isfinite(v) for v in (x0, y0, x1, y1)):
+        return False
+    x0, x1 = max(x0, -180.0), min(x1, 180.0)
+    y0, y1 = max(y0, -90.0), min(y1, 90.0)
+    if x0 >= x1 or y0 >= y1:
+        return False
+    return tuple(round(v, 4) for v in (x0, y0, x1, y1))
+
+
+def group_points(user, ids, gjs=(), bbox=None):
     """The caller's fixes for a group of town outlines, thinned onto a grid:
     ``{'inside': [[lon, lat], ...], 'context': [...], 'step': degrees}``.
 
@@ -525,7 +547,12 @@ def group_points(user, ids, gjs=()):
     caller's other fixes around them so the map can show them dimmed. Grid cells
     keep one fix each, and the cell is doubled until the answer fits
     ``GROUP_POINT_CAP`` per side. Suspect and inaccurate fixes and the imported
-    flight tracks never appear, and only the caller's own device rows are read."""
+    flight tracks never appear, and only the caller's own device rows are read.
+
+    ``bbox`` (``(x0, y0, x1, y1)``, the map's viewport) asks for detail: the same
+    answer clipped to that box (and never past the context ring), on a grid sized
+    to the box instead of the whole selection, so zooming in gets finer points.
+    ``bbox`` is echoed back as the box actually read."""
     from .flight_points import FLIGHT_KML_DEVICE
     ids = sorted({int(i) for i in ids})[:TOWN_CAP]
     empty = {'inside': [], 'context': [], 'step': 0}
@@ -541,7 +568,17 @@ def group_points(user, ids, gjs=()):
     x0, y0, x1, y1 = ext
     span = max(x1 - x0, y1 - y0, 0.01)
     pad = max(span * 0.25, 0.02)
-    bbox = (max(x0 - pad, -180), max(y0 - pad, -90), min(x1 + pad, 180), min(y1 + pad, 90))
+    box = (max(x0 - pad, -180), max(y0 - pad, -90), min(x1 + pad, 180), min(y1 + pad, 90))
+    step = span / 150
+    detail = bbox is not None
+    if detail:
+        box = (max(box[0], bbox[0]), max(box[1], bbox[1]), min(box[2], bbox[2]), min(box[3], bbox[3]))
+        if box[0] >= box[2] or box[1] >= box[3]:
+            return dict(empty, bbox=list(bbox))
+        step = max(max(box[2] - box[0], box[3] - box[1]) / DETAIL_CELLS, DETAIL_MIN_STEP)
+        # Only the outlines that reach into the box take part in the inside test.
+        src = f'SELECT g FROM ({src}) q0 WHERE g && ST_MakeEnvelope(%(x0)s, %(y0)s, %(x1)s, %(y1)s, 4326)'
+    bbox = box
 
     sql = (
         f'WITH sel AS (SELECT ST_Union(g) AS g FROM ({src}) q), '
@@ -554,18 +591,20 @@ def group_points(user, ids, gjs=()):
         '    AND l.location && ST_MakeEnvelope(%(x0)s, %(y0)s, %(x1)s, %(y1)s, 4326)::geography) '
         'SELECT c.lon, c.lat, ST_Intersects(ST_SetSRID(ST_MakePoint(c.lon, c.lat), 4326), s.g) '
         'FROM cells c CROSS JOIN sel s')
-    step = span / 150
     for _attempt in range(7):
         with connection.cursor() as cur:
             cur.execute(sql, {**src_params, 'step': step, 'uid': user.id, 'flight': FLIGHT_KML_DEVICE,
                               'x0': bbox[0], 'y0': bbox[1], 'x1': bbox[2], 'y1': bbox[3]})
             rows = cur.fetchall()
-        inside = [[round(lon, 5), round(lat, 5)] for lon, lat, hit in rows if hit]
-        context = [[round(lon, 5), round(lat, 5)] for lon, lat, hit in rows if not hit]
+        inside = [[round(lon, 5), round(lat, 5)] for lon, lat, hit in rows if hit is True]
+        context = [[round(lon, 5), round(lat, 5)] for lon, lat, hit in rows if hit is not True]
         if max(len(inside), len(context)) <= GROUP_POINT_CAP:
             break
         step *= 2
-    return {'inside': inside[:GROUP_POINT_CAP], 'context': context[:GROUP_POINT_CAP], 'step': step}
+    out = {'inside': inside[:GROUP_POINT_CAP], 'context': context[:GROUP_POINT_CAP], 'step': step}
+    if detail:
+        out['bbox'] = [round(v, 6) for v in box]
+    return out
 
 
 def town_track(user, boundary_id):
@@ -655,19 +694,29 @@ def highlight_api(request, kind):
 @require_GET
 def town_points_api(request):
     """The caller's fixes for a set of towns: ``inside`` the outlines plus a
-    ``context`` ring around them (the spotlight map draws the second one dimmed)."""
+    ``context`` ring around them (the spotlight map draws the second one dimmed).
+
+    ``bbox=x0,y0,x1,y1`` (the viewport, degrees) asks for the finer grid of that
+    box only; the page sends it as you zoom in past what the whole-set answer
+    can show. A malformed box is a 400."""
     sel = (request.GET.get('set') or '').strip()
     if parse_set(sel) is None:
         raise Http404
-    key = f"ach_town_pts:{request.user.id}:{_gen(request.user.id)}:{hashlib.sha1(sel.encode()).hexdigest()[:12]}"
+    bbox = parse_bbox(request.GET.get('bbox'))
+    if bbox is False:
+        return JsonResponse({'error': 'bad bbox'}, status=400)
+    tag = hashlib.sha1(sel.encode()).hexdigest()[:12]
+    key = f"ach_town_pts:{request.user.id}:{_gen(request.user.id)}:{tag}"
+    if bbox:
+        key += ':' + ','.join(f'{v:.4f}' for v in bbox)
     data = cache.get(key)
     if data is None:
         towns = _cached_towns(request.user, sel)
         if towns.get('status') != 'ready':
             return JsonResponse({'status': towns.get('status', 'pending')})
         geo = towns.get('_geo') or {'ids': [], 'static': []}
-        data = dict(group_points(request.user, geo['ids'], static_geojson(geo['static'])), status='ready')
-        cache.set(key, data, TOWN_TTL)
+        data = dict(group_points(request.user, geo['ids'], static_geojson(geo['static']), bbox=bbox), status='ready')
+        cache.set(key, data, DETAIL_TTL if bbox else TOWN_TTL)
     resp = JsonResponse(data)
     resp['Cache-Control'] = 'private, no-cache'
     return resp

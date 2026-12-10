@@ -8,6 +8,13 @@ line, read [docs/upgrading.md](docs/upgrading.md).
 
 ## [Unreleased]
 
+### Added
+
+- **The Achievements highlight maps fill in as you zoom.** Your points were
+  one coarse grid over the whole selection, so a zoomed-in street showed a
+  scatter. Zooming in now loads the visible area on a finer grid, down to a
+  few metres.
+
 ## [1.0.3] - 2026-12-09
 
 The 1.0.1 and 1.0.2 tags failed CI on a test-isolation bug and published no

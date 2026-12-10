@@ -303,6 +303,38 @@ def test_group_points_split_inside_from_context_and_are_the_callers_own(client, 
     assert client.get('/api/achievements/highlight/towns/points/?set=nope').status_code == 404
 
 
+def test_group_points_detail_is_clipped_to_the_viewport_on_a_finer_grid(client, django_user_model):
+    from tracker.models import Boundary, Device
+    user = _user(django_user_model, 'ts5')
+    Boundary.objects.create(name='Waldo', state='Maine', country_code='US', kind='place',
+                            geom=_square(44.40, -69.20, 44.50, -69.00))
+    _snapshot(user, [_city('Waldo', 'Maine', 120)])
+    _achievement_snapshot(user, [['Waldo', 'Maine', 'US', 1]])
+    phone = Device.objects.create(user=user, device_id='phone')
+    t = datetime(2025, 7, 1, 12, 0, tzinfo=dt_timezone.utc)
+    # Two fixes ~20 m apart: one cell of the whole-town grid, two cells zoomed in.
+    _fix(phone, 44.4500, -69.1000, t)
+    _fix(phone, 44.4502, -69.1000, t + timedelta(minutes=1))
+    _fix(phone, 44.4100, -69.1900, t + timedelta(minutes=9))   # inside, but off the viewport
+
+    client.force_login(user)
+    url = '/api/achievements/highlight/towns/points/?set=once'
+    whole = client.get(url).json()
+    assert len(whole['inside']) == 2 and 'bbox' not in whole
+
+    d = client.get(url + '&bbox=-69.11,44.445,-69.09,44.455').json()
+    assert d['status'] == 'ready'
+    assert sorted(d['inside']) == [[-69.1, 44.45], [-69.1, 44.4502]]
+    assert d['step'] < whole['step']
+    assert d['bbox'] == [-69.11, 44.445, -69.09, 44.455]
+
+    # A viewport off past the context ring reads nothing; a malformed one is refused.
+    far = client.get(url + '&bbox=10,10,11,11').json()
+    assert far['inside'] == [] and far['context'] == []
+    for bad in ('1,2,3', 'a,b,c,d', '5,5,1,1', 'nan,0,1,1'):
+        assert client.get(url + '&bbox=' + bad).status_code == 400
+
+
 # ── Longest activity ─────────────────────────────────────────────────────────
 
 def test_longest_activity_opens_the_callers_own(client, django_user_model):

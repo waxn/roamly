@@ -255,8 +255,8 @@ and Adventures pages (#roamly-basemaps). Layout-agnostic: classes are lx-am-, co
             map.addSource('am-data', { type: 'geojson', data: view.fc, promoteId: 'id' });
             map.addSource('am-tracks', { type: 'geojson', data: trackFC() });
             map.addSource('am-mask', { type: 'geojson', data: maskFC() });
-            map.addSource('am-in', { type: 'geojson', data: ptsFC(view.inside) });
-            map.addSource('am-ctx', { type: 'geojson', data: ptsFC(view.context) });
+            map.addSource('am-in', { type: 'geojson', data: ptsFC(viewPts('inside')) });
+            map.addSource('am-ctx', { type: 'geojson', data: ptsFC(viewPts('context')) });
             // Spotlight: everything outside the selected outlines is dimmed, the outlines stay at full brightness.
             map.addLayer({ id: 'am-mask', type: 'fill', source: 'am-mask', paint: { 'fill-color': '#000', 'fill-opacity': 0.62 } });
             map.addLayer({ id: 'am-fill', type: 'fill', source: 'am-data', paint: { 'fill-color': C.primary, 'fill-opacity': ['case', ['boolean', ['feature-state', 'on'], false], 0.32, ['boolean', ['feature-state', 'hover'], false], 0.24, 0.1] } });
@@ -289,14 +289,23 @@ and Adventures pages (#roamly-basemaps). Layout-agnostic: classes are lx-am-, co
         return { type: 'FeatureCollection', features: feats };
     }
     // What the map is showing right now: the group, or one town you drilled into.
-    var view = { fc: emptyFC(), mask: null, inside: [], context: [] }, groupView = null, focusId = null;
+    // `q` is the ?set= query its points came from, `step` their grid (degrees), and `detail` a finer
+    // answer for the box you have zoomed into ({bbox, step, inside, context}), drawn instead of the
+    // coarse points inside that box.
+    var view = { fc: emptyFC(), mask: null, inside: [], context: [], q: '', step: 0, detail: null }, groupView = null, focusId = null;
     function maskFC() { return { type: 'FeatureCollection', features: view.mask ? [{ type: 'Feature', geometry: view.mask, properties: {} }] : [] }; }
     function ptsFC(a) { return { type: 'FeatureCollection', features: (a || []).map(function (c) { return { type: 'Feature', geometry: { type: 'Point', coordinates: c }, properties: {} }; }) }; }
     function pushView() {
         if (!(map && styleReady && map.getSource('am-data'))) return;
         map.getSource('am-data').setData(view.fc); map.getSource('am-mask').setData(maskFC());
-        map.getSource('am-in').setData(ptsFC(view.inside)); map.getSource('am-ctx').setData(ptsFC(view.context));
+        map.getSource('am-in').setData(ptsFC(viewPts('inside'))); map.getSource('am-ctx').setData(ptsFC(viewPts('context')));
         map.getSource('am-tracks').setData(trackFC());
+    }
+    function viewPts(kind) {
+        var base = view[kind] || [], d = view.detail;
+        if (!d) return base;
+        var b = d.bbox;
+        return base.filter(function (c) { return c[0] < b[0] || c[0] > b[2] || c[1] < b[1] || c[1] > b[3]; }).concat(d[kind] || []);
     }
     function getJSON(url) { return fetch(url, { credentials: 'same-origin' }).then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); }); }
     function setQ() { return SET ? '?set=' + encodeURIComponent(SET) : ''; }
@@ -339,8 +348,8 @@ and Adventures pages (#roamly-basemaps). Layout-agnostic: classes are lx-am-, co
         var q = '?set=' + encodeURIComponent(t.properties.focus || 'boundary:' + id);
         Promise.all([getJSON('/api/achievements/highlight/towns/' + q), getJSON('/api/achievements/highlight/towns/points/' + q)]).then(function (r) {
             if (focusId !== id) return;
-            view = { fc: r[0].towns || emptyFC(), mask: r[0].mask, inside: r[1].inside || [], context: r[1].context || [] };
-            pushView();
+            view = { fc: r[0].towns || emptyFC(), mask: r[0].mask, inside: r[1].inside || [], context: r[1].context || [], q: q, step: r[1].step || 0, detail: null };
+            pushView(); queueDetail();
         }).catch(function () { /* the outline stays lit; the dimming is the extra */ });
     }
     function unfocus() {
@@ -375,7 +384,38 @@ and Adventures pages (#roamly-basemaps). Layout-agnostic: classes are lx-am-, co
         var t = towns.filter(function (x) { return x.properties.id === id; })[0];
         if (t) popup.setHTML(townHtml(t.properties));
     }
-    function onMoveEnd() { /* the group's points come in one request; per-town tracks load when you open a town */ }
+    // ── Detail on zoom ──
+    // The first answer is one grid over the whole selection, so zoomed in it is a scatter. Once the
+    // view is narrower than DETAIL_CELLS of that grid, the viewport (plus a margin, so a short pan
+    // needs nothing) is asked for again on a grid sized to it.
+    var DETAIL_CELLS = 150, detailTimer = null, detailSeq = 0;
+    function onMoveEnd() { if (IS_TOWNS) queueDetail(); }
+    function queueDetail() { clearTimeout(detailTimer); detailTimer = setTimeout(loadDetail, 250); }
+    function loadDetail() {
+        var v = view;
+        if (!map || !v.step) return;
+        var b = map.getBounds(), w = b.getWest(), e = b.getEast(), s = b.getSouth(), n = b.getNorth();
+        var span = Math.max(e - w, n - s);
+        // Cells of the whole-selection grid across the view: plenty means it already looks right.
+        if (span / v.step >= DETAIL_CELLS) {
+            if (v.detail) { v.detail = null; if (v === view) pushView(); }
+            return;
+        }
+        // The detail on screen still covers the view and is fine enough (or is as fine as the cap allows).
+        var d = v.detail;
+        if (d && d.bbox[0] <= w && d.bbox[1] <= s && d.bbox[2] >= e && d.bbox[3] >= n && (d.capped || span / d.step >= DETAIL_CELLS)) return;
+        var px = (e - w) * 0.3, py = (n - s) * 0.3;
+        var box = [Math.max(w - px, -180), Math.max(s - py, -90), Math.min(e + px, 180), Math.min(n + py, 90)].map(function (x) { return x.toFixed(4); });
+        var seq = ++detailSeq;
+        getJSON('/api/achievements/highlight/towns/points/' + (v.q ? v.q + '&' : '?') + 'bbox=' + box.join(',')).then(function (p) {
+            if (seq !== detailSeq || !p.bbox || (p.status && p.status !== 'ready')) return;
+            // The server doubles its grid when the box holds more than its point cap; a closer zoom
+            // still gets a smaller box and so a finer grid, but this view will not get finer than this.
+            var asked = Math.max(p.bbox[2] - p.bbox[0], p.bbox[3] - p.bbox[1]) / 300;
+            v.detail = { bbox: p.bbox, step: p.step || v.step, capped: (p.step || 0) > asked * 1.5, inside: p.inside || [], context: p.context || [] };
+            if (v === view) pushView();
+        }).catch(function () { /* the coarse points stay */ });
+    }
 
     // ── Geometry helpers ──
     function walk(geom, fn) {
@@ -478,7 +518,7 @@ and Adventures pages (#roamly-basemaps). Layout-agnostic: classes are lx-am-, co
         towns = fc.features || [];
         dataFC = fc;
         focusId = null; $('am-all').hidden = true;
-        view = { fc: fc, mask: d.mask || null, inside: [], context: [] };
+        view = { fc: fc, mask: d.mask || null, inside: [], context: [], q: setQ(), step: 0, detail: null };
         groupView = view;
         rows = towns.map(function (f) { var p = f.properties; return { id: p.id, name: p.name, sub: p.state || '', n: p.days != null ? p.days + (p.days === 1 ? ' day' : ' days') : (p.points ? num(p.points) : ''), feature: f }; });
         document.querySelector('.lx-am-head h1').textContent = d.label || 'Towns visited';
@@ -497,8 +537,8 @@ and Adventures pages (#roamly-basemaps). Layout-agnostic: classes are lx-am-, co
         // Every fix of the group in one request: inside the outlines bright, a ring around them dimmed.
         getJSON('/api/achievements/highlight/towns/points/' + setQ()).then(function (p) {
             if (p.status && p.status !== 'ready') return;
-            groupView.inside = p.inside || []; groupView.context = p.context || [];
-            if (view === groupView) pushView();
+            groupView.inside = p.inside || []; groupView.context = p.context || []; groupView.step = p.step || 0;
+            if (view === groupView) { pushView(); queueDetail(); }
         }).catch(function () { /* outlines without points still make a map */ });
     }
     function applyPois(d) {
