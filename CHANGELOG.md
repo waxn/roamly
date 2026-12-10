@@ -15,6 +15,13 @@ line, read [docs/upgrading.md](docs/upgrading.md).
   scatter. Zooming in now loads the visible area on a finer grid, down to a
   few metres.
 
+### Fixed
+
+- **The Journals map settings open full height.** The basemap and view panel
+  was capped at the height of the four map buttons (about 145px) and
+  scrolled straight away; it now uses the map's height. The map-source "i"
+  is a small chip again instead of a full-size button.
+
 ## [1.0.3] - 2026-12-09
 
 The 1.0.1 and 1.0.2 tags failed CI on a test-isolation bug and published no

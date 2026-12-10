@@ -287,18 +287,19 @@ html[data-layout="chronicle"] .lx-ch-j-map .maplibregl-ctrl-attrib {
     background: var(--bg); color: var(--text-muted); border: 1px solid var(--border); border-radius: var(--r-2, 0px);
     box-shadow: none; font-family: var(--font-body); font-size: 11.5px; line-height: 1.4;
 }
-html[data-layout="chronicle"] .lx-ch-j-map .maplibregl-ctrl-attrib.maplibregl-compact { min-height: 36px; min-width: 36px; padding: 0; }
-html[data-layout="chronicle"] .lx-ch-j-map .maplibregl-ctrl-attrib.maplibregl-compact-show { padding: 8px 40px 8px 12px; }
+/* Collapsed, the credit is a small "i" chip like the stock control, not a full tool button. */
+html[data-layout="chronicle"] .lx-ch-j-map .maplibregl-ctrl-attrib.maplibregl-compact { min-height: 24px; min-width: 24px; padding: 0; }
+html[data-layout="chronicle"] .lx-ch-j-map .maplibregl-ctrl-attrib.maplibregl-compact-show { padding: 4px 28px 4px 10px; }
 html[data-layout="chronicle"] .lx-ch-j-map .maplibregl-ctrl-attrib a { color: var(--text-muted); }
 html[data-layout="chronicle"] .lx-ch-j-map .maplibregl-ctrl-attrib a:hover { color: var(--text); }
 /* The stock icon is black, which vanishes on a dark surface: draw it from currentColor instead. */
 html[data-layout="chronicle"] .lx-ch-j-map .maplibregl-ctrl-attrib-button {
-    background-image: none; width: 34px; height: 34px; top: 0; right: 0; border-radius: var(--r-2, 0px); color: var(--text-muted);
+    background-image: none; width: 24px; height: 24px; top: -1px; right: -1px; border-radius: var(--r-2, 0px); color: var(--text-muted);
 }
 html[data-layout="chronicle"] .lx-ch-j-map .maplibregl-ctrl-attrib-button::before {
     content: ''; position: absolute; inset: 0; background: currentColor;
-    -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.75' stroke-linecap='round'%3E%3Ccircle cx='12' cy='12' r='8.5'/%3E%3Cpath d='M12 11v5M12 8h.01'/%3E%3C/svg%3E") center / 18px 18px no-repeat;
-    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.75' stroke-linecap='round'%3E%3Ccircle cx='12' cy='12' r='8.5'/%3E%3Cpath d='M12 11v5M12 8h.01'/%3E%3C/svg%3E") center / 18px 18px no-repeat;
+    -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.75' stroke-linecap='round'%3E%3Ccircle cx='12' cy='12' r='8.5'/%3E%3Cpath d='M12 11v5M12 8h.01'/%3E%3C/svg%3E") center / 14px 14px no-repeat;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.75' stroke-linecap='round'%3E%3Ccircle cx='12' cy='12' r='8.5'/%3E%3Cpath d='M12 11v5M12 8h.01'/%3E%3C/svg%3E") center / 14px 14px no-repeat;
 }
 html[data-layout="chronicle"] .lx-ch-j-map .maplibregl-ctrl-attrib-button:hover { color: var(--text); background-color: transparent; }
 html[data-layout="chronicle"] .lx-ch-j-map .maplibregl-ctrl-attrib-button:focus-visible { outline: 2px solid var(--lx-ch-ring); outline-offset: -2px; }
@@ -307,7 +308,11 @@ html[data-layout="chronicle"] .lx-ch-j-busy::after { content: ''; position: abso
 
 /* Map buttons: the same small standalone icon buttons as the timeline's map (one border each, no
    stacked group, so a squircle corner never meets a divider line). */
-html[data-layout="chronicle"] .lx-ch-j-tools { position: absolute; top: 12px; left: 12px; z-index: 6; }
+/* The tools box spans the map's height (clicks pass through its empty part) so the settings popover's
+   percentage max-height is measured against the map, not against the four buttons: sized off the
+   buttons it was ~145px tall and scrolled straight away. */
+html[data-layout="chronicle"] .lx-ch-j-tools { position: absolute; top: 12px; left: 12px; bottom: 12px; z-index: 6; pointer-events: none; }
+html[data-layout="chronicle"] .lx-ch-j-tools > * { pointer-events: auto; }
 html[data-layout="chronicle"] .lx-ch-j-toolgroup { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
 html[data-layout="chronicle"] .lx-ch-j-tool {
     flex: none; width: 36px; height: 36px; padding: 0; display: inline-flex; align-items: center; justify-content: center;
@@ -322,8 +327,8 @@ html[data-layout="chronicle"] .lx-ch-j-tool-sp { height: 4px; }
 
 /* Map view popover: the timeline's own layout (basemap chips, then switches). */
 html[data-layout="chronicle"] .lx-ch-j-view {
-    top: 0; left: 44px; width: min(320px, calc(100vw - 96px)); padding: 4px 16px 16px;
-    max-height: min(520px, calc(100% - 24px)); overflow-y: auto; background: var(--bg); border-color: var(--border-strong);
+    top: 0; left: 44px; width: min(380px, calc(100vw - 96px)); padding: 4px 16px 16px; box-sizing: border-box;
+    max-height: 100%; overflow-y: auto; overscroll-behavior: contain; background: var(--bg); border-color: var(--border-strong);
 }
 html[data-layout="chronicle"] .lx-ch-j-vs-h { margin: 16px 0 8px; font-size: 12px; font-weight: 500; color: var(--text-muted); }
 html[data-layout="chronicle"] .lx-ch-j-vs-h:first-child { margin-top: 12px; }
