@@ -526,3 +526,27 @@ def test_models_api_adds_and_removes_only_ask_models(client, user, monkeypatch):
     assert post(action='remove', model='gpt-x').json()['models'] == ['m']
     assert post(action='drop', model='x').status_code == 400
     assert UserProfile.objects.get(user=user).ai_model == 'm'
+
+
+# ── The system prompt ────────────────────────────────────────────────────────
+
+def test_the_guide_names_real_tools():
+    import re
+    from tracker import ask_edits
+    names = {t['function']['name'] for t in
+             ai_tasks.TOOL_SCHEMAS + ai_tasks.JOURNAL_TOOL_SCHEMAS + ai_tasks.MAP_TOOL_SCHEMAS
+             + ask_edits.EDIT_TOOL_SCHEMAS}
+    named = set(re.findall(r'\b((?:get|list|search|show|lookup|read|propose)_[a-z_]+)\b', ai_tasks._GUIDE))
+    assert named and named <= names, named - names
+
+
+def test_the_prompt_carries_the_weekday_units_and_a_custom_prompt_keeps_the_guide(user):
+    p = UserProfile.objects.get(user=user)
+    p.distance_unit = 'mph'
+    text = ai_tasks._system_prompt(user, p, tz_offset=0)
+    today = ai_tasks._local_today(0)
+    assert f"{today.strftime('%A')} {today.isoformat()}" in text
+    assert 'miles' in text and 'How to answer well' in text
+    p.ai_system_prompt = 'Talk like a pirate.'
+    text = ai_tasks._system_prompt(user, p, tz_offset=0, maps=True)
+    assert text.startswith('Talk like a pirate.') and 'How to answer well' in text and 'travel companion' in text

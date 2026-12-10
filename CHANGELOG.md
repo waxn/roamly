@@ -23,6 +23,11 @@ line, read [docs/upgrading.md](docs/upgrading.md).
 - **Journals and Timeline maps follow roads.** With road snapping set up and
   the map's snapped view on, the day is drawn along the roads like on the
   main map, instead of as the recorded zigzag.
+- **Ask answers better and faster.** The assistant now gets a guide to which
+  lookup answers which question, reads "last weekend" and similar dates
+  against today, uses your distance unit, batches its lookups, treats a day
+  with no data as no data, and leads with the answer. A custom prompt keeps
+  this guide.
 
 ### Fixed
 
