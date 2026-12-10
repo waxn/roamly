@@ -157,7 +157,7 @@ def test_privacy_schedule_names_every_outbound_service(client, settings, edition
     # geoBoundaries, and map styles fetch label fonts from MapLibre's server.
     # Each was missing from the policy once; keep them listed.
     for needle in ('road-snapping', 'geoboundaries', 'demotiles.maplibre.org',
-                   'open-meteo', 'overpass', 'firebase'):
+                   'open-meteo', 'overpass', 'firebase', 'searxng', 'brave search', 'tavily'):
         assert needle in privacy, needle
 
 
