@@ -265,6 +265,11 @@ def _multi_stop(profile, provider, pts, travel):
 
 def _local_legs(pts, travel):
     from . import roads
+    # Local A* over downloaded roads is for short hops (the gap filler's
+    # 150 km cap); a longer leg would search a huge graph inside the chat
+    # request, so the whole trip falls back to an estimate instead.
+    if any(_haversine_km(a[0], a[1], b[0], b[1]) > roads._ROUTE_MAX_KM for a, b in zip(pts, pts[1:])):
+        return None
     legs, coords = [], []
     for a, b in zip(pts, pts[1:]):
         path = roads._local_route((a[1], a[0]), (b[1], b[0]), _MODE_FOR_ROADS[travel])

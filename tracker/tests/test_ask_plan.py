@@ -97,3 +97,13 @@ def test_weather_is_a_forecast_soon_and_last_year_further_out(user, monkeypatch)
     assert far['kind'] == 'last_year' and asked[-1][0] == ask_plan.ARCHIVE_URL
     assert asked[-1][1].year == later.year - 1 and (asked[-1][2] - asked[-1][1]).days == 13
     assert 'past' in ask_plan.get_weather_forecast(user, latitude=1, longitude=1, start_date='2001-01-01')['error']
+
+
+def test_long_legs_skip_local_routing(monkeypatch):
+    from tracker import roads
+    monkeypatch.setattr(roads, '_local_route', lambda *a, **k: pytest.fail('local A* on a 900 km leg'))
+
+    class P:
+        road_provider_resolved = 'local'
+    out = ask_plan.route(P(), [(43.66, -70.26), (40.71, -74.0), (38.9, -77.04)], 'drive')
+    assert out['estimated'] and len(out['legs']) == 2
