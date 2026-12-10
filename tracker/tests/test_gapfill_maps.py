@@ -120,3 +120,15 @@ def test_vector_tile_with_filled_points_renders(client, drive):
     url = f'/api/tiles/{z}/{x}/{y}.pbf'
     assert client.get(url, {**DAY, 'filled': '1'}).status_code == 200
     assert client.get(url, {'all': '1', 'filled': '1'}).status_code == 200
+
+
+def test_one_auto_batch_is_one_line_per_gap(client, user, drive):
+    # A sweep's batch holds every gap it filled: two gaps ten minutes apart.
+    editor_tasks.create_batch(user, drive, 'auto', [
+        (-68.99, 44.4, T0 + timedelta(minutes=10), 10.0),
+        (-68.98, 44.4, T0 + timedelta(minutes=10, seconds=10), 10.0),
+        (-68.90, 44.4, T0 + timedelta(minutes=20), 10.0),
+    ])
+    runs = [b for b in client.get('/api/inferred/', DAY).json()['batches'] if b['kind'] == 'auto']
+    assert sorted(len(b['coords']) for b in runs) == [1, 2, 2]
+    assert len({b['id'] for b in runs}) == 2          # still two batches to undo

@@ -15848,13 +15848,30 @@ def inferred_locations_api(request):
     meta = {b['id']: b for b in EditBatch.objects.filter(id__in=by_batch.keys())
             .values('id', 'kind', 'device__device_id')}
 
-    out = [{
-        'id': batch_id,
-        'kind': (meta.get(batch_id) or {}).get('kind', ''),
-        'device_id': (meta.get(batch_id) or {}).get('device__device_id', ''),
-        'points': pts,
-        'coords': [[p['lng'], p['lat']] for p in pts],
-    } for batch_id, pts in by_batch.items()]
+    # One gap-filler batch covers every gap in up to an hour's sweep, so its
+    # points are split back into one run per gap: drawn as one line, the dashes
+    # would jump from each gap to the next. Each run keeps the batch id, which
+    # is what undo works on.
+    from .gapfill_tasks import GAP_MAX_S
+    out = []
+    for batch_id, pts in by_batch.items():
+        m = meta.get(batch_id) or {}
+        runs = [pts]
+        if m.get('kind') == 'auto':
+            runs = [[pts[0]]]
+            for prev, p in zip(pts, pts[1:]):
+                if (datetime.fromisoformat(p['timestamp'])
+                        - datetime.fromisoformat(prev['timestamp'])).total_seconds() > GAP_MAX_S:
+                    runs.append([])
+                runs[-1].append(p)
+        for run in runs:
+            out.append({
+                'id': batch_id,
+                'kind': m.get('kind', ''),
+                'device_id': m.get('device__device_id', ''),
+                'points': run,
+                'coords': [[p['lng'], p['lat']] for p in run],
+            })
     return JsonResponse({'batches': out, 'enabled': True})
 
 
