@@ -11,6 +11,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -37,6 +38,10 @@ data class LoginUiState(
     // and whether the emailed code currently showing was reached that way.
     val totpEmailAvailable: Boolean = false,
     val cameFromTotp: Boolean = false,
+    /** Sign-in is waiting on the Android 17+ local network prompt (see [com.roamly.net.LocalNetwork]). */
+    val askLocalNetwork: Boolean = false,
+    /** The server the prompt was already shown for, so a refusal is not asked again in a loop. */
+    val localNetworkAskedFor: String? = null,
 )
 
 @HiltViewModel
@@ -133,6 +138,19 @@ class AuthViewModel @Inject constructor(
         }
         _uiState.update { it.copy(isLoading = true, error = null) }
         viewModelScope.launch {
+            // Android 17+ blocks a server on this network without the permission,
+            // and the blocked connection only times out: ask first, and say why if refused.
+            if (com.roamly.net.LocalNetwork.blocks(appContext, server)) {
+                if (state.localNetworkAskedFor != server) {
+                    _uiState.update { it.copy(isLoading = false, askLocalNetwork = true, localNetworkAskedFor = server) }
+                } else {
+                    _uiState.update {
+                        it.copy(isLoading = false, error = "Android is blocking Roamly from your local network, so it can't " +
+                            "reach this server. Open Roamly's app settings, allow Nearby devices, then sign in again.")
+                    }
+                }
+                return@launch
+            }
             when (val result = authRepository.login(server, state.username, state.password)) {
                 is LoginResult.Success -> _uiState.update { it.copy(isLoading = false) }
                 is LoginResult.NeedsVerification -> _uiState.update {
@@ -148,6 +166,16 @@ class AuthViewModel @Inject constructor(
             }
         }
     }
+
+    /** The local network prompt was answered (either way): note it, then try signing in again. */
+    fun onLocalNetworkAnswered() {
+        _uiState.update { it.copy(askLocalNetwork = false) }
+        login()
+    }
+
+    /** Whether the signed-in server is one Android is blocking for want of the local network permission. */
+    suspend fun localNetworkBlocked(): Boolean =
+        com.roamly.net.LocalNetwork.blocks(appContext, prefs.serverUrl.first())
 
     fun verify() {
         val state = _uiState.value

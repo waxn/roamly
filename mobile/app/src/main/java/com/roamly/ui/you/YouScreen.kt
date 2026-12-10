@@ -101,6 +101,7 @@ fun YouScreen(
 
             SignInNeededNotice(viewModel::signInAgain)
             NotificationsOffNotice()
+            LocalNetworkOffNotice(state.serverUrl)
 
             if (featuredBlogName != null) {
                 Spacer(Modifier.height(12.dp))
@@ -242,6 +243,37 @@ private fun NotificationsOffNotice() {
     }) {
         Text("Notifications are off", style = MaterialTheme.typography.titleSmall, color = c.text)
         Text("Your evening reminder and Family Circle alerts can't reach you. Tap to turn them on.",
+            style = MaterialTheme.typography.bodySmall, color = c.textMuted)
+    }
+}
+
+/**
+ * Shown while Android 17+ blocks this phone from a server on the local network
+ * (see [com.roamly.net.LocalNetwork]): nothing reaches the server then, and the
+ * blocked connections only time out, so without this it looks like the server is down.
+ */
+@Composable
+private fun LocalNetworkOffNotice(serverUrl: String) {
+    val context = LocalContext.current
+    val c = Atlas.colors
+    var blocked by remember { mutableStateOf(false) }
+    var checks by remember { androidx.compose.runtime.mutableIntStateOf(0) }
+    val owner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    androidx.compose.runtime.DisposableEffect(owner) {
+        val obs = androidx.lifecycle.LifecycleEventObserver { _, e ->
+            if (e == androidx.lifecycle.Lifecycle.Event.ON_RESUME) checks++
+        }
+        owner.lifecycle.addObserver(obs)
+        onDispose { owner.lifecycle.removeObserver(obs) }
+    }
+    LaunchedEffect(serverUrl, checks) { blocked = com.roamly.net.LocalNetwork.blocks(context, serverUrl) }
+    if (!blocked) return
+    Spacer(Modifier.height(12.dp))
+    Panel(Modifier.fillMaxWidth(), tone = com.roamly.ui.kit.PanelTone.Accent, padding = PaddingValues(16.dp),
+        onClick = { com.roamly.net.LocalNetwork.openSettings(context) }) {
+        Text("Local network access is off", style = MaterialTheme.typography.titleSmall, color = c.danger)
+        Text("Your server is on your local network, and Android is blocking Roamly from reaching it, so nothing " +
+            "uploads. Tap to open Roamly's app settings and allow Nearby devices.",
             style = MaterialTheme.typography.bodySmall, color = c.textMuted)
     }
 }

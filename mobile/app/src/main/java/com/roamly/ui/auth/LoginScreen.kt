@@ -90,6 +90,12 @@ fun LoginScreen(viewModel: AuthViewModel, onLoggedIn: () -> Unit) {
     val c = Atlas.colors
     LaunchedEffect(isLoggedIn) { if (isLoggedIn == true) { haptics.success(); onLoggedIn() } }
     LaunchedEffect(state.error) { if (state.error != null) haptics.reject() }
+    val localNetworkLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.RequestPermission()
+    ) { viewModel.onLocalNetworkAnswered() }
+    LaunchedEffect(state.askLocalNetwork) {
+        if (state.askLocalNetwork) localNetworkLauncher.launch(com.roamly.net.LocalNetwork.PERMISSION)
+    }
 
     val step = when {
         state.needsTotp -> Step.Totp

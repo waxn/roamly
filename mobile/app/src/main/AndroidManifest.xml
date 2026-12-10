@@ -11,6 +11,12 @@
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- Android 17+: a self-hosted server on the user's own network (192.168.x.x,
+         10.x, roamly.local) is unreachable without it, and the blocked connection
+         only times out. Runtime permission in the Nearby devices group, asked only
+         when the server is local (net/LocalNetwork.kt), which also counts
+         Tailscale's 100.64/10 in case Android treats it as local. -->
+    <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
 
     <!-- Install a downloaded APK update (in-app updater) -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
