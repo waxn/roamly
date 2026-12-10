@@ -6,6 +6,23 @@ Notable changes to the Roamly server and its Docker image. The format follows
 in [`mobile/changelog/`](mobile/changelog/). Before moving to a new release
 line, read [docs/upgrading.md](docs/upgrading.md).
 
+## [1.0.1] - 2026-12-09
+
+### Fixed
+
+- **AI recaps are short and plain.** Daily recaps are 1-3 sentences and
+  period recaps 2-4, with no filler, metaphors or recited durations. The
+  daily recap now gets only the stay timeline, journey, distance and
+  steps/workouts instead of the period's town and region tallies.
+- **Recaps know where home is.** Stays within 250 m of the most-slept-at
+  spot over the last 60 days are labelled Home, stays inside a Custom Place
+  carry its name, and period recaps may name the home town.
+- **A stay that runs from morning into evening** is no longer described as
+  a morning outing.
+- **Calories stay out of recaps.** Only steps and workouts are passed on.
+- **A failed home lookup no longer breaks the request**: it runs in a
+  savepoint.
+
 ## [1.0.0] - 2026-12-07
 
 ### Breaking
