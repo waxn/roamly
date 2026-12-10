@@ -13,7 +13,7 @@ from django.core import checks
 
 # The newest tracker migration this code ships. Bump it in the same commit
 # as every new migration file; tests/test_checks.py fails until it matches.
-EXPECTED_LATEST_MIGRATION = '0128_backupconfig_consecutive_failures'
+EXPECTED_LATEST_MIGRATION = '0129_web_search'
 
 
 def _migrations_dir():

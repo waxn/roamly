@@ -1334,6 +1334,10 @@ class UserProfile(models.Model):
     # Opt-in: let the Ask assistant read journal entries (they can be sensitive,
     # so this is off by default and gated separately from ai_ask_enabled).
     ai_allow_journals = models.BooleanField(default=False)
+    # Opt-in: let Ask search the web and read pages (sends the search text to
+    # the instance's search provider and fetches public pages). Only offered
+    # when an admin has configured a provider (SiteConfig.web_search_*).
+    ai_allow_web = models.BooleanField(default=False)
     # Journals settings cog. The AI pair is opt-in because it sends the entry to
     # the user's provider; each fills only a blank field, after the entry closes.
     journal_auto_title = models.BooleanField(default=False)
@@ -1645,6 +1649,14 @@ class SiteConfig(models.Model):
     # like the other server-side secrets. Config ⇒ not backed up.
     opensky_client_id = models.CharField(max_length=200, blank=True, default='')
     opensky_client_secret = models.CharField(max_length=255, blank=True, default='')
+    # Web search for AI Ask (ask_web.py): SearXNG takes a URL, Brave and Tavily
+    # an API key (masked like the other secrets). Each user must still opt in
+    # (UserProfile.ai_allow_web), because a search sends text off the instance.
+    # Config => not backed up.
+    web_search_provider = models.CharField(max_length=12, blank=True, default='', choices=[
+        ('', 'Off'), ('searxng', 'SearXNG'), ('brave', 'Brave Search'), ('tavily', 'Tavily')])
+    web_search_url = models.CharField(max_length=500, blank=True, default='')
+    web_search_key = models.CharField(max_length=255, blank=True, default='')
     updated_at = models.DateTimeField(auto_now=True)
 
     @classmethod

@@ -30,6 +30,7 @@
         <button class="btn btn-outline btn-sm tab-btn" onclick="showTab('downloads',this)">Downloads</button>
         <button class="btn btn-outline btn-sm tab-btn" onclick="showTab('push-notifications',this)">Push Notifications</button>
         <button class="btn btn-outline btn-sm tab-btn" onclick="showTab('flight-data',this)">Flight data</button>
+        <button class="btn btn-outline btn-sm tab-btn" onclick="showTab('web-search',this)">Web search</button>
         <button class="btn btn-outline btn-sm tab-btn" onclick="showTab('ha',this)">Backup server</button>
     </div>
 
@@ -747,6 +748,43 @@
                 <button class="btn btn-primary btn-sm" onclick="saveOskConfig()">Save</button>
                 <button class="btn btn-outline btn-sm" onclick="testOskConfig()">Test</button>
                 <span id="osk-status" style="font-size:0.8125rem;color:var(--text-muted);align-self:center;"></span>
+            </div>
+        </div>
+    </div>
+    <div id="tab-web-search" style="display:none;">
+        <div class="card" style="transition:none;">
+            <div class="card-header">Web search for AI Ask</div>
+            <p class="settings-section-desc">
+                Lets the Ask assistant look up current information while it plans trips: opening hours, prices, events, travel advisories. It can search and then read the pages its results point to; it cannot open any other address. Each person still turns it on for themselves in <strong>Settings → AI Ask</strong>, and is limited to 40 searches and 40 pages a day.
+            </p>
+            <p class="settings-section-desc">
+                <strong>SearXNG</strong> is a search engine you run yourself (no key, nothing to pay); turn on its JSON output by adding <code>json</code> to <code>search.formats</code> in its <code>settings.yml</code>. An address on your own network such as <code>http://searxng:8080</code> also needs <code>ALLOW_PRIVATE_OUTBOUND=true</code> in <code>.env</code>. <strong><a href="https://brave.com/search/api/" target="_blank" rel="noopener">Brave Search</a></strong> and <strong><a href="https://tavily.com/" target="_blank" rel="noopener">Tavily</a></strong> are hosted and take an API key; both have a free tier.
+            </p>
+            <div class="form-group">
+                <label for="ws-provider">Provider</label>
+                <select id="ws-provider" class="form-control" style="max-width:240px;" onchange="_wsFields()">
+                    <option value=""{% if not site_web_search_provider %} selected{% endif %}>Off</option>
+                    <option value="searxng"{% if site_web_search_provider == 'searxng' %} selected{% endif %}>SearXNG (self-hosted)</option>
+                    <option value="brave"{% if site_web_search_provider == 'brave' %} selected{% endif %}>Brave Search</option>
+                    <option value="tavily"{% if site_web_search_provider == 'tavily' %} selected{% endif %}>Tavily</option>
+                </select>
+            </div>
+            <div class="form-group" id="ws-url-row">
+                <label for="ws-url">SearXNG URL</label>
+                <input type="url" id="ws-url" class="form-control" autocomplete="off" value="{{ site_web_search_url }}" placeholder="https://search.example.com"
+                    style="max-width:420px;font-family:var(--font-mono);font-size:0.8125rem;">
+            </div>
+            <div class="form-group" id="ws-key-row">
+                <label for="ws-key">API key</label>
+                <input type="password" id="ws-key" class="form-control" autocomplete="off"
+                    value="{% if site_web_search_key_set %}••••••••{% endif %}" placeholder="paste the API key"
+                    style="max-width:420px;font-family:var(--font-mono);font-size:0.8125rem;">
+            </div>
+            <p class="settings-section-desc" style="margin-top:-0.35rem;">Pick <strong>Off</strong> and save to turn web search off for everyone. <strong>Test</strong> runs one search.</p>
+            <div class="settings-actions" style="margin-top:0.75rem;">
+                <button class="btn btn-primary btn-sm" onclick="saveWsConfig()">Save</button>
+                <button class="btn btn-outline btn-sm" onclick="testWsConfig()">Test</button>
+                <span id="ws-status" style="font-size:0.8125rem;color:var(--text-muted);align-self:center;"></span>
             </div>
         </div>
     </div>
@@ -2135,6 +2173,44 @@ async function testOskConfig() {
     const [r, d] = await _oskPost({ test: true });
     if (r.ok && d.ok) { _oskStatus('Signed in. The client works.', true); _oskUsage(d.usage); }
     else _oskStatus(d.error || 'Test failed.', false);
+}
+
+// ── Web search for AI Ask ─────────────────────────────────────────────────
+function _wsFields() {
+    const p = document.getElementById('ws-provider').value;
+    document.getElementById('ws-url-row').style.display = p === 'searxng' ? '' : 'none';
+    document.getElementById('ws-key-row').style.display = (p === 'brave' || p === 'tavily') ? '' : 'none';
+}
+_wsFields();
+async function _wsPost(body) {
+    const r = await roamlyRawFetch('/api/site/web-search/', {
+        method:'POST', headers:{'Content-Type':'application/json','X-CSRFToken':getCookie('csrftoken')},
+        body: JSON.stringify(body),
+    });
+    let d = {}; try { d = await r.json(); } catch(e) {}
+    return [r, d];
+}
+function _wsStatus(text, ok) {
+    const st = document.getElementById('ws-status');
+    st.textContent = text;
+    st.style.color = ok === undefined ? 'var(--text-muted)' : (ok ? 'var(--success)' : 'var(--danger)');
+}
+async function saveWsConfig() {
+    _wsStatus('Saving…');
+    const [r, d] = await _wsPost({
+        web_search_provider: document.getElementById('ws-provider').value,
+        web_search_url: document.getElementById('ws-url').value.trim(),
+        web_search_key: document.getElementById('ws-key').value.trim(),
+    });
+    if (!r.ok) return _wsStatus(d.error || 'Error saving.', false);
+    _wsStatus(d.configured ? 'Saved. Web search is on.' : 'Saved. Web search is off.', true);
+    if (d.configured && document.getElementById('ws-key').value) document.getElementById('ws-key').value = '••••••••';
+}
+async function testWsConfig() {
+    _wsStatus('Testing…');
+    const [r, d] = await _wsPost({ test: true });
+    if (r.ok && d.ok) _wsStatus(`Works: ${d.results} result${d.results === 1 ? '' : 's'} came back.`, true);
+    else _wsStatus(d.error || 'Test failed.', false);
 }
 
 // ── Downloads (road / subway / POI — instance-wide, admin-only) ─────────────

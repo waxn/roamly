@@ -2383,6 +2383,8 @@ def settings_view(request):
         'ai_model': profile.ai_model,
         'ai_system_prompt': profile.ai_system_prompt,
         'ai_allow_journals': profile.ai_allow_journals,
+        'ai_allow_web': profile.ai_allow_web,
+        'web_search_available': _web_search_available(),
         'ai_api_key_set': bool(profile.ai_api_key),
         # Summary emails — only usable when SMTP + AI Ask are both configured.
         'summary_available': bool(email_enabled() and profile.ai_configured),
@@ -2529,6 +2531,60 @@ def site_opensky_api(request):
     config.save(update_fields=['opensky_client_id', 'opensky_client_secret', 'updated_at'])
     cache.delete(opensky.TOKEN_KEY)   # new credentials: don't reuse the old token
     return JsonResponse({'ok': True, 'configured': opensky.configured(config)})
+
+
+def _web_search_available():
+    from . import ask_web
+    try:
+        return ask_web.configured(SiteConfig.load())
+    except Exception:
+        return False
+
+
+@login_required
+@require_http_methods(["POST"])
+def site_web_search_api(request):
+    """Save (or with {"test": true}, try) AI Ask's web search provider. Admins only.
+
+    SearXNG takes a base URL (validated like every configured URL); Brave and
+    Tavily take an API key, masked like the other secrets and only overwritten
+    when the submitted value differs from the mask. Provider '' turns it off.
+    """
+    from . import ask_web
+    err = _require_admin(request)
+    if err:
+        return err
+    try:
+        data = json.loads(request.body or '{}')
+    except (json.JSONDecodeError, ValueError):
+        return JsonResponse({'error': 'Invalid request.'}, status=400)
+    config = SiteConfig.load()
+    if data.get('test'):
+        if not ask_web.configured(config):
+            return JsonResponse({'ok': False, 'error': 'Save a provider first.'})
+        try:
+            rows = ask_web.search(config, 'weather in Paris', n=3)
+        except ask_web.WebSearchError as e:
+            return JsonResponse({'ok': False, 'error': str(e)})
+        return JsonResponse({'ok': True, 'results': len(rows)})
+    provider = (data.get('web_search_provider') or '').strip()
+    if provider not in ('', 'searxng', 'brave', 'tavily'):
+        return JsonResponse({'error': 'Unknown provider.'}, status=400)
+    url = (data.get('web_search_url') or '').strip().rstrip('/')[:500]
+    if provider == 'searxng':
+        if not url:
+            return JsonResponse({'error': 'SearXNG needs its URL.'}, status=400)
+        try:
+            validate_outbound_url(url, label='SearXNG URL')
+        except OutboundURLError as exc:
+            return JsonResponse({'error': str(exc)}, status=400)
+    config.web_search_provider = provider
+    config.web_search_url = url
+    key = (data.get('web_search_key') or '').strip()
+    if key != _AI_KEY_MASK:
+        config.web_search_key = key[:255]
+    config.save(update_fields=['web_search_provider', 'web_search_url', 'web_search_key', 'updated_at'])
+    return JsonResponse({'ok': True, 'configured': ask_web.configured(config)})
 
 
 @login_required
@@ -2873,6 +2929,8 @@ def profile_ai_config_api(request):
     profile.ai_model = (data.get('ai_model') or '').strip()[:200]
     profile.ai_system_prompt = (data.get('ai_system_prompt') or '').strip()
     profile.ai_allow_journals = bool(data.get('ai_allow_journals'))
+    if 'ai_allow_web' in data:      # the box only shows when an admin set search up
+        profile.ai_allow_web = bool(data.get('ai_allow_web'))
 
     new_key = (data.get('ai_api_key') or '').strip()
     if new_key and new_key != _AI_KEY_MASK:
@@ -2880,7 +2938,7 @@ def profile_ai_config_api(request):
 
     profile.save(update_fields=[
         'ai_ask_enabled', 'ai_base_url', 'ai_model', 'ai_system_prompt',
-        'ai_allow_journals', 'ai_api_key',
+        'ai_allow_journals', 'ai_allow_web', 'ai_api_key',
     ])
     return JsonResponse({'ok': True, 'configured': profile.ai_configured})
 
@@ -14571,6 +14629,9 @@ def admin_panel_view(request):
         'site_aerodatabox_set': bool(site_config.aerodatabox_key),
         'site_opensky_client_id': site_config.opensky_client_id,
         'site_opensky_secret_set': bool(site_config.opensky_client_secret),
+        'site_web_search_provider': site_config.web_search_provider,
+        'site_web_search_url': site_config.web_search_url,
+        'site_web_search_key_set': bool(site_config.web_search_key),
         'opensky_usage': _opensky_usage(),
         'auto_download_roads': site_config.auto_download_roads,
         'auto_download_subway': site_config.auto_download_subway,

@@ -1166,6 +1166,12 @@
                 <input type="checkbox" id="ai-allow-journals" {% if ai_allow_journals %}checked{% endif %}>
                 Let the assistant read my journal entries <span style="color:var(--text-muted);font-size:0.8rem;">(can be personal — off by default)</span>
             </label>
+            {% if web_search_available %}
+            <label style="display:flex;align-items:center;gap:0.5rem;font-size:0.875rem;cursor:pointer;margin-bottom:0.85rem;">
+                <input type="checkbox" id="ai-allow-web" {% if ai_allow_web %}checked{% endif %}>
+                Let the assistant search the web and read pages <span style="color:var(--text-muted);font-size:0.8rem;">(for current prices, hours, events; the search text goes to this server's search provider — off by default)</span>
+            </label>
+            {% endif %}
 
             <div class="pref-grid" style="margin-bottom:1rem;">
                 <div>
@@ -2699,6 +2705,7 @@ function _aiConfigPayload() {
     return {
         ai_ask_enabled: document.getElementById('ai-ask-enabled').checked,
         ai_allow_journals: document.getElementById('ai-allow-journals').checked,
+        ...(document.getElementById('ai-allow-web') ? { ai_allow_web: document.getElementById('ai-allow-web').checked } : {}),
         ai_base_url: document.getElementById('ai-base-url').value.trim(),
         ai_api_key: document.getElementById('ai-api-key').value.trim(),
         ai_model: document.getElementById('ai-model').value.trim(),

@@ -405,6 +405,7 @@ urlpatterns = [
     path('api/site/carto/', views.site_carto_api, name='site_carto'),
     path('api/site/aerodatabox/', views.site_aerodatabox_api, name='site_aerodatabox'),
     path('api/site/opensky/', views.site_opensky_api, name='site_opensky'),
+    path('api/site/web-search/', views.site_web_search_api, name='site_web_search'),
     path('api/site/basemaps/', views.site_basemaps_api, name='site_basemaps'),
     path('api/site/fcm/', views.site_fcm_api, name='site_fcm'),
     path('api/site/auto-download/', views.site_auto_download_api, name='site_auto_download'),
