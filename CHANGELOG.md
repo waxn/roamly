@@ -8,6 +8,18 @@ line, read [docs/upgrading.md](docs/upgrading.md).
 
 ## [Unreleased]
 
+## [1.0.3] - 2026-12-09
+
+The 1.0.1 and 1.0.2 tags failed CI on a test-isolation bug and published no
+image; this release carries their changes.
+
+### Changed
+
+- **One "Today's journal" tile on the Chronicle Overview.** The editable
+  quick note sits above the day's page (mood, title, weather, distance, text
+  and photos). Saved layouts that showed the old note tile keep the combined
+  tile visible.
+
 ### Fixed
 
 - **The Achievements highlight maps look finished.** The map-background
