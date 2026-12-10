@@ -26,6 +26,7 @@ are cached on the coarse whole-history generation.
   capped. Points of an imported flight track never count (``flight_points``).
 """
 import hashlib
+import heapq
 import json
 import logging
 import math
@@ -607,6 +608,27 @@ def group_points(user, ids, gjs=(), bbox=None):
     return out
 
 
+def _filled_in_town(user, boundary_id):
+    """The gap filler's points inside one town outline, as
+    ``(device_id, timestamp, lat, lon, True)`` in device and time order."""
+    from django.contrib.gis.geos import Point
+    from . import gapfill_tasks
+    from .models import Boundary, Device
+
+    try:
+        geom = Boundary.objects.only('geom').get(pk=boundary_id).geom
+        prepared = geom.prepared
+    except Exception:          # no PostGIS geometry on this install
+        return []
+    x0, y0, x1, y1 = geom.extent
+    dev_ids = Device.objects.filter(user=user).values_list('id', flat=True)
+    out = [(r['device_id'], r['timestamp'], r['latitude'], r['longitude'], True)
+           for r in gapfill_tasks.filled_rows(dev_ids, bbox=(x0, y0, x1, y1))
+           if prepared.contains(Point(r['longitude'], r['latitude'], srid=4326))]
+    out.sort(key=lambda r: (r[0], r[1]))
+    return out
+
+
 def town_track(user, boundary_id):
     """The user's own track inside one town outline, as thinned line segments:
     ``{'lines': [[[lon, lat], ...], ...], 'points': <raw count>, 'kept': n}``.
@@ -627,13 +649,19 @@ def town_track(user, boundary_id):
     qs = (qs.exclude(flag='suspect').filter(Q(accuracy__isnull=True) | Q(accuracy__lte=100)))
     qs = _filter_by_place(qs, {'boundary': str(int(boundary_id))})
     rows = qs.order_by('device_id', 'timestamp').values_list('device_id', 'timestamp', 'latitude', 'longitude')
+    # Missed fixes the gap filler put back on the road, so a drive through town
+    # follows the street rather than cutting a corner. Merged into the same
+    # per-device time order; `raw` still counts recorded points only.
+    recorded = ((dev, ts, lat, lon, False) for dev, ts, lat, lon in rows.iterator(chunk_size=5000))
+    stream = heapq.merge(recorded, _filled_in_town(user, boundary_id), key=lambda r: (r[0], r[1]))
 
     raw = 0
     segs = []                 # [[(lat, lon), ...], ...] kept at the finest step
     cur = None
     last_dev = last_ts = last_kept = None
-    for dev, ts, lat, lon in rows.iterator(chunk_size=5000):
-        raw += 1
+    for dev, ts, lat, lon, filled in stream:
+        if not filled:
+            raw += 1
         new = cur is None or dev != last_dev or (ts - last_ts).total_seconds() > 900
         last_dev, last_ts = dev, ts
         if new:

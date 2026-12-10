@@ -224,6 +224,27 @@ def test_a_dense_track_is_thinned_to_the_cap(django_user_model, monkeypatch):
     assert d['points'] == 300 and 2 <= d['kept'] <= 20
 
 
+
+def test_a_town_track_follows_filled_in_fixes_inside_the_outline(django_user_model):
+    from tracker import achievement_map, editor_tasks
+    from tracker.models import Boundary, Device, Location
+    user = _user(django_user_model, 'tw5')
+    town = Boundary.objects.create(name='Waldo', state='Maine', country_code='US', kind='place',
+                                   geom=_square(44.40, -69.20, 44.50, -69.00))
+    dev = Device.objects.create(user=user, device_id='phone')
+    t = datetime(2025, 7, 1, 12, 0, tzinfo=dt_timezone.utc)
+    for i, lat in enumerate([44.41, 44.44]):
+        Location(device=dev, latitude=lat, longitude=-69.1,
+                 timestamp=t + timedelta(seconds=30 * i), accuracy=5.0).save()
+    editor_tasks.create_batch(user, dev, 'auto', [
+        (-69.09, 44.42, t + timedelta(seconds=10), 20.0),      # inside: a bend in the road
+        (-68.90, 44.43, t + timedelta(seconds=20), 20.0),      # outside the outline
+    ])
+    d = achievement_map.town_track(user, town.id)
+    assert d['points'] == 2                          # recorded points only
+    assert d['lines'] == [[[-69.1, 44.41], [-69.09, 44.42], [-69.1, 44.44]]]
+
+
 # ── Town sets (one and done, most visited, …) ───────────────────────────────
 
 def _achievement_snapshot(user, town_days, comeback=None):

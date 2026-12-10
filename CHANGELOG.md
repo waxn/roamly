@@ -22,7 +22,8 @@ line, read [docs/upgrading.md](docs/upgrading.md).
   side (only when both are on a snapped road). Their speeds ramp from one
   real point to the next, so slowing from 40 to 10 mph over a 30 second gap
   gives points at 30 and 20 mph, spaced the way a slowing car moves. They
-  show in the track on the map, Journals, Timeline and Adventures, marked
+  show in the track on the map, Journals, Timeline, Adventures and the
+  Achievements town map, marked
   "Filled in (estimated)" when tapped, and never count towards distance or
   stats. The last 30 days are refilled on the next hourly pass.
 - **Ask plans trips.** It checks the weather for your dates, finds real
