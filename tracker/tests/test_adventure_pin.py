@@ -126,7 +126,7 @@ def test_backup_exports_the_hash_as_format_29(owner, trip, client):
     buf = io.BytesIO()
     _write_backup_json(owner, buf)
     doc = json.loads(buf.getvalue())
-    assert doc['meta']['version'] == 29
+    assert doc['meta']['version'] == 30
     assert doc['adventures'][0]['access_pin'] == trip.access_pin
 
 

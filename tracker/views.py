@@ -8899,7 +8899,7 @@ def _write_backup_json(user, f, progress=None):
     loc_total += hidden_qs.count()
 
     report('Collecting devices')
-    meta = {'version': 29, 'exported_at': timezone.now().isoformat(), 'username': user.username}
+    meta = {'version': 30, 'exported_at': timezone.now().isoformat(), 'username': user.username}
     devices = [{'device_id': d.device_id, 'name': d.name}
                for d in Device.objects.filter(user=user)]
     # The single backup builder: the scheduled S3 backup calls this too, so the
@@ -10756,7 +10756,11 @@ def restore_backup(request):
                             lat, lon = _safe_float(p[1]), _safe_float(p[2])
                             if ts and lat is not None and lon is not None \
                                     and -90 <= lat <= 90 and -180 <= lon <= 180:
-                                rows.append((ts, lat, lon))
+                                # v30 adds the speed as a fourth value.
+                                spd = _safe_float(p[3]) if len(p) > 3 else None
+                                if spd is not None and not 0 <= spd <= 150:
+                                    spd = None
+                                rows.append((ts, lat, lon, spd))
                         if not rows:
                             continue
                         if InferredLocation.objects.filter(device=device, timestamp=rows[0][0],
@@ -10767,8 +10771,8 @@ def restore_backup(request):
                             note=(eb.get('note') or '')[:200], point_count=len(rows))
                         InferredLocation.objects.bulk_create([
                             InferredLocation(batch=batch, device=device, timestamp=ts,
-                                             latitude=lat, longitude=lon)
-                            for ts, lat, lon in rows])
+                                             latitude=lat, longitude=lon, speed=spd)
+                            for ts, lat, lon, spd in rows])
                         counts['edit_batches'] += 1
                 except Exception as e:
                     errors += 1

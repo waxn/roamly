@@ -336,10 +336,12 @@ def _build_edit_batches_data(user):
     batches = list(EditBatch.objects.filter(user=user, target='inferred', undone=False)
                    .exclude(kind='delete').select_related('device').order_by('created_at'))
     pts = {}
-    for bid, ts, lat, lon in (InferredLocation.objects.filter(batch__in=batches)
-                              .order_by('batch_id', 'timestamp')
-                              .values_list('batch_id', 'timestamp', 'latitude', 'longitude')):
-        pts.setdefault(bid, []).append([ts, lat, lon])
+    for bid, ts, lat, lon, spd in (InferredLocation.objects.filter(batch__in=batches)
+                                   .order_by('batch_id', 'timestamp')
+                                   .values_list('batch_id', 'timestamp', 'latitude', 'longitude',
+                                                'speed')):
+        # v30 appends the speed (auto gap fill); older points stay three long.
+        pts.setdefault(bid, []).append([ts, lat, lon] if spd is None else [ts, lat, lon, spd])
     return [
         {'device_id': b.device.device_id, 'kind': b.kind, 'note': b.note,
          'created_at': b.created_at, 'points': pts[b.id]}

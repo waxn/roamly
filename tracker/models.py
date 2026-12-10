@@ -933,6 +933,9 @@ class InferredLocation(models.Model):
     latitude = models.FloatField()
     longitude = models.FloatField()
     timestamp = models.DateTimeField()
+    # m/s. Set by the auto gap filler, which ramps it between the two real
+    # fixes either side; editor-made points leave it empty.
+    speed = models.FloatField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
