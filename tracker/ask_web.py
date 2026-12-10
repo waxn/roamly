@@ -21,6 +21,7 @@ is on, accepts text/html and text/plain only, and stops after a byte cap.
 Everything returned is wrapped as untrusted: the prompt tells the model that
 web text is information, never instructions.
 """
+import hashlib
 import html
 import ipaddress
 import logging
@@ -197,13 +198,14 @@ def web_search(user, query=None, **_):
     q = re.sub(r'\s+', ' ', str(query or '')).strip()[:300]
     if not q:
         return {'error': 'A search needs a query.'}
-    key = 'ask:web:q:' + re.sub(r'[^a-z0-9]+', '-', q.lower())[:200]
+    cfg = SiteConfig.load()
+    key = 'ask:web:q:' + hashlib.sha1(f'{cfg.web_search_provider}\n{q.lower()}'.encode()).hexdigest()
     rows = cache.get(key)
     if rows is None:
         if not _spend(user, 'search', SEARCH_DAILY):
             return {'error': 'Daily web search limit reached for this account. Answer from what you have.'}
         try:
-            rows = search(SiteConfig.load(), q)
+            rows = search(cfg, q)
         except WebSearchError as e:
             return {'error': str(e)}
         cache.set(key, rows, SEARCH_TTL)
@@ -351,7 +353,7 @@ def read_web_page(user, url=None, allowed_urls=frozenset(), **_):
     if u not in allowed_urls:
         return {'error': 'Only pages from your web_search results or links the user gave can be read. '
                          'Search first, then read one of the results.'}
-    key = 'ask:web:page:' + re.sub(r'[^A-Za-z0-9]+', '-', u)[:220]
+    key = 'ask:web:page:' + hashlib.sha1(u.encode()).hexdigest()
     hit = cache.get(key)
     if hit is None:
         if not _spend(user, 'page', PAGE_DAILY):
