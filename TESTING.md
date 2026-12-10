@@ -19,7 +19,7 @@ The Django suite, by area (one file each, `tracker/tests/test_<name>.py`):
 | Flights | `flight_evidence`, `flight_points` |
 | Stats, visits, achievements | `stats_time_spent`, `achievements`, `achievement_map`, `achievement_stats`, `wrapped`, `year_ago`, `duration_fmt` |
 | Activities and health | `activity_chart`, `activity_edits`, `health_burn`, `health_calc`, `health_workouts` |
-| Journals, notes, Ask | `journal_assist`, `journal_recap`, `journal_title_tasks`, `quick_notes`, `ask_chat`, `ask_edits`, `recap_email_log` |
+| Journals, notes, Ask | `journal_assist`, `journal_recap`, `journal_title_tasks`, `quick_notes`, `ask_chat`, `ask_edits`, `ask_web`, `ask_plan`, `recap_email_log` |
 | Adventures and trip blog | `adventures_list`, `trip_blog` |
 | Layouts | `layout_calendar`, `layout_home`, `layout_timeline` |
 | Backups and accounts | `backup_restore`, `backup_safety`, `media_cleanup` |

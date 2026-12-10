@@ -43,6 +43,8 @@ _Read when: Locating which file owns a feature._
 | `tracker/ask_tools.py` | Read-only Ask tools (flights, adventures, stays, achievements, unvisited, search near) + flights/pins map cards |
 | `tracker/ask_map.py` | Ask history map cards: validation, the user's own points for a card, full-map link |
 | `tracker/ask_edits.py` | Ask proposals: the `propose_*` tools (draft only) and applying one on the user's Approve |
+| `tracker/ask_web.py` | Ask web search (SearXNG / Brave / Tavily) and allowlisted page reading |
+| `tracker/ask_plan.py` | Ask trip planning: weather, nearby places (Overpass), routes for `show_places` |
 | `tracker/year_ago.py` | The header's "a year ago today" chip: one saved AI line (`YearAgoRecap`) about the same date last year |
 | `tracker/year_ago_tasks.py` | The 2am sweep that writes today's and tomorrow's year-ago lines ahead of time |
 | `tracker/journal_recap.py` | On-demand AI recap for the Journals side panel; nothing stored |
