@@ -312,18 +312,38 @@ def html_to_text(body):
     return _clip(p.title, 200), p.text()
 
 
+MAX_REDIRECTS = 3
+
+
+def _get(url):
+    """GET a public page, following at most MAX_REDIRECTS redirects by hand so
+    every hop is checked as public first (requests would follow them blind).
+    The site chooses where it redirects, not the model, so this does not widen
+    what the model can reach."""
+    from urllib.parse import urljoin
+    for _ in range(MAX_REDIRECTS + 1):
+        _check_public(url)
+        try:
+            r = requests.get(url, headers={'User-Agent': _UA, 'Accept': 'text/html,text/plain;q=0.9'},
+                             timeout=TIMEOUT_S, allow_redirects=False, stream=True)
+        except requests.RequestException as e:
+            raise WebSearchError(f'Could not load the page ({e.__class__.__name__}).')
+        if not (300 <= r.status_code < 400 and r.headers.get('Location')):
+            return r
+        nxt = normalize_url(urljoin(url, r.headers['Location']))
+        r.close()
+        if not nxt:
+            raise WebSearchError('The page redirects somewhere that is not a web page.')
+        url = nxt
+    raise WebSearchError('The page redirects too many times.')
+
+
 def fetch_page(url):
     """(title, text) of one public page. Raises WebSearchError."""
-    _check_public(url)
-    try:
-        r = requests.get(url, headers={'User-Agent': _UA, 'Accept': 'text/html,text/plain;q=0.9'},
-                         timeout=TIMEOUT_S, allow_redirects=False, stream=True)
-    except requests.RequestException as e:
-        raise WebSearchError(f'Could not load the page ({e.__class__.__name__}).')
+    r = _get(url)
     try:
         if 300 <= r.status_code < 400:
-            target = r.headers.get('Location', '')
-            raise WebSearchError(f'The page redirects to {target[:300]} (not followed).')
+            raise WebSearchError('The page answered with a redirect and no address.')
         if r.status_code >= 400:
             raise WebSearchError(f'The page answered with HTTP {r.status_code}.')
         ctype = (r.headers.get('Content-Type') or '').split(';')[0].strip().lower()
