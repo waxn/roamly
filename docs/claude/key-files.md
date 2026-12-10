@@ -58,7 +58,7 @@ _Read when: Locating which file owns a feature._
 | `tracker/tz_utils.py` | Per-user local timezone from the latest fix; `aware_local` (DST-safe day bounds), `user_timezone` |
 | `tracker/zepp_tasks.py` | Zepp (Amazfit) cloud sync — unofficial band_data API + 6-hourly scheduler |
 | `tracker/overlap_tasks.py` | Hourly device-overlap detection (two devices recording the same track) + hide/unhide |
-| `tracker/gapfill_tasks.py` | Hourly auto-fill of single missed fixes with a road-snapped inferred midpoint |
+| `tracker/gapfill_tasks.py` | Hourly auto-fill of missed fixes along the road with a speed ramp; `filled_rows` feeds every map's track |
 | `tracker/family_tasks.py` | Family Circle geofence enter/exit detection — event-driven + 15-min reconciliation sweep |
 | `tracker/push_tasks.py` | Firebase Cloud Messaging send path for Family Circle place alerts |
 | `tracker/models.py` → `HealthSample`/`HealthWorkout` | Health Connect data (see Health Connect above) |

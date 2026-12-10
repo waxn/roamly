@@ -356,7 +356,7 @@
         function linesFetch(iso) {
             if (lines.has(iso)) return Promise.resolve(lines.get(iso));
             if (linesInflight.has(iso)) return linesInflight.get(iso);
-            const url = '/api/track/lines/?start_date=' + encodeURIComponent(iso) + '&end_date=' + encodeURIComponent(iso) + '&snap=1';
+            const url = '/api/track/lines/?start_date=' + encodeURIComponent(iso) + '&end_date=' + encodeURIComponent(iso) + '&snap=1&filled=1';
             const p = fetch(url, { credentials: 'same-origin', headers: { Accept: 'application/json' } })
                 .then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
                 .then(json => {
@@ -392,7 +392,7 @@
         function trackRaw(iso) {
             if (raw.has(iso)) return Promise.resolve(raw.get(iso));
             if (inflight.has(iso)) return inflight.get(iso);
-            const url = '/api/track/?start_date=' + encodeURIComponent(iso) + '&end_date=' + encodeURIComponent(iso);
+            const url = '/api/track/?start_date=' + encodeURIComponent(iso) + '&end_date=' + encodeURIComponent(iso) + '&filled=1';
             const p = fetch(url, { credentials: 'same-origin', headers: { Accept: 'application/json' } })
                 .then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
                 .then(json => {

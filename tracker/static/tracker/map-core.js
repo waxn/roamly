@@ -259,6 +259,10 @@ function showPointPopup(pt, coords) {
     if (pt.country) html += `<br>${escHtml(pt.country)}`;
     const spd = formatSpeed(pt.speed);
     if (spd) html += `<br><span style="color:var(--text-muted)">${spd}</span>`;
+    // A missed fix the gap filler put back: placed on the road, not recorded.
+    if (pt.filled === true || pt.filled === 'true') {
+        html += `<br><span style="color:var(--text-muted)">Filled in (estimated)</span>`;
+    }
     openPointPopup(coords, html);
 }
 
@@ -383,6 +387,9 @@ function buildFilterParams() {
     if (deviceId) params.set('device_id', deviceId);
     appendPlaceParams(params);
     appendModeParams(params);
+    // Draw the missed fixes the gap filler put back on the road in line with
+    // the recorded track. Off on the editor, which keeps them on its own layer.
+    if (ROAMLY_MAP_CFG.filledPoints) params.set('filled', '1');
     return params.toString();
 }
 
@@ -929,6 +936,7 @@ function loadViewport(limit) {
                             state: loc.state,
                             country: loc.country,
                             flag: loc.flag ?? '',
+                            filled: !!loc.filled,
                             color,
                         }
                     });
@@ -1109,7 +1117,7 @@ function renderTrack(devices, autoFit) {
             features.push({
                 type: 'Feature',
                 geometry: { type: 'Point', coordinates: p.c },
-                properties: { ts: p.ts, id: p.id ?? null, speed: p.speed ?? null, flag: p.flag ?? '', color, city: p.city, state: p.state, country: p.country, device_name: device.name }
+                properties: { ts: p.ts, id: p.id ?? null, speed: p.speed ?? null, flag: p.flag ?? '', filled: !!p.filled, color, city: p.city, state: p.state, country: p.country, device_name: device.name }
             });
             // Keep suspects out of the auto-fit bounds: a single fix a long way off
             // would otherwise zoom the whole map out to include it.

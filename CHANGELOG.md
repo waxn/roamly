@@ -16,6 +16,15 @@ line, read [docs/upgrading.md](docs/upgrading.md).
 
 ### Added
 
+- **Missed GPS fixes are filled in along the road, on every map.** When the
+  phone misses a fix or a few while driving, Roamly now puts back one point
+  for each missed fix, following the road between the real points either
+  side (only when both are on a snapped road). Their speeds ramp from one
+  real point to the next, so slowing from 40 to 10 mph over a 30 second gap
+  gives points at 30 and 20 mph, spaced the way a slowing car moves. They
+  show in the track on the map, Journals, Timeline and Adventures, marked
+  "Filled in (estimated)" when tapped, and never count towards distance or
+  stats. The last 30 days are refilled on the next hourly pass.
 - **Ask plans trips.** It checks the weather for your dates, finds real
   restaurants, sights and places to stay from OpenStreetMap, and draws custom
   maps: pins coloured by kind, grouped by day, and joined along real roads

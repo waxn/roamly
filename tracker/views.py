@@ -3766,6 +3766,50 @@ def _apply_mode_filter(qs, get):
     return qs.filter(transport_mode__in=modes) if modes is not None else qs
 
 
+def _filled_points(user, get, start=None, end=None, bbox=None):
+    """Auto gap-fill points (``gapfill_tasks.filled_rows``) for one map read.
+
+    Only when the request asks (``filled=1``): every map but the editor does,
+    and the editor keeps them on its own undoable layer. They are drawn in line with the recorded track, so they follow the same
+    device and time filters. A place filter leaves them out (they carry no
+    geocode), and so does a transport filter that hides driving, the only mode
+    they are made for. Each row also gets ``device_str`` and ``device_name``.
+    """
+    if get.get('filled') != '1' or _place_filter(get):
+        return []
+    modes = _mode_filter(get)
+    if modes is not None and 'vehicle' not in modes:
+        return []
+    from . import gapfill_tasks
+    devs = Device.objects.filter(user=user)
+    if get.get('device_id'):
+        devs = devs.filter(device_id=get.get('device_id'))
+    meta = {d.id: d for d in devs}
+    if not meta:
+        return []
+    rows = gapfill_tasks.filled_rows(meta.keys(), start, end, bbox)
+    for r in rows:
+        d = meta[r['device_id']]
+        r['device_str'] = d.device_id
+        r['device_name'] = d.name or d.device_id
+    return rows
+
+
+def _fill_from_previous(points, keys, ts='ts'):
+    """Sort ``points`` by time and give each filled one the ``keys`` of the
+    recorded point before it (city, mode...), so it reads as part of that drive."""
+    points.sort(key=lambda p: p[ts])
+    prev = None
+    for p in points:
+        if p.get('filled'):
+            if prev is not None:
+                for k in keys:
+                    p[k] = prev.get(k)
+        else:
+            prev = p
+    return points
+
+
 @login_required
 def locations_bounds_api(request):
     """Return the bounding box of all user locations matching current filters. Fast — no point data returned."""
@@ -3929,6 +3973,21 @@ def track_api(request):
             'flag': loc['flag'],
         })
 
+    # Missed fixes the gap filler put back on the road, drawn in line.
+    touched = set()
+    for r in _filled_points(request.user, request.GET, range_start, range_end):
+        did = r['device_str']
+        if did not in devices_map:
+            devices_map[did] = {'id': did, 'name': r['device_name'], 'points': []}
+        devices_map[did]['points'].append({
+            'c': [_jf(r['longitude']), _jf(r['latitude'])],
+            'ts': int(r['timestamp'].timestamp()), 'id': r['id'], 'speed': _jf(r['speed']),
+            'city': None, 'state': None, 'country': None, 'flag': '', 'filled': True,
+        })
+        touched.add(did)
+    for did in touched:
+        _fill_from_previous(devices_map[did]['points'], ('city', 'state', 'country'))
+
     result_devices = []
     for dev in devices_map.values():
         pts = dev['points']
@@ -3962,6 +4021,7 @@ def track_api(request):
                 # made the map's suspect styling dead code — it read a field that was never
                 # in the payload, so every point looked normal.
                 'flag': p['flag'],
+                **({'filled': True} if p.get('filled') else {}),
             }
             for p in sampled
         ]
@@ -4649,6 +4709,23 @@ def trip_lines_api(request):
             'label': loc['poi__name'] or loc['place_name'] or loc['city'] or '',
         })
 
+    # Missed fixes the gap filler put back on the road: already on it, so the
+    # line runs through them, and they take the mode of the drive they are in.
+    touched = set()
+    for r in _filled_points(request.user, request.GET, range_start, range_end):
+        did = r['device_id']
+        if did not in points_by_device:
+            points_by_device[did] = []
+            device_meta[did] = (r['device_str'], r['device_name'])
+        points_by_device[did].append({
+            'id': r['id'], 'lat': r['latitude'], 'lng': r['longitude'], 'accuracy': 5.0,
+            'speed': r['speed'], 'transport_mode': '', 'flag': '', 'filled': True,
+            'ts': r['timestamp'].timestamp(), 'dt': r['timestamp'], 'label': '',
+        })
+        touched.add(did)
+    for did in touched:
+        _fill_from_previous(points_by_device[did], ('transport_mode', 'label'))
+
     # One routing budget shared across every device/segment in this request.
     budget = [_LINE_MAX_ROUTE_CALLS]
     stats = {'graph': 0, 'chord': 0}
@@ -4828,6 +4905,7 @@ def _locations_api_inner(request):
             return None
 
     locations = Location.objects.filter(device__user=request.user)
+    fill_start = fill_end = None
 
     if start_date and end_date:
         try:
@@ -4838,12 +4916,14 @@ def _locations_api_inner(request):
             if timezone.is_naive(end):
                 end = aware_local(end, end_of_day=True)
             locations = locations.filter(timestamp__gte=start, timestamp__lte=end)
+            fill_start, fill_end = start, end
         except (ValueError, TypeError):
             pass
     elif not all_time:
         hours = int(request.GET.get("hours", 24))
         since = timezone.now() - timedelta(hours=hours)
         locations = locations.filter(timestamp__gte=since)
+        fill_start = since
 
     if device_id:
         locations = locations.filter(device__device_id=device_id)
@@ -5029,6 +5109,28 @@ def _locations_api_inner(request):
         last_cursor_id = loc.id
         last_cursor_value = _cursor_value_for_loc(loc)
 
+    # The map's detail layer (?filled=1) also draws the gap filler's points in
+    # line with the recorded ones; the data table never asks for them, and a
+    # narrowing filter or a later page leaves them out.
+    narrowed = any(request.GET.get(k) for k in (
+        'q', 'min_speed', 'max_speed', 'min_battery', 'max_battery', 'city', 'state', 'country_code',
+        'before_value'))
+    if not narrowed and offset == 0:
+        try:
+            fbox = (float(min_lng), float(min_lat), float(max_lng), float(max_lat))
+        except (TypeError, ValueError):
+            fbox = None
+        for r in _filled_points(request.user, request.GET, fill_start, fill_end, fbox):
+            did = r['device_str']
+            if did not in devices_data:
+                devices_data[did] = {"device_id": did, "name": r['device_name'], "locations": []}
+            devices_data[did]["locations"].append({
+                "id": r['id'], "lat": _jf(r['latitude']), "lng": _jf(r['longitude']),
+                "timestamp": r['timestamp'].isoformat(), "speed": _jf(r['speed']),
+                "city": None, "state": None, "country": None, "flag": '',
+                "transport_mode": 'vehicle', "filled": True,
+            })
+
     resp = {"devices": list(devices_data.values()), "locations": locations_data, "sort_key": sort_key, "sort_dir": sort_dir, "has_more": has_more}
     if last_cursor_ts is not None and has_more:
         resp['next_before_value'] = last_cursor_value
@@ -5132,6 +5234,8 @@ def _render_tile(user_id, z, x, y, get):
     """Render one Mapbox Vector Tile of the user's points (cached). Returns
     (bytes, cache_ttl); empty bytes for an empty tile."""
     extra_where, params, tag, cache_ttl = _tile_filters(user_id, get)
+    if get.get("filled") == "1":
+        tag += ":filled"
     cache_key = f"tile:{user_id}:{z}:{x}:{y}:{tag}"
     cached = cache.get(cache_key)
     if cached is not None:
@@ -5155,6 +5259,45 @@ def _render_tile(user_id, z, x, y, get):
         "grid_deg": 360.0 / (2 ** z) / 512,
     })
     filter_clause = "\n          ".join(extra_where)
+
+    # Missed fixes the gap filler put back (``filled=1``, as on every map but
+    # the editor), thinned the same way and drawn as ordinary track points. They
+    # have no geocode or mode, so only the time window applies to them, and a
+    # place filter or a mode filter without driving leaves them out
+    # (_filled_points). Ids are negated so they never match a Location.
+    filled_cte = filled_rows = ""
+    modes = _mode_filter(get)
+    if get.get("filled") == "1" and not _place_filter(get) and (modes is None or "vehicle" in modes):
+        fill_where = "\n          ".join(
+            w.replace("l.timestamp", "i.timestamp") for w in extra_where if "l.timestamp" in w)
+        filled_cte = f"""
+    filled AS (
+        SELECT min(i.id) AS id
+        FROM tracker_inferredlocation i
+        JOIN tracker_editbatch b ON b.id = i.batch_id
+        CROSS JOIN bounds
+        WHERE i.device_id = ANY(%(dev_ids)s)
+          AND b.kind = 'auto' AND NOT b.undone
+          AND i.longitude BETWEEN ST_XMin(bounds.geom_4326) AND ST_XMax(bounds.geom_4326)
+          AND i.latitude BETWEEN ST_YMin(bounds.geom_4326) AND ST_YMax(bounds.geom_4326)
+          {fill_where}
+        GROUP BY floor(i.latitude / %(grid_deg)s), floor(i.longitude / %(grid_deg)s)
+        LIMIT 5000
+    ),"""
+        filled_rows = """
+        UNION ALL
+        SELECT
+            ST_AsMVTGeom(ST_Transform(ST_SetSRID(ST_MakePoint(i.longitude, i.latitude), 4326), 3857),
+                         bounds.geom, 4096, 256, true) AS geom,
+            -i.id AS id, i.speed, NULL::varchar AS city, NULL::varchar AS state,
+            NULL::varchar AS country, ''::varchar AS flag,
+            EXTRACT(EPOCH FROM i.timestamp)::bigint AS ts,
+            NULL::varchar AS place_name, NULL::varchar AS poi_name,
+            d.device_id, COALESCE(d.name, d.device_id) AS device_name, true AS filled
+        FROM filled
+        JOIN tracker_inferredlocation i ON i.id = filled.id
+        JOIN tracker_device d ON d.id = i.device_id
+        CROSS JOIN bounds"""
 
     # Thin first on the bare id, then fetch the display columns for the
     # survivors only. The earlier DISTINCT ON (ST_SnapToGrid(...)) sorted every
@@ -5180,19 +5323,19 @@ def _render_tile(user_id, z, x, y, get):
           {filter_clause}
         GROUP BY floor(l.latitude / %(grid_deg)s), floor(l.longitude / %(grid_deg)s)
         LIMIT 50000
-    ),
+    ),{filled_cte}
     pts AS (
         SELECT
             ST_AsMVTGeom(ST_Transform(l.location::geometry, 3857), bounds.geom, 4096, 256, true) AS geom,
             l.id, l.speed, l.city, l.state, l.country, l.flag,
             EXTRACT(EPOCH FROM l.timestamp)::bigint AS ts,
             l.place_name, p.name AS poi_name,
-            d.device_id, COALESCE(d.name, d.device_id) AS device_name
+            d.device_id, COALESCE(d.name, d.device_id) AS device_name, false AS filled
         FROM picked
         JOIN tracker_location l ON l.id = picked.id
         JOIN tracker_device d ON d.id = l.device_id
         CROSS JOIN bounds
-        LEFT JOIN tracker_poi p ON p.id = l.poi_id
+        LEFT JOIN tracker_poi p ON p.id = l.poi_id{filled_rows}
     )
     SELECT ST_AsMVT(pts.*, 'locations') FROM pts;
     """
@@ -5239,7 +5382,7 @@ def _warm_tiles(user_id, cells, device_id):
         triples = [(cells[i + 2], cells[i], cells[i + 1]) for i in range(0, len(cells), 3)]
         triples.sort(reverse=True)
         spots = [(gx / d, gy / d) for _n, gy, gx in triples[:_TILE_WARM_TOP_CELLS]]
-        get = {"all": "1"}
+        get = {"all": "1", "filled": "1"}   # what the map asks for
         if device_id:
             get["device_id"] = device_id
         tiles = []
@@ -7281,6 +7424,7 @@ def _trip_detail_inner(request, trip_id):
         "city": l.city, "country": l.country,
         "speed": _jf(l.speed),
     } for l in locations]
+    locs = _with_filled_track(locs, [trip.device_id], trip.start_time, trip.end_time, LOCATION_LIMIT)
 
     # POIs are located blurbs; surface them as `places` so inline pin refs and
     # location_card blocks (which reference blurb ids) resolve.
@@ -7449,6 +7593,31 @@ def _apply_trip_update(request, trip, data):
 LOCATION_LIMIT = 30000
 
 
+def _with_filled_track(locs, device_ids, start, end, limit, with_speed=True):
+    """An adventure track payload with the gap filler's points merged in.
+
+    ``locs`` are ``{lat, lng, timestamp, ...}`` dicts in time order. Filled
+    points take the city and country of the recorded point before them, carry
+    ``filled: True`` and keep their estimated speed when the payload has one.
+    """
+    from . import gapfill_tasks
+    rows = gapfill_tasks.filled_rows(device_ids, start, end)
+    if not rows:
+        return locs
+    pts = [dict(p, _t=p["timestamp"]) for p in locs]
+    for r in rows:
+        p = {"lat": _jf(r["latitude"]), "lng": _jf(r["longitude"]),
+             "timestamp": r["timestamp"].isoformat(), "_t": r["timestamp"].isoformat(),
+             "filled": True}
+        if with_speed:
+            p["speed"] = _jf(r["speed"])
+        pts.append(p)
+    _fill_from_previous(pts, [k for k in ("city", "country") if locs and k in locs[0]], ts="_t")
+    for p in pts:
+        del p["_t"]
+    return pts[:limit]
+
+
 def _member_track(member, start, end, limit, with_speed=False):
     """One member's own points for an adventure window, or [] if not consented.
 
@@ -7469,9 +7638,12 @@ def _member_track(member, start, end, limit, with_speed=False):
         .values_list(*fields)[:limit]
     )
     if with_speed:
-        return [{"lat": _jf(r[0]), "lng": _jf(r[1]), "timestamp": r[2].isoformat(),
-                 "speed": _jf(r[3])} for r in rows]
-    return [{"lat": _jf(r[0]), "lng": _jf(r[1]), "timestamp": r[2].isoformat()} for r in rows]
+        track = [{"lat": _jf(r[0]), "lng": _jf(r[1]), "timestamp": r[2].isoformat(),
+                  "speed": _jf(r[3])} for r in rows]
+    else:
+        track = [{"lat": _jf(r[0]), "lng": _jf(r[1]), "timestamp": r[2].isoformat()} for r in rows]
+    dev_ids = Device.objects.filter(user_id=member.user_id).values_list('id', flat=True)
+    return _with_filled_track(track, dev_ids, lo, hi, limit, with_speed)
 
 
 def _poi_payload(b):
@@ -8506,6 +8678,8 @@ def _adventure_public_payload(trip, request_user=None):
         "city": city, "country": country,
     } for lat, lng, ts, city, country in trip.locations.values_list(
         'latitude', 'longitude', 'timestamp', 'city', 'country')[:LOCATION_LIMIT]]
+    locs = _with_filled_track(locs, [trip.device_id], trip.start_time, trip.end_time,
+                              LOCATION_LIMIT, with_speed=False)
     members = [{"username": m.user.username, "role": m.role, "avatar": _get_user_avatar(m.user)}
                for m in trip.members.select_related('user__profile') if m.is_accepted]
     # Each member's own track over the window, so the public map shows everyone
@@ -15645,6 +15819,9 @@ def inferred_locations_api(request):
         request,
         InferredLocation.objects.filter(device__user=request.user, batch__undone=False)
     )
+    if request.GET.get('filled') == '1':
+        # The map already draws the gap filler's points in the track itself.
+        qs = qs.exclude(batch__kind='auto')
 
     # Optional viewport bbox — same parameter names the map already sends.
     try:
