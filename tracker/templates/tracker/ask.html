@@ -1034,14 +1034,15 @@ function paintProposal(el, p) {
         note = p.link ? `Saved. <a href="${esc(p.link)}">Open</a>` : 'Saved.';
     } else if (p.status === 'denied') note = 'Denied — nothing was changed.';
     else note = esc(p.error || 'Not applied.');
-    if (p.pin) buttons = '<button type="button" class="ask-prop-btn" data-a="map">Show on map</button>' + buttons;
+    if (p.pin || p.pins) buttons = '<button type="button" class="ask-prop-btn" data-a="map">Show on map</button>' + buttons;
     el.innerHTML = `<div class="ask-prop-head"><span class="ask-prop-title"></span><span class="ask-prop-tag">${PROP_TAGS[p.status] || p.status}</span></div>
         <table>${rows}</table>
         <div class="ask-prop-foot"><span class="ask-prop-note${p.status === 'failed' ? ' err' : ''}">${note}</span>${buttons}</div>`;
     el.querySelector('.ask-prop-title').textContent = p.summary;
     el.querySelectorAll('[data-a]').forEach(b => b.addEventListener('click', () => {
         if (b.dataset.a === 'map') {
-            showCard(registerCard({ kind: 'pins', title: p.pin.name, pins: [p.pin], connect: false }));
+            showCard(registerCard(p.pins ? { kind: 'pins', title: p.summary, pins: p.pins, connect: true }
+                : { kind: 'pins', title: p.pin.name, pins: [p.pin], connect: false }));
             return;
         }
         el.querySelectorAll('button').forEach(x => x.disabled = true);

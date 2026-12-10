@@ -7,7 +7,10 @@ from django.test import Client
 from django.utils import timezone
 
 from tracker import ai_tasks, ask_edits
-from tracker.models import AskChat, AskProposal, CustomPlace, Flight, JournalEntry, UserProfile
+from tracker.models import (
+    Adventure, AdventureBlurb, AskChat, AskProposal, CustomPlace, Device, Flight, JournalEntry, PlannedStop,
+    UserProfile,
+)
 from tracker.tests.test_ask_chat import _clean, _user, call, client, llm, send, user  # noqa: F401
 
 pytestmark = pytest.mark.django_db
@@ -191,6 +194,43 @@ def test_place_is_created_only_on_approval(client, user, llm):
     assert (place.name, place.radius_m) == ('School', 300)
 
 
+# ── Trip plans ──────────────────────────────────────────────────────────
+
+TRIP = dict(name='Maine coast', start_date='2027-07-01', end_date='2027-07-04', description='Lobster and hikes.',
+            stops=[{'name': 'Portland', 'latitude': 43.66, 'longitude': -70.26, 'arrival_date': '2027-07-01',
+                    'nights': 1, 'transport': 'car', 'accommodation': 'The Press Hotel'},
+                   {'name': 'Bar Harbor', 'latitude': 44.39, 'longitude': -68.2, 'arrival_date': '2027-07-02',
+                    'nights': 2, 'transport': 'hovercraft', 'notes': 'Cadillac sunrise'}])
+
+
+def test_a_trip_plan_becomes_an_adventure_only_on_approval(client, user, llm):
+    Device.objects.create(user=user, device_id='phone', name='Phone')
+    evs = propose(client, llm, call('propose_plan_trip', **TRIP))
+    prop = next(e['proposal'] for e in evs if e['type'] == 'proposal')
+    assert prop['kind'] == 'trip_add' and [p['name'] for p in prop['pins']] == ['Portland', 'Bar Harbor']
+    assert not Adventure.objects.exists() and not PlannedStop.objects.exists()
+    out = approve(client, prop['id']).json()['proposal']
+    trip = Adventure.objects.get(creator=user)
+    assert out['status'] == 'approved' and out['link'] == f'/adventures/{trip.id}/plan/'
+    assert trip.name == 'Maine coast' and trip.members.get().role == 'creator'
+    stops = list(trip.planned_stops.order_by('order'))
+    assert [(s.name, s.nights, s.transport) for s in stops] == [('Portland', 1, 'car'), ('Bar Harbor', 2, '')]
+    assert stops[0].accommodation == 'The Press Hotel' and stops[1].arrival_date == date(2027, 7, 2)
+    # Asking again for the same name is refused rather than duplicated.
+    propose(client, llm, call('propose_plan_trip', **TRIP))
+    assert 'already an adventure' in tool_results(llm, -1)[0]['error']
+
+
+def test_a_trip_plan_checks_dates_and_needs_a_device(client, user, llm):
+    propose(client, llm, call('propose_plan_trip', **TRIP))
+    assert 'device' in tool_results(llm)[0]['error']
+    Device.objects.create(user=user, device_id='phone', name='Phone')
+    bad = dict(TRIP, stops=[dict(TRIP['stops'][0], arrival_date='2027-08-01')])
+    propose(client, llm, call('propose_plan_trip', **bad))
+    assert 'outside' in tool_results(llm, -1)[0]['error']
+    assert not AskProposal.objects.exists()
+
+
 # ── Guards ──────────────────────────────────────────────────────────────
 
 def test_no_tool_call_writes_on_its_own(client, user, llm, monkeypatch):
@@ -201,19 +241,24 @@ def test_no_tool_call_writes_on_its_own(client, user, llm, monkeypatch):
     monkeypatch.setattr(ai_tasks, '_run_tool_calls', lambda user, calls, *a, **k: [
         ai_tasks._run_one_tool(user, c, *a, **k) for c in calls])
     f = Flight.objects.create(user=user, date=date(2026, 1, 1), dep_iata='BOS', arr_iata='LIS')
+    Device.objects.create(user=user, device_id='phone', name='Phone')
 
     def snapshot():
         return (list(Flight.objects.order_by('id').values()),
                 list(JournalEntry.objects.order_by('id').values()),
-                list(CustomPlace.objects.order_by('id').values()))
+                list(CustomPlace.objects.order_by('id').values()),
+                list(Adventure.objects.order_by('id').values()),
+                list(PlannedStop.objects.order_by('id').values()),
+                list(AdventureBlurb.objects.order_by('id').values()))
 
     before = snapshot()
     propose(client, llm,
             call('propose_add_flight', **UA234),
             call('propose_update_flight', flight_id=f.id, changes={'seat': '9B'}),
             call('propose_journal_entry', date='2026-11-01', title='Hi', append_text='x'),
-            call('propose_add_place', name='Gym', latitude=1, longitude=2))
-    assert AskProposal.objects.filter(status="pending").count() == 4
+            call('propose_add_place', name='Gym', latitude=1, longitude=2),
+            call('propose_plan_trip', **TRIP))
+    assert AskProposal.objects.filter(status="pending").count() == 5
     assert snapshot() == before
 
 

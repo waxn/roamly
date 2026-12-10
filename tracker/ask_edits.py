@@ -89,6 +89,26 @@ EDIT_TOOL_SCHEMAS = [
         ["name", "latitude", "longitude"]),
 ]
 
+EDIT_TOOL_SCHEMAS.append(_fn(
+    "propose_plan_trip",
+    "Propose saving a trip plan you worked out together as a new planned Adventure "
+    "with its itinerary: ordered stops with arrival dates, nights, how they get there "
+    "and where they stay. Saves NOTHING until the user approves the card. Offer it once "
+    "a plan has dates and stops, and draw the plan with show_places first.",
+    {"name": {"type": "string", "description": "Trip name, e.g. 'Maine coast road trip'."},
+     "start_date": {"type": "string", "description": "YYYY-MM-DD"},
+     "end_date": {"type": "string", "description": "YYYY-MM-DD"},
+     "description": {"type": "string", "description": "One or two sentences."},
+     "stops": {"type": "array", "items": {"type": "object", "properties": {
+         "name": {"type": "string"}, "latitude": {"type": "number"}, "longitude": {"type": "number"},
+         "arrival_date": {"type": "string", "description": "YYYY-MM-DD"},
+         "nights": {"type": "integer"},
+         "transport": {"type": "string", "enum": ["car", "plane", "train", "bus", "boat", "cycle", "walk"],
+                       "description": "How they get TO this stop."},
+         "accommodation": {"type": "string"}, "notes": {"type": "string"}},
+         "required": ["name"]}}},
+    ["name", "start_date", "end_date", "stops"]))
+
 JOURNAL_EDIT_SCHEMA = _fn(
     "propose_journal_entry",
     "Propose filling in a journal entry for a day: an EMPTY title, mood "
@@ -109,6 +129,7 @@ TOOL_STATUS = {
     "propose_update_flight": "Preparing a flight change for you to approve…",
     "propose_add_place": "Preparing a place for you to approve…",
     "propose_journal_entry": "Preparing a journal change for you to approve…",
+    "propose_plan_trip": "Preparing a trip plan for you to approve…",
 }
 
 _AWAITING = ("Shown to the user as a card with Approve and Deny. Nothing has been "
@@ -483,6 +504,108 @@ def _approve_place(user, p):
     return place.id, None
 
 
+# ── Trip plans ─────────────────────────────────────────────────────────────
+
+_TRIP_MAX_STOPS = 40
+_TRIP_MAX_DAYS = 366
+_TRANSPORT = ('car', 'plane', 'train', 'bus', 'boat', 'cycle', 'walk')
+
+
+def _iso_date(v):
+    try:
+        return datetime.date.fromisoformat(str(v or '')[:10])
+    except ValueError:
+        return None
+
+
+def propose_plan_trip(user, name=None, start_date=None, end_date=None, description=None,
+                      stops=None, **_):
+    from .models import Adventure, Device
+    name = str(name or '').strip()[:200]
+    if not name:
+        return {"error": "A trip needs a name."}
+    start, end = _iso_date(start_date), _iso_date(end_date)
+    if not start or not end:
+        return {"error": "start_date and end_date must be YYYY-MM-DD."}
+    if end < start:
+        return {"error": "end_date is before start_date."}
+    if (end - start).days > _TRIP_MAX_DAYS:
+        return {"error": "That trip is longer than a year."}
+    if not Device.objects.filter(user=user).exists():
+        return {"error": "Adventures are tied to a tracking device and this account has none yet. "
+                         "Tell the user to add their phone first."}
+    if Adventure.objects.filter(creator=user, name__iexact=name).exists():
+        return {"error": f"There is already an adventure called {name}. Pick another name."}
+    if not isinstance(stops, list) or not stops:
+        return {"error": "A plan needs at least one stop."}
+    clean = []
+    for i, s in enumerate(stops[:_TRIP_MAX_STOPS]):
+        if not isinstance(s, dict) or not str(s.get('name') or '').strip():
+            continue
+        lat, lon = _float(s.get('latitude')), _float(s.get('longitude'))
+        if lat is None or lon is None or not (-90 <= lat <= 90 and -180 <= lon <= 180):
+            lat = lon = None
+        arr = _iso_date(s.get('arrival_date'))
+        if arr and not (start <= arr <= end):
+            return {"error": f"{s['name']}: arrival_date {arr} is outside the trip's dates."}
+        try:
+            nights = max(0, min(int(s.get('nights') or 0), _TRIP_MAX_DAYS))
+        except (TypeError, ValueError):
+            nights = 0
+        transport = str(s.get('transport') or '').strip().lower()
+        clean.append({
+            "name": str(s['name']).strip()[:200],
+            "latitude": round(lat, 6) if lat is not None else None,
+            "longitude": round(lon, 6) if lon is not None else None,
+            "arrival_date": arr.isoformat() if arr else None, "nights": nights,
+            "transport": transport if transport in _TRANSPORT else '',
+            "accommodation": str(s.get('accommodation') or '').strip()[:300],
+            "notes": str(s.get('notes') or '').strip()[:2000], "order": i,
+        })
+    if not clean:
+        return {"error": "None of the stops had a name."}
+    description = str(description or '').strip()[:2000]
+    payload = {"name": name, "start_date": start.isoformat(), "end_date": end.isoformat(),
+               "description": description, "stops": clean}
+    rows = [{"label": "Trip", "before": None, "after": name},
+            {"label": "Dates", "before": None, "after": f'{start.isoformat()} → {end.isoformat()}'}]
+    for st in clean:
+        bits = [st['arrival_date'] or '', f"{st['nights']} night{'s' if st['nights'] != 1 else ''}" if st['nights'] else '',
+                f"by {st['transport']}" if st['transport'] else '', st['accommodation']]
+        rows.append({"label": f"Stop {st['order'] + 1}", "before": None,
+                     "after": st['name'] + (' · ' + ' · '.join(b for b in bits if b) if any(bits) else '')})
+    summary = f'Save trip plan “{name}”'
+    return {"proposed": summary, "stops": len(clean), "note": _AWAITING, "_proposal": {
+        "kind": "trip_add", "summary": summary[:200], "payload": payload, "rows": rows}}
+
+
+def _approve_trip(user, p):
+    from .models import Adventure, AdventureMember, Device, PlannedStop
+    from .tz_utils import aware_local
+    d = p.payload
+    if Adventure.objects.filter(creator=user, name__iexact=d['name']).exists():
+        return None, f'There is already an adventure called {d["name"]}.'
+    device = Device.objects.filter(user=user).order_by('-created_at').first()
+    if device is None:
+        return None, 'Add a tracking device first: adventures are tied to one.'
+    start = _iso_date(d['start_date'])
+    end = _iso_date(d['end_date'])
+    with transaction.atomic():
+        trip = Adventure.objects.create(
+            device=device, creator=user, name=d['name'], description=d.get('description', ''),
+            start_time=aware_local(datetime.datetime.combine(start, datetime.time.min)),
+            end_time=aware_local(datetime.datetime.combine(end, datetime.time(23, 59, 59)), end_of_day=True))
+        AdventureMember.objects.create(adventure=trip, user=user, role='creator',
+                                       accepted_at=timezone.now(), share_track=True)
+        for st in d['stops']:
+            PlannedStop.objects.create(
+                adventure=trip, name=st['name'], latitude=st['latitude'], longitude=st['longitude'],
+                arrival_date=_iso_date(st['arrival_date']) if st['arrival_date'] else None,
+                nights=st['nights'], transport=st['transport'], accommodation=st['accommodation'],
+                notes=st['notes'], order=st['order'])
+    return trip.id, None
+
+
 # ── Dispatch, approval and display ─────────────────────────────────────────
 
 EDIT_DISPATCH = {
@@ -490,6 +613,7 @@ EDIT_DISPATCH = {
     "propose_update_flight": propose_update_flight,
     "propose_add_place": propose_add_place,
     "propose_journal_entry": propose_journal_entry,
+    "propose_plan_trip": propose_plan_trip,
 }
 
 _APPROVERS = {
@@ -497,10 +621,11 @@ _APPROVERS = {
     'flight_update': _approve_flight_update,
     'journal': _approve_journal,
     'place_add': _approve_place,
+    'trip_add': _approve_trip,
 }
 
 _LINKS = {'flight_add': '/flights/', 'flight_update': '/flights/',
-          'journal': '/journals/', 'place_add': '/places/'}
+          'journal': '/journals/', 'place_add': '/places/', 'trip_add': '/adventures/'}
 
 
 def approve(user, proposal_id):
@@ -547,6 +672,13 @@ def serialize(p):
     if p.kind == 'place_add':
         out["pin"] = {"name": p.payload.get('name'), "lat": p.payload.get('lat'),
                       "lon": p.payload.get('lng')}
+    if p.kind == 'trip_add':
+        if p.status == 'approved' and p.result_id:
+            out["link"] = f'/adventures/{p.result_id}/plan/'
+        pins = [{"name": s['name'], "lat": s['latitude'], "lon": s['longitude'], "order": s['order'] + 1}
+                for s in p.payload.get('stops', []) if s.get('latitude') is not None]
+        if pins:
+            out["pins"] = pins
     return out
 
 

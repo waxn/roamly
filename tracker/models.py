@@ -3234,7 +3234,7 @@ class AskProposal(models.Model):
     checking the record still matches ``before``, so a change the user didn't
     see can never ride along. Chat-adjacent ⇒ excluded from backups."""
     KINDS = [('flight_add', 'Add flight'), ('flight_update', 'Edit flight'),
-             ('journal', 'Journal entry'), ('place_add', 'Add place')]
+             ('journal', 'Journal entry'), ('place_add', 'Add place'), ('trip_add', 'Plan trip')]
     STATUSES = [('pending', 'Pending'), ('approved', 'Approved'), ('denied', 'Denied'),
                 ('failed', 'Failed')]
     user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='ask_proposals')
