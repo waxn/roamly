@@ -358,7 +358,13 @@ def fetch_page(url):
         raw = b''.join(buf)[:PAGE_MAX_BYTES]
     finally:
         r.close()
-    body = raw.decode(r.encoding or 'utf-8', errors='replace')
+    # requests assumes ISO-8859-1 for text/* without a charset; most pages
+    # that omit it are UTF-8 (declared in a <meta> tag, if at all).
+    enc = r.encoding if 'charset=' in (r.headers.get('Content-Type') or '').lower() else 'utf-8'
+    try:
+        body = raw.decode(enc or 'utf-8', errors='replace')
+    except LookupError:
+        body = raw.decode('utf-8', errors='replace')
     if ctype == 'text/plain':
         return '', body.strip()
     return html_to_text(body)
