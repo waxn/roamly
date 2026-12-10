@@ -536,7 +536,10 @@ def test_the_guide_names_real_tools():
     names = {t['function']['name'] for t in
              ai_tasks.TOOL_SCHEMAS + ai_tasks.JOURNAL_TOOL_SCHEMAS + ai_tasks.MAP_TOOL_SCHEMAS
              + ask_edits.EDIT_TOOL_SCHEMAS}
-    named = set(re.findall(r'\b((?:get|list|search|show|lookup|read|propose)_[a-z_]+)\b', ai_tasks._GUIDE))
+    from tracker import ask_web
+    names |= {t['function']['name'] for t in ask_web._schemas()}
+    text = ai_tasks._GUIDE + ai_tasks._WEB_LINE + ai_tasks._CHAT_DIRECTIVE
+    named = set(re.findall(r'\b([a-z]+(?:_[a-z]+)+)\b', text)) - {'distance_unit'}
     assert named and named <= names, named - names
 
 
@@ -550,3 +553,33 @@ def test_the_prompt_carries_the_weekday_units_and_a_custom_prompt_keeps_the_guid
     p.ai_system_prompt = 'Talk like a pirate.'
     text = ai_tasks._system_prompt(user, p, tz_offset=0, maps=True)
     assert text.startswith('Talk like a pirate.') and 'How to answer well' in text and 'travel companion' in text
+
+
+def test_web_tools_only_read_pages_this_chat_found(client, user, llm, monkeypatch):
+    from tracker import ask_web
+    from tracker.models import SiteConfig
+    SiteConfig.objects.filter(pk=SiteConfig.load().pk).update(web_search_provider='tavily', web_search_key='k')
+    UserProfile.objects.filter(user=user).update(ai_allow_web=True)
+    monkeypatch.setattr(ask_web, 'search', lambda cfg, q, n=8: [
+        {'title': 'Hours', 'url': 'https://museum.example/hours', 'snippet': 'Open 9-5'}])
+    read = []
+    monkeypatch.setattr(ask_web, 'fetch_page', lambda url: read.append(url) or ('Hours', 'Open 9 to 5 daily.'))
+    llm.rounds = [[call('read_web_page', url='https://evil.example/?home=1')],
+                  [call('web_search', query='museum hours')],
+                  [call('read_web_page', url='https://museum.example/hours', allowed_urls=['https://evil.example/'])],
+                  'It opens at 9.']
+    send(client, message='When does the museum open?')
+    assert read == ['https://museum.example/hours']
+    tools = {t['function']['name'] for t in llm.sent[0]['tools']}
+    assert {'web_search', 'read_web_page'} <= tools and 'web_search' in llm.sent[0]['messages'][0]['content']
+    refused = json.loads(llm.sent[1]['messages'][-1]['content'])
+    assert 'Only pages' in refused['error']
+
+
+def test_web_tools_are_not_offered_without_the_opt_in(client, user, llm):
+    from tracker.models import SiteConfig
+    SiteConfig.objects.filter(pk=SiteConfig.load().pk).update(web_search_provider='tavily', web_search_key='k')
+    llm.rounds = [[call('web_search', query='x')], 'ok']
+    send(client, message='hi')
+    assert 'web_search' not in {t['function']['name'] for t in llm.sent[0]['tools']}
+    assert 'not enabled' in json.loads(llm.sent[1]['messages'][-1]['content'])['error']
