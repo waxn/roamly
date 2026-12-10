@@ -538,7 +538,7 @@ def test_the_guide_names_real_tools():
     from tracker import ask_edits
     names = {t['function']['name'] for t in
              ai_tasks.TOOL_SCHEMAS + ai_tasks.JOURNAL_TOOL_SCHEMAS + ai_tasks.MAP_TOOL_SCHEMAS
-             + ask_edits.EDIT_TOOL_SCHEMAS}
+             + ask_edits.edit_schemas(True)}
     from tracker import ask_web
     names |= {t['function']['name'] for t in ask_web._schemas()}
     text = ai_tasks._GUIDE + ai_tasks._WEB_LINE + ai_tasks._CHAT_DIRECTIVE
