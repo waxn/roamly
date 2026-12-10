@@ -2768,14 +2768,20 @@ ctxDeletePointBtn.addEventListener('click', async () => {
     const id = ctxPointId;
     closeCtxMenu();
     const when = ctxPointWhen ? ` from ${ctxPointWhen}` : '';
-    if (!await roamlyConfirm(`Delete this GPS point${when}? It moves to the Trash, where it can be restored for 30 days (Diagnostics, Trash).`, {danger:true})) return;
+    // A negative id is a filled-in fix (the gap filler's estimate, not a GPS point):
+    // removing it is a plain delete, with nothing to send to the Trash.
+    const filled = Number(id) < 0;
+    const ask = filled
+        ? `Remove this filled-in point${when}? It was estimated, not recorded.`
+        : `Delete this GPS point${when}? It moves to the Trash, where it can be restored for 30 days (Diagnostics, Trash).`;
+    if (!await roamlyConfirm(ask, {danger:true})) return;
     try {
         // The editor's delete: a full snapshot goes to the Trash and the edit can be undone,
         // unlike the plain /api/locations/<id>/delete/ this menu used to call (a hard delete).
         const res = await fetch('/api/editor/delete/', {
             method: 'POST',
             headers: { 'X-CSRFToken': csrfToken, 'Content-Type': 'application/json' },
-            body: JSON.stringify({ ids: [id] }),
+            body: JSON.stringify(filled ? { inferred_ids: [-Number(id)] } : { ids: [id] }),
         });
         if (!res.ok) {
             const err = await res.json().catch(() => ({}));
@@ -2784,7 +2790,7 @@ ctxDeletePointBtn.addEventListener('click', async () => {
         }
         removeAccPointById(id);
         loadTrack(false);
-        if (window.roamlyToast) window.roamlyToast('Point moved to the Trash.', { type: 'success' });
+        if (window.roamlyToast) window.roamlyToast(filled ? 'Filled-in point removed.' : 'Point moved to the Trash.', { type: 'success' });
     } catch (_) {
         await roamlyAlert('Failed to delete point.');
     }

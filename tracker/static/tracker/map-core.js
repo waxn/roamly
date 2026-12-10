@@ -2195,7 +2195,8 @@ function fetchSnapsFor(features) {
 
 function fetchSnapsForIds(rawIds) {
     if (!snapOn || !rawIds || !rawIds.length) return Promise.resolve();
-    const ids = rawIds.filter(v => v !== null && v !== undefined && !snapCache.has(v));
+    // A negative id is a filled-in fix: placed on the road already, nothing to snap.
+    const ids = rawIds.filter(v => v !== null && v !== undefined && !(v < 0) && !snapCache.has(v));
     if (!ids.length) return Promise.resolve();
 
     const batches = [];
