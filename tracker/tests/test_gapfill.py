@@ -1,4 +1,4 @@
-"""Auto-fill of single missed fixes: only on snapped roads, inferred only."""
+"""Auto-fill of missed fixes: only on snapped roads, inferred only, speed-ramped."""
 from datetime import datetime, timedelta, timezone as dt_timezone
 
 import pytest
@@ -40,16 +40,46 @@ def road(monkeypatch):
     monkeypatch.setattr(roads, 'route_between', fake_route)
 
 
-def test_fills_one_midpoint_at_mid_time(road):
-    rows = [row(1, 0, -69.000), row(2, 10, -68.999), row(3, 40, -68.995), row(4, 50, -68.994)]
+def test_one_missed_fix_gets_one_point_at_mid_time(road):
+    rows = [row(1, 0, -69.000), row(2, 10, -68.999), row(3, 30, -68.997), row(4, 40, -68.996)]
     out = gapfill_tasks.fill_window(None, rows, [])
     assert len(out) == 1
-    lng, lat, when = out[0]
-    assert when == T0 + timedelta(seconds=25)
-    assert -68.999 < lng < -68.995
+    lng, lat, when, speed = out[0]
+    assert when == T0 + timedelta(seconds=20)
+    assert -68.999 < lng < -68.997
+    assert speed == 15.0
 
 
-@pytest.mark.parametrize('gap', [19, 46])
+def test_speed_ramps_between_the_real_fixes(road):
+    """30 s gap at a 10 s cadence, 40 mph down to 10 mph: two points, 30 and 20 mph,
+    and the slowing car covers less road in the second stretch than the first."""
+    mph = 0.44704
+    rows = [row(1, 0, -69.000), row(2, 10, -68.9955), row(3, 40, -68.990), row(4, 50, -68.9895)]
+    rows[1]['speed'], rows[2]['speed'] = 40 * mph, 10 * mph
+    out = gapfill_tasks.fill_window(None, rows, [])
+    assert [round(p[3] / mph) for p in out] == [30, 20]
+    assert [p[2] for p in out] == [T0 + timedelta(seconds=20), T0 + timedelta(seconds=30)]
+    x = [-68.9955, out[0][0], out[1][0], -68.990]
+    steps = [x[k + 1] - x[k] for k in range(3)]
+    assert steps[0] > steps[1] > steps[2] > 0
+
+
+def test_missing_speed_spreads_points_evenly(road):
+    rows = [row(1, 0, -69.000), row(2, 10, -68.999), row(3, 40, -68.995), row(4, 50, -68.994)]
+    rows[1]['speed'] = None
+    out = gapfill_tasks.fill_window(None, rows, [])
+    assert len(out) == 2
+    assert out[0][0] - (-68.999) == pytest.approx(out[1][0] - out[0][0])
+
+
+def test_count_follows_the_phones_cadence(road):
+    # 5 s cadence: a 20 s gap is three missed fixes.
+    rows = [row(1, 0, -69.000), row(2, 5, -68.9995), row(3, 10, -68.999),
+            row(4, 30, -68.997), row(5, 35, -68.9965)]
+    assert len(gapfill_tasks.fill_window(None, rows, [])) == 3
+
+
+@pytest.mark.parametrize('gap', [14, 91])
 def test_gap_outside_bounds_is_left_alone(road, gap):
     rows = [row(1, 0, -69.000), row(2, gap, -68.996)]
     assert gapfill_tasks.fill_window(None, rows, []) == []
@@ -90,8 +120,10 @@ def test_scan_user_creates_inferred_batch_once(road, monkeypatch):
         Location.objects.create(device=dev, latitude=44.0, longitude=lng, accuracy=5,
                                 speed=15.0, transport_mode='vehicle',
                                 timestamp=now + timedelta(seconds=secs))
-    assert gapfill_tasks.scan_user(user.id) == 1
-    assert InferredLocation.objects.filter(device=dev, batch__kind='auto').count() == 1
+    assert gapfill_tasks.scan_user(user.id) == 2
+    pts = InferredLocation.objects.filter(device=dev, batch__kind='auto')
+    assert pts.count() == 2
+    assert all(p.speed == 15.0 for p in pts)
     assert gapfill_tasks.scan_user(user.id) == 0
     assert Location.objects.count() == 4
 
@@ -106,3 +138,16 @@ def test_scan_user_without_snapping_does_nothing(road, monkeypatch):
         Location.objects.create(device=dev, latitude=44.0, longitude=lng,
                                 timestamp=now + timedelta(seconds=secs))
     assert gapfill_tasks.scan_user(user.id) == 0
+
+
+def test_filled_rows_never_share_an_id_with_a_location(road, monkeypatch):
+    from tracker import editor_tasks
+    user = User.objects.create_user('gf3', password='pw-gapfill-1')
+    dev = Device.objects.create(user=user, device_id='gf3', name='Phone')
+    loc = Location.objects.create(device=dev, latitude=44.0, longitude=-69.0, timestamp=T0)
+    editor_tasks.create_batch(user, dev, 'auto', [(-69.0, 44.0, T0 + timedelta(seconds=5), 12.0)])
+    editor_tasks.create_batch(user, dev, 'route', [(-69.0, 44.0, T0 + timedelta(seconds=6))])
+    rows = gapfill_tasks.filled_rows([dev.id])
+    assert len(rows) == 1                      # the editor's own point is not merged
+    assert rows[0]['id'] < 0 and rows[0]['id'] != loc.id
+    assert rows[0]['filled'] and rows[0]['speed'] == 12.0

@@ -153,7 +153,7 @@ def _save_points(batch, device, pts, target):
     from .models import InferredLocation, Location
 
     if target == 'location':
-        objs = [_make_location(device, lng, lat, when) for (lng, lat, when) in pts]
+        objs = [_make_location(device, p[0], p[1], p[2]) for p in pts]
         created = Location.objects.bulk_create(objs, ignore_conflicts=True)
         # ignore_conflicts means a clash with an existing fix is silently skipped,
         # so re-running an action can't duplicate a point.
@@ -161,9 +161,11 @@ def _save_points(batch, device, pts, target):
         batch.location_ids = ids
         return len(ids) or len(objs)
 
+    # A point is (lng, lat, when) or, from the auto gap filler, (lng, lat, when, speed).
     InferredLocation.objects.bulk_create([
-        InferredLocation(batch=batch, device=device, latitude=lat, longitude=lng, timestamp=when)
-        for (lng, lat, when) in pts
+        InferredLocation(batch=batch, device=device, latitude=p[1], longitude=p[0], timestamp=p[2],
+                         speed=p[3] if len(p) > 3 else None)
+        for p in pts
     ])
     return len(pts)
 
