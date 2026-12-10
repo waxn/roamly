@@ -100,7 +100,29 @@ internal class MapHolder(
     val inferred: InferredOverlay,
     val places: PlacesOverlay,
 ) {
-    fun detach() { runCatching { mapView.onDetach() } }
+    // The MapView outlives the screen (it is kept on the activity-scoped
+    // MapViewModel), so its decoded tiles stay in memory beside the tracking
+    // service after the UI is gone. Android 18 puts a soft memory limit on a
+    // process with a location foreground service and no visible UI, so drop
+    // them when Android says memory is short; they reload from the disk cache.
+    private val trim = object : android.content.ComponentCallbacks2 {
+        @Suppress("DEPRECATION")
+        override fun onTrimMemory(level: Int) {
+            if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) {
+                runCatching { mapView.tileProvider.clearTileCache() }
+            }
+        }
+        override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {}
+        @Deprecated("Superseded by onTrimMemory")
+        override fun onLowMemory() {}
+    }
+
+    init { mapView.context.applicationContext.registerComponentCallbacks(trim) }
+
+    fun detach() {
+        runCatching { mapView.context.applicationContext.unregisterComponentCallbacks(trim) }
+        runCatching { mapView.onDetach() }
+    }
 }
 
 /**

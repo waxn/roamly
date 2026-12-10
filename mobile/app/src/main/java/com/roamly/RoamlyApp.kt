@@ -71,6 +71,18 @@ class RoamlyApp : Application(), Configuration.Provider, ImageLoaderFactory {
         }
     }
 
+    // Android 18 puts a soft memory limit on a process that runs a location
+    // foreground service with no visible UI: over it, the process is throttled
+    // and swapped rather than killed, which shows up as late fixes and ANRs.
+    // The UI's caches are the easy thing to give back. (Coil trims its own.)
+    @Suppress("DEPRECATION")
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) {
+            com.roamly.ui.kit.StaticBasemap.trimMemory()
+        }
+    }
+
     private fun createNotificationChannels() {
         val manager = getSystemService(NotificationManager::class.java)
         manager.createNotificationChannel(

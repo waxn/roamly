@@ -40,6 +40,9 @@ internal object StaticBasemap {
     }
     fun cached(t: Tile): ImageBitmap? = memory.get(t.key)
 
+    /** Drop the decoded tiles (RoamlyApp.onTrimMemory); they come back from the 40 MB disk cache. */
+    fun trimMemory() = memory.evictAll()
+
     @Volatile private var client: OkHttpClient? = null
     private fun client(context: Context): OkHttpClient =
         client ?: synchronized(this) {

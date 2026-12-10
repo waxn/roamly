@@ -193,6 +193,20 @@ fun RoamlyNavHost() {
         }
     }
 
+    // A server on this network needs Android 17's local network permission, and
+    // someone signed in before this app targeted Android 17 has never been asked.
+    // Asked at most once per launch; once refused, the You tab says how to fix it.
+    val localNetworkLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.RequestPermission()
+    ) { }
+    var askedLocalNetwork by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(isLoggedIn) {
+        if (isLoggedIn == true && !askedLocalNetwork && authViewModel.localNetworkBlocked()) {
+            askedLocalNetwork = true
+            localNetworkLauncher.launch(com.roamly.net.LocalNetwork.PERMISSION)
+        }
+    }
+
     LaunchedEffect(isLoggedIn) {
         if (isLoggedIn == true) {
             // RoamlyApp's start-up arm ran before sign-in on a fresh install.

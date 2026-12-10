@@ -1,10 +1,13 @@
 package com.roamly.ui.tripblog
 
 import android.content.Context
+import android.content.Intent
 import android.media.ExifInterface
 import android.net.Uri
 import android.os.Build
 import android.provider.MediaStore
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import java.time.LocalDateTime
 import java.time.OffsetDateTime
 import java.time.ZoneOffset
@@ -68,5 +71,27 @@ object MediaExif {
             if (e != null) return e
         }
         return null
+    }
+}
+
+/**
+ * The photo picker, asking it to hand over each photo's location.
+ *
+ * Newer pickers (API 37.2 and Android 18) no longer go by
+ * ACCESS_MEDIA_LOCATION: location is shared per picking session, only when the
+ * app asks with EXTRA_REQUEST_LOCATION_METADATA_ACCESS, and the user sees a
+ * toggle for it in the picker. Without the extra GPS is redacted, so the
+ * composer's "where the photo was taken" chip would quietly stop appearing.
+ * Older pickers ignore the extra and still go by the permission, which the
+ * composer keeps asking for. Declining either way only loses the chip.
+ */
+class PickMediaWithLocation(maxItems: Int) : ActivityResultContracts.PickMultipleVisualMedia(maxItems) {
+    override fun createIntent(context: Context, input: PickVisualMediaRequest): Intent =
+        super.createIntent(context, input).putExtra(EXTRA_REQUEST_LOCATION_METADATA_ACCESS, true)
+
+    private companion object {
+        // MediaStore.EXTRA_REQUEST_LOCATION_METADATA_ACCESS, added in API 37.2;
+        // spelled out so the build does not need that SDK.
+        const val EXTRA_REQUEST_LOCATION_METADATA_ACCESS = "android.provider.extra.REQUEST_LOCATION_METADATA_ACCESS"
     }
 }

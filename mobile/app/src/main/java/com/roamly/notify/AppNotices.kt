@@ -26,6 +26,7 @@ object AppNotices {
     private const val KEY_SIGN_IN_SINCE = "sign_in_needed_since"
     private const val ID_SIGN_IN = 5101
     private const val ID_BACKGROUND_LOCATION = 5102
+    private const val ID_LOCAL_NETWORK = 5103
 
     fun createChannel(manager: NotificationManager) {
         manager.createNotificationChannel(
@@ -62,6 +63,14 @@ object AppNotices {
     }
 
     fun clearBackgroundLocation(context: Context) = cancel(context, ID_BACKGROUND_LOCATION)
+
+    /** Android 17+ is blocking the server on the local network (see [com.roamly.net.LocalNetwork]). */
+    fun localNetworkNeeded(context: Context) {
+        post(context, ID_LOCAL_NETWORK, "Uploads are blocked",
+            "Android is blocking Roamly from your server on the local network. Open Roamly's app settings and allow Nearby devices.")
+    }
+
+    fun clearLocalNetwork(context: Context) = cancel(context, ID_LOCAL_NETWORK)
 
     private fun post(context: Context, id: Int, title: String, text: String) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&

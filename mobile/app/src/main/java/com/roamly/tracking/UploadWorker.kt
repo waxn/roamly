@@ -11,6 +11,7 @@ import com.roamly.data.api.LocationPushPayload
 import com.roamly.data.api.RoamlyApi
 import com.roamly.data.api.isPointRejection
 import com.roamly.data.prefs.UserPreferences
+import com.roamly.net.LocalNetwork
 import com.roamly.notify.AppNotices
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
@@ -95,6 +96,14 @@ class UploadWorker @AssistedInject constructor(
         // be missed (notification + the You tab), rather than only in the sync line.
         if (authFailed) AppNotices.signInNeeded(applicationContext)
         else if (uploaded > 0) AppNotices.clearSignIn(applicationContext)
+
+        // Android 17+ blocks a local-network server without the permission, and
+        // the blocked connection only times out, so the sync line alone would
+        // read as "server down". Checked only after a failure: it may do a DNS lookup.
+        if (uploaded > 0) AppNotices.clearLocalNetwork(applicationContext)
+        else if (pointsOutcome != null && !authFailed &&
+            LocalNetwork.blocks(applicationContext, prefs.serverUrl.first())
+        ) AppNotices.localNetworkNeeded(applicationContext)
 
         pointsOutcome?.let { return it }
 

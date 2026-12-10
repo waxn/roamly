@@ -257,6 +257,27 @@ fun DiagnosticsScreen(viewModel: SettingsViewModel, onBack: () -> Unit) {
                 Line("Manufacturer", Build.MANUFACTURER)
                 Line("Model", Build.MODEL, last = true)
             }
+
+            // Why Android last ended the process (API 30+). A "Memory limit" exit is
+            // Android 18's cap on a background location process: see ExitHistory.
+            var exits by remember { mutableStateOf<List<com.roamly.tracking.ExitHistory.Exit>>(emptyList()) }
+            LaunchedEffect(Unit) {
+                exits = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    com.roamly.tracking.ExitHistory.recent(context)
+                }
+            }
+            if (exits.isNotEmpty()) {
+                Panel(Modifier.fillMaxWidth()) {
+                    SectionTitle("Recent exits")
+                    if (exits.any { it.memoryLimit }) {
+                        ErrorNote("Android ended Roamly for going over its background memory limit. Tracking restarts on its own, but there can be gaps.")
+                        Spacer(Modifier.height(8.dp))
+                    }
+                    exits.forEachIndexed { i, e ->
+                        Line(relativeTime(e.time), e.label, if (e.memoryLimit) c.danger else c.text, last = i == exits.size - 1)
+                    }
+                }
+            }
         }
     }
 }
