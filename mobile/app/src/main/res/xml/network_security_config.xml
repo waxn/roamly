@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Replaces android:usesCleartextTraffic, which Android 17 deprecates.
+     Plain http stays allowed everywhere, as before: a self-hosted server on a
+     home network often has no certificate, and its address can be any LAN IP
+     or name, which domain-config cannot express. The login screen is what
+     guards it (ui/auth/ServerAddress.kt: http to a non-local host needs a
+     second tap past an unencrypted-password warning). Trust stays the
+     platform default: system CAs only, no user-installed ones. -->
+<network-security-config xmlns:tools="http://schemas.android.com/tools">
+    <base-config cleartextTrafficPermitted="true" tools:ignore="InsecureBaseConfiguration">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>
