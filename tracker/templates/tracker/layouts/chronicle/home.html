@@ -5,7 +5,8 @@
 {% comment %}
   Chronicle Overview (/home/, url name layout_home): a quick-glance dashboard of
   tiles. One fetch (GET /api/layout/home/, tracker/layout_home.py) paints every
-  tile except the quick note, which has its own notes API. Each tile is one
+  tile except the journal tiles, which fetch for themselves (the journals API;
+  the quick note saves through the notes API). Each tile is one
   link to its page (a stretched link on the tile title; controls inside a tile
   sit above it). MapLibre stays loaded (the default map_css/map_js blocks): the
   Today and Last outing tiles draw their route on the user's chosen basemap,
@@ -332,8 +333,7 @@ html[data-layout="chronicle"] .lx-ch-hm-jscroll {
 html[data-layout="chronicle"] .lx-ch-hm-grid.is-fixed .lx-ch-hm-body > .lx-ch-hm-jscroll { flex: 1 1 auto; min-height: 0; max-height: none; }
 html[data-layout="chronicle"] .lx-ch-hm-jscroll:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
 html[data-layout="chronicle"] .lx-ch-hm-jpara { margin: 0 0 10px; font-family: var(--font-display); font-size: 15px; line-height: 1.65; color: var(--text); white-space: pre-wrap; }
-html[data-layout="chronicle"] .lx-ch-hm-jquick { margin: 0 0 12px; padding: 8px 10px; border-left: 2px solid var(--primary); background: var(--lx-ch-tint, transparent); }
-html[data-layout="chronicle"] .lx-ch-hm-jquick p { margin: 2px 0 0; font-size: 14px; line-height: 1.5; color: var(--text); white-space: pre-wrap; }
+html[data-layout="chronicle"] .lx-ch-hm-jpage { display: flex; flex-direction: column; gap: 6px; padding-top: 12px; border-top: 1px solid var(--border); }
 html[data-layout="chronicle"] .lx-ch-hm-jlabel { font-family: var(--font-mono); font-size: 11px; letter-spacing: 0.04em; text-transform: uppercase; color: var(--text-muted); }
 html[data-layout="chronicle"] .lx-ch-hm-jphotos { display: flex; gap: 8px; align-items: center; }
 html[data-layout="chronicle"] .lx-ch-hm-jphotos img { width: 56px; height: 56px; object-fit: cover; border-radius: var(--r-1, 0px); border: 1px solid var(--border); }
@@ -430,10 +430,10 @@ html[data-layout="chronicle"] .lx-ch-hm-seg .lx-ch-hm-seg-year { min-width: 56px
 html[data-layout="chronicle"] .lx-ch-hm-otdhead { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 html[data-layout="chronicle"] .lx-ch-hm-otdwhen { font-size: 13px; color: var(--text-muted); }
 
-/* Quick note */
-html[data-layout="chronicle"] .lx-ch-hm-noteform { display: flex; flex-direction: column; gap: 12px; }
+/* Quick note (inside the Today's journal tile) */
+html[data-layout="chronicle"] .lx-ch-hm-noteform { flex: none; display: flex; flex-direction: column; gap: 8px; }
 html[data-layout="chronicle"] .lx-ch-hm-noteinput {
-    width: 100%; min-height: 84px; padding: 10px 12px; resize: vertical;
+    width: 100%; min-height: 64px; padding: 10px 12px; resize: vertical;
     background: var(--bg-input, var(--bg)); color: var(--text); border: 1px solid var(--border-strong, var(--border)); border-radius: var(--r-2, 0px);
     font-family: var(--font-body); font-size: 15px; line-height: 1.5;
 }
@@ -588,11 +588,11 @@ html[data-motion="calm"][data-layout="chronicle"] .lx-ch-hm *, html[data-motion=
         { id: 'achievements', title: 'Achievements', span: 4, md: 1, x: 4, w: 4, h: 11, minW: 3, minH: 4, keys: ['stats'], href: URLS.achievements },
         { id: 'devices', title: 'Devices', span: 4, md: 1, x: 8, w: 4, h: 11, minW: 3, minH: 4, keys: ['devices'], href: URLS.devices },
         { id: 'family', title: 'Family', span: 6, md: 1, x: 0, w: 6, h: 8, minW: 3, minH: 4, keys: ['family'], href: URLS.settings },
-        { id: 'note', title: 'Today’s note', span: 6, md: 1, x: 6, w: 6, h: 8, minW: 3, minH: 5, own: true, href: URLS.journals },
-        // Today's whole journal page: mood, weather, title, the text (scrolls), photos and the day's quick note.
-        { id: 'journal', title: 'Journal', span: 6, md: 2, x: 0, w: 6, h: 13, minW: 3, minH: 6, own: true, href: URLS.journals },
+        // Today's journal: the quick note (written right here) above the day's page —
+        // mood, weather, title, the text (scrolls) and photos. Was two tiles, 'note' and 'journal'.
+        { id: 'journal', title: 'Today’s journal', span: 6, md: 2, x: 6, w: 6, h: 16, minW: 3, minH: 8, own: true, href: URLS.journals },
         // The last few entries. New, so it starts in the Hidden tray: Edit, then show it.
-        { id: 'entries', title: 'Recent entries', span: 6, md: 1, x: 6, w: 6, h: 11, minW: 3, minH: 5, own: true, href: URLS.journals, hiddenByDefault: true }
+        { id: 'entries', title: 'Recent entries', span: 6, md: 1, x: 0, w: 6, h: 11, minW: 3, minH: 5, own: true, href: URLS.journals, hiddenByDefault: true }
     ];
     var BY_ID = {};
     TILES.forEach(function (t) { BY_ID[t.id] = t; });
@@ -1016,6 +1016,11 @@ html[data-motion="calm"][data-layout="chronicle"] .lx-ch-hm *, html[data-motion=
             seen[t.id] = 1;
         });
         var hidden = saved && Array.isArray(saved.hidden) ? saved.hidden.filter(function (id) { return BY_ID[id]; }) : [];
+        // The 'note' tile became part of 'journal': whoever had the note showing keeps seeing it.
+        if (saved && Array.isArray(saved.order) && saved.order.indexOf('note') !== -1
+            && !(Array.isArray(saved.hidden) && saved.hidden.indexOf('note') !== -1)) {
+            hidden = hidden.filter(function (id) { return id !== 'journal'; });
+        }
         // A tile that starts hidden goes to the tray the first time this browser sees it.
         var known = saved && Array.isArray(saved.order) ? saved.order : [];
         TILES.forEach(function (t) { if (t.hiddenByDefault && known.indexOf(t.id) === -1 && hidden.indexOf(t.id) === -1) hidden.push(t.id); });
@@ -1532,7 +1537,7 @@ html[data-motion="calm"][data-layout="chronicle"] .lx-ch-hm *, html[data-motion=
     function retry(tile) {
         var s = shells[tile.id];
         if (!s) return;
-        if (tile.own) { if (tile.id === 'note') loadNote(); else if (tile.id === 'journal') loadJournal(); else if (tile.id === 'entries') loadEntries(); return; }
+        if (tile.own) { if (tile.id === 'journal') loadJournal(); else if (tile.id === 'entries') loadEntries(); return; }
         s.sec.setAttribute('aria-busy', 'true');
         destroyMapsIn(s.sec);
         fill(s.body, [skel(tile.id)]);
@@ -1561,26 +1566,15 @@ html[data-motion="calm"][data-layout="chronicle"] .lx-ch-hm *, html[data-motion=
             else localStorage.setItem(DRAFT_KEY, JSON.stringify({ date: day, text: text }));
         } catch (e) {}
     }
-    function loadNote() {
-        var s = shells.note;
-        if (!s) return;
-        var day = localDay(new Date());
-        s.sec.setAttribute('aria-busy', 'true');
-        fill(s.body, [skel('note')]);
-        fetch('/api/notes/' + day + '/', { credentials: 'same-origin', headers: { Accept: 'application/json' } })
-            .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
-            .then(function (j) { paint('note', function () { return noteBody(day, j && typeof j.note === 'string' ? j.note : ''); }); })
-            .catch(function () { paint('note', function (sh) { return { body: [errorState(sh.tile, 'Today’s note didn’t load.')] }; }); });
-    }
-    function noteBody(day, saved) {
+    function noteForm(day, saved) {
         var form = el('form', 'lx-ch-hm-noteform');
         form.noValidate = true;
-        var lab = el('label', 'lx-ch-hm-sr', 'What did you do today?');
+        var lab = el('label', 'lx-ch-hm-jlabel', 'Quick note');
         lab.htmlFor = 'lx-ch-hm-note-input';
         var ta = el('textarea', 'lx-ch-hm-noteinput rly-native');
         ta.id = 'lx-ch-hm-note-input';
         ta.maxLength = 2000;
-        ta.rows = 3;
+        ta.rows = 2;
         ta.placeholder = 'What did you do today?';
         var draft = readDraft(day);
         ta.value = draft != null ? draft : saved;
@@ -1632,7 +1626,7 @@ html[data-motion="calm"][data-layout="chronicle"] .lx-ch-hm *, html[data-motion=
         form.addEventListener('submit', function (e) { e.preventDefault(); submit(); });
         add(form, lab, ta, add(el('div', 'lx-ch-hm-noteactions'), status, btn));
         sync();
-        return { body: [form], href: URLS.journals };
+        return form;
     }
 
     /* ── Journal tiles: the journals API, the browser's local day ───────── */
@@ -1647,37 +1641,40 @@ html[data-motion="calm"][data-layout="chronicle"] .lx-ch-hm *, html[data-motion=
         fill(s.body, [skel('journal')]);
         fetch('/api/journals/' + day + '/?tz=' + TZ, { credentials: 'same-origin', headers: { Accept: 'application/json' } })
             .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
-            .then(function (j) { paint('journal', function () { return journalBody(day, (j && j.entry) || {}, j && j.track); }); })
+            .then(function (j) {
+                var en = (j && j.entry) || {};
+                paint('journal', function () { return journalBody(day, en, j && j.track); });
+            })
             .catch(function () { paint('journal', function (sh) { return { body: [errorState(sh.tile, 'Today’s journal didn’t load.')] }; }); });
     }
     function journalBody(day, en, track) {
         var href = journalLink(day);
-        var text = (en.body || '').trim(), quick = (en.quick_note || '').trim();
-        if (!text && !quick && !en.title) {
-            return { body: [empty('Nothing written today yet',
-                'Write a line about the day. Times you mention, like 3pm, light up your track on the journal’s map.',
-                btnLink(href, 'Start today’s page'))], href: href };
-        }
+        var text = (en.body || '').trim();
         var kids = [];
-        var head = el('div', 'lx-ch-hm-jhead');
-        if (en.mood) head.appendChild(el('span', 'lx-ch-hm-jmood', en.mood));
-        add(head, el('span', 'lx-ch-hm-rowtitle', en.title || 'Today'));
-        kids.push(head);
+        if (en.title || en.mood) {
+            var head = el('div', 'lx-ch-hm-jhead');
+            if (en.mood) head.appendChild(el('span', 'lx-ch-hm-jmood', en.mood));
+            add(head, el('span', 'lx-ch-hm-rowtitle', en.title || 'Today'));
+            kids.push(head);
+        }
         var meta = [];
         if (en.weather) meta.push(en.weather);
         if (track && isNum(track.distance_km) && track.distance_km > 0) meta.push(distText(track.distance_km));
         if (track && Array.isArray(track.places) && track.places.length) meta.push(track.places.slice(0, 3).map(function (p) { return p.name; }).join(', '));
         if (meta.length) kids.push(el('div', 'lx-ch-hm-rowmeta', meta.join(' · ')));
-        var scroll = el('div', 'lx-ch-hm-jscroll');
-        scroll.tabIndex = 0;
-        scroll.setAttribute('aria-label', 'Today’s entry');
-        if (quick) {
-            var q = el('div', 'lx-ch-hm-jquick');
-            add(q, el('span', 'lx-ch-hm-jlabel', 'Quick note'), el('p', '', quick));
-            scroll.appendChild(q);
+        kids.push(noteForm(day, typeof en.quick_note === 'string' ? en.quick_note : ''));
+        var page = el('div', 'lx-ch-hm-jpage');
+        page.appendChild(el('span', 'lx-ch-hm-jlabel', 'Today’s page'));
+        kids.push(page);
+        if (text) {
+            var scroll = el('div', 'lx-ch-hm-jscroll');
+            scroll.tabIndex = 0;
+            scroll.setAttribute('aria-label', 'Today’s entry');
+            text.split(/\n{2,}/).forEach(function (para) { if (para.trim()) scroll.appendChild(el('p', 'lx-ch-hm-jpara', para.trim())); });
+            kids.push(scroll);
+        } else {
+            page.appendChild(el('p', 'lx-ch-hm-note', 'Nothing written yet. Times you mention, like 3pm, light up your track on the journal’s map.'));
         }
-        text.split(/\n{2,}/).forEach(function (para) { if (para.trim()) scroll.appendChild(el('p', 'lx-ch-hm-jpara', para.trim())); });
-        kids.push(scroll);
         var photos = Array.isArray(en.photos) ? en.photos.filter(function (p) { return p && p.thumbnail; }) : [];
         if (photos.length) {
             var strip = el('div', 'lx-ch-hm-jphotos');
@@ -1691,7 +1688,8 @@ html[data-motion="calm"][data-layout="chronicle"] .lx-ch-hm *, html[data-motion=
         }
         var words = text ? text.split(/\s+/).filter(Boolean).length : 0;
         return { body: kids, href: href,
-            foot: foot(el('span', '', words ? fmtNum(words) + (words === 1 ? ' word' : ' words') : 'Quick note only'), link(href, 'lx-ch-hm-flink', 'Keep writing')) };
+            foot: foot(el('span', '', words ? fmtNum(words) + (words === 1 ? ' word' : ' words') : 'No page yet'),
+                link(href, 'lx-ch-hm-flink', text ? 'Keep writing' : 'Start today’s page')) };
     }
     function loadEntries() {
         var s = shells.entries;
@@ -2233,7 +2231,6 @@ html[data-motion="calm"][data-layout="chronicle"] .lx-ch-hm *, html[data-motion=
     refresh();
     applyEditing();
     loadAll();
-    loadNote();
     if (!isHidden('journal')) loadJournal();
     if (!isHidden('entries')) loadEntries();
     // Relative times ("4 min ago") stay honest while the page sits open.
