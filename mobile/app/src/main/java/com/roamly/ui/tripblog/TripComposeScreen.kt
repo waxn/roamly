@@ -97,7 +97,7 @@ fun TripComposeScreen(viewModel: TripBlogViewModel, onDone: () -> Unit) {
     var picking by remember { mutableStateOf(false) }
     var note by remember { mutableStateOf<String?>(null) }
 
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(30)) { uris ->
+    val picker = rememberLauncherForActivityResult(PickMediaWithLocation(30)) { uris ->
         if (uris.isNotEmpty()) {
             viewModel.addMedia(uris.map { u ->
                 val type = context.contentResolver.getType(u).orEmpty()
