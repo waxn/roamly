@@ -2065,6 +2065,7 @@ html[data-layout="chronicle"][data-motion="calm"] .lx-ch-j *::after { transition
             let fell = false;
             const made = window.RoamlyDayMap.create(mapEl, {
                 sizeEl: stageEl, basemaps: BASES, tileQs: tileQs, opts: mapOpts, nav: false,
+                roads: {{ ROAD_SNAP_ENABLED|yesno:"true,false" }},
                 padding: () => mapPad(),
                 onFallback: () => { fell = true; },
                 onDotsState: paintDotsHint,

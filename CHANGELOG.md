@@ -14,6 +14,9 @@ line, read [docs/upgrading.md](docs/upgrading.md).
   one coarse grid over the whole selection, so a zoomed-in street showed a
   scatter. Zooming in now loads the visible area on a finer grid, down to a
   few metres.
+- **Journals and Timeline maps follow roads.** With road snapping set up and
+  the map's snapped view on, the day is drawn along the roads like on the
+  main map, instead of as the recorded zigzag.
 
 ### Fixed
 

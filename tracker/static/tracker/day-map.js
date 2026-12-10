@@ -25,7 +25,11 @@
        onFallback(msg),     // the map cannot start at all
        onDotsState(),       // the dots hint should repaint
        nav: true,           // MapLibre zoom control bottom-right
-       onTrack(iso, payload)// the day's /api/track/ payload arrived
+       onTrack(iso, payload),// the day's /api/track/ payload arrived
+       roads: false,        // the account can snap (ROAD_SNAP_ENABLED); with the /map/ page's
+                            // "snapped view" (roamly_snap_roads) on, the day is drawn as the
+                            // road-following Trip Lines (/api/track/lines/?snap=1) instead of the
+                            // recorded line, which shows until they arrive
    });
    dm.showDay(iso, ctxDays, pins)   dm.refresh()   dm.resize()   dm.fit()
    dm.basemapsChanged(list)   dm.chooseBasemap(id)   dm.appliedId()   dm.chosenId()
@@ -179,6 +183,8 @@
         let dirty = true;            // a day was asked for before the style was up
         const raw = new Map();       // iso -> /api/track/ payload
         const inflight = new Map();  // iso -> Promise
+        const lines = new Map();     // iso -> /api/track/lines/?snap=1 payload (road-following)
+        const linesInflight = new Map();
         const dotsRaw = new Map();   // iso -> ?points= payload (the day's every fix)
         const dotsInflight = new Map();
         let dotsSeq = 0;
@@ -344,6 +350,45 @@
             }
             return C.primary;
         }
+        // Road-following lines obey the same two switches as /map/: the account's road snapping
+        // (Settings -> Road Snapping, passed in as cfg.roads) and this browser's snapped view.
+        function roadsOn() { return !!cfg.roads && lsGet('roamly_snap_roads', 'on') === 'on'; }
+        function linesFetch(iso) {
+            if (lines.has(iso)) return Promise.resolve(lines.get(iso));
+            if (linesInflight.has(iso)) return linesInflight.get(iso);
+            const url = '/api/track/lines/?start_date=' + encodeURIComponent(iso) + '&end_date=' + encodeURIComponent(iso) + '&snap=1';
+            const p = fetch(url, { credentials: 'same-origin', headers: { Accept: 'application/json' } })
+                .then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+                .then(json => {
+                    lines.set(iso, json);
+                    if (lines.size > TRACK_CACHE) lines.delete(lines.keys().next().value);
+                    return json;
+                })
+                .finally(() => linesInflight.delete(iso));
+            linesInflight.set(iso, p);
+            return p;
+        }
+        // Trip Lines segments as the day layer's features: the road line (`coords`) where the
+        // server matched one, else the recorded one (`raw`); with the gradient on, each leg is
+        // coloured by its own speed (`sp`, legs bounded by `vi` on the road line).
+        function roadFeatures(payload, gradient) {
+            const features = [];
+            const devices = payload && Array.isArray(payload.devices) ? payload.devices : [];
+            devices.forEach(dev => (dev.segments || []).forEach(seg => {
+                const road = Array.isArray(seg.coords) && seg.coords.length >= 2;
+                const coords = road ? seg.coords : seg.raw;
+                if (!Array.isArray(coords) || coords.length < 2) return;
+                const sp = gradient && Array.isArray(seg.sp) ? seg.sp : null;
+                if (!sp) { features.push({ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: coords } }); return; }
+                const vi = road && Array.isArray(seg.vi) ? seg.vi : null;
+                for (let k = 0; k < sp.length; k++) {
+                    const from = vi ? vi[k] : k, to = vi ? vi[k + 1] : k + 1;
+                    if (to === undefined || to <= from) continue;
+                    features.push({ type: 'Feature', properties: { color: speedColor(sp[k] || 0) }, geometry: { type: 'LineString', coordinates: coords.slice(from, to + 1) } });
+                }
+            }));
+            return { type: 'FeatureCollection', features: features };
+        }
         function trackRaw(iso) {
             if (raw.has(iso)) return Promise.resolve(raw.get(iso));
             if (inflight.has(iso)) return inflight.get(iso);
@@ -386,7 +431,9 @@
         }
         function derive() {
             const day = current && raw.get(current.iso);
-            dayFc = day ? toFeatures(day, opts.gradient) : EMPTY;
+            const road = current && roadsOn() ? lines.get(current.iso) : null;
+            const roadFc = road ? roadFeatures(road, opts.gradient) : null;
+            dayFc = roadFc && roadFc.features.length ? roadFc : (day ? toFeatures(day, opts.gradient) : EMPTY);
             const feats = [];
             if (current) current.ctx.forEach(d => { if (raw.has(d)) feats.push.apply(feats, toFeatures(raw.get(d), false).features); });
             ctxFc = { type: 'FeatureCollection', features: feats };
@@ -553,6 +600,10 @@
                 derive();
                 pushData();
                 if (typeof cfg.onTrack === 'function') { try { cfg.onTrack(iso, payload); } catch (e) {} }
+                // The recorded line is up; swap in the road-following one when it lands.
+                if (roadsOn() && !lines.has(iso)) {
+                    linesFetch(iso).then(() => { if (mine === seq) { derive(); pushData(); } }).catch(() => { /* the recorded line stays */ });
+                }
                 const fitted = fit(dayFc, current.pins);
                 if (!dayFc.features.length) noteFn(current.pins.length ? 'No track recorded, showing where you stopped' : 'No track recorded on this day');
                 else if (fitted === false) noteFn('');

@@ -1499,6 +1499,7 @@ html[data-layout="chronicle"] .lx-ch-tm-grip[hidden] { display: none; }
             let fellBack = null;
             const dm = window.RoamlyDayMap.create(holder, {
                 sizeEl: mapCol, basemaps: basemapList, tileQs: root.getAttribute('data-tile-qs') || '', opts: opts,
+                roads: {{ ROAD_SNAP_ENABLED|yesno:"true,false" }},
                 pointsUrl: iso => API + '?points=' + encodeURIComponent(iso),
                 onNote: setNote, onDotsState: () => paintDotsHint(),
                 onFallback: msg => { fellBack = msg; },
