@@ -571,8 +571,17 @@ def test_web_tools_only_read_pages_this_chat_found(client, user, llm, monkeypatc
                   [call('web_search', query='museum hours')],
                   [call('read_web_page', url='https://museum.example/hours', allowed_urls=['https://evil.example/'])],
                   'It opens at 9.']
-    send(client, message='When does the museum open?')
+    evs = send(client, message='When does the museum open?')
     assert read == ['https://museum.example/hours']
+    done = next(e for e in evs if e['type'] == 'done')
+    assert 'https://museum.example/hours' in done['web_links'] and 'https://evil.example/?home=1' not in done['web_links']
+    chat = AskChat.objects.get(user=user)
+    assert 'https://museum.example/hours' in chat.messages.get(role='assistant').meta['web_links']
+    # Next turn: the earlier result can still be read, from the saved meta.
+    cache.clear()
+    llm.rounds = [[call('read_web_page', url='https://museum.example/hours')], 'Still 9.']
+    send(client, message='Read that page again', chat_id=chat.id)
+    assert read == ['https://museum.example/hours'] * 2
     tools = {t['function']['name'] for t in llm.sent[0]['tools']}
     assert {'web_search', 'read_web_page'} <= tools and 'web_search' in llm.sent[0]['messages'][0]['content']
     refused = json.loads(llm.sent[1]['messages'][-1]['content'])

@@ -609,9 +609,21 @@ let activeCard = -1;
 // Escape first, then a small markdown subset. Only "/"-prefixed links survive,
 // so model output can never inject markup or an external / javascript: URL.
 function esc(s) { return window.escHtml(s); }
+// External links render only when the server recorded that exact URL as one
+// this chat searched or read (`links`, from the turn's web_links); any other
+// https link stays text, so injected page text can't plant a link that
+// carries the user's history off in its query string.
+let fmtLinks = null;     // the turn being formatted's web_links (see format)
 function inline(s) {
+    const links = fmtLinks;
     return s
         .replace(/`([^`]+)`/g, '<code>$1</code>')
+        .replace(/\[([^\]]+)\]\((https?:\/\/[^)\s"'<>]+)\)/g, (m, label, href) => {
+            const raw = href.replace(/&amp;/g, '&');
+            return links && links.has(raw)
+                ? `<a href="${href}" target="_blank" rel="noopener noreferrer nofollow" class="ask-weblink">${label}</a>`
+                : m;
+        })
         .replace(/\[([^\]]+)\]\((\/(?![\/\\])[^)\s"'<>]+)\)/g, (m, label, href) => {
             const day = /^\/map\/\?date=(\d{4}-\d{2}-\d{2})$/.exec(href);
             return day
@@ -630,7 +642,11 @@ function tableCells(line) {
     return t.split('|').map(c => c.trim());
 }
 const TABLE_SEP = /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/;
-function format(text) {
+function format(text, links) {
+    fmtLinks = links || null;
+    try { return formatBody(text); } finally { fmtLinks = null; }
+}
+function formatBody(text) {
     const lines = esc(text).split('\n');
     const out = [];
     let list = null, para = [];
@@ -972,7 +988,7 @@ function renderText(turn, live) {
     } else paintText(turn, false);
 }
 function paintText(turn, live) {
-    turn.textEl.innerHTML = format(turn.text);
+    turn.textEl.innerHTML = format(turn.text, turn.links);
     turn.textEl.classList.remove('ask-cursor');
     if (live) {
         let last = turn.textEl.lastElementChild;
@@ -1111,6 +1127,7 @@ function openChat(id) {
                 if (m.role === 'user') { addUserTurn(m.content); continue; }
                 const turn = addAssistantTurn();
                 turn.text = m.content;
+                turn.links = new Set((m.meta || {}).web_links || []);
                 renderText(turn, false);
                 (m.cards || []).forEach(c => addCard(turn, c, false));
                 (m.proposals || []).forEach(p => addProposal(turn, p));
@@ -1232,6 +1249,7 @@ async function run(body, ctx) {
                 else if (ev.type === 'proposal') addProposal(turn, ev.proposal);
                 else if (ev.type === 'done') {
                     finalText = turn.text = ev.text;
+                    turn.links = new Set(ev.web_links || []);
                     setStatus(turn, '');
                     renderText(turn, false);
                     setSources(turn, ev.sources);

@@ -220,6 +220,12 @@ def send_api(request):
     history = [_turn(m) for m in chat.messages.exclude(id__in=replaced)
                .prefetch_related('proposals')
                .order_by('-id')[:ai_tasks._MAX_CLIENT_TURNS]][::-1]
+    # URLs earlier web searches in this chat returned, so "read the second
+    # result" works on the next turn. Read from what the server saved, never
+    # from assistant text.
+    web_links = []
+    for meta_ in chat.messages.filter(role='assistant').exclude(id__in=replaced).values_list('meta', flat=True):
+        web_links += [u for u in (meta_ or {}).get('web_links') or [] if isinstance(u, str)]
     user = request.user
     tz = timezone.get_current_timezone()
 
@@ -252,7 +258,8 @@ def send_api(request):
             # The zone the middleware activated belongs to the request thread's
             # lifetime, which can end before a streamed body does.
             with timezone.override(tz):
-                for ev in ai_tasks.ask_events(user, history, run_profile, tz_offset, mode=mode):
+                for ev in ai_tasks.ask_events(user, history, run_profile, tz_offset, mode=mode,
+                                              web_links=web_links[-300:]):
                     if ev['type'] == 'delta':
                         parts.append(ev['text'])
                     elif ev['type'] == 'map':
@@ -269,6 +276,8 @@ def send_api(request):
                     elif ev['type'] == 'done':
                         parts[:] = [ev['text']]
                         meta['sources'] = ev.get('sources') or []
+                        if ev.get('web_links'):
+                            meta['web_links'] = ev['web_links']
                         meta['model'] = ev['model'] = run_profile.ai_model
                         if ev.get('stats'):
                             meta['stats'] = ev['stats']

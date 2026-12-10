@@ -1151,7 +1151,7 @@ def _provider_stream(profile, messages, tools=None):
 _CHAT_MAX_ROUNDS = 8
 
 
-def ask_events(user, history, profile, tz_offset=0, mode=None):
+def ask_events(user, history, profile, tz_offset=0, mode=None, web_links=()):
     """The Ask chat's tool loop as a stream of events (dicts):
 
     ``{"type": "status", "text"}``  – what it is doing now
@@ -1177,11 +1177,15 @@ def ask_events(user, history, profile, tz_offset=0, mode=None):
 
     tools = build_tool_schemas(profile, maps=True, edits=True, web=web_on)
     journals_allowed = bool(getattr(profile, "ai_allow_journals", False))
-    # Pages this chat may read: links the user typed, then every URL a
-    # web_search returns. Nothing a page or the model writes can add to it.
-    web = None
+    # Pages this chat may read: links the user typed, URLs earlier turns'
+    # searches returned (``web_links``, from saved message meta, never from
+    # assistant text), then every URL a web_search returns now. Nothing a page
+    # or the model writes can add to it. ``cite`` is the same set plus the raw
+    # URLs as returned, which is what the page will turn into links.
+    web = cite = None
     if web_on:
-        web = set()
+        web = {u for u in (ask_web.normalize_url(x) for x in web_links) if u}
+        cite = set(web_links)
         for m in messages:
             if m["role"] == "user":
                 web |= ask_web.urls_in(m["content"])
@@ -1235,6 +1239,7 @@ def ask_events(user, history, profile, tz_offset=0, mode=None):
                     u = ask_web.normalize_url(row.get("url"))
                     if u:
                         web.add(u)
+                        cite.update((u, row["url"]))
             result, card = _lift_card(result)
             if card:
                 cards.append(card)
@@ -1253,6 +1258,7 @@ def ask_events(user, history, profile, tz_offset=0, mode=None):
     answer = "".join(text).strip() or "I couldn't find an answer to that."
     yield {"type": "done", "text": answer, "cards": cards,
            "sources": list(dict.fromkeys(used)),
+           "web_links": sorted(cite)[:300] if cite else [],
            "stats": _turn_stats(rounds, time.monotonic() - turn_started)}
 
 
