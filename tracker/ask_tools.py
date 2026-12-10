@@ -102,6 +102,8 @@ DATA_TOOL_SCHEMAS = [
         ["latitude", "longitude"]),
 ]
 
+PIN_CATEGORIES = ('food', 'sight', 'stay', 'nature', 'activity', 'shop', 'fuel', 'transport', 'other')
+
 MAP_EXTRA_SCHEMAS = [
     _fn("show_data_map",
         "Draw a statistic about the user's history on the map beside the chat. "
@@ -127,17 +129,25 @@ MAP_EXTRA_SCHEMAS = [
         "airports, weighted by how often each was flown. Optionally one year.",
         {"year": {"type": "integer"}, "title": {"type": "string"}}),
     _fn("show_places",
-        "Pin suggested or discussed places on the map beside the chat — e.g. "
-        "trip recommendations, an itinerary you are brainstorming, or "
-        "restaurants. Give each a name, latitude, longitude and a one-line "
-        "note. These are your suggestions, not the user's data. Max 25 pins.",
+        "Draw a custom map beside the chat: pins for places you suggest or discuss "
+        "(an itinerary, restaurants, sights, hotels, a road trip), coloured by "
+        "category and grouped by day. With connect=true and travel set, the stops "
+        "are joined along real roads and you get back each leg's distance and "
+        "time; quote those instead of guessing. Give each pin a name, real "
+        "latitude/longitude (from find_places_nearby or what you know), a one-line "
+        "note, a category and, for a multi-day plan, its day. These are your "
+        "suggestions, not the user's data. Max 25 pins; one map per idea.",
         {"title": {"type": "string"},
          "places": {"type": "array", "items": {"type": "object", "properties": {
              "name": {"type": "string"}, "latitude": {"type": "number"},
              "longitude": {"type": "number"}, "note": {"type": "string"},
+             "category": {"type": "string", "enum": list(PIN_CATEGORIES)},
+             "day": {"type": "integer", "description": "Day number of the trip, 1 = first day."},
              "order": {"type": "integer", "description": "Stop number, if this is a route."}},
              "required": ["name", "latitude", "longitude"]}},
-         "connect": {"type": "boolean", "description": "Draw a line through the pins in order."}},
+         "connect": {"type": "boolean", "description": "Join the pins in order."},
+         "travel": {"type": "string", "enum": ["drive", "walk", "cycle"],
+                    "description": "With connect: route along roads/paths for this mode."}},
         ["places"]),
 ]
 
@@ -555,7 +565,7 @@ DATA_DISPATCH = {
 
 # ── Map tools (chat page only) ─────────────────────────────────────────────
 
-def clean_pins(raw_places, connect=False, title=''):
+def clean_pins(raw_places, connect=False, title='', travel=None):
     """Validate model-supplied pins into a card. Nothing here touches the DB."""
     if not isinstance(raw_places, list):
         raise ValueError('places must be a list')
@@ -574,21 +584,45 @@ def clean_pins(raw_places, connect=False, title=''):
         order = _int(p.get('order'), None, 1, 999)
         if order:
             pin["order"] = order
+        cat = str(p.get('category') or '').strip().lower()
+        if cat in PIN_CATEGORIES and cat != 'other':
+            pin["category"] = cat
+        day = _int(p.get('day'), None, 1, 60)
+        if day:
+            pin["day"] = day
         pins.append(pin)
     if not pins:
         raise ValueError('no valid places (each needs a name, latitude and longitude)')
     if any('order' in p for p in pins):
-        pins.sort(key=lambda p: p.get('order', 10 ** 6))
-    return {"kind": "pins", "title": str(title or '').strip()[:80] or "Suggested places",
+        pins.sort(key=lambda p: (p.get('day', 0), p.get('order', 10 ** 6)))
+    elif any('day' in p for p in pins):
+        pins.sort(key=lambda p: p.get('day', 10 ** 6))
+    card = {"kind": "pins", "title": str(title or '').strip()[:80] or "Suggested places",
             "pins": pins, "connect": bool(connect)}
+    if connect and travel in ('drive', 'walk', 'cycle') and len(pins) > 1:
+        card["travel"] = travel
+    return card
 
 
-def show_places(user, places=None, connect=False, title='', **_):
+def show_places(user, places=None, connect=False, title='', travel=None, **_):
     try:
-        card = clean_pins(places, connect, title)
+        card = clean_pins(places, connect, title, travel)
     except ValueError as e:
         return {"error": str(e)}
-    return {"shown": True, "pins": len(card["pins"]), "_card": card}
+    out = {"shown": True, "pins": len(card["pins"])}
+    if card.get("travel"):
+        from . import ask_plan
+        profile = getattr(user, 'profile', None)
+        r = ask_plan.route(profile, [(p["lat"], p["lon"]) for p in card["pins"]], card["travel"])
+        card["route"] = r
+        names = [p["name"] for p in card["pins"]]
+        out["legs"] = [dict(leg, **{"from": a, "to": b}) for leg, a, b in zip(r["legs"], names, names[1:])]
+        out["total_km"] = round(sum(lg["km"] for lg in r["legs"]), 1)
+        out["total_minutes"] = sum(lg["minutes"] for lg in r["legs"])
+        if r["estimated"]:
+            out["note"] = ("No road route was available, so these are straight-line estimates "
+                           "(×1.3 for roads at an average speed). Say they are rough.")
+    return {**out, "_card": card}
 
 
 def flights_card(year=None, title=''):

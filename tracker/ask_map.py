@@ -56,7 +56,7 @@ def clean_card(raw):
             raise CardError(str(e))
     if kind == 'pins':
         try:
-            return ask_tools.clean_pins(raw.get('pins'), raw.get('connect'), raw.get('title'))
+            return ask_tools.clean_pins(raw.get('pins'), raw.get('connect'), raw.get('title'), raw.get('travel'))
         except ValueError as e:
             raise CardError(str(e))
     if kind != 'history':

@@ -984,7 +984,13 @@ function paintText(turn, live) {
 function cardSub(card) {
     if (card.kind === 'flights') return card.year ? `flights · ${card.year}` : 'all flights';
     if (card.kind === 'data') return ({ place_visits: 'places by ' + (card.level || 'state'), days: 'days by ' + (card.level || 'state'), town_coverage: 'town coverage', top_roads: 'roads' })[card.metric] || 'data';
-    if (card.kind === 'pins') return `${card.pins.length} place${card.pins.length > 1 ? 's' : ''}${card.connect ? ' · route' : ''}`;
+    if (card.kind === 'pins') {
+        const legs = card.route?.legs || [];
+        const km = legs.reduce((a, l) => a + l.km, 0), min = legs.reduce((a, l) => a + l.minutes, 0);
+        return `${card.pins.length} place${card.pins.length > 1 ? 's' : ''}` + (legs.length
+            ? ` · ${card.route.estimated ? '≈ ' : ''}${fmtDist(km)} · ${fmtMins(min)} ${({ drive: 'driving', walk: 'walking', cycle: 'cycling' })[card.travel] || ''}`
+            : card.connect ? ' · route' : '');
+    }
     if (card.date) return card.date;
     if (card.start_date) return card.start_date === card.end_date ? card.start_date : `${card.start_date} → ${card.end_date}`;
     return [card.city, card.state, card.country].filter(Boolean).join(', ');
@@ -1053,7 +1059,7 @@ function paintProposal(el, p) {
     }));
 }
 function cardKey(c) {
-    if (c.kind === 'pins') return JSON.stringify(['pins', c.title, c.pins.map(p => [p.lat, p.lon])]);
+    if (c.kind === 'pins') return JSON.stringify(['pins', c.title, c.travel || '', c.pins.map(p => [p.lat, p.lon])]);
     if (c.kind === 'data') return JSON.stringify(['data', c.metric, c.level, c.name_contains, c.state, c.start_date, c.end_date]);
     return JSON.stringify([c.kind || 'history', c.year, c.date, c.start_date, c.end_date, c.city, c.state, c.country]);
 }
@@ -1409,6 +1415,15 @@ function ensureMap() {
     });
     return mapReady;
 }
+function fmtMins(m) {
+    m = Math.round(m || 0);
+    return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? ' ' + (m % 60) + ' min' : ''}`;
+}
+// Pin colours by category (map accents are hardcoded hexes by convention).
+const PIN_COLORS = { food: '#e8763d', sight: '#b48ad6', stay: '#6fb4dd', nature: '#7f9b6d', activity: '#d9a441',
+    shop: '#c97b9b', fuel: '#8a8f98', transport: '#4f9e9e' };
+const PIN_NAMES = { food: 'food & drink', sight: 'sights', stay: 'stays', nature: 'nature', activity: 'activities',
+    shop: 'shops', fuel: 'fuel', transport: 'transport' };
 function fmtDist(km) {
     if (km == null) return '';
     return SPEED_UNIT === 'mph' ? `${(km * 0.621371).toFixed(1)} mi` : `${km.toFixed(1)} km`;
@@ -1441,7 +1456,7 @@ function clearMapData(m) {
 }
 function pinsGeo(card) {
     const lons = card.pins.map(p => p.lon), lats = card.pins.map(p => p.lat);
-    return { mode: 'pins', count: card.pins.length, pins: card.pins, connect: card.connect,
+    return { mode: 'pins', count: card.pins.length, pins: card.pins, connect: card.connect, route: card.route, travel: card.travel,
         bounds: [Math.min(...lons), Math.min(...lats), Math.max(...lons), Math.max(...lats)],
         url: `/map/?lat=${card.pins[0].lat}&lng=${card.pins[0].lon}&zoom=11` };
 }
@@ -1554,17 +1569,33 @@ async function showCard(idx) {
             paintRoads(m, geo, bits);
         } else if (geo.mode === 'pins') {
             const numbered = geo.pins.some(p => p.order) || geo.connect;
+            const legs = geo.route?.legs || [];
+            const multiDay = new Set(geo.pins.map(p => p.day).filter(Boolean)).size > 1;
             geo.pins.forEach((p, i) => {
                 const el = document.createElement('div');
-                el.className = 'ask-pin' + (numbered ? '' : ' dot');
-                const n = document.createElement('span'); n.textContent = p.order || i + 1; el.appendChild(n);
-                el.title = p.name;
-                el.addEventListener('click', ev => { ev.stopPropagation(); m._askPopup([p.lon, p.lat], p.name, p.note); });
+                el.className = 'ask-pin' + (numbered || multiDay ? '' : ' dot');
+                if (PIN_COLORS[p.category]) el.style.background = PIN_COLORS[p.category];
+                const n = document.createElement('span'); n.textContent = numbered ? (p.order || i + 1) : (p.day || ''); el.appendChild(n);
+                el.title = p.name + (p.day ? ` · day ${p.day}` : '');
+                const leg = geo.connect ? legs[i] : null;
+                const sub = [p.day ? `Day ${p.day}` : '', p.note || '',
+                    leg ? `Next stop: ${geo.route.estimated ? '≈ ' : ''}${fmtDist(leg.km)}, ${fmtMins(leg.minutes)}` : ''].filter(Boolean).join(' · ');
+                el.addEventListener('click', ev => { ev.stopPropagation(); m._askPopup([p.lon, p.lat], p.name, sub); });
                 markers.push(new maplibregl.Marker({ element: el, anchor: 'bottom' }).setLngLat([p.lon, p.lat]).addTo(m));
             });
-            if (geo.connect && geo.pins.length > 1)
-                m.getSource('ask-route').setData({ type: 'Feature', geometry: { type: 'LineString', coordinates: geo.pins.map(p => [p.lon, p.lat]) } });
-            $('ask-map-legend').innerHTML = '<span><i style="background:#7ba3b8"></i>suggested by Ask — not your history</span>';
+            if (geo.connect && geo.pins.length > 1) {
+                const onRoads = geo.route?.coords?.length > 1;
+                // Along roads: a solid line. A straight-line estimate stays dashed.
+                m.setPaintProperty('ask-route', 'line-dasharray', onRoads ? [1, 0] : [2, 1.6]);
+                m.setPaintProperty('ask-route', 'line-width', onRoads ? 3.5 : 2.5);
+                m.getSource('ask-route').setData({ type: 'Feature', properties: {},
+                    geometry: { type: 'LineString', coordinates: onRoads ? geo.route.coords : geo.pins.map(p => [p.lon, p.lat]) } });
+                if (geo.route?.estimated) bits.push('times are estimates');
+            }
+            const cats = [...new Set(geo.pins.map(p => p.category).filter(c => PIN_COLORS[c]))];
+            $('ask-map-legend').innerHTML = (cats.length
+                ? cats.map(c => `<span><i style="background:${PIN_COLORS[c]}"></i>${PIN_NAMES[c]}</span>`).join('')
+                : '<span><i style="background:#7ba3b8"></i>suggested places</span>') + '<span>suggested by Ask, not your history</span>';
         } else {
             bits.push(`${(geo.count || 0).toLocaleString()} points`);
             if (geo.distance_km != null) bits.push(fmtDist(geo.distance_km));

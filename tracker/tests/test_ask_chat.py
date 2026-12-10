@@ -285,6 +285,9 @@ def test_every_tool_is_read_only(client, user, device, llm):
         call('show_data_map', metric='place_visits', name_contains='Hannaford'),
         call('show_data_map', metric='top_roads'),
         call('show_places', places=[{'name': 'Bar Harbor', 'latitude': 44.39, 'longitude': -68.2}]),
+        call('show_places', places=[{'name': 'Waldo', 'latitude': 44.4, 'longitude': -69.0, 'category': 'stay'},
+                                    {'name': 'Bar Harbor', 'latitude': 44.39, 'longitude': -68.2}],
+             connect=True, travel='drive'),
         call('read_journal_entry', date='2026-06-19'),
     ]
     llm.rounds = [calls, 'Done.']

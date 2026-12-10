@@ -252,7 +252,11 @@ MAP_TOOL_SCHEMAS = [
 ]
 
 
-MAP_TOOL_SCHEMAS = MAP_TOOL_SCHEMAS + MAP_EXTRA_SCHEMAS
+from . import ask_plan as _ask_plan  # noqa: E402
+
+# The planning tools ride with the map tools: chat page only, where their
+# results end up pinned on a map.
+MAP_TOOL_SCHEMAS = MAP_TOOL_SCHEMAS + MAP_EXTRA_SCHEMAS + _ask_plan._schemas()
 _MAP_TOOL_NAMES = {t["function"]["name"] for t in MAP_TOOL_SCHEMAS}
 
 
@@ -510,6 +514,7 @@ from . import ask_tools as _ask_tools  # noqa: E402
 TOOL_DISPATCH = {
     **_ask_tools.DATA_DISPATCH,
     **_ask_tools.MAP_DISPATCH,
+    **_ask_plan.DISPATCH,
     "show_map": _tool_show_map,
     "search_history": _tool_search_history,
     "get_day_detail": _tool_get_day_detail,
@@ -927,6 +932,7 @@ _TOOL_STATUS = {
     "read_journal_entry": "Reading a journal entry…",
     "show_map": "Drawing a map…",
     **_ask_tools.TOOL_STATUS,
+    **_ask_plan.TOOL_STATUS,
     **__import__("tracker.ask_web", fromlist=["TOOL_STATUS"]).TOOL_STATUS,
     **__import__("tracker.ask_edits", fromlist=["TOOL_STATUS"]).TOOL_STATUS,
 }
