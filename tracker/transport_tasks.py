@@ -78,6 +78,27 @@ _MAX_SANE_MPS = 300.0
 BATCH_SIZE = 20000        # points loaded per device chunk
 
 
+# A flight's fixes are often hours apart (no GPS in the air), so time in a plane
+# may bridge up to this; nothing else bridges a lost track.
+_MAX_FLIGHT_BRIDGE_S = 20 * 3600
+
+
+def mode_interval_seconds(mode, secs):
+    """Seconds of the gap between two consecutive points of one mode that count
+    as time spent in that mode.
+
+    Time-in-mode summed every interval inside a same-mode run, so a walk at
+    dusk and another the next morning, with the phone off in between, credited
+    the whole night as walking (Achievements showed 82% of all time on foot).
+    A gap longer than ``_MAX_BRIDGE_S`` is a lost track, the same rule the
+    classifier uses to split journeys, and counts nothing.
+    """
+    if secs <= 0:
+        return 0.0
+    limit = _MAX_FLIGHT_BRIDGE_S if mode == 'plane' else _MAX_BRIDGE_S
+    return float(secs) if secs <= limit else 0.0
+
+
 def _haversine_m(lat1, lon1, lat2, lon2):
     R = 6371000.0
     p1, p2 = math.radians(lat1), math.radians(lat2)

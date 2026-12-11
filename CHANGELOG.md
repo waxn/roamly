@@ -291,6 +291,11 @@ line, read [docs/upgrading.md](docs/upgrading.md).
   of war", "Snapped view"), the notes pill ("What did you do today?"), its
   Save/Remove button and status, and the add-place panel were all lowercase,
   unlike the rest of the app and the notes list beside them.
+- **Time per travel type no longer counts gaps in the track.** Hours between
+  two walks with the phone off (overnight, say) were added to walking, so
+  Achievements and Stats showed most of all time on foot. A gap over 15
+  minutes now counts nothing, except during a flight. The next stats
+  recalculation rebuilds the figures.
 
 ## [1.0.3] - 2026-12-09
 

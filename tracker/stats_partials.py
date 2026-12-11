@@ -50,7 +50,7 @@ from .dwell_utils import credit_gap_in_place
 logger = logging.getLogger(__name__)
 
 # Bump to force every snapshot to rebuild its map from scratch on the next run.
-PARTIALS_VERSION = 3   # 3: flown (plane-labelled) points no longer count toward dwell
+PARTIALS_VERSION = 4   # 4: time in a mode no longer bridges a lost track (mode_interval_seconds)
 
 # Key separator inside a composite day-map key. \x1f (ASCII unit separator) can't
 # occur in a geocoded place name, so split() round-trips the tuple exactly.
@@ -170,6 +170,7 @@ def _scan_distance_and_transport(user, start, days):
     """
     from .models import Location, Device
     from .views import _gated_distance_segments
+    from .transport_tasks import mode_interval_seconds
 
     start_day = day_key(start)
     seed = start - timedelta(seconds=SEED_S)
@@ -220,7 +221,8 @@ def _scan_distance_and_transport(user, start, days):
             for i in range(1, len(g)):
                 k = day_key(g[i - 1]['timestamp'])
                 if k >= start_day:
-                    _mode_entry(k)[2] += (g[i]['timestamp'] - g[i - 1]['timestamp']).total_seconds()
+                    _mode_entry(k)[2] += mode_interval_seconds(
+                        mode, (g[i]['timestamp'] - g[i - 1]['timestamp']).total_seconds())
 
             # These runs are already classified motion, so start MOVING — the same
             # reasoning (and the same argument) as the live pass.

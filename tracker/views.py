@@ -5519,7 +5519,7 @@ def _compute_transport_breakdown_from_qs(qs):
     Distance reuses the same gated segments as distance_api, so the totals here
     agree with the headline number instead of being a second, rawer estimate.
     """
-    from .transport_tasks import MODES
+    from .transport_tasks import MODES, mode_interval_seconds
 
     per_mode = {m: {'km': 0.0, 'points': 0, 'seconds': 0.0} for m in MODES}
     unclassified = 0
@@ -5544,8 +5544,9 @@ def _compute_transport_breakdown_from_qs(qs):
                 continue
             bucket = per_mode.setdefault(mode, {'km': 0.0, 'points': 0, 'seconds': 0.0})
             bucket['points'] += len(g)
-            if len(g) > 1:
-                bucket['seconds'] += (g[-1]['timestamp'] - g[0]['timestamp']).total_seconds()
+            for i in range(1, len(g)):
+                bucket['seconds'] += mode_interval_seconds(
+                    mode, (g[i]['timestamp'] - g[i - 1]['timestamp']).total_seconds())
             pts = [(r['latitude'], r['longitude'], r['timestamp'], r['accuracy']) for r in g]
             # These runs are already classified *motion* (still/unclassified runs
             # are skipped above), so start MOVING — otherwise each run would drop
