@@ -421,6 +421,13 @@ function updateDateFilterUI() {
     const btn = document.getElementById('date-reset');
     const hint = document.getElementById('date-hint');
     btn.hidden = !(s || e);
+    // With both days set the dropdown sits on 'all' only as "the dates decide",
+    // so name that instead of claiming All time.
+    const allOpt = document.querySelector('#time-range option[value="all"]');
+    if (allOpt) {
+        const want = s && e ? 'Custom dates' : 'All time';
+        if (allOpt.textContent !== want) allOpt.textContent = want;
+    }
     if (s && !e) {
         const endStr = anchoredEndDate(s, document.getElementById('time-range').value);
         hint.textContent = endStr === s

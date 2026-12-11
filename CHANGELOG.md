@@ -201,6 +201,8 @@ line, read [docs/upgrading.md](docs/upgrading.md).
 - **The calendar uses one unit per month.** A month measured in km showed
   "1,234 pts" on days with points but no distance; those days now show no
   figure.
+- **The map's range says "Custom dates" when you set both days.** It read
+  "All time" while the map showed only the chosen dates.
 
 ## [1.0.3] - 2026-12-09
 
