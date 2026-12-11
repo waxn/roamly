@@ -40,7 +40,9 @@ class TripRepository @Inject constructor(
                 description = request.description,
                 deviceId = deviceId,
                 startTime = request.startTime.ifBlank { nowIso() },
-                endTime = request.endTime.ifBlank { nowIso() },
+                // Blank = ongoing: the server stores an open end. "now" made
+                // an adventure that ended the moment it was created.
+                endTime = request.endTime,
             )
             if (r.isSuccessful) Result.Success(Unit)
             else Result.Error("Failed (${r.code()})")
