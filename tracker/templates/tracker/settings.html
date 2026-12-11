@@ -895,7 +895,7 @@
             <p class="settings-section-desc" style="color:var(--text-muted);">
                 Road, subway and POI data are instance-wide (shared by every user), so
                 downloading them moved to
-                {% if IS_ADMIN %}<a href="{% url 'tracker:admin_panel' %}">Admin Panel → Downloads</a>.{% else %}the Admin Panel — ask an instance admin to run them.{% endif %}
+                {% if IS_ADMIN %}<a href="{% url 'tracker:admin_panel' %}">Admin panel → Downloads</a>.{% else %}the Admin panel — ask an instance admin to run them.{% endif %}
             </p>
 
             <div style="display:flex;flex-direction:column;gap:1.25rem;">
@@ -947,7 +947,7 @@
                 <!-- Match POIs to points -->
                 <div>
                     <div style="font-size:0.875rem;font-weight:600;color:var(--text);margin-bottom:0.25rem;">Match POIs to Points</div>
-                    <div style="font-size:0.8125rem;color:var(--text-muted);margin-bottom:0.6rem;">Label every GPS point with the nearest named place (store, café, park, …) so it shows in the data table's <strong>Place</strong> column. Uses the instance's downloaded POIs (Admin Panel → Downloads — ask an instance admin if none exist yet). Re-run any time to refresh after more POIs are downloaded.</div>
+                    <div style="font-size:0.8125rem;color:var(--text-muted);margin-bottom:0.6rem;">Label every GPS point with the nearest named place (store, café, park, …) so it shows in the data table's <strong>Place</strong> column. Uses the instance's downloaded POIs (Admin panel → Downloads — ask an instance admin if none exist yet). Re-run any time to refresh after more POIs are downloaded.</div>
                     <div class="settings-actions">
                         <button class="btn btn-primary btn-sm" id="poi-match-btn" onclick="startPoiMatch()">Match POIs</button>
                         <button class="btn btn-outline btn-sm" id="poi-match-stop-btn" onclick="stopPoiMatch()" style="display:none;">Stop</button>
@@ -965,7 +965,7 @@
                 <!-- Detect transport modes -->
                 <div>
                     <div style="font-size:0.875rem;font-weight:600;color:var(--text);margin-bottom:0.25rem;">Detect Transport Modes</div>
-                    <div style="font-size:0.8125rem;color:var(--text-muted);margin-bottom:0.6rem;">Work out how you were moving — <strong>still</strong>, <strong>walk</strong>, <strong>cycle</strong>, <strong>vehicle</strong>, <strong>plane</strong> or <strong>boat</strong> — and show the split on the <strong>Stats</strong> page. Your track is cut into journeys at each long stop and scored as a whole, so a red light stays part of the drive. A flight is recognised from its altitude, logged flights and airports rather than from speed alone, and a boat needs the water data an admin downloads under Admin Panel → Downloads. Re-run any time; it recomputes from scratch.</div>
+                    <div style="font-size:0.8125rem;color:var(--text-muted);margin-bottom:0.6rem;">Work out how you were moving — <strong>still</strong>, <strong>walk</strong>, <strong>cycle</strong>, <strong>vehicle</strong>, <strong>plane</strong> or <strong>boat</strong> — and show the split on the <strong>Stats</strong> page. Your track is cut into journeys at each long stop and scored as a whole, so a red light stays part of the drive. A flight is recognised from its altitude, logged flights and airports rather than from speed alone, and a boat needs the water data an admin downloads under Admin panel → Downloads. Re-run any time; it recomputes from scratch.</div>
                     <div class="settings-actions">
                         <button class="btn btn-primary btn-sm" id="transport-btn" onclick="startTransport()">Detect Modes</button>
                         <button class="btn btn-outline btn-sm" id="transport-stop-btn" onclick="stopTransport()" style="display:none;">Stop</button>
@@ -2510,7 +2510,7 @@ function tripLinesFixDownloadRoads() {
     window.location.href = "{% url 'tracker:admin_panel' %}#downloads";
     {% else %}
     if (window.roamlyAlert) {
-        window.roamlyAlert('Road data downloads are shared instance-wide and managed by an admin now — ask your instance admin to run one from Admin Panel → Downloads.');
+        window.roamlyAlert('Road data downloads are shared instance-wide and managed by an admin now — ask your instance admin to run one from Admin panel → Downloads.');
     }
     {% endif %}
 }

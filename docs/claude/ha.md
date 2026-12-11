@@ -2,7 +2,7 @@
 
 _Read when: the backup server, `tracker/ha/`, `HANodeConfig`, `HAReadOnlyMiddleware`, `ROAMLY_HA_ROLE` / `ROAMLY_SCHEDULERS`, `docker-compose.standby.yml`, failover or failback._
 
-**What it is.** A second Roamly node (e.g. a 512 MB VPS on Tailscale) keeps a row-for-row copy of the primary and takes over the public hostname when the primary is unreachable. While it is live it takes **point uploads only**. Phones already keep points until they get a 2xx (`UploadWorker.kt` → `Result.retry()`), so the outage loses nothing either way. What HA adds is that uploads keep landing and the map stays viewable. The user-facing setup guide lives in **Admin Panel → Backup server** (`tab-ha` in `admin_panel.html`).
+**What it is.** A second Roamly node (e.g. a 512 MB VPS on Tailscale) keeps a row-for-row copy of the primary and takes over the public hostname when the primary is unreachable. While it is live it takes **point uploads only**. Phones already keep points until they get a 2xx (`UploadWorker.kt` → `Result.retry()`), so the outage loses nothing either way. What HA adds is that uploads keep landing and the map stays viewable. The user-facing setup guide lives in **Admin panel → Backup server** (`tab-ha` in `admin_panel.html`).
 
 **Role and secrets come from the environment** (`tracker/ha/config.py`), never from the shared database:
 - `ROAMLY_HA_ROLE=primary|standby` (unset = off)

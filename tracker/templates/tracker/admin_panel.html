@@ -11,7 +11,7 @@
                 ← Back
             </a>
             <div>
-                <h1>Admin Panel</h1>
+                <h1>Admin panel</h1>
             </div>
         </div>
     </div>
@@ -19,7 +19,7 @@
     <!-- Tab bar -->
     <div class="tab-bar" style="display:flex;gap:0.25rem;margin-bottom:1.5rem;flex-wrap:wrap;">
         <button class="btn btn-primary btn-sm tab-btn active" onclick="showTab('monitoring',this)">Monitoring</button>
-        <button class="btn btn-outline btn-sm tab-btn" onclick="showTab('access-log',this)">Access Log</button>
+        <button class="btn btn-outline btn-sm tab-btn" onclick="showTab('access-log',this)">Access log</button>
         <button class="btn btn-outline btn-sm tab-btn" onclick="showTab('events',this)">Events</button>
         <button class="btn btn-outline btn-sm tab-btn" onclick="showTab('retention',this)">Retention</button>
         <button class="btn btn-outline btn-sm tab-btn" onclick="showTab('users',this)">Users</button>
@@ -28,7 +28,7 @@
         <button class="btn btn-outline btn-sm tab-btn" onclick="showTab('captcha',this)">CAPTCHA</button>
         <button class="btn btn-outline btn-sm tab-btn" onclick="showTab('basemaps',this)">Basemaps</button>
         <button class="btn btn-outline btn-sm tab-btn" onclick="showTab('downloads',this)">Downloads</button>
-        <button class="btn btn-outline btn-sm tab-btn" onclick="showTab('push-notifications',this)">Push Notifications</button>
+        <button class="btn btn-outline btn-sm tab-btn" onclick="showTab('push-notifications',this)">Push notifications</button>
         <button class="btn btn-outline btn-sm tab-btn" onclick="showTab('flight-data',this)">Flight data</button>
         <button class="btn btn-outline btn-sm tab-btn" onclick="showTab('web-search',this)">Web search</button>
         <button class="btn btn-outline btn-sm tab-btn" onclick="showTab('ha',this)">Backup server</button>
@@ -123,7 +123,7 @@
     <!-- ── Access Log tab ── -->
     <div id="tab-access-log" style="display:none;">
         <div class="card" style="transition:none;">
-            <div class="card-header">Access Log</div>
+            <div class="card-header">Access log</div>
             <p class="settings-section-desc">One row per request. Pruned automatically after the access-log retention period (see the <strong>Retention</strong> tab).</p>
             <div class="mon-filters">
                 <input type="text" id="al-ip" class="form-control" placeholder="IP contains…">
@@ -888,7 +888,7 @@ CSRF_TRUSTED_ORIGINS=https://example.com,https://backup.example.com</pre>
 git checkout &lt;the main server's version tag&gt;
 cp /path/to/your/.env .env          # with ROAMLY_HA_ROLE=standby
 sudo docker compose -f docker-compose.yml -f docker-compose.standby.yml up -d --build</pre>
-                    Until it's bootstrapped it's an ordinary empty Roamly: sign up there (the first account is the admin) and open <strong>Admin Panel → Backup server</strong>. The bootstrap replaces its accounts with the main server's, so afterwards you sign in with your usual account.</li>
+                    Until it's bootstrapped it's an ordinary empty Roamly: sign up there (the first account is the admin) and open <strong>Admin panel → Backup server</strong>. The bootstrap replaces its accounts with the main server's, so afterwards you sign in with your usual account.</li>
                 <li><strong>Fill in the settings on both servers</strong> (the form above): the other node's Tailscale address (<code>http://100.x.x.x:8001</code>), both tunnel targets, and on the backup server the main server's own hostname (<code>https://primary.example.com</code>). Press <strong>Test connection</strong> on each: you want <code>ok</code> for each path and the current DNS target.</li>
                 <li><strong>On the backup server, press Bootstrap now.</strong> It copies everything (accounts, settings, every point), then keeps up by itself: new points every minute, everything else every 15 minutes, and a full check of older points every 6 hours. The status above shows the last sync.</li>
                 <li><strong>Optional: copy photos and other media.</strong> The database is replicated but uploaded files are not. To have photos on the backup server too, add a cron job on the VPS (needs SSH from the VPS to the main server over Tailscale):
@@ -1837,11 +1837,11 @@ async function saveCartoConfig() {
 // The admin's own Settings token, used only to preview Mapbox styles here.
 const bmAdminMapboxToken = '{{ MAPBOX_TOKEN|escapejs }}';
 // ── Maps tab ────────────────────────────────────────────────────────────────
-// Admin Panel → Basemaps edits SiteConfig.basemap_config via /api/site/basemaps/
+// Admin panel → Basemaps edits SiteConfig.basemap_config via /api/site/basemaps/
 // (tracker/basemaps.py). Every control autosaves on its own: the endpoint only
 // changes the keys a POST carries.
 const BM_GROUPS = [
-    ['built-in', 'Built-in', 'Always free. CARTO tiles use the instance key from Admin Panel → Basemaps.'],
+    ['built-in', 'Built-in', 'Always free. CARTO tiles use the instance key from Admin panel → Basemaps.'],
     ['free', 'Free, no key', 'Extra free basemaps. The terrain ones add hillshading from free elevation tiles.'],
     ['mapbox', 'Mapbox', 'Shown to users with a Mapbox token: the instance one above, or their own from Settings.'],
     ['maptiler', 'MapTiler', 'Needs a MapTiler key.'],

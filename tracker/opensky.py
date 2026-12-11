@@ -7,7 +7,7 @@ save and on a periodic sweep while a flight is still inside that window. Older
 flights still need a KML.
 
 Auth is OAuth2 client credentials: an admin creates an API client on their
-OpenSky account and pastes its id and secret into Admin Panel -> Flight data.
+OpenSky account and pastes its id and secret into Admin panel -> Flight data.
 The secret is exchanged here for a bearer token (valid 30 minutes), cached
 and reused until shortly before it expires.
 
@@ -15,7 +15,7 @@ Credits: OpenSky meters each endpoint *family* (states, tracks, flights)
 separately, each with its own daily balance (4,000/day for a standard
 account; a track or departures query costs 4 within the last day, 30 for one
 or two day-partitions). Every response's ``X-Rate-Limit-Remaining`` is cached
-per family under REMAINING_KEY, so Admin Panel -> Flight data can show the
+per family under REMAINING_KEY, so Admin panel -> Flight data can show the
 tracks and flights balances without spending a call to find them out.
 
 The fetched track is stored on the Flight (``opensky_track``), never as

@@ -218,7 +218,7 @@ def download_country(cc2, progress=None):
 def ensure_boundaries(user=None, progress=None, stop=None, force=False):
     """Download every qualifying country not yet covered. Best-effort: returns
     a list of ``(cc2, ok, count, error)`` and never raises. ``force`` runs it
-    even with auto-download switched off (the Admin Panel's Download Now)."""
+    even with auto-download switched off (the Admin panel's Download Now)."""
     from .models import SiteConfig
 
     out = []
@@ -239,7 +239,7 @@ def ensure_boundaries(user=None, progress=None, stop=None, force=False):
     return out
 
 
-# ── Admin Panel "Download Now" job ───────────────────────────────────────────
+# ── Admin panel "Download Now" job ───────────────────────────────────────────
 #
 # One instance-wide run, state in the cache (shared across gunicorn workers) so
 # the card can show what it is doing and how it ended. It loads the US town
@@ -342,7 +342,7 @@ def us_counts():
 
 
 def status():
-    """What the Admin Panel's Boundaries card shows."""
+    """What the Admin panel's Boundaries card shows."""
     from django.db.models import Count
     from .models import Boundary, SiteConfig
 

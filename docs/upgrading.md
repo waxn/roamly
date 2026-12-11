@@ -177,12 +177,12 @@ docker compose logs -f web
 
 ## 5. A live server with a backup server
 
-Read this before touching either node if you run active-passive HA (Admin Panel
+Read this before touching either node if you run active-passive HA (Admin panel
 → Backup server). The two nodes refuse to sync while their migrations differ,
 and a primary that stops answering during its upgrade can make the standby take
 over.
 
-1. **On the backup server**, in Admin Panel → Backup server, untick **Take over
+1. **On the backup server**, in Admin panel → Backup server, untick **Take over
    automatically when the main server is unreachable** and save. Do the same on
    the main server if you use automatic failback.
 2. **Upgrade the main server** (step 3 or 4), and check it (step 6). Sync
@@ -197,7 +197,7 @@ over.
    The 1.0 `docker-compose.standby.yml` sizes gunicorn with
    `WEB_WORKERS=1` / `WEB_THREADS=4` and its own gunicorn `command:`, so it
    still overrides a base compose file that has a `command:` of its own.
-4. **Confirm sync resumes**: the backup server's Admin Panel → Backup server
+4. **Confirm sync resumes**: the backup server's Admin panel → Backup server
    status shows "Points synced" moving forward again within a few minutes, and
    no version error in its events.
 5. **Turn automatic takeover back on** on the backup server (and failback on

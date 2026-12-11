@@ -28,10 +28,10 @@ below), because a policy that overstates your security is worse than none.
 1. **Set who you are.** `LEGAL_OPERATOR_NAME` (a person or company) and, for the
    hosted edition, `LEGAL_GOVERNING_LAW` (for example `Maine, USA`). Unset, the
    pages say "the operator" and "the jurisdiction where the operator resides".
-2. **Set a contact address.** Admin Panel → Contact. The pages show it as the
+2. **Set a contact address.** Admin panel → Contact. The pages show it as the
    place to send privacy requests, copyright notices and abuse reports. Without
    it they point to the home-page contact link.
-3. **Set log retention.** Admin Panel → Retention. The access log holds IP
+3. **Set log retention.** Admin panel → Retention. The access log holds IP
    addresses and defaults to 30 days; the event log (logins, failures,
    deletions, with IP and username) defaults to **forever**. The privacy page
    reads these numbers, so it will tell users the truth, but keeping IPs
@@ -43,7 +43,7 @@ below), because a policy that overstates your security is worse than none.
 5. **Check your encryption claims.** The software does not encrypt the database
    or uploaded files at rest. The hosted page says so. If you encrypt the disk,
    say how, but don't claim end-to-end encryption: there is none.
-6. **Know what you add.** Custom JS (Admin Panel) can load analytics; the pages
+6. **Know what you add.** Custom JS (Admin panel) can load analytics; the pages
    detect it and warn visitors, but you must describe it. Turnstile, push
    (Firebase), SMTP, S3 backups, AI providers, flight keys and map keys each
    send data to a third party; the pages list the generic cases.

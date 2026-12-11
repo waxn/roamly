@@ -57,7 +57,7 @@ _ACTIVE = ('boundaries', 'running', 'applying', 'refreshing')
 # been in. Without them the geocoder falls back to the nearest town of 1000+
 # (Brooks rather than Waldo, ME): relabelling with the table empty turned 800k
 # points at home into a neighbour, twice. So the re-geocode, the geocoding
-# worker and the Admin Panel's boundary job all load them first
+# worker and the Admin panel's boundary job all load them first
 # (``ensure_boundaries``).
 #
 # A state counts once it holds ``_STATE_MIN_POINTS`` stored points; the stored

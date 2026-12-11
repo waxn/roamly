@@ -2660,7 +2660,7 @@ def site_carto_api(request):
 
 @login_required
 def site_basemaps_api(request):
-    """Admin Panel → Basemaps: the basemap catalog with the instance's on/off
+    """Admin panel → Basemaps: the basemap catalog with the instance's on/off
     state and provider keys (GET), or a partial update (POST — only the keys
     present change, so each control autosaves alone). Admins only. Like
     carto_api_key the keys are client-side tile keys, so returned in clear."""
@@ -13063,7 +13063,7 @@ def achievements_stop_api(request):
 
 @login_required
 def boundary_status_api(request):
-    """Admin Panel → Downloads → Boundaries: which countries have region data."""
+    """Admin panel → Downloads → Boundaries: which countries have region data."""
     err = _require_admin(request)
     if err:
         return err
@@ -13539,7 +13539,7 @@ def place_suggestion_dismiss_api(request):
 
 
 # ---------------------------------------------------------------------------
-# POI Download — admin-only, instance-wide (see Admin Panel -> Downloads).
+# POI Download — admin-only, instance-wide (see Admin panel -> Downloads).
 # POI has no user FK; the job now covers every user's combined travel area.
 # ---------------------------------------------------------------------------
 
@@ -14782,7 +14782,7 @@ def quick_note_api(request, date_str):
 
 
 # ---------------------------------------------------------------------------
-# Admin Panel
+# Admin panel
 # ---------------------------------------------------------------------------
 
 def _require_admin(request):
@@ -15743,7 +15743,7 @@ def roads_snap_api(request):
     })
 
 
-# ── Road data download — admin-only, instance-wide (see Admin Panel -> Downloads) ──
+# ── Road data download — admin-only, instance-wide (see Admin panel -> Downloads) ──
 # RoadSegment has no user FK; the job now covers every user's combined travel area.
 
 @login_required
@@ -15900,7 +15900,7 @@ def road_data_delete_api(request):
     """Delete all downloaded road geometry.
 
     RoadSegment is instance-wide reference data (like POI and Boundary — no user
-    FK), so this clears it for everyone on the instance; the Admin Panel copy
+    FK), so this clears it for everyone on the instance; the Admin panel copy
     says so. Safe to do: it is re-downloadable cache-like data, and nothing else
     references it. Any running download is stopped first so it can't keep
     inserting rows behind the delete.
@@ -21084,7 +21084,7 @@ def flight_track_preview_api(request):
                              'message': f"Found in your locations ({m['device'].name or m['device'].device_id})."})
     if action == 'opensky':
         if not opensky.configured(SiteConfig.load()):
-            return JsonResponse({'error': 'OpenSky is not set up on this instance (Admin Panel → Flight data).'},
+            return JsonResponse({'error': 'OpenSky is not set up on this instance (Admin panel → Flight data).'},
                                 status=400)
         if _rate_limited(request, 'opensky_fetch', 40, 86400,
                          identifier=str(request.user.id), include_ip=False):
@@ -21274,7 +21274,7 @@ def flight_opensky_api(request, flight_id):
         return err
     f = get_object_or_404(Flight, id=flight_id, user=request.user)
     if not opensky.configured(SiteConfig.load()):
-        return JsonResponse({'error': 'OpenSky is not set up on this instance (Admin Panel → Flight data).'},
+        return JsonResponse({'error': 'OpenSky is not set up on this instance (Admin panel → Flight data).'},
                             status=400)
     if _rate_limited(request, 'opensky_fetch', 40, 86400,
                      identifier=str(request.user.id), include_ip=False):

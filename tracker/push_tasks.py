@@ -44,7 +44,7 @@ _DEAD_TOKEN_STATUSES = {'UNREGISTERED', 'INVALID_ARGUMENT'}
 
 
 def bust_token_cache():
-    """Called after Admin Panel saves new FCM credentials, so a stale token
+    """Called after Admin panel saves new FCM credentials, so a stale token
     signed under the old key can't linger for up to an hour."""
     cache.delete(_TOKEN_CACHE_KEY)
 

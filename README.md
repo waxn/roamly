@@ -219,7 +219,7 @@ The server itself contacts, without any setup:
   day has no weather yet. Can be switched off in the journal settings.
 - **Overpass API mirrors**: bounding boxes of areas your users travelled
   through, when road, subway, water or place data is downloaded (an admin
-  controls this in Admin Panel → Downloads).
+  controls this in Admin panel → Downloads).
 
 Browsers fetch map tiles and map label fonts from the basemap providers. Every
 other outside service (an AI provider, S3 backups, SMTP, Mapbox or OSRM road

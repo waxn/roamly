@@ -140,6 +140,10 @@ line, read [docs/upgrading.md](docs/upgrading.md).
 - **The admin Users table no longer overlaps itself.** A long email ran over
   the Joined date; columns now size to their content, the email truncates
   (full address on hover) and dates stay on one line.
+- **"Admin panel" is written the same way everywhere.** The page heading,
+  nav menus and every "Admin panel → …" hint said "Admin Panel" while the
+  browser tab said "Admin panel"; the Access log and Push notifications tabs
+  now use sentence case like the others.
 
 ## [1.0.3] - 2026-12-09
 

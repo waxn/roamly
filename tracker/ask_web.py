@@ -1,7 +1,7 @@
 """Web search and page reading for AI Ask (trip planning with current facts).
 
 Two tools, both offered only when an admin has configured a search provider
-(Admin Panel -> Web search) AND the user has opted in (Settings -> AI Ask ->
+(Admin panel -> Web search) AND the user has opted in (Settings -> AI Ask ->
 "Let the assistant search the web"), because each call sends text out of the
 instance:
 

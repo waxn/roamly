@@ -192,7 +192,7 @@
         <div class="fl-status" id="f-status"></div>
         <div class="fl-legs" id="f-legs"></div>
         {% if not FLIGHT_LOOKUP_ENABLED %}
-        <p class="fl-hint">Automatic lookup isn't set up on this instance, so fill the details in below. An admin can switch it on under Admin Panel &rarr; Flight data.</p>
+        <p class="fl-hint">Automatic lookup isn't set up on this instance, so fill the details in below. An admin can switch it on under Admin panel &rarr; Flight data.</p>
         {% endif %}
 
         <div class="fl-section">Route</div>
@@ -287,7 +287,7 @@
             <div class="fl-trk-src" id="f-trk-hint" hidden>Right-click a point to delete it. Hold Shift and drag to select several. Deleted points go to the Trash.</div>
             <div class="fl-trk-actions">
                 <button type="button" class="btn btn-outline btn-sm" id="f-osk-btn" onclick="previewTrack('opensky')"
-                    {% if not OPENSKY_ENABLED %}disabled title="OpenSky isn't set up on this instance (Admin Panel → Flight data)"{% else %}title="Fetch this flight's track from the OpenSky Network (flights in the last 30 days)"{% endif %}>Find track</button>
+                    {% if not OPENSKY_ENABLED %}disabled title="OpenSky isn't set up on this instance (Admin panel → Flight data)"{% else %}title="Fetch this flight's track from the OpenSky Network (flights in the last 30 days)"{% endif %}>Find track</button>
                 <label class="btn btn-outline btn-sm" style="margin:0;cursor:pointer;" title="A KML, KMZ or CSV from Flightradar24 or any tracker. It becomes this flight's track, ahead of OpenSky's. On an empty form, a Flightradar24 KML fills in the whole flight.">Upload file
                     <input type="file" accept=".kml,.kmz,.csv,application/vnd.google-earth.kml+xml,application/vnd.google-earth.kmz,text/csv" id="f-kml-file" hidden>
                 </label>

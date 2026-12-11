@@ -76,7 +76,7 @@ class ApiKeyAuthMiddleware:
                     try:
                         from .models import APIKey
                         # user__is_active: deactivating an account in the
-                        # Admin Panel must also stop its phone and trackers;
+                        # Admin panel must also stop its phone and trackers;
                         # login checks is_active, a Bearer key used not to.
                         api_key = APIKey.objects.select_related('user').get(
                             key=key, is_active=True, user__is_active=True
@@ -169,7 +169,7 @@ class SecurityHeadersMiddleware:
         'https://*.basemaps.cartocdn.com',
         'https://server.arcgisonline.com',
         'https://api.mapbox.com',
-        # Optional basemaps from tracker/basemaps.py (Admin Panel → Basemaps).
+        # Optional basemaps from tracker/basemaps.py (Admin panel → Basemaps).
         # A user's own custom XYZ URL is not covered — that host goes in
         # CSP_EXTRA_HOSTS once the policy is enforced.
         'https://api.maptiler.com',

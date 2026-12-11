@@ -84,7 +84,7 @@ SOCKET_TIMEOUT = QUERY_TIMEOUT + 20
 # instance (overpass-api.de) is deliberately absent: it enforces a fair-use
 # policy and refuses connections outright from an IP it has judged abusive, so
 # for an instance in that position it is a guaranteed failed attempt on every
-# request. Add it back at the top of the list from Admin Panel -> Downloads if
+# request. Add it back at the top of the list from Admin panel -> Downloads if
 # this server can reach it.
 #
 # **Every endpoint here must be a *world* instance.** A regional extract is the

@@ -1629,7 +1629,7 @@ class SiteConfig(models.Model):
     # Which basemaps every map picker offers, plus the instance tile keys for
     # providers that need one (Mapbox/MapTiler/Thunderforest/Stadia), a Mapbox
     # Studio style and custom XYZ URLs. Shape and validation live in
-    # tracker/basemaps.py; edited from Admin Panel → Basemaps. Client-side
+    # tracker/basemaps.py; edited from Admin panel → Basemaps. Client-side
     # tile keys like carto_api_key, so not masked. Config ⇒ not backed up.
     basemap_config = models.JSONField(blank=True, default=dict)
     # Firebase Cloud Messaging, for Family Circle place-alert push notifications

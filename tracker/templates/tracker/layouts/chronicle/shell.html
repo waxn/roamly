@@ -100,7 +100,7 @@ Layout contract (see chronicle.css): --lx-ch-side, --nav-h:0, body padding-left.
                     <a role="menuitem" class="lx-ch-menu-item{% if u == 'settings' %} is-active{% endif %}" href="{% url 'tracker:settings' %}">{% include 'tracker/layouts/chronicle/_icon.html' with name='settings' %}Settings</a>
                     <a role="menuitem" class="lx-ch-menu-item" href="{% url 'tracker:settings' %}#appearance">{% include 'tracker/layouts/chronicle/_icon.html' with name='appearance' %}Appearance</a>
                     <a role="menuitem" class="lx-ch-menu-item{% if u == 'diagnostics' %} is-active{% endif %}" href="{% url 'tracker:diagnostics' %}">{% include 'tracker/layouts/chronicle/_icon.html' with name='diagnostics' %}Diagnostics</a>
-                    {% if IS_ADMIN %}<a role="menuitem" class="lx-ch-menu-item{% if u == 'admin_panel' %} is-active{% endif %}" href="{% url 'tracker:admin_panel' %}">{% include 'tracker/layouts/chronicle/_icon.html' with name='admin' %}Admin Panel</a>{% endif %}
+                    {% if IS_ADMIN %}<a role="menuitem" class="lx-ch-menu-item{% if u == 'admin_panel' %} is-active{% endif %}" href="{% url 'tracker:admin_panel' %}">{% include 'tracker/layouts/chronicle/_icon.html' with name='admin' %}Admin panel</a>{% endif %}
                     <hr class="lx-ch-menu-rule">
                     <a role="menuitem" class="lx-ch-menu-item" href="{% url 'tracker:logout' %}">{% include 'tracker/layouts/chronicle/_icon.html' with name='logout' %}Log out</a>
                 </div>
@@ -172,7 +172,7 @@ Layout contract (see chronicle.css): --lx-ch-side, --nav-h:0, body padding-left.
             <a class="lx-ch-sheet-link{% if u == 'settings' %} is-active{% endif %}" href="{% url 'tracker:settings' %}">Settings</a>
             <a class="lx-ch-sheet-link" href="{% url 'tracker:settings' %}#appearance">Appearance</a>
             <a class="lx-ch-sheet-link{% if u == 'diagnostics' %} is-active{% endif %}" href="{% url 'tracker:diagnostics' %}">Diagnostics</a>
-            {% if IS_ADMIN %}<a class="lx-ch-sheet-link{% if u == 'admin_panel' %} is-active{% endif %}" href="{% url 'tracker:admin_panel' %}">Admin Panel</a>{% endif %}
+            {% if IS_ADMIN %}<a class="lx-ch-sheet-link{% if u == 'admin_panel' %} is-active{% endif %}" href="{% url 'tracker:admin_panel' %}">Admin panel</a>{% endif %}
             <a class="lx-ch-sheet-link" href="{% url 'tracker:logout' %}">Log out<span class="lx-ch-sheet-sub">{{ user.username }}</span></a>
         </div>
     </div>

@@ -531,7 +531,7 @@ and Adventures pages (#roamly-basemaps). Layout-agnostic: classes are lx-am-, co
         setSub(s);
         legend(towns.length ? [{ cls: '', text: 'Inside: full brightness' }, { cls: 'shade', text: 'Outside: dimmed' }, { cls: 'pt', text: 'Your points' }, { cls: 'pt dim', text: 'Your points outside' }] : []);
         renderList($('am-find').value);
-        if (!towns.length) { setSub(esc(d.count ? 'None of these towns has an outline loaded yet. An admin can load them from Admin Panel, Downloads, Region Boundaries.' : 'No towns match this yet.')); }
+        if (!towns.length) { setSub(esc(d.count ? 'None of these towns has an outline loaded yet. An admin can load them from Admin panel, Downloads, Region Boundaries.' : 'No towns match this yet.')); }
         if (map && styleReady) { addLayers(); }
         fitAll(towns);
         // Every fix of the group in one request: inside the outlines bright, a ring around them dimmed.

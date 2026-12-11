@@ -86,7 +86,7 @@
                     <a role="menuitem" class="lx-he-menu-item{% if u == 'settings' %} is-active{% endif %}" href="{% url 'tracker:settings' %}">{% include 'tracker/layouts/hearth/_icon.html' with name='settings' %}Settings</a>
                     <a role="menuitem" class="lx-he-menu-item" href="{% url 'tracker:settings' %}#appearance">{% include 'tracker/layouts/hearth/_icon.html' with name='appearance' %}Appearance</a>
                     <a role="menuitem" class="lx-he-menu-item{% if u == 'diagnostics' %} is-active{% endif %}" href="{% url 'tracker:diagnostics' %}">{% include 'tracker/layouts/hearth/_icon.html' with name='diagnostics' %}Diagnostics</a>
-                    {% if IS_ADMIN %}<a role="menuitem" class="lx-he-menu-item{% if u == 'admin_panel' %} is-active{% endif %}" href="{% url 'tracker:admin_panel' %}">{% include 'tracker/layouts/hearth/_icon.html' with name='admin' %}Admin Panel</a>{% endif %}
+                    {% if IS_ADMIN %}<a role="menuitem" class="lx-he-menu-item{% if u == 'admin_panel' %} is-active{% endif %}" href="{% url 'tracker:admin_panel' %}">{% include 'tracker/layouts/hearth/_icon.html' with name='admin' %}Admin panel</a>{% endif %}
                     <div class="lx-he-menu-sep" role="separator"></div>
                     <a role="menuitem" class="lx-he-menu-item" href="{% url 'tracker:logout' %}">{% include 'tracker/layouts/hearth/_icon.html' with name='logout' %}Log out</a>
                 </div>

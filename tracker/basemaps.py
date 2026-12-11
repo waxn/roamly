@@ -4,7 +4,7 @@ them a given user has switched on.
 The map used to hardcode three basemaps (plus three Mapbox ones behind a token)
 in map-core.js. This module is now the single list: map_view / editor_view hand
 `resolve_for(profile)` to the page, map-core.js builds the sidebar picker from
-it, and Admin Panel → Basemaps edits the instance-wide
+it, and Admin panel → Basemaps edits the instance-wide
 `SiteConfig.basemap_config` through `site_basemaps_api`.
 
 Built server-side rather than in JS so the keys are filled in once, in one
@@ -30,7 +30,7 @@ _GLYPHS = 'https://demotiles.maplibre.org/font/{fontstack}/{range}.pbf'
 # variants, which is how a "dark outdoors" look is had without any key at all.
 _DEM_TILES = 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png'
 
-# Key-bearing providers, in the order Admin Panel → Basemaps lists them.
+# Key-bearing providers, in the order Admin panel → Basemaps lists them.
 PROVIDERS = {
     'mapbox': {
         'name': 'Mapbox',
@@ -344,7 +344,7 @@ def carto_qs():
 
 
 def catalog_for(raw, carto_suffix='', admin_profile=None):
-    """Every catalog entry with its on/off state — what Admin Panel →
+    """Every catalog entry with its on/off state — what Admin panel →
     Basemaps renders. Mapbox entries are always switchable even with no
     instance token, since users can bring their own; previews fall back to the
     admin's own token. Entries with a usable key carry their `style` so the

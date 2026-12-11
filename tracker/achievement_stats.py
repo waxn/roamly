@@ -57,7 +57,7 @@ STATS = dict([
     S('us-counties', 'US counties', 'explorer', ['us counties'],
       'US counties you have been inside.',
       'About 220 m grid cells of your history are intersected with county outlines. The percentage is of all '
-      'counties loaded in Roamly (an admin loads them under Admin Panel, Downloads, Region Boundaries).',
+      'counties loaded in Roamly (an admin loads them under Admin panel, Downloads, Region Boundaries).',
       _FLIGHT_NOTE, value=('explorer.us.counties_v', 'count', 'counties'),
       map=('counties', ''), badges=('us_counties',)),
     S('us-towns', 'US towns', 'explorer', ['us towns'],
