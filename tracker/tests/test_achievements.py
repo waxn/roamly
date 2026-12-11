@@ -495,3 +495,13 @@ def test_the_town_collector_keeps_days_per_town_for_the_maps():
     assert c['town_days'][0] == ['Camden', 'Maine', 'US', 3]                 # most days first
     assert sorted(r[0] for r in c['town_days'] if r[3] == 1) == ['Sarnia', 'Waldo']
     assert sum(1 for r in c['town_days'] if r[3] == 1) == c['one_and_done']  # the tile and the map agree
+
+
+def test_road_towns_list_one_row_per_area():
+    # Belfast, Maine is a Census place and a county subdivision with one outline;
+    # road coverage listed it twice. A same-named area of a different size stays.
+    row = lambda kind, total: {'name': 'Belfast', 'state': 'Maine', 'cc': 'US', 'kind': kind,
+                               'km': 76.4, 'total_km': total, 'pct': 44.9, 'town': True}
+    cousub, place, other = row('cousub', 170.3), row('place', 170.3), row('cousub', 90.0)
+    out = at._one_row_per_area([cousub, place, other])
+    assert out == [place, other]

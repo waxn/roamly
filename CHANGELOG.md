@@ -128,6 +128,10 @@ line, read [docs/upgrading.md](docs/upgrading.md).
 - **Switching Visits tabs no longer nudges the page sideways.** The page
   scrollbar appeared on the longer tabs only, shifting everything by a few
   pixels.
+- **Achievements' "Most complete towns" lists each town once.** Places that
+  are both a Census city and a town subdivision with the same outline, such
+  as Belfast, Maine, appeared twice with identical figures. Takes effect at
+  the next Achievements scan.
 
 ## [1.0.3] - 2026-12-09
 

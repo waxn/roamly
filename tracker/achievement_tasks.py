@@ -1286,6 +1286,26 @@ _ROAD_LABELS = {
 }
 
 
+def _one_row_per_area(rows):
+    """Drop rows that are the same piece of ground under two Census kinds.
+
+    Maine's cities (and many New England towns) are both a Census place and a
+    county subdivision with the same outline, so road coverage listed "Belfast,
+    Maine" twice with identical figures. Same name, state, country and road
+    total means the same area; a city and a township that merely share a name
+    have different totals and both stay. The place row wins, being the one the
+    rest of Achievements names.
+    """
+    def key(r):
+        return (r['name'].casefold(), r['state'], r['cc'], r['total_km'])
+    keep = {}
+    for r in rows:
+        k = key(r)
+        if k not in keep or (r['kind'] == 'place' and keep[k]['kind'] != 'place'):
+            keep[k] = r
+    return [r for r in rows if keep[key(r)] is r]
+
+
 def _roads(user, snap, prog, geo):
     from .models import Device, Location, RoadSegment
 
@@ -1404,7 +1424,7 @@ def _roads(user, snap, prog, geo):
                       'town': bid in towns, 'kind': b['kind'],
                       'km': round((cov_m or 0) / 1000.0, 1), 'total_km': round(tot_m / 1000.0, 1),
                       'pct': round((cov_m or 0) / tot_m * 100, 1)})
-    town_rows = [a for a in areas if a['town'] and a['total_km'] >= 1]
+    town_rows = _one_row_per_area([a for a in areas if a['town'] and a['total_km'] >= 1])
     county_rows = [a for a in areas if not a['town'] and a['total_km'] >= 5]
     town_rows.sort(key=lambda a: (-a['pct'], -a['total_km']))
     county_rows.sort(key=lambda a: (-a['pct'], -a['total_km']))
