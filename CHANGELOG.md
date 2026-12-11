@@ -249,6 +249,9 @@ line, read [docs/upgrading.md](docs/upgrading.md).
 - **Search opens with the query in the link.** `/search/?q=…` showed an
   empty search page; it now runs the search, and each search updates the
   address so it can be shared or reloaded.
+- **Search results name the place, not your typing.** The Location column
+  repeated the query as typed ("belfast") instead of the matched place
+  ("Belfast, Maine").
 
 ## [1.0.3] - 2026-12-09
 

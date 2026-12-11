@@ -390,9 +390,10 @@ function renderLocationTable(rows) {
     for (const r of rows) {
         const d = new Date(r.date + 'T00:00:00');
         const dateStr = d.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
-        const cityStr = r.matched_query
-            ? r.matched_query
-            : ([...new Set(r.cities.map(c => c.city + (c.state ? ', ' + c.state : '')))].join('; ') || '-');
+        // The places themselves, as they are written; the matched query is
+        // only a fallback (it echoed what was typed, lowercase and all).
+        const cityStr = [...new Set((r.cities || []).map(c => c.city + (c.state ? ', ' + c.state : '')))].join('; ')
+            || r.matched_query || '–';
         const deviceStr = [...new Set(r.devices)].join(', ') || '-';
         const mapUrl = '/map/?' + new URLSearchParams({ start: r.date, end: r.date });
         html += `<tr onclick="window.location='${mapUrl}'" role="button" tabindex="0" style="cursor:pointer;" title="View on map">
