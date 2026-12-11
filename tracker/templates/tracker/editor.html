@@ -519,7 +519,7 @@ map.on('click', e => {
     if (mode === 'add-single' || mode === 'add-run') {
         pendingCoords.push([e.lngLat.lng, e.lngLat.lat]);
         document.getElementById('add-hint').textContent =
-            `${pendingCoords.length} position(s) placed. Click more, or save.`;
+            `${plural(pendingCoords.length, 'position')} placed. Click more, or save.`;
         return;
     }
     if (mode === 'move') {
@@ -577,7 +577,7 @@ window.addEventListener('mouseup', ev => {
         }
     });
     repaintSel();
-    say(`${selected.size} point(s) selected.`);
+    say(`${plural(selected.size, 'point')} selected.`);
 });
 
 document.getElementById('btn-clear-sel').addEventListener('click', () => { selected.clear(); repaintSel(); });
@@ -673,8 +673,8 @@ function endStroke(ev) {
         if (strokeOp === 'remove') selected.delete(pt.id); else selected.set(pt.id, pt);
     });
     repaintSel();
-    say(strokeOp === 'remove' ? `Removed ${n} point(s); ${selected.size} selected.`
-                              : `${selected.size} point(s) selected.`);
+    say(strokeOp === 'remove' ? `Removed ${plural(n, 'point')}; ${selected.size} selected.`
+                              : `${plural(selected.size, 'point')} selected.`);
 }
 canvasEl.addEventListener('pointerup', endStroke);
 canvasEl.addEventListener('pointercancel', endStroke);
@@ -853,7 +853,7 @@ function renderPlaceDays() {
     box.style.display = '';
     const d = placeDays;
     document.getElementById('place-days-summary').textContent =
-        `${d.points.toLocaleString()} point(s) on ${d.days.toLocaleString()} day(s). Pick dates to narrow it down.`;
+        `${plural(d.points, 'point')} on ${plural(d.days, 'day')}. Pick dates to narrow it down.`;
     const rows = [dayButton('All dates', `${d.ranges.length + d.more} ${d.ranges.length + d.more === 1 ? 'stay' : 'stays'}`, d.first, d.last)];
     d.ranges.forEach(r => rows.push(dayButton(
         r.start === r.end ? fmtDay(r.start) : `${fmtDay(r.start)} – ${fmtDay(r.end)}`,
@@ -919,7 +919,7 @@ function previewRelabel() {
             `${[l.city, l.state || l.country].filter(Boolean).join(', ') || 'No label'} (${l.points.toLocaleString()})`);
         if (d.more_labels) now.push(`${d.more_labels} more`);
         relabelHint.textContent = d.points
-            ? `${d.points.toLocaleString()} point(s), now: ${now.join('; ')}.`
+            ? `${plural(d.points, 'point')}, now: ${now.join('; ')}.`
             : 'No points to change.';
         fillOptions('relabel-city-list', d.options.city);
         fillOptions('relabel-state-list', d.options.state);
@@ -932,7 +932,7 @@ document.getElementById('btn-relabel').addEventListener('click', () => {
     document.getElementById('relabel-scope-selection').style.display = hasSel ? '' : 'none';
     document.querySelector(`input[name="relabel-scope"][value="${hasSel ? 'selection' : 'filter'}"]`).checked = true;
     document.querySelector('#relabel-scope-selection span').textContent =
-        `the ${realSelection().length} selected point(s)`;
+        `the ${plural(realSelection().length, 'selected point')}`;
     openPanel('relabel');
     // The sidebar only: scrollIntoView would scroll the page and shift the map.
     document.querySelector('.sidebar-content').scrollTop = document.getElementById('btn-relabel').offsetTop - 12;
@@ -946,14 +946,14 @@ relabelApply.addEventListener('click', async () => {
     const city = value('relabel-city'), state = value('relabel-state'), country = value('relabel-country');
     if (!city && !state && !country) return say('Enter a town, state or country.', 'error');
     const to = [city, state, country].filter(Boolean).join(', ');
-    if (!await roamlyConfirm(`Change ${relabelPoints.toLocaleString()} point(s) to ${to}? You can undo this from recent edits.`)) return;
+    if (!await roamlyConfirm(`Change ${plural(relabelPoints, 'point')} to ${to}? You can undo this from recent edits.`)) return;
     const body = { ...relabelBody(), city, state, country };
     relabelApply.disabled = true;
     say('Relabelling…');
     post('/api/editor/relabel/', body).then(({ ok, d }) => {
         relabelApply.disabled = false;
         if (!ok) return say(d.error || 'Could not relabel those points.', 'error');
-        say(d.points ? `Relabelled ${d.points.toLocaleString()} point(s) as ${to}.` : 'Those points already had that label.');
+        say(d.points ? `Relabelled ${plural(d.points, 'point')} as ${to}.` : 'Those points already had that label.');
         if (d.points) afterRelabel(body.scope, d.set);
     });
 });
@@ -975,12 +975,12 @@ document.getElementById('btn-delete').addEventListener('click', async () => {
     const ids = [], inferredIds = [];
     selected.forEach(p => (p.inferred ? inferredIds : ids).push(p.id));
     const msg = ids.length
-        ? `Delete ${ids.length} recorded point(s)? They go to the trash and can be restored.`
-        : `Delete ${inferredIds.length} generated point(s)?`;
+        ? `Delete ${plural(ids.length, 'recorded point')}? They go to the trash and can be restored.`
+        : `Delete ${plural(inferredIds.length, 'generated point')}?`;
     if (!await roamlyConfirm(msg, {danger:true})) return;
     post('/api/editor/delete/', { ids, inferred_ids: inferredIds }).then(({ ok, d }) => {
         if (!ok) return say(d.error || 'Delete failed.', 'error');
-        say(`Deleted — ${d.trashed} to trash, ${d.removed} generated point(s) removed.`);
+        say(`Deleted — ${d.trashed} to trash, ${plural(d.removed, 'generated point')} removed.`);
         refreshAll();
     });
 });
@@ -1033,18 +1033,18 @@ function previewRoute(ids) {
         renderRouteList(d.waypoints ? null : d.straight_m);
         openPanel('route');
         const skipped = (d.skipped
-            ? ` ${d.skipped} point(s) off the road network were left out of the route (they stay on the map).` : '')
+            ? ` ${plural(d.skipped, 'point')} off the road network ${d.skipped === 1 ? 'was' : 'were'} left out of the route (${d.skipped === 1 ? 'it stays' : 'they stay'} on the map).` : '')
             + (d.held
-            ? ` ${d.held} repeated point(s) stuck at one spot while the phone had no fix were stepped over, so the fill is timed from when it really left — you may want to delete them.` : '');
+            ? ` ${plural(d.held, 'repeated point')} stuck at one spot while the phone had no fix ${d.held === 1 ? 'was' : 'were'} stepped over, so the fill is timed from when it really left — you may want to delete ${d.held === 1 ? 'it' : 'them'}.` : '');
         document.getElementById('route-hint').textContent = d.waypoints
-            ? `Routed through ${d.waypoints} recorded point(s) in between, each leg timed by its own fixes.${skipped}`
+            ? `Routed through ${plural(d.waypoints, 'recorded point')} in between, each leg timed by its own fixes.${skipped}`
             : 'Pick the route you actually took.';
         document.getElementById('field-gap').style.display = d.between ? 'flex' : 'none';
         document.getElementById('gap-hint').textContent =
-            `${d.gaps} gap(s) filled · ${routeCands[0] ? routeCands[0].points : 0} point(s) to add. `
+            `${plural(d.gaps, 'gap')} filled · ${plural(routeCands[0] ? routeCands[0].points : 0, 'point')} to add. `
             + 'Recorded points closer together than this are left as they are.';
         say(d.waypoints
-            ? `Route through ${d.waypoints} recorded point(s) found — accept it or cancel.`
+            ? `Route through ${plural(d.waypoints, 'recorded point')} found — accept it or cancel.`
             : routeCands.length > 1
                 ? `${routeCands.length} routes found — click one on the map or in the list.`
                 : 'One route found — accept it or cancel.');
@@ -1100,8 +1100,8 @@ document.getElementById('btn-route-accept').addEventListener('click', () => {
     say('Placing points…');
     post('/api/editor/route/commit/', { token: routeToken, index: chosenRoute }).then(({ ok, d }) => {
         if (!ok) return say(d.error || 'Could not place the points.', 'error');
-        say(`Connected — ${d.points} point(s) along ${RoamlyUnits.distM(d.route_m)} of road`
-            + (d.waypoints ? `, through ${d.waypoints} recorded point(s).` : '.'));
+        say(`Connected — ${plural(d.points, 'point')} along ${RoamlyUnits.distM(d.route_m)} of road`
+            + (d.waypoints ? `, through ${plural(d.waypoints, 'recorded point')}.` : '.'));
         clearCandidates();
         routeIds = null;
         closePanels();
@@ -1160,7 +1160,7 @@ document.getElementById('btn-add-save').addEventListener('click', () => {
     }
     post('/api/editor/points/add/', body).then(({ ok, d }) => {
         if (!ok) return say(d.error || 'Could not add points.', 'error');
-        say(`Added ${d.points} point(s).`);
+        say(`Added ${plural(d.points, 'point')}.`);
         closePanels();
         refreshAll();
     });
@@ -1206,8 +1206,8 @@ document.getElementById('btn-copy-check').addEventListener('click', () => {
         document.getElementById('btn-copy-paste').disabled = d.source_points === 0;
         if (!d.source_points) return say('No points in that source range.', 'error');
         say(d.conflicts
-            ? `${d.source_points} point(s) to copy. ${d.conflicts} already exist at the destination — pasting will move those to the trash.`
-            : `${d.source_points} point(s) to copy. Destination is empty.`,
+            ? `${plural(d.source_points, 'point')} to copy. ${d.conflicts.toLocaleString()} already ${d.conflicts === 1 ? 'exists' : 'exist'} at the destination — pasting will move ${d.conflicts === 1 ? 'it' : 'those'} to the trash.`
+            : `${plural(d.source_points, 'point')} to copy. Destination is empty.`,
             d.conflicts ? 'warn' : null);
     });
 });
@@ -1215,16 +1215,16 @@ document.getElementById('btn-copy-paste').addEventListener('click', () => {
     const body = copyBody();
     post('/api/editor/copy/', body).then(async ({ ok, d }) => {
         if (!ok && d.conflicts) {
-            if (!await roamlyConfirm(`${d.conflicts} point(s) already exist there. Move them to the trash and paste over?`, {danger:true})) return;
+            if (!await roamlyConfirm(`${plural(d.conflicts, 'point')} already ${d.conflicts === 1 ? 'exists' : 'exist'} there. Move ${d.conflicts === 1 ? 'it' : 'them'} to the trash and paste over?`, {danger:true})) return;
             body.replace = true;
             return post('/api/editor/copy/', body).then(({ ok: ok2, d: d2 }) => {
                 if (!ok2) return say(d2.error || 'Paste failed.', 'error');
-                say(`Pasted ${d2.points} point(s); ${d2.replaced} replaced.`);
+                say(`Pasted ${plural(d2.points, 'point')}; ${d2.replaced} replaced.`);
                 closePanels(); refreshAll();
             });
         }
         if (!ok) return say(d.error || 'Paste failed.', 'error');
-        say(`Pasted ${d.points} point(s)${d.as_real ? ' as real data' : ''}.`);
+        say(`Pasted ${plural(d.points, 'point')}${d.as_real ? ' as real data' : ''}.`);
         closePanels();
         refreshAll();
     });
@@ -1246,7 +1246,7 @@ function loadBatches() {
 function undoBatch(id) {
     post(`/api/editor/batches/${id}/undo/`).then(({ ok, d }) => {
         if (!ok) return say(d.error || 'Undo failed.', 'error');
-        say(`Undone — ${d.affected} point(s) reversed.`);
+        say(`Undone — ${plural(d.affected, 'point')} reversed.`);
         refreshAll();
         if (hasPlaceFilter()) loadPlaceDays(false);
     });

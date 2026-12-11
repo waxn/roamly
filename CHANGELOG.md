@@ -350,6 +350,10 @@ line, read [docs/upgrading.md](docs/upgrading.md).
   section headers now wrap on narrow screens.
 - **Achievements' by-state table fits a phone screen**: its progress bars
   shrink with their column instead of making the table scroll sideways.
+- **Counts read naturally instead of "point(s)".** The editor, settings
+  (restore summary, device revoke, import), diagnostics trash and the map's
+  line summary now say "1 point" / "3 points" with grouped digits, and agree
+  their verbs ("1 point was" / "2 points were").
 
 ## [1.0.3] - 2026-12-09
 

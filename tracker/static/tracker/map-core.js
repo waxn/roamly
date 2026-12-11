@@ -1871,7 +1871,7 @@ function tripLinesInfo(data, pending) {
             : `roads: ${data.snap_provider}${routed ? ` · ${routed} following roads` : ' · none matched'}`;
     }
     document.getElementById('map-info').textContent =
-        `${segs.toLocaleString()} line segment(s) · ${stops.toLocaleString()} stop(s) · ${roadNote}`;
+        `${plural(segs, 'line segment')} · ${plural(stops, 'stop')} · ${roadNote}`;
 }
 
 function loadTripLines(autoFit) {

@@ -121,6 +121,14 @@
         // The one HTML escaper. Pages used to carry ~40 local copies, several of
         // which crashed on a number (`s.replace` on 0) or printed "null"/"undefined".
         // Text and attribute values both: & < > " ' are escaped.
+        // plural(3, 'point') -> "3 points"; plural(1, 'city', 'cities') -> "1 city".
+        // Counts are localised (1,204). Replaces the "point(s)" shorthand.
+        if (!window.plural) {
+            window.plural = function(n, one, many) {
+                const num = Number(n) || 0;
+                return num.toLocaleString() + ' ' + (num === 1 ? one : (many || one + 's'));
+            };
+        }
         if (!window.escHtml) {
             window.escHtml = function(s) {
                 return String(s ?? '').replace(/[&<>"']/g, function(c) {

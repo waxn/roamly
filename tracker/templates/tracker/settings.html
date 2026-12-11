@@ -3176,7 +3176,7 @@ async function revokeAllDevices() {
         });
         if (!r.ok) throw new Error();
         const d = await r.json();
-        window.roamlyToast(`Revoked ${d.devices} device(s) and ended ${d.sessions} session(s).`, {type: 'success'});
+        window.roamlyToast(`Revoked ${plural(d.devices, 'device')} and ended ${plural(d.sessions, 'session')}.`, {type: 'success'});
         loadDevicesSessions();
     } catch (e) {
         if (st) { st.style.color = 'var(--danger)'; st.textContent = 'Could not sign out the other sessions.'; }
@@ -3561,7 +3561,7 @@ async function executeImport(deviceId, files, type) {
         }
     }
 
-    let msg = `Imported ${totalImported} locations from ${files.length} file(s) to device "${deviceId}" (${totalErrors} errors)`;
+    let msg = `Imported ${totalImported} locations from ${plural(files.length, 'file')} to device "${deviceId}" (${totalErrors} errors)`;
     if (firstError) msg += `\nFirst error: ${firstError}`;
     statusEl.textContent = msg;
     statusEl.style.whiteSpace = 'pre-wrap';
@@ -3760,15 +3760,15 @@ async function restoreBackup(input) {
         setTimeout(() => { box.hidden = true; }, 5000);
         const r = data.restored;
         const parts = [];
-        if (r.devices) parts.push(`${r.devices} device(s)`);
-        if (r.locations) parts.push(`${r.locations} location(s)`);
-        if (r.trips) parts.push(`${r.trips} trip(s)`);
-        if (r.adventures) parts.push(`${r.adventures} adventure(s)`);
-        if (r.trip_places) parts.push(`${r.trip_places} place(s)`);
-        if (r.journals) parts.push(`${r.journals} journal(s)`);
-        if (r.custom_places) parts.push(`${r.custom_places} place(s)`);
-        if (r.api_keys) parts.push(`${r.api_keys} API key(s)`);
-        if (r.media_files) parts.push(`${r.media_files} media file(s)`);
+        if (r.devices) parts.push(`${plural(r.devices, 'device')}`);
+        if (r.locations) parts.push(`${plural(r.locations, 'location')}`);
+        if (r.trips) parts.push(`${plural(r.trips, 'trip')}`);
+        if (r.adventures) parts.push(`${plural(r.adventures, 'adventure')}`);
+        if (r.trip_places) parts.push(`${plural(r.trip_places, 'place')}`);
+        if (r.journals) parts.push(`${plural(r.journals, 'journal')}`);
+        if (r.custom_places) parts.push(`${plural(r.custom_places, 'place')}`);
+        if (r.api_keys) parts.push(`${plural(r.api_keys, 'API key')}`);
+        if (r.media_files) parts.push(`${plural(r.media_files, 'media file')}`);
         statusEl.style.color = 'var(--success)';
         statusEl.textContent = parts.length
             ? `Restored ${parts.join(', ')}${data.errors ? ` (${data.errors} errors)` : ''}`
@@ -3817,7 +3817,7 @@ async function deleteLocationData() {
             }
             const from = p.first ? new Date(p.first).toLocaleDateString() : '?';
             const to = p.last ? new Date(p.last).toLocaleDateString() : '?';
-            detail = `${p.count.toLocaleString()} location point(s) recorded between ${from} and ${to}`;
+            detail = `${plural(p.count, 'location point')} recorded between ${from} and ${to}`;
         }
     } catch (e) { /* fall back to the range label */ }
 
@@ -3844,7 +3844,7 @@ async function deleteLocationData() {
     })
     .then(data => {
         statusEl.style.color = 'var(--success)';
-        statusEl.textContent = `Deleted ${data.deleted} location(s).`;
+        statusEl.textContent = `Deleted ${plural(data.deleted, 'location')}.`;
     })
     .catch(err => {
         statusEl.style.color = 'var(--danger)';

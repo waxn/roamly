@@ -1057,7 +1057,7 @@ function restoreTrash(id, e) {
 async function restoreAllTrash() {
     if (!await roamlyConfirm('Restore every point in the trash?')) return;
     _trashPost(null).then(d => {
-        document.getElementById('trash-msg').textContent = `Restored ${d.restored} point(s).`;
+        document.getElementById('trash-msg').textContent = `Restored ${plural(d.restored, 'point')}.`;
         loadTrash();
     }).catch(() => {});
 }
@@ -1066,7 +1066,7 @@ async function emptyTrash() {
     if (!await roamlyConfirm('Permanently delete everything in the trash? This cannot be undone.', {danger:true})) return;
     roamlyFetch('/api/trash/empty/', {method: 'POST', errorMessage: "Couldn't empty the trash"})
         .then(d => {
-            document.getElementById('trash-msg').textContent = `Deleted ${d.deleted} point(s) for good.`;
+            document.getElementById('trash-msg').textContent = `Deleted ${plural(d.deleted, 'point')} for good.`;
             loadTrash();
         }).catch(() => {});
 }
@@ -1241,7 +1241,7 @@ function confirmSubwayGap(k) {
     }).then(r => r.json()).then(d => {
         if (d.status === 'ok') {
             status.style.color = 'var(--success)';
-            status.textContent = `filled ${d.points} point(s) along the line.`;
+            status.textContent = `Filled ${plural(d.points, 'point')} along the line.`;
             subwayGaps = subwayGaps.filter(x => gapKey(x) !== k);
             if (selGapKey === k) { selGapKey = null; clearSubwayMap(); }
             renderSubwayGaps();
