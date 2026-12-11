@@ -59,14 +59,14 @@ def _format_distance(km, unit):
 
 
 def _human_duration(seconds):
-    seconds = max(int(seconds), 0)
-    hours, rem = divmod(seconds, 3600)
-    minutes = rem // 60
-    if hours and minutes:
-        return f"{hours}h {minutes}m"
-    if hours:
-        return f"{hours}h"
-    return f"{minutes}m"
+    """The shared two-unit format ("4mo 27d", "1d 2h", "3h 20m").
+
+    This was hours-and-minutes only, so a year's top town in Wrapped and the
+    summary emails read "3583h 20m"; duration_fmt is the one format the app's
+    other durations already use.
+    """
+    from .duration_fmt import format_duration_short
+    return format_duration_short(seconds)
 
 
 def _top_cities(user, win_start, win_end, limit=5):

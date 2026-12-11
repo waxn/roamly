@@ -50,3 +50,10 @@ def test_plural():
     assert _plural(0, 'point') == '0 points'
     assert _plural(1204, 'recorded point') == '1,204 recorded points'
     assert _plural(2, 'city', 'cities') == '2 cities'
+
+
+def test_summary_durations_use_the_shared_format():
+    from tracker.summary_email_tasks import _human_duration
+    assert _human_duration(3583 * 3600 + 20 * 60) == '4mo 27d'
+    assert _human_duration(26 * 3600 + 30 * 60) == '1d 2h'
+    assert _human_duration(3 * 3600 + 20 * 60) == '3h 20m'

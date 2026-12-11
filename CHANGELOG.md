@@ -358,6 +358,9 @@ line, read [docs/upgrading.md](docs/upgrading.md).
   Stats, Health, Timeline and the backup/download ETAs rounded the minutes,
   so 59½ minutes printed as "60m" instead of rolling into the hour; they now
   floor the last unit like the shared formatter.
+- **Long durations in Wrapped and the summary emails are readable.** A
+  year's top town read "3583h 20m"; it now uses the app's shared format
+  ("4mo 27d", "1d 2h", "3h 20m").
 
 ## [1.0.3] - 2026-12-09
 
