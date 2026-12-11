@@ -207,6 +207,8 @@ line, read [docs/upgrading.md](docs/upgrading.md).
   instead of breaking at the hyphen.
 - **Journals' map message is readable on a phone.** The map buttons sat on
   top of "No tracked location for this day".
+- **The map's point count reads naturally.** "0 points · 0 device(s)" and
+  the abbreviated "pts" now read e.g. "1 point · 2 devices".
 
 ## [1.0.3] - 2026-12-09
 

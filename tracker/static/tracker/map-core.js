@@ -1239,9 +1239,12 @@ function loadTrack(autoFit) {
             const total = data.devices.reduce((s, d) => s + d.total, 0);
             const shown = data.devices.reduce((s, d) => s + d.points.length, 0);
             const hidden = data.devices.reduce((s, d) => s + (d.hidden || 0), 0);
+            const nDev = data.devices.length;
+            const devs = `${nDev} device${nDev === 1 ? '' : 's'}`;
+            const pts = `${total.toLocaleString()} point${total === 1 ? '' : 's'}`;
             const info = total !== shown
-                ? `${total.toLocaleString()} pts · ${data.devices.length} device(s) · showing ${shown.toLocaleString()} (${hidden.toLocaleString()} hidden)`
-                : `${total.toLocaleString()} points · ${data.devices.length} device(s)`;
+                ? `${pts} · ${devs} · showing ${shown.toLocaleString()} (${hidden.toLocaleString()} hidden)`
+                : `${pts} · ${devs}`;
             document.getElementById('map-info').textContent = info;
         })
         .catch(err => {
