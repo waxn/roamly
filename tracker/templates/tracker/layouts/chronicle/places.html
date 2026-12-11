@@ -357,6 +357,7 @@ html[data-layout="chronicle"][data-motion="calm"] .lx-ch-pl-chev,
 html[data-layout="chronicle"][data-motion="calm"] .lx-ch-pl-panel,
 html[data-layout="chronicle"][data-motion="calm"] .lx-ch-pl-thumb img,
 html[data-layout="chronicle"][data-motion="calm"] .lx-ch-pl-view .maplibregl-ctrl-bottom-left { transition: none !important; }
+html[data-layout="chronicle"] .lx-ch-pl-err { margin-top: 6px; font-size: 13px; color: var(--danger); }
 {% endblock %}
 
 {% block content %}
@@ -460,7 +461,8 @@ html[data-layout="chronicle"][data-motion="calm"] .lx-ch-pl-view .maplibregl-ctr
             <h2 class="lx-ch-pl-dlg-title" id="edit-title">New place</h2>
             <div class="lx-ch-pl-field">
                 <label for="edit-name">Name</label>
-                <input class="lx-ch-pl-input" id="edit-name" type="text" maxlength="200" placeholder="Home, work, mum's house…" autocomplete="off">
+                <input class="lx-ch-pl-input" id="edit-name" type="text" maxlength="200" placeholder="Home, work, mum's house…" autocomplete="off" aria-describedby="edit-name-err">
+                <div class="lx-ch-pl-err" id="edit-name-err" role="alert" hidden>Give the place a name.</div>
             </div>
             <div class="lx-ch-pl-field">
                 <label for="edit-radius">Radius</label>
@@ -1824,6 +1826,7 @@ html[data-layout="chronicle"][data-motion="calm"] .lx-ch-pl-view .maplibregl-ctr
         editId = place ? place.id : null;
         $('edit-title').textContent = place ? 'Edit place' : 'New place';
         $('edit-name').value = place ? place.name : (suggestion && suggestion.suggested_name) || '';
+        $('edit-name-err').hidden = true; $('edit-name').removeAttribute('aria-invalid');
         editRadius = place ? Math.round(place.radius_m) : (suggestion ? Math.round(suggestion.radius_m) : 150);
         const slider = $('edit-radius');
         if (editRadius > parseInt(slider.max, 10)) slider.max = Math.ceil(editRadius / 25) * 25;
@@ -1869,6 +1872,7 @@ html[data-layout="chronicle"][data-motion="calm"] .lx-ch-pl-view .maplibregl-ctr
         editOpener = null;
     }
 
+    $('edit-name').addEventListener('input', () => { $('edit-name-err').hidden = true; $('edit-name').removeAttribute('aria-invalid'); });
     $('edit-radius').addEventListener('input', e => {
         editRadius = parseInt(e.target.value, 10);
         $('edit-radius-val').textContent = editRadius + ' m';
@@ -1902,6 +1906,9 @@ html[data-layout="chronicle"][data-motion="calm"] .lx-ch-pl-view .maplibregl-ctr
 
     async function savePlace() {
         const name = $('edit-name').value.trim();
+        // Say why nothing happened: it used to only move the cursor.
+        $('edit-name-err').hidden = !!name;
+        $('edit-name').setAttribute('aria-invalid', name ? 'false' : 'true');
         if (!name) { $('edit-name').focus(); return; }
         if (!editCenter) {
             const m = 'Click the map to set the centre first.';

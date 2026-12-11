@@ -215,6 +215,8 @@ line, read [docs/upgrading.md](docs/upgrading.md).
   one at the middle of everywhere you have ever been (often the centre of
   the US, zoomed far out); the map now frames where you have been this past
   week and you click to place the pin.
+- **Saving a place without a name says why.** Save only moved the cursor to
+  the name box; it now shows "Give the place a name." under it.
 
 ## [1.0.3] - 2026-12-09
 
