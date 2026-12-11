@@ -134,7 +134,7 @@
             <div class="toolbar-actions" style="flex-wrap:wrap;">
                 <a href="{% url 'tracker:editor' %}" class="btn btn-primary btn-sm">Open map editor</a>
                 <button class="btn btn-outline btn-sm" id="trash-restore-all" onclick="restoreAllTrash()">Restore all</button>
-                <button class="btn btn-outline btn-sm" style="color:var(--danger);border-color:var(--danger);"
+                <button class="btn btn-outline btn-sm" id="trash-empty-btn" style="color:var(--danger);border-color:var(--danger);"
                         onclick="emptyTrash()">Empty trash</button>
                 <span id="trash-msg" style="font-size:0.82rem;color:var(--text-muted);"></span>
             </div>
@@ -987,6 +987,12 @@ function renderTrash() {
     const list = document.getElementById('trash-list');
     const count = document.getElementById('trash-count');
     const pts = (trashData && trashData.points) || [];
+    // Nothing to restore or empty: say so on the buttons instead of letting
+    // them run and report nothing.
+    ['trash-restore-all', 'trash-empty-btn'].forEach(id => {
+        const b = document.getElementById(id);
+        if (b) b.disabled = !pts.length;
+    });
     if (!pts.length) {
         count.textContent = '';
         list.innerHTML = '<div class="review-empty">Trash is empty. Points deleted in the map '

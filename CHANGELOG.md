@@ -187,6 +187,9 @@ line, read [docs/upgrading.md](docs/upgrading.md).
   scrolling over a map zoomed it instead of moving the page; zoom there now
   takes Ctrl/⌘ + scroll (two fingers on touch), and a hint says so. Full-
   screen maps are unchanged.
+- **Diagnostics' trash buttons are disabled while the trash is empty.**
+  "Restore all" and "Empty trash" could be pressed with nothing in the
+  trash.
 
 ## [1.0.3] - 2026-12-09
 
