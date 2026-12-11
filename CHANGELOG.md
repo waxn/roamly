@@ -205,6 +205,8 @@ line, read [docs/upgrading.md](docs/upgrading.md).
   "All time" while the map showed only the chosen dates.
 - **Settings' "per-account" tags stay on one line** on narrow screens,
   instead of breaking at the hyphen.
+- **Journals' map message is readable on a phone.** The map buttons sat on
+  top of "No tracked location for this day".
 
 ## [1.0.3] - 2026-12-09
 

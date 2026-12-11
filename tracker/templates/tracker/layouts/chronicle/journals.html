@@ -404,6 +404,8 @@ html[data-layout="chronicle"] .lx-ch-j-mapstate {
     background: var(--surface-0, var(--bg-elevated)); text-align: center;
 }
 html[data-layout="chronicle"] .lx-ch-j[data-info="open"]:not([data-mode="sheet"]) .lx-ch-j-mapstate { right: var(--lx-ch-j-info-eff); }
+/* On a phone the map's control column sits over the message: keep the text clear of it. */
+html[data-layout="chronicle"] .lx-ch-j[data-mode="sheet"] .lx-ch-j-mapstate { padding-left: 68px; padding-right: 68px; }
 html[data-layout="chronicle"] .lx-ch-j-mapstate.is-loading .skeleton { position: absolute; inset: 0; border-radius: 0; }
 html[data-layout="chronicle"] .lx-ch-j-msg { position: relative; max-width: 34ch; }
 html[data-layout="chronicle"] .lx-ch-j-msg-t { font-family: var(--font-display); font-size: 20px; line-height: 1.25; font-weight: 500; color: var(--text); }
