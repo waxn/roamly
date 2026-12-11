@@ -240,6 +240,9 @@ line, read [docs/upgrading.md](docs/upgrading.md).
 - **Revoked and expired share links can be removed.** They stayed in
   Settings → Sharing for good; a Remove button now clears them (live links
   still need revoking first).
+- **Share link windows are named the same way throughout.** The preselected-
+  window list said "24h" and "1d" next to checkboxes reading "24 hours" and
+  "3 days".
 
 ## [1.0.3] - 2026-12-09
 

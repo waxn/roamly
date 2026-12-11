@@ -3186,10 +3186,13 @@ loadDevicesSessions();
 let sharesCache = [];
 let editingShareId = null;
 
+// Same words as the window checkboxes above it ("24 hours", "7 days"); the
+// preselect list used to say "24h" and "1d" for the same choices.
 function shareWinLabel(h) {
     if (h === 0) return 'Live only';
-    if (h < 24) return h + 'h';
-    return (h / 24) + 'd';
+    if (h === 1) return '1 hour';
+    if (h <= 24) return h + ' hours';
+    return (h / 24) + ' days';
 }
 
 function shareTickedWindows() {
