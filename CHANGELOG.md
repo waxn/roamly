@@ -287,6 +287,10 @@ line, read [docs/upgrading.md](docs/upgrading.md).
 - **The map editor's labels and buttons start with a capital** ("Map
   editor", "Connect via roads", "Count as real data"), and the day list says
   "1 stay" rather than "1 stay(s)".
+- **The map sidebar and daily-notes bar use sentence case.** Toggles ("Fog
+  of war", "Snapped view"), the notes pill ("What did you do today?"), its
+  Save/Remove button and status, and the add-place panel were all lowercase,
+  unlike the rest of the app and the notes list beside them.
 
 ## [1.0.3] - 2026-12-09
 

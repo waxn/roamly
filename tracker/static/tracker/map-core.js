@@ -885,7 +885,7 @@ function updateDetailControls() {
     const total = lastTrackData.reduce((s, d) => s + d.total, 0);
 
     if (detailLoading) {
-        hint.textContent = 'loading points...';
+        hint.textContent = 'Loading points…';
         btn.disabled = true;
         return;
     }
@@ -1250,7 +1250,7 @@ function loadTrack(autoFit) {
         .catch(err => {
             if (err.name === 'AbortError') return;
             hideMapLoading();
-            document.getElementById('map-info').textContent = 'error loading data';
+            document.getElementById('map-info').textContent = "Couldn't load the data.";
             console.error(err);
         });
 }
@@ -1339,7 +1339,7 @@ function loadAllTimeOverview(autoFit) {
         .catch(err => {
             if (err.name === 'AbortError') return;
             hideMapLoading();
-            document.getElementById('map-info').textContent = 'error loading data';
+            document.getElementById('map-info').textContent = "Couldn't load the data.";
             console.error(err);
         });
 }
@@ -1890,7 +1890,7 @@ function loadTripLines(autoFit) {
     const fail = err => {
         if (err.name === 'AbortError' || gen !== tripLineGen) return;
         hideMapLoading();
-        document.getElementById('map-info').textContent = 'error loading data';
+        document.getElementById('map-info').textContent = "Couldn't load the data.";
         console.error(err);
     };
 
