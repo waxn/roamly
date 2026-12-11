@@ -468,7 +468,7 @@ body:has(.ask-app) #main-content + div { display: none; }
         <div class="ask-composer">
             <div class="ask-modes" id="ask-modes" role="radiogroup" aria-label="Mode"></div>
             <div class="ask-composer-inner">
-                <textarea class="ask-textarea rly-native" id="ask-input" rows="1" placeholder="Ask about where you've been…" autocomplete="off"></textarea>
+                <textarea class="ask-textarea rly-native" id="ask-input" aria-label="Message" rows="1" placeholder="Ask about where you've been…" autocomplete="off"></textarea>
                 <button class="ask-send" id="ask-send" type="button" onclick="onSendClick()" aria-label="Send" disabled></button>
             </div>
             <div class="ask-pickers">
@@ -1187,7 +1187,7 @@ function startEdit(t) {
     const original = textEl.textContent;
     const box = document.createElement('div');
     box.className = 'ask-edit';
-    box.innerHTML = `<textarea class="rly-native"></textarea><div class="ask-edit-btns">
+    box.innerHTML = `<textarea class="rly-native" aria-label="Edit your message"></textarea><div class="ask-edit-btns">
         <button class="btn btn-sm btn-outline" type="button" data-e="cancel">Cancel</button>
         <button class="btn btn-sm btn-primary" type="button" data-e="send">Send</button></div>`;
     const ta = box.querySelector('textarea');

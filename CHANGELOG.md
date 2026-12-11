@@ -339,6 +339,10 @@ line, read [docs/upgrading.md](docs/upgrading.md).
   server error.** About seventy endpoints assumed the body was an object and
   crashed on `[]`; those whose fallback would act on defaults (start a re-
   geocode, rewrite Zepp settings) now refuse it outright.
+- **Form fields without a visible label now have an accessible name**
+  (search, API key and device names, diagnostics dates, the Ask box, new
+  place name, admin log filters and basemap rows, the trip blog sign-up), so
+  screen readers announce what each is for.
 
 ## [1.0.3] - 2026-12-09
 

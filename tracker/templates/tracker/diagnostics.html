@@ -33,9 +33,9 @@
                     <option value="custom">Custom range…</option>
                 </select>
                 <span id="diag-custom" style="display:none;gap:0.5rem;align-items:center;">
-                    <input type="date" id="diag-start" class="form-control" style="width:auto;" placeholder="start date">
+                    <input type="date" id="diag-start" aria-label="Start date" class="form-control" style="width:auto;" placeholder="start date">
                     <span style="color:var(--text-muted);">→</span>
-                    <input type="date" id="diag-end" class="form-control" style="width:auto;" placeholder="end date">
+                    <input type="date" id="diag-end" aria-label="End date" class="form-control" style="width:auto;" placeholder="end date">
                 </span>
                 <button class="btn btn-primary btn-sm" onclick="runDiag()">Run</button>
             </div>
@@ -63,9 +63,9 @@
                     <option value="custom">Custom range…</option>
                 </select>
                 <span id="review-custom" style="display:none;gap:0.5rem;align-items:center;">
-                    <input type="date" id="review-start" class="form-control" style="width:auto;" placeholder="start date">
+                    <input type="date" id="review-start" aria-label="Start date" class="form-control" style="width:auto;" placeholder="start date">
                     <span style="color:var(--text-muted);">to</span>
-                    <input type="date" id="review-end" class="form-control" style="width:auto;" placeholder="end date">
+                    <input type="date" id="review-end" aria-label="End date" class="form-control" style="width:auto;" placeholder="end date">
                 </span>
                 <button class="btn btn-primary btn-sm" id="scan-btn" onclick="runScan()">Scan for issues</button>
                 <span id="scan-status" style="font-size:0.82rem;color:var(--text-muted);margin-right:0.25rem;">No scan run yet.</span>

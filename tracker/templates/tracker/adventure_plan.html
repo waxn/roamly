@@ -106,7 +106,7 @@
             <div id="plan-people"><div class="plan-empty">Loading…</div></div>
             {% if is_creator %}
             <div style="display:flex;gap:0.5rem;margin-top:0.75rem;">
-                <input class="pm-input" id="add-member-in" placeholder="Username to add…" style="flex:1;">
+                <input class="pm-input" id="add-member-in" aria-label="Username to add" placeholder="Username to add…" style="flex:1;">
                 <button class="plan-btn primary" id="add-member-btn">Add</button>
             </div>
             <div id="add-member-msg" style="font-size:0.72rem;color:var(--text-muted);margin-top:0.35rem;"></div>
@@ -129,7 +129,7 @@
                     </div>
                     {% if email_enabled %}
                     <div style="display:flex;gap:0.5rem;margin-top:0.6rem;">
-                        <input class="pm-input" id="invite-email-in" type="email" placeholder="Email an invite…" style="flex:1;">
+                        <input class="pm-input" id="invite-email-in" aria-label="Email address to invite" type="email" placeholder="Email an invite…" style="flex:1;">
                         <button class="plan-btn primary" id="invite-email-btn">Send</button>
                     </div>
                     {% endif %}
