@@ -505,3 +505,27 @@ def test_road_towns_list_one_row_per_area():
     cousub, place, other = row('cousub', 170.3), row('place', 170.3), row('cousub', 90.0)
     out = at._one_row_per_area([cousub, place, other])
     assert out == [place, other]
+
+
+@pytest.mark.django_db
+def test_first_visit_is_the_earliest_across_devices():
+    # The history pass walks one device at a time. A newer phone scanned first
+    # used to set the US first visit to its own start, a year after the older
+    # device had been there.
+    from django.contrib.auth.models import User
+    from tracker.models import AchievementSnapshot, Device, Location
+
+    user = User.objects.create_user('ach2', password='x')
+    newer = Device.objects.create(user=user, device_id='new-phone', name='New')
+    older = Device.objects.create(user=user, device_id='old-phone', name='Old')
+    loc = Location(device=newer, latitude=44.45, longitude=-69.10,
+                   timestamp=datetime(2026, 6, 26, 12, 0, tzinfo=dt_timezone.utc))
+    loc.accuracy = 5.0
+    loc.city, loc.state, loc.country, loc.country_code = 'Waldo', 'Maine', 'United States', 'US'
+    loc.save()
+    _make_track(older)  # starts 2025-06-02
+
+    at.compute_achievements(user.id)
+    p = AchievementSnapshot.objects.get(user=user).payload_json
+    us = [c for c in p['explorer']['countries'] if c['cc'] == 'US'][0]
+    assert us['first'].startswith('2025-06-02')

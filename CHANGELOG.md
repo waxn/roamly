@@ -303,6 +303,11 @@ line, read [docs/upgrading.md](docs/upgrading.md).
   counts only classified travel, measured per stretch, so it never matched
   the Odometer beside it; the centre now reads "Travel by type" (and
   "Travelling" for time).
+- **Achievements' first-visit dates are the earliest across all your
+  devices.** The scan reads one device at a time and kept whichever came
+  first, so a newer phone could set a country's, state's or town's first
+  visit a year late (the US showed Jun 2026 while Visits said Aug 2025). The
+  next Achievements scan corrects them.
 
 ## [1.0.3] - 2026-12-09
 

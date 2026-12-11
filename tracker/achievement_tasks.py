@@ -586,20 +586,24 @@ def _history_pass(user, prog):
             s = towns.get(k)
             if s is None:
                 towns[k] = s = set()
+            # Earliest, not first seen: the scan runs device by device, so a
+            # newer phone's fixes can arrive before an older device's.
+            if k not in town_first or ts < town_first[k]:
                 town_first[k] = ts
             s.add(d)
             day_towns[d].add(k)
         if state:
             day_states[d].add(((cc or '').upper(), state))
-            if (cc or '').upper() == 'US' and state in US_STATE_NAMES and state not in us_states:
+            if (cc or '').upper() == 'US' and state in US_STATE_NAMES and (
+                    state not in us_states or ts < us_states[state]):
                 us_states[state] = ts
         if cc:
             ccu = cc.upper()
             day_countries[d].add(ccu)
             country_days[ccu].add(d)
-            if ccu not in country_first:
+            if ccu not in country_first or ts < country_first[ccu]:
                 country_first[ccu] = ts
-                country_names[ccu] = country or ccu
+                country_names[ccu] = country or country_names.get(ccu) or ccu
         cell = (round(lat * _HOME_CELL), round(lon * _HOME_CELL))
         if cell not in cell_first or ts < cell_first[cell]:
             cell_first[cell] = ts
