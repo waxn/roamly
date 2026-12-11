@@ -125,6 +125,9 @@ line, read [docs/upgrading.md](docs/upgrading.md).
   tabs already call Points.
 - **Visits shows dates as "Jan 16, 2026".** The cities table used the bare
   1/16/2026 form, unlike the rest of the app.
+- **Switching Visits tabs no longer nudges the page sideways.** The page
+  scrollbar appeared on the longer tabs only, shifting everything by a few
+  pixels.
 
 ## [1.0.3] - 2026-12-09
 

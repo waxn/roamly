@@ -123,6 +123,9 @@ html[data-layout="chronicle"] main#main-content .tab-content { container-type: i
 html[data-layout="chronicle"] main#main-content .tab-content .table-responsive {
     max-height: calc(100dvh - var(--nav-h) - 190px); min-height: 240px; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain;
 }
+/* The Countries tab fits the window and the others do not, so the page scrollbar came and went
+   with the tab and the whole page shifted sideways. Keep its gutter on this page. */
+html[data-layout="chronicle"]:has(main#main-content #tab-cities) { scrollbar-gutter: stable; }
 /* These tables scroll, so a scrollbar sits against the last column: keep its figures off it. */
 html[data-layout="chronicle"] main#main-content .tab-content .table-responsive :is(th, td):last-child { padding-right: 12px; }
 /* The table always fits its column: text columns take what is left and truncate (the full text is
