@@ -120,17 +120,24 @@
             .fabs { right: 16px; bottom: 16px; }
         }
         .maplibregl-ctrl-attrib { font-size: 10px; }
+        /* Says whose page this is on the gate cards, which otherwise showed a
+           bare message with no way to tell what site you had landed on. */
+        .brand { display: inline-flex; align-items: center; gap: 8px; margin-bottom: 14px; color: var(--text); text-decoration: none; font: 600 15px 'Fraunces', Georgia, serif; }
+        .brand img { width: 22px; height: 22px; }
     </style>
 </head>
 <body>
 {% if invalid %}
     <div class="center gate-bg"><div class="card">
+        <a class="brand" href="/"><img src="{% static 'tracker/roamlymark.svg' %}" alt="">Roamly</a>
         <h1>This link isn't active</h1>
         <p>It may have expired, or the person who shared it has revoked it. Ask them for a new one.</p>
+        <div class="btn-col"><a class="btn" href="/">Go to Roamly</a></div>
     </div></div>
 
 {% elif gate == 'login' %}
     <div class="center gate-bg"><div class="card">
+        <a class="brand" href="/"><img src="{% static 'tracker/roamlymark.svg' %}" alt="">Roamly</a>
         <h1>Sign in to view</h1>
         <p>{% if label %}“{{ label }}” is{% else %}This shared location is{% endif %} only open to people with a Roamly account.</p>
         <div class="btn-col">
@@ -141,6 +148,7 @@
 
 {% elif gate == 'pin' %}
     <div class="center gate-bg"><div class="card">
+        <a class="brand" href="/"><img src="{% static 'tracker/roamlymark.svg' %}" alt="">Roamly</a>
         <h1>Enter PIN</h1>
         <p>{% if label %}“{{ label }}” is{% else %}This shared location is{% endif %} protected. Enter the 4-digit PIN you were given{% if pin_login %} — you'll only need to do this once on this account{% endif %}.</p>
         <form id="pin-form" autocomplete="off">

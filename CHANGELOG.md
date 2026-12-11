@@ -193,6 +193,9 @@ line, read [docs/upgrading.md](docs/upgrading.md).
 - **Diagnostics' tabs and headings agree.** The tabs read "Quality Review"
   and "Subway Gaps" above headings in sentence case, and the Subway gaps
   intro began mid-sentence in lowercase.
+- **Shared-location gate pages say they are Roamly.** The "This link isn't
+  active", sign-in and PIN cards showed a bare message; they now carry the
+  Roamly mark, and the inactive one has a "Go to Roamly" button.
 
 ## [1.0.3] - 2026-12-09
 
