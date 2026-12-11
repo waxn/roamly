@@ -92,6 +92,11 @@ line, read [docs/upgrading.md](docs/upgrading.md).
 - **The adventure plan page no longer errors when its map loads first.** If
   the map was ready before the adventure's data, drawing the tracks hit a
   missing value and set off the page's error toast.
+- **Ask says why a first question failed.** When the AI could not answer the
+  first question of a new chat, the error message was wiped the moment it
+  appeared and the address kept a chat link that no longer existed. The
+  error now stays on screen, your question goes back in the box, and the
+  page returns to a fresh chat.
 
 ## [1.0.3] - 2026-12-09
 

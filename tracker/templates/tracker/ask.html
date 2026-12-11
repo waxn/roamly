@@ -1274,13 +1274,23 @@ async function run(body, ctx) {
             failed = true;
             turn.el.remove();
             if (!ctx.regen) ctx.userTurn.remove();
+            if (!ctx.regen) { elInput.value = ctx.text; autoGrow(); }
+            // A failed first question leaves an empty thread (the server deletes
+            // the chat it had just created): back to the welcome screen and a
+            // plain /ask/ URL, since ?chat=<id> would now 404. This has to run
+            // before the error is added, or renderWelcome() wipes the error too.
+            if (!ctx.regen && !elThread.querySelector('.ask-turn')) {
+                chatId = null;
+                renderWelcome();
+                history.replaceState(null, '', '/ask/');
+                $('ask-export').disabled = true;
+            }
             const err = document.createElement('div');
             err.className = 'ask-error-msg';
+            err.setAttribute('role', 'alert');
             err.textContent = e.message || 'Network error — please try again.';
             elThread.appendChild(err);
             setTimeout(() => err.remove(), 9000);
-            if (!ctx.regen) { elInput.value = ctx.text; autoGrow(); }
-            if (!ctx.regen && !elThread.querySelector('.ask-turn')) { chatId = null; renderWelcome(); }
             loadChats();
             // A failed regenerate kept the old reply on the server: show it again.
             if (ctx.regen && chatId) setTimeout(() => openChat(chatId), 50);
