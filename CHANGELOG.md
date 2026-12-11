@@ -168,6 +168,8 @@ line, read [docs/upgrading.md](docs/upgrading.md).
 - **Settings → Devices fits its card.** The table scrolled sideways and
   listed most device IDs twice; the ID now sits under the device's name,
   only when the two differ.
+- **Checkboxes and radio buttons use the theme's colour.** Native ones
+  (Settings, Admin panel) were white with the browser's blue tick.
 
 ## [1.0.3] - 2026-12-09
 
