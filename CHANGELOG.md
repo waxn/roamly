@@ -246,6 +246,9 @@ line, read [docs/upgrading.md](docs/upgrading.md).
 - **The share form no longer jumps as you pick its protection.** The
   explanation under PIN and sign-in changed length, pushing the rest of the
   form up and down.
+- **Search opens with the query in the link.** `/search/?q=…` showed an
+  empty search page; it now runs the search, and each search updates the
+  address so it can be shared or reloaded.
 
 ## [1.0.3] - 2026-12-09
 

@@ -277,6 +277,9 @@ async function searchHere() {
 async function performSearch(query) {
     if (activeSearchController) activeSearchController.abort();
     activeSearchController = new AbortController();
+    // Keep the query in the address, so the results can be linked, reloaded
+    // and come back on Back.
+    history.replaceState(null, '', '?' + new URLSearchParams({ q: query }));
 
     loading.style.display = 'block';
     loading.innerHTML = '<span class="spinner"></span> searching...';
@@ -371,6 +374,14 @@ function renderResults(data) {
 
     results.innerHTML = html;
 }
+
+// /search/?q=… (the nav search box, a shared link) used to open an empty page.
+(function () {
+    const q = (new URLSearchParams(location.search).get('q') || '').trim();
+    if (q.length < 2) return;
+    input.value = q;
+    if (q.toLowerCase() !== 'here') performSearch(q);
+})();
 
 function renderLocationTable(rows) {
     let html = '<div class="card"><div class="table-responsive"><table>';
