@@ -1813,9 +1813,10 @@ html[data-layout="chronicle"][data-motion="calm"] .lx-ch-pl-view .maplibregl-ctr
         } catch (e) { editMarker = null; }
     }
     function redrawEditCircle() {
-        if (!editMap || !editCenter) return;
+        if (!editMap) return;
         const src = editMap.getSource('edit-circle');
-        if (src) src.setData(circleGeoJSON(editCenter[1], editCenter[0], editRadius));
+        // No centre yet (a new place): clear the previous edit's circle.
+        if (src) src.setData(editCenter ? circleGeoJSON(editCenter[1], editCenter[0], editRadius) : { type: 'FeatureCollection', features: [] });
     }
 
     function openEdit(place, suggestion) {
@@ -1844,15 +1845,18 @@ html[data-layout="chronicle"][data-motion="calm"] .lx-ch-pl-view .maplibregl-ctr
                 redrawEditCircle();
             } else {
                 if (editMarker) editMarker.remove();
-                // Start on the user's own data when there is any.
-                fetch('/api/locations/bounds/?all=1').then(r => r.json()).then(b => {
-                    if (!b || !b.bounds || editId !== null || overlay.hidden || editCenter) return;
-                    const [[minLng, minLat], [maxLng, maxLat]] = b.bounds;
-                    editCenter = [(minLng + maxLng) / 2, (minLat + maxLat) / 2];
-                    editMap.fitBounds(b.bounds, { padding: 60, maxZoom: 14, duration: 0 });
-                    if (editMarker) editMarker.setLngLat(editCenter).addTo(editMap);
-                    redrawEditCircle();
-                }).catch(() => {});
+                redrawEditCircle();
+                // Frame where the user has been lately (the last week, else all
+                // time) and leave the pin to their click. It used to drop one at
+                // the middle of the all-time bounding box, which for anyone who
+                // has travelled is nowhere they have been (central US, zoom 3).
+                const frame = url => fetch(url).then(r => r.json()).then(b => (b && b.bounds) ? b.bounds : null);
+                frame('/api/locations/bounds/?hours=168')
+                    .then(bb => bb || frame('/api/locations/bounds/?all=1'))
+                    .then(bb => {
+                        if (!bb || editId !== null || overlay.hidden || editCenter) return;
+                        editMap.fitBounds(bb, { padding: 60, maxZoom: 14, duration: 0 });
+                    }).catch(() => {});
             }
             setTimeout(() => { try { editMap.resize(); } catch (e) {} }, 60);
         }

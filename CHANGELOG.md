@@ -211,6 +211,10 @@ line, read [docs/upgrading.md](docs/upgrading.md).
   the abbreviated "pts" now read e.g. "1 point · 2 devices".
 - **On a phone, the open map options panel stops above the point count**
   instead of running underneath it.
+- **A new place no longer starts with a pin in the wrong spot.** It dropped
+  one at the middle of everywhere you have ever been (often the centre of
+  the US, zoomed far out); the map now frames where you have been this past
+  week and you click to place the pin.
 
 ## [1.0.3] - 2026-12-09
 
