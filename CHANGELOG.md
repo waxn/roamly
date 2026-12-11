@@ -374,6 +374,10 @@ line, read [docs/upgrading.md](docs/upgrading.md).
   card, the map's replay and cell badges, share pages). Two checks that
   compared against the old lowercase "saved" text were updated so the
   message still clears.
+- **The adventure editor, join page and public adventure page are in
+  sentence case**: settings sections ("Sharing", "Access PIN", "Danger
+  zone"), the add-block menu, empty states and the invite buttons ("Not
+  now", "Create account & join").
 
 ## [1.0.3] - 2026-12-09
 

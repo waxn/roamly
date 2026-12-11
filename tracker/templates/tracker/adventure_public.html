@@ -328,7 +328,7 @@
 <div class="name-gate" id="pin-gate">
     <div class="name-gate-card">
         <h3>This adventure is private</h3>
-        <p>enter the access pin provided by the creator to view this adventure.</p>
+        <p>Enter the access PIN provided by the creator to view this adventure.</p>
         <input type="text" class="pin-input" id="pin-input" inputmode="numeric" pattern="[0-9a-zA-Z]*"
             placeholder="PIN" maxlength="20"
             onkeydown="if(event.key==='Enter') verifyPin()">
@@ -343,7 +343,7 @@
 <div class="name-gate" id="name-gate" style="display:none;">
     <div class="name-gate-card">
         <h3>Leave a comment?</h3>
-        <p>enter your name to post comments. it's saved locally.</p>
+        <p>Enter your name to post comments. It's saved locally.</p>
         <div id="name-chips" style="margin-bottom:0.75rem;"></div>
         <input type="text" id="gate-name-input" class="form-control" placeholder="Your name" style="margin-bottom:0.75rem;"
                onkeydown="if(event.key==='Enter') confirmName()">
@@ -934,7 +934,7 @@ async function loadAndRender(){
         .sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
     if(blurbsEl && blurbs.length){
         blurbsEl.innerHTML = `<div class="pub-blurbs-section">
-            <div class="pub-blurbs-title">points of interest</div>
+            <div class="pub-blurbs-title">Points of interest</div>
             ${blurbs.map(renderBlurb).join('')}
         </div>`;
         // Load comments for each blurb + wire its photo/video gallery

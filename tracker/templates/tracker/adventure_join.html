@@ -51,13 +51,13 @@
         <div class="card-body">
             <div class="logo-wrap"><img src="{% static 'tracker/roamlymark.svg' %}" alt=""><span class="logo-word">Roamly</span></div>
             <p class="lede">This invite link is invalid or has been revoked. Ask the trip owner for a new one.</p>
-            <a class="btn" href="{% url 'tracker:login' %}">go to Roamly</a>
+            <a class="btn" href="{% url 'tracker:login' %}">Go to Roamly</a>
         </div>
         {% else %}
         {% if cover %}<div class="cover" style="background-image:url('{{ cover }}')"></div>{% endif %}
         <div class="card-body">
             <div class="logo-wrap"><img src="{% static 'tracker/roamlymark.svg' %}" alt=""><span class="logo-word">Roamly</span></div>
-            <div class="eyebrow">you're invited to join</div>
+            <div class="eyebrow">You're invited to join</div>
             <div class="trip-name">{{ trip.name }}</div>
             {% if confirm %}
             <p class="lede">Joining lets you post to this adventure and see everyone's contributions.</p>
@@ -73,10 +73,10 @@
                 </div>
                 <button type="submit" class="btn primary btn-plain">Join adventure →</button>
             </form>
-            <a class="btn" href="{% url 'tracker:adventures' %}">not now</a>
+            <a class="btn" href="{% url 'tracker:adventures' %}">Not now</a>
             {% else %}
             <p class="lede">Join this trip on Roamly to follow along and add your own track. Log in or create a free account to continue.</p>
-            <a class="btn primary" href="{% url 'tracker:signup' %}?next={{ next|urlencode }}">create account &amp; join →</a>
+            <a class="btn primary" href="{% url 'tracker:signup' %}?next={{ next|urlencode }}">Create account &amp; join →</a>
             <a class="btn" href="{% url 'tracker:login' %}?next={{ next|urlencode }}">I already have an account</a>
             {% endif %}
         </div>
