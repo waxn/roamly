@@ -15786,8 +15786,10 @@ def _inferred_filter(request, qs):
     end_date = request.GET.get('end_date')
     if start_date and end_date:
         try:
-            start = datetime.fromisoformat(start_date)
-            end = datetime.fromisoformat(end_date)
+            # Whole days, as locations_api reads them: a bare end date is
+            # midnight, which would leave the range's last day out.
+            start = datetime.fromisoformat(start_date).replace(hour=0, minute=0, second=0)
+            end = datetime.fromisoformat(end_date).replace(hour=23, minute=59, second=59)
             if timezone.is_naive(start):
                 start = aware_local(start)
             if timezone.is_naive(end):

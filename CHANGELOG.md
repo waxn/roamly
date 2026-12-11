@@ -58,6 +58,10 @@ line, read [docs/upgrading.md](docs/upgrading.md).
   was capped at the height of the four map buttons (about 145px) and
   scrolled straight away; it now uses the map's height. The map-source "i"
   is a small chip again instead of a full-size button.
+- **Filled-in gaps show on the last day of a date range.** The map editor's
+  filled-gap lines read a range's end date as midnight, so a single-day view
+  showed none and a longer range lost its last day. They now cover the whole
+  day, the same as the map's own points.
 
 ## [1.0.3] - 2026-12-09
 
