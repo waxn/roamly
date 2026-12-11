@@ -66,6 +66,9 @@ line, read [docs/upgrading.md](docs/upgrading.md).
   the shared fetch helpers had loaded, so the story came up empty, the map
   stayed blank and the page claimed unsaved changes. The public adventure
   page's script had the same order and now runs after them too.
+- **No stray template note on the admin Flight data tab.** A two-line
+  template comment about OpenSky credits rendered as visible text above the
+  credit counter.
 
 ## [1.0.3] - 2026-12-09
 

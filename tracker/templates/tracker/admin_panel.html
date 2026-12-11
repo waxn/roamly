@@ -691,8 +691,8 @@
     </div>
 
     <div id="tab-flight-data" style="display:none;">
-        {# Usage first: what is left of today's OpenSky credits, from the last
-           response any request got (opensky.REMAINING_KEY) — reading it costs nothing. #}
+        {% comment %}Usage first: what is left of today's OpenSky credits, from the last
+           response any request got (opensky.REMAINING_KEY) — reading it costs nothing.{% endcomment %}
         <div class="fd-usage" id="fd-usage">
             <span class="fd-usage-label">OpenSky credits left today</span>
             <span>Tracks <b id="fd-usage-tracks">{% if opensky_usage.tracks %}{{ opensky_usage.tracks.remaining }}{% else %}–{% endif %}</b></span>
