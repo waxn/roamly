@@ -96,7 +96,8 @@ def control(request):
     if config.role() != config.STANDBY:
         return JsonResponse({'error': 'not a standby'}, status=409)
     try:
-        action = json.loads(request.body or b'{}').get('action')
+        body = json.loads(request.body or b'{}')
+        action = body.get('action') if isinstance(body, dict) else None
     except ValueError:
         action = None
     return JsonResponse(health.control(action))
@@ -166,6 +167,8 @@ def admin_status(request):
             data = json.loads(request.body or b'{}')
         except ValueError:
             return JsonResponse({'error': 'Invalid JSON'}, status=400)
+        if not isinstance(data, dict):
+            return JsonResponse({'error': 'Expected a JSON object.'}, status=400)
         update = {}
         for f in ('peer_url', 'primary_check_url'):
             if f in data:
@@ -215,7 +218,8 @@ def admin_action(request):
     if denied:
         return denied
     try:
-        action = json.loads(request.body or b'{}').get('action')
+        body = json.loads(request.body or b'{}')
+        action = body.get('action') if isinstance(body, dict) else None
     except ValueError:
         action = None
     r = config.role()
