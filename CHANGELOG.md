@@ -273,6 +273,10 @@ line, read [docs/upgrading.md](docs/upgrading.md).
   place…", "Searching…").
 - **"Recalculate" buttons start with a capital** on Stats, Visits and
   Places, matching the buttons around them.
+- **The sign-in pages use sentence case.** Log in, sign up, password reset
+  and two-factor screens were written all in lowercase ("log in to your
+  account", "i am 18 or older"), unlike the rest of the app and the Django
+  field labels beside them.
 
 ## [1.0.3] - 2026-12-09
 

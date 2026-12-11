@@ -277,7 +277,7 @@
             <img src="{% static 'tracker/roamlymark.svg' %}" alt="">
             <span class="logo-word">Roamly</span>
         </div>
-        <p class="card-subtitle">create your account</p>
+        <p class="card-subtitle">Create your account</p>
 
         {% if rate_limited %}
         <div style="background:rgba(239,68,68,.1);border:1px solid rgba(239,68,68,.2);color:#fca5a5;padding:.75rem 1rem;font-size:.85rem;font-weight:600;margin-bottom:1.25rem;line-height:1.5;">Too many sign-up attempts. Please wait a few minutes and try again.</div>
@@ -312,9 +312,9 @@
 
             {% if admin_signup_enabled %}
             <details class="admin-toggle"{% if form.admin_key.errors %} open{% endif %}>
-                <summary>admin account</summary>
+                <summary>Admin account</summary>
                 <div class="form-group" style="margin-top:0.85rem;margin-bottom:0;">
-                    <label for="{{ form.admin_key.id_for_label }}">admin key</label>
+                    <label for="{{ form.admin_key.id_for_label }}">Admin key</label>
                     <input type="password" name="{{ form.admin_key.html_name }}"
                         id="{{ form.admin_key.id_for_label }}"
                         class="form-control{% if form.admin_key.errors %} has-error{% endif %}"
@@ -322,7 +322,7 @@
                     {% if form.admin_key.errors %}
                         <div class="form-errors">{{ form.admin_key.errors.0 }}</div>
                     {% endif %}
-                    <div class="form-hint">leave blank for a normal account. enter the instance admin key to create an admin account.</div>
+                    <div class="form-hint">Leave blank for a normal account. Enter the instance admin key to create an admin account.</div>
                 </div>
             </details>
             {% endif %}
@@ -333,10 +333,10 @@
                     <input type="checkbox" name="accept_terms" id="accept_terms" value="1" required
                         {% if accept_terms_checked %}checked{% endif %}
                         style="margin-top:.2rem;flex-shrink:0;width:auto;">
-                    <span>i am 18 or older, and i agree to the
+                    <span>I am 18 or older, and I agree to the
                         <a href="{% url 'tracker:terms' %}" target="_blank" rel="noopener">terms of service</a> and
                         <a href="{% url 'tracker:privacy' %}" target="_blank" rel="noopener">privacy policy</a>.
-                        my data is not encrypted at rest and the operator can read it.</span>
+                        My data is not encrypted at rest and the operator can read it.</span>
                 </label>
             </div>
             {% endif %}
@@ -344,13 +344,13 @@
             {% if TURNSTILE_ENABLED %}
             <div class="cf-turnstile" data-sitekey="{{ TURNSTILE_SITE_KEY }}" data-theme="dark" data-size="flexible" style="margin-bottom:1rem;"></div>
             {% endif %}
-            <button type="submit" class="btn-submit">create account →</button>
+            <button type="submit" class="btn-submit">Create account →</button>
         </form>
 
         <div class="divider"><span class="divider-text">or</span></div>
 
         <div class="card-footer">
-            already have an account? <a href="{% url 'tracker:login' %}{% if request.GET.next %}?next={{ request.GET.next|urlencode }}{% endif %}">log in</a>
+            Already have an account? <a href="{% url 'tracker:login' %}{% if request.GET.next %}?next={{ request.GET.next|urlencode }}{% endif %}">Log in</a>
         </div>
     </div>
 

@@ -81,21 +81,21 @@
         <form method="post">
             {% csrf_token %}
             <div class="form-group">
-                <label for="code">verification code</label>
+                <label for="code">Verification code</label>
                 <input type="text" name="code" id="code" class="code-input" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="••••••" required autofocus>
             </div>
-            <button type="submit" class="btn-submit">verify →</button>
+            <button type="submit" class="btn-submit">Verify →</button>
         </form>
 
         <div class="card-footer">
             <form method="post" action="{{ resend_url }}" style="display:inline;">
                 {% csrf_token %}
-                didn't get it? <button type="submit" class="link-btn">resend code</button>
+                Didn't get it? <button type="submit" class="link-btn">Resend code</button>
             </form>
             {% if from_totp %}
                 <form method="post" action="{% url 'tracker:verify_use_totp' %}" style="margin-top:0.4rem;">
                     {% csrf_token %}
-                    <button type="submit" class="link-btn">use your authenticator app instead</button>
+                    <button type="submit" class="link-btn">Use your authenticator app instead</button>
                 </form>
             {% endif %}
         </div>
