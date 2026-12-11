@@ -11,7 +11,8 @@
    on /map/ (the `basemaps` context, tracker/basemaps.py). {% endcomment %}
 
 {% block extra_css %}
-html[data-layout="chronicle"] .lx-ch-page.lx-ch-act { max-width: 960px; }
+/* Same width as Health: the two share one tab strip, and a narrower page made the header jump sideways on switching. */
+html[data-layout="chronicle"] .lx-ch-page.lx-ch-act { max-width: 1040px; }
 html[data-layout="chronicle"] .lx-ch-act [hidden] { display: none !important; }
 
 /* The shared Health / Activities tabs, as quiet text tabs with an underline. */

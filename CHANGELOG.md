@@ -154,6 +154,9 @@ line, read [docs/upgrading.md](docs/upgrading.md).
   they are now the smaller muted text with the same spacing as in Settings.
 - **Health's total tiles fill the row.** With three tiles on a wide window,
   an empty fourth column was left at the end.
+- **Switching between Health and Activities no longer moves the page.** The
+  two tabs used different page widths, so the title and tabs jumped
+  sideways.
 
 ## [1.0.3] - 2026-12-09
 
