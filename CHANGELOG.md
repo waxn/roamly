@@ -343,6 +343,8 @@ line, read [docs/upgrading.md](docs/upgrading.md).
   (search, API key and device names, diagnostics dates, the Ask box, new
   place name, admin log filters and basemap rows, the trip blog sign-up), so
   screen readers announce what each is for.
+- **A map link with a non-numeric or out-of-range `lat`/`lng`/`zoom` falls
+  back to your normal view** instead of an empty world map.
 
 ## [1.0.3] - 2026-12-09
 

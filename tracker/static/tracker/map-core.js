@@ -1052,6 +1052,16 @@ let focusMoment = null;
 let urlCentred = false;   // ?lat=&lng= given: the link chose the camera
 let focusMarker = null;
 
+// ?lat= / ?lng= / ?zoom= from a link: a number in range, or null (zoom: 16).
+function urlNum(raw, lo, hi) {
+    if (raw === null || raw === '') return null;
+    const n = Number(raw);
+    return Number.isFinite(n) && n >= lo && n <= hi ? n : null;
+}
+function urlLat(raw) { return urlNum(raw, -90, 90); }
+function urlLng(raw) { return urlNum(raw, -180, 180); }
+function urlZoom(raw) { const z = urlNum(raw, 0, 22); return z === null ? 16 : z; }
+
 function localDateStr(d) {
     const pad = n => String(n).padStart(2, '0');
     return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
@@ -2055,11 +2065,12 @@ if (TRIP_LINES_ENABLED) {
     }
     const at = p.get('at') ? new Date(p.get('at')) : null;
     if (at && !isNaN(at)) {
-        const lat = parseFloat(p.get('lat')), lng = parseFloat(p.get('lng'));
+        const fLat = urlLat(p.get('lat')), fLng = urlLng(p.get('lng'));
+        const fPair = fLat !== null && fLng !== null;
         focusMoment = {
             t: at.getTime(),
-            lat: isNaN(lat) ? null : lat, lng: isNaN(lng) ? null : lng,
-            zoom: parseInt(p.get('zoom') || '16'),
+            lat: fPair ? fLat : null, lng: fPair ? fLng : null,
+            zoom: urlZoom(p.get('zoom')),
         };
         if (!p.get('date') && !(p.get('start') && p.get('end'))) {
             const d = localDateStr(at);
@@ -2067,11 +2078,14 @@ if (TRIP_LINES_ENABLED) {
             document.getElementById('end-date').value = d;
             document.getElementById('time-range').value = 'all';
         }
-    } else if (p.get('lat') && p.get('lng')) {
+    } else if (urlLat(p.get('lat')) !== null && urlLng(p.get('lng')) !== null) {
+        // Only a real coordinate pins the view: ?lat=abc used to set
+        // urlCentred (skipping the fit to your points) and then fly nowhere,
+        // leaving an empty world map.
         urlCentred = true;
-        const lat = parseFloat(p.get('lat'));
-        const lng = parseFloat(p.get('lng'));
-        const zoom = parseInt(p.get('zoom') || '16');
+        const lat = urlLat(p.get('lat'));
+        const lng = urlLng(p.get('lng'));
+        const zoom = urlZoom(p.get('zoom'));
         map.once('load', () => setTimeout(() => map.flyTo({ center: [lng, lat], zoom }), 500));
     }
     updateDateFilterUI();
