@@ -162,6 +162,9 @@ line, read [docs/upgrading.md](docs/upgrading.md).
 - **Activity charts' unit no longer overlaps the top value.** "km/h" and "m"
   were drawn on top of the highest axis label; they now sit on their own
   line above it.
+- **Dropdowns filled after the page loads show their value.** Settings →
+  Health → Zepp's "API host" stayed blank although a host was saved, because
+  the styled dropdown did not notice options added later.
 
 ## [1.0.3] - 2026-12-09
 

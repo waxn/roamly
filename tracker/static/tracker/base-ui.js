@@ -143,6 +143,10 @@
                 };
                 syncLabel();
                 intercept(sel, HTMLSelectElement.prototype, syncLabel);
+                // Options filled in after load (innerHTML of <option selected>,
+                // as Settings' Zepp API host does) change the selection without
+                // touching .value, so the trigger stayed blank. Watch the list.
+                new MutationObserver(syncLabel).observe(sel, { childList: true, subtree: true, characterData: true });
 
                 let menu = null, active = -1;
                 const highlight = () => menu && Array.from(menu.children).forEach((c, i) => c.classList.toggle('active', i === active));
