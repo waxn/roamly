@@ -118,6 +118,8 @@ line, read [docs/upgrading.md](docs/upgrading.md).
   (Visits, Achievements, Raw data) showed the browser's light scrollbar;
   scrollbars, date pickers and other native controls now follow the light or
   dark theme.
+- **Visits' last column clears the scrollbar.** "Time spent" ran right up
+  against the table's scrollbar and looked cut off.
 
 ## [1.0.3] - 2026-12-09
 
