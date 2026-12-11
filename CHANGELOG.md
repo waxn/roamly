@@ -419,6 +419,8 @@ line, read [docs/upgrading.md](docs/upgrading.md).
 - **An adventure dated at the edge of the calendar (year 1 or 9999) is
   refused, not a server error**: creating one says the date is invalid, and
   an edit with such a date keeps the old one.
+- **The map editor ignores a moved or copied point's time in year 1 or
+  9999** rather than failing with a server error when it is saved.
 
 ## [1.0.3] - 2026-12-09
 

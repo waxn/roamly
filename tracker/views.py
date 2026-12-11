@@ -16504,6 +16504,8 @@ def _parse_dt(value):
         dt = datetime.fromisoformat(value.replace('Z', '+00:00'))
     except (ValueError, TypeError, AttributeError):
         return None
+    if not 1900 <= dt.year <= 9998:
+        return None   # moving year 1 or 9999 to UTC on save overflowed into a 500
     # UTC: editor timestamps are instants read back off stored points, not a
     # date the user picked in a filter.
     return timezone.make_aware(dt, dt_timezone.utc) if timezone.is_naive(dt) else dt

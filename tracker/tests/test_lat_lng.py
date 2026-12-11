@@ -24,3 +24,10 @@ def test_lat_lng_refuses_off_globe(lat, lng):
 def test_lat_lng_refuses_missing():
     with pytest.raises(TypeError):
         _lat_lng(None, 0)
+
+
+def test_parse_dt_drops_edge_years():
+    from tracker.views import _parse_dt
+    assert _parse_dt('9999-12-31T23:00:00-05:00') is None
+    assert _parse_dt('0001-01-01T00:00:00+09:00') is None
+    assert _parse_dt('2026-03-01T12:00:00Z').year == 2026
