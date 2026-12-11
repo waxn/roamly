@@ -378,6 +378,9 @@ line, read [docs/upgrading.md](docs/upgrading.md).
   sentence case**: settings sections ("Sharing", "Access PIN", "Danger
   zone"), the add-block menu, empty states and the invite buttons ("Not
   now", "Create account & join").
+- **Loading placeholders and the map sidebar's section labels are in
+  sentence case** ("Loading…" on Achievements, an activity and a share link;
+  "Waiting for points…"; "Get a key").
 
 ## [1.0.3] - 2026-12-09
 

@@ -334,7 +334,7 @@ function render(rows) {
         // computed_at is null until the server has seen the points. Saying so beats
         // showing a confident 0.00 km for a ride still uploading from a tunnel.
         const nums = pending
-            ? `<div class="act-pending">waiting for points…</div>`
+            ? `<div class="act-pending">Waiting for points…</div>`
             : `<div class="act-nums">
                  <div class="act-num"><div class="v">${fmtDistance(a.distance_km)}</div><div class="l">distance</div></div>
                  <div class="act-num"><div class="v">${fmtDuration(a.moving_seconds)}</div><div class="l">moving</div></div>
