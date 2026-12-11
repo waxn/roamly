@@ -333,7 +333,7 @@ html[data-layout="hearth"] {
         return new Date(iso).toLocaleString([], { month: 'short', day: 'numeric', hour: use12h() ? 'numeric' : '2-digit', minute: '2-digit', hour12: use12h() });
     }
     function fmtDuration(seconds) {
-        var s = Math.max(0, Math.round(seconds || 0)), h = Math.floor(s / 3600), m = Math.round((s % 3600) / 60);
+        var s = Math.max(0, Math.round(seconds || 0)), h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60);
         return h ? h + 'h ' + m + 'm' : m + 'm';
     }
     function ago(iso) {

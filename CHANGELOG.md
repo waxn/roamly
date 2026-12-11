@@ -354,6 +354,10 @@ line, read [docs/upgrading.md](docs/upgrading.md).
   (restore summary, device revoke, import), diagnostics trash and the map's
   line summary now say "1 point" / "3 points" with grouped digits, and agree
   their verbs ("1 point was" / "2 points were").
+- **Durations no longer show "60m".** Places' time spent ("20d 15h 60m"),
+  Stats, Health, Timeline and the backup/download ETAs rounded the minutes,
+  so 59½ minutes printed as "60m" instead of rolling into the hour; they now
+  floor the last unit like the shared formatter.
 
 ## [1.0.3] - 2026-12-09
 

@@ -1402,8 +1402,8 @@ function drawYearly() {
 }
 
 function fmtDuration(secs) {
-    if (secs < 3600) return `${Math.round(secs / 60)}m`;
-    const h = Math.floor(secs / 3600), m = Math.round((secs % 3600) / 60);
+    if (secs < 3600) return `${Math.floor(secs / 60)}m`;
+    const h = Math.floor(secs / 3600), m = Math.floor((secs % 3600) / 60);
     return m > 0 ? `${h}h ${m}m` : `${h}h`;
 }
 

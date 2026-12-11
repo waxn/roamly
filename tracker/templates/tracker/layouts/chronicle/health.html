@@ -472,7 +472,7 @@ html[data-layout="chronicle"][data-motion="calm"] .lx-ch-h * { transition: none 
         const isLeapYear = y => (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0;
         function fmtDuration(seconds) {
             const s = Math.max(0, Math.round(seconds || 0));
-            const h = Math.floor(s / 3600), m = Math.round((s % 3600) / 60);
+            const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60);
             return h ? h + 'h ' + m + 'm' : m + 'm';
         }
         function fmtCompact(n) {

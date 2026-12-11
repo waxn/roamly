@@ -1816,9 +1816,9 @@ function formatEta(processed, total) {
     if (elapsed < 3) return '';
     const secs = Math.round(remaining * (elapsed / processed));
     if (secs < 60) return `~${secs}s left`;
-    if (secs < 3600) return `~${Math.round(secs / 60)}m left`;
+    if (secs < 3600) return `~${Math.floor(secs / 60)}m left`;
     const h = Math.floor(secs / 3600);
-    const m = Math.round((secs % 3600) / 60);
+    const m = Math.floor((secs % 3600) / 60);
     return `~${h}h ${m}m left`;
 }
 

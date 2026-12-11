@@ -393,7 +393,7 @@ html[data-layout="hearth"] {
 
     function fmtDur(seconds) {
         if (!seconds || seconds < 60) return (seconds || 0) + 's';
-        const h = Math.floor(seconds / 3600), m = Math.round((seconds % 3600) / 60);
+        const h = Math.floor(seconds / 3600), m = Math.floor((seconds % 3600) / 60);
         if (h && m) return h + 'h ' + m + 'm';
         if (h) return h + 'h';
         return m + 'm';
@@ -404,7 +404,7 @@ html[data-layout="hearth"] {
         const mo = Math.floor(s / (30 * 86400)); s -= mo * 30 * 86400;
         const d = Math.floor(s / 86400); s -= d * 86400;
         const h = Math.floor(s / 3600); s -= h * 3600;
-        const m = Math.round(s / 60);
+        const m = Math.floor(s / 60);
         const parts = [];
         if (mo) parts.push(mo + 'mo');
         if (d) parts.push(d + 'd');

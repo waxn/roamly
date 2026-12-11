@@ -533,7 +533,7 @@ html[data-layout="chronicle"] .lx-ch-tm-grip[hidden] { display: none; }
         function fmtDur(s) {
             s = Math.round(s || 0);
             if (s < 60) return '';
-            const h = Math.floor(s / 3600), m = Math.round((s % 3600) / 60);
+            const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60);
             if (!h) return m + 'm';
             return m ? h + 'h ' + m + 'm' : h + 'h';
         }
