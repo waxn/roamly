@@ -159,6 +159,9 @@ line, read [docs/upgrading.md](docs/upgrading.md).
   sideways.
 - **Short activities show their time in seconds.** A recording under a
   minute read "0m moving" beside a real speed; it now reads e.g. "23s".
+- **Activity charts' unit no longer overlaps the top value.** "km/h" and "m"
+  were drawn on top of the highest axis label; they now sit on their own
+  line above it.
 
 ## [1.0.3] - 2026-12-09
 

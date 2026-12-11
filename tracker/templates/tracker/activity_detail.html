@@ -389,7 +389,7 @@ function drawTimeChart(cfg) {
     ctx.font = '11px ui-monospace, monospace';
     let gutter = 0;
     for (let v = base; v <= top + 1e-9; v += step) gutter = Math.max(gutter, ctx.measureText(fmt(v)).width);
-    const padL = gutter + 12, padR = 8, padT = 12, padB = 22;
+    const padL = gutter + 12, padR = 8, padT = 24, padB = 22;   // padT leaves a line for the unit above the top tick
     const plotW = w - padL - padR, plotH = h - padT - padB;
     const X = t => padL + ((t - t0) / Math.max(1, t1 - t0)) * plotW;
     const Y = v => padT + plotH - Math.max(0, Math.min(1, (v - base) / (top - base))) * plotH;
@@ -403,7 +403,7 @@ function drawTimeChart(cfg) {
         ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(w - padR, y); ctx.stroke();
         ctx.fillText(fmt(v), padL - gutter - 6, y + 4);
     }
-    ctx.fillText(unit, padL - gutter - 6, padT - 3);
+    ctx.fillText(unit, padL - gutter - 6, padT - 11);
     // Elapsed-time ticks along x.
     const dur = t1 - t0;
     const tickS = [60, 300, 600, 900, 1800, 3600, 7200, 10800].find(s => dur / s <= 6) || 21600;
