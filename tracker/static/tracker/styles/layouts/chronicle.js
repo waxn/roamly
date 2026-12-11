@@ -834,7 +834,9 @@
                 b.classList.toggle('has-data', !!info);
                 if (!info) { b.style.removeProperty('--h'); b.setAttribute('aria-label', b.getAttribute('data-full')); return; }
                 var sayings = [];
-                var dist = info.km > 0 ? fmtDist(info.km) : (info.p ? plural(info.p, 'point') : '');
+                // One unit per month: in a month measured in km, a day with points
+                // but no distance shows none, rather than "1,234 pts" among km.
+                var dist = info.km > 0 ? fmtDist(info.km) : (!byKm && info.p ? plural(info.p, 'point') : '');
                 if (dist) { box.appendChild(mk('span', 'lx-ch-cv-km', info.km > 0 ? dist : info.p.toLocaleString() + ' pts')); sayings.push(dist); }
                 if (info.v) { box.appendChild(mk('span', 'lx-ch-cv-sub', plural(info.v, 'visit'))); sayings.push(plural(info.v, 'visit')); }
                 var ind = mk('span', 'lx-ch-cv-ind');

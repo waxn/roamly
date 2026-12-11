@@ -198,6 +198,9 @@ line, read [docs/upgrading.md](docs/upgrading.md).
   Roamly mark, and the inactive one has a "Go to Roamly" button.
 - **The calendar's Today button lands on today.** It stopped part way, with
   today hidden under the month's heading.
+- **The calendar uses one unit per month.** A month measured in km showed
+  "1,234 pts" on days with points but no distance; those days now show no
+  figure.
 
 ## [1.0.3] - 2026-12-09
 
