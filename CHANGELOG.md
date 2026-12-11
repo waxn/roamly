@@ -423,6 +423,9 @@ line, read [docs/upgrading.md](docs/upgrading.md).
   9999** rather than failing with a server error when it is saved.
 - **Chronicle Health's From/To fields open the themed calendar**, like
   Stats, instead of the browser's bare `mm/dd/yyyy` date input.
+- **Admin → Logs: a non-numeric, negative or enormous retention period gets
+  a message instead of a server error** (0–36,500 days; 0 keeps logs
+  forever).
 
 ## [1.0.3] - 2026-12-09
 

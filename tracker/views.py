@@ -15568,10 +15568,17 @@ def admin_log_config_api(request):
             data = json.loads(request.body)
         except (json.JSONDecodeError, AttributeError, ValueError):
             data = request.POST
-        if 'access_log_retention_days' in data:
-            config.access_log_retention_days = max(0, int(data.get('access_log_retention_days') or 0))
-        if 'event_log_retention_days' in data:
-            config.event_log_retention_days = max(0, int(data.get('event_log_retention_days') or 0))
+        if not hasattr(data, 'get'):
+            return JsonResponse({'error': 'Expected a JSON object.'}, status=400)
+        # 0 keeps logs forever; past a century is a typo, and "abc" or 1e12
+        # was a 500 (int() or the column refusing it), not a message.
+        try:
+            for key in ('access_log_retention_days', 'event_log_retention_days'):
+                if key in data:
+                    days = json_body.finite_float(data.get(key), key, 0, 36500)
+                    setattr(config, key, int(days or 0))
+        except json_body.BadBody as e:
+            return e.response()
         config.save(update_fields=['access_log_retention_days', 'event_log_retention_days', 'updated_at'])
     return JsonResponse({
         'access_log_retention_days': config.access_log_retention_days,
