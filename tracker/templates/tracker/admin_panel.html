@@ -239,7 +239,7 @@
         <div class="card" style="transition:none;">
             <div class="card-header">User Management</div>
             <div style="overflow-x:auto;">
-                <table style="width:100%;border-collapse:collapse;font-size:0.8125rem;" id="users-table">
+                <table style="width:100%;border-collapse:collapse;font-size:0.8125rem;table-layout:auto;" id="users-table">
                     <thead>
                         <tr style="color:var(--text-muted);border-bottom:1px solid var(--border);">
                             <th style="padding:0.4rem 0.5rem;text-align:left;">Username</th>
@@ -1635,9 +1635,9 @@ async function loadUsers() {
     document.getElementById('users-tbody').innerHTML = d.users.map(u=>
         `<tr class="al-row" id="user-row-${u.id}" data-username="${esc(u.username)}">
             <td style="font-weight:600;">${esc(u.username)}${u.is_self ? ' <span style="color:var(--text-muted);font-weight:400;">(you)</span>' : ''}${u.is_active ? '' : ' <span style="color:var(--danger);font-weight:400;font-size:0.7rem;">inactive</span>'}</td>
-            <td style="color:var(--text-muted);">${esc(u.email)}</td>
-            <td style="font-size:0.75rem;color:var(--text-muted);">${u.date_joined ? new Date(u.date_joined).toLocaleDateString() : '—'}</td>
-            <td style="font-size:0.75rem;color:var(--text-muted);">${u.last_login ? fmtTime(u.last_login) : 'Never'}</td>
+            <td style="color:var(--text-muted);max-width:16rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${esc(u.email)}">${esc(u.email)}</td>
+            <td style="font-size:0.75rem;color:var(--text-muted);white-space:nowrap;">${u.date_joined ? new Date(u.date_joined).toLocaleDateString(undefined, {month:'short', day:'numeric', year:'numeric'}) : '—'}</td>
+            <td style="font-size:0.75rem;color:var(--text-muted);white-space:nowrap;">${u.last_login ? fmtTime(u.last_login) : 'Never'}</td>
             <td style="text-align:right;">${u.device_count}</td>
             <td style="text-align:right;">${fmtNum(u.location_count)}</td>
             <td style="text-align:center;">

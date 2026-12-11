@@ -137,6 +137,9 @@ line, read [docs/upgrading.md](docs/upgrading.md).
   "Personal records by year" hid its Best day column in a third-width card;
   columns now size to their content, the records table spans the row, and a
   place's state always sits on its own line.
+- **The admin Users table no longer overlaps itself.** A long email ran over
+  the Joined date; columns now size to their content, the email truncates
+  (full address on hover) and dates stay on one line.
 
 ## [1.0.3] - 2026-12-09
 
