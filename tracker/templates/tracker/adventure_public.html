@@ -421,6 +421,9 @@
 </div>
 {% endif %}
 
+{% endblock %}
+
+{% block extra_js %}
 <script>
 const SLUG = '{{ slug }}';
 const CSRF = '{{ csrf_token }}';

@@ -62,6 +62,10 @@ line, read [docs/upgrading.md](docs/upgrading.md).
   filled-gap lines read a range's end date as midnight, so a single-day view
   showed none and a longer range lost its last day. They now cover the whole
   day, the same as the map's own points.
+- **The adventure editor loads again.** Its script ran before MapLibre and
+  the shared fetch helpers had loaded, so the story came up empty, the map
+  stayed blank and the page claimed unsaved changes. The public adventure
+  page's script had the same order and now runs after them too.
 
 ## [1.0.3] - 2026-12-09
 

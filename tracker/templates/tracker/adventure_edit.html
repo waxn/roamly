@@ -1065,6 +1065,9 @@ video.grid-thumb { width: 90px; height: 90px; object-fit: cover; }
     <button class="lightbox-next" onclick="lightboxStep(1)" title="next">›</button>
 </div>
 
+{% endblock %}
+
+{% block extra_js %}
 <script>
 const TRIP_ID = {{ trip_id }};
 const CSRF = '{{ csrf_token }}';
