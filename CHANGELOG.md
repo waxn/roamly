@@ -258,6 +258,9 @@ line, read [docs/upgrading.md](docs/upgrading.md).
 - **The adventure card menu no longer offers "Open on the map" twice over.**
   Its two map items now say what they do: "Open adventure" and "Show its
   dates on the main map".
+- **The map's day pickers say they are optional.** Under a chosen range like
+  "Last 24 hours" both read "select date", as if a date were still needed;
+  they now read "From a day (optional)" and "To a day (optional)".
 
 ## [1.0.3] - 2026-12-09
 
