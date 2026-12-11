@@ -146,6 +146,9 @@ line, read [docs/upgrading.md](docs/upgrading.md).
   now use sentence case like the others.
 - **Admin charts label their axis in whole numbers.** The Logins, signups &
   errors chart could read 1.5, 3, 4.5 for counts.
+- **Admin panel tabs are linkable.** The open tab is kept in the address
+  (`/admin-panel/#users`), so reloading stays on it, and a link to another
+  tab from within the page now switches to it.
 
 ## [1.0.3] - 2026-12-09
 

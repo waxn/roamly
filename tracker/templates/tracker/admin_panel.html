@@ -1074,6 +1074,9 @@ function showTab(name, btn) {
         b.classList.toggle('btn-primary', b === btn);
         b.classList.toggle('btn-outline', b !== btn);
     });
+    // Keep the open tab in the URL, so a reload or a copied link comes back to it.
+    const want = name === 'monitoring' ? location.pathname + location.search : '#' + name;
+    if (location.hash !== (name === 'monitoring' ? '' : '#' + name)) history.replaceState(null, '', want);
     if (name === 'monitoring') { loadMonitoring(); if (countryMap) setTimeout(()=>countryMap.resize(), 0); }
     else if (name === 'access-log' && !_loaded['access-log']) { _loaded['access-log']=1; loadAccess(1); }
     else if (name === 'events' && !_loaded['events']) { _loaded['events']=1; loadEvents(1); }
@@ -2851,11 +2854,15 @@ loadMonitoring();
 
 // Deep-link support (e.g. Settings' Trip Lines prerequisite popup links
 // straight to #downloads) — open the matching tab if the URL names one.
-(function () {
+// A link to another tab of this page (only the hash changes) does not
+// reload it, so follow hashchange as well.
+function openTabFromHash() {
     const name = (location.hash || '').replace('#', '');
-    if (!name || !TABS.includes(name) || name === 'monitoring') return;
+    if (!name || !TABS.includes(name)) return;
     const btn = document.querySelector(`.tab-btn[onclick*="showTab('${name}'"]`);
-    if (btn) showTab(name, btn);
-})();
+    if (btn && !btn.classList.contains('btn-primary')) showTab(name, btn);
+}
+openTabFromHash();
+window.addEventListener('hashchange', openTabFromHash);
 </script>
 {% endblock %}
