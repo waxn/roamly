@@ -264,6 +264,8 @@ line, read [docs/upgrading.md](docs/upgrading.md).
 - **A trip blog no longer says "Now in" a place left weeks ago.** With no
   recent position it showed the last town as current; it now reads e.g.
   "Last seen 71 days ago in Waldo".
+- **Trip blogs hide empty country and place counts.** Before any location
+  was shared for the trip, the header led with "0 Countries".
 
 ## [1.0.3] - 2026-12-09
 

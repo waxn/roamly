@@ -130,8 +130,10 @@
         const st = s.stats;
         const tiles = [];
         if (!st.upcoming) tiles.push([st.day, b.live ? 'Day' : 'Days']);
-        tiles.push([st.countries, st.countries === 1 ? 'Country' : 'Countries']);
-        tiles.push([st.cities, st.cities === 1 ? 'Place' : 'Places']);
+        // Nothing shared from the trip yet reads better as no tile than as
+        // "0 Countries" at the top of the page.
+        if (st.countries) tiles.push([st.countries, st.countries === 1 ? 'Country' : 'Countries']);
+        if (st.cities) tiles.push([st.cities, st.cities === 1 ? 'Place' : 'Places']);
         tiles.push([st.posts, st.posts === 1 ? 'Post' : 'Posts']);
         $('tb-stats').innerHTML = tiles.map(([v, l]) => `<div class="tb-stat"><b>${esc(v)}</b><span>${esc(l)}</span></div>`).join('');
         document.title = `${b.name} — Roamly`;
