@@ -282,7 +282,9 @@ function pointsFeature(locs){
 }
 
 function drawTracks(){
-    if(!planMap || !planMap.isStyleLoaded()) return;
+    // The map often finishes loading before /api/trips/ answers; load() draws
+    // the tracks itself once tripData arrives.
+    if(!tripData || !planMap || !planMap.isStyleLoaded()) return;
     // Owner points (member index 0 color) + each other member in their color.
     const tracks = [];
     if((tripData.locations||[]).length) tracks.push({key:'owner', locs:tripData.locations, color:MEMBER_COLORS[0]});

@@ -89,6 +89,9 @@ line, read [docs/upgrading.md](docs/upgrading.md).
 - **Adventure plan avatars show the member's initials or photo.** They were
   drawn as empty circles, and each one made a request for a page called
   "[object Object]".
+- **The adventure plan page no longer errors when its map loads first.** If
+  the map was ready before the adventure's data, drawing the tracks hit a
+  missing value and set off the page's error toast.
 
 ## [1.0.3] - 2026-12-09
 
