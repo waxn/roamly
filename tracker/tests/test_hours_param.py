@@ -30,3 +30,15 @@ def test_int_param_falls_back_and_clamps():
     assert _int_param('-3', 0, 0, 10) == 0
     assert _int_param('999999', 5000, 1, 50000) == 50000
     assert _int_param('25', 50, 1, 200) == 25
+
+
+def test_an_unparseable_range_is_dropped_not_widened():
+    # A bad pair used to skip the filter and scan the whole history.
+    from tracker.views import _checked_range
+    assert _checked_range('2026-01-01', '2026-01-31') == ('2026-01-01', '2026-01-31')
+    assert _checked_range('2026-01-01T00:00:00-05:00', '2026-01-01T23:59:59-05:00')[0]
+    assert _checked_range('abc', 'abc') == (None, None)
+    assert _checked_range('2026-01-01', 'abc') == (None, None)
+    assert _checked_range('99999-01-01', '99999-12-31') == (None, None)
+    assert _checked_range('0001-01-01', '2026-01-01') == (None, None)
+    assert _checked_range('2026-01-01', None) == ('2026-01-01', None)

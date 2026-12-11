@@ -3828,6 +3828,27 @@ def _fill_from_previous(points, keys, ts='ts'):
     return points
 
 
+def _checked_range(start_date, end_date):
+    """``(start_date, end_date)`` as given, or ``(None, None)`` if either will
+    not parse as an ISO date in years 1900..9998.
+
+    Each range view parsed the pair inside try/except and on failure just
+    skipped the filter, so ?start_date=abc&end_date=abc ran over the user's
+    whole history: the slowest request the endpoint can serve, from a typo.
+    Dropping a bad pair here sends the view down its normal no-range path
+    (the default hours window) instead.
+    """
+    if not (start_date and end_date):
+        return start_date, end_date
+    try:
+        a, b = datetime.fromisoformat(start_date), datetime.fromisoformat(end_date)
+    except (TypeError, ValueError):
+        return None, None
+    if not (1900 <= a.year <= 9998 and 1900 <= b.year <= 9998):
+        return None, None
+    return start_date, end_date
+
+
 def _int_param(raw, default, lo, hi):
     """A whole-number query parameter clamped to lo..hi, or ``default`` when it
     is missing or not a number. A bare int() on ?limit=, ?offset= or ?page=
@@ -3865,6 +3886,7 @@ def locations_bounds_api(request):
     all_time = request.GET.get('all')
     start_date = request.GET.get('start_date')
     end_date = request.GET.get('end_date')
+    start_date, end_date = _checked_range(start_date, end_date)
     hours = request.GET.get('hours', '24')
 
     qs = Location.objects.filter(device__user=request.user)
@@ -3938,6 +3960,7 @@ def track_api(request):
     hours_param = request.GET.get('hours', '24')
     start_date = request.GET.get('start_date')
     end_date = request.GET.get('end_date')
+    start_date, end_date = _checked_range(start_date, end_date)
 
     gen = cache.get(f"cache_gen:{request.user.id}", 0)
     cache_key = f"track:{request.user.id}:{gen}:{request.GET.urlencode()}"
@@ -4649,6 +4672,7 @@ def trip_lines_api(request):
     hours_param = request.GET.get('hours', '24')
     start_date = request.GET.get('start_date')
     end_date = request.GET.get('end_date')
+    start_date, end_date = _checked_range(start_date, end_date)
     try:
         gap_break_s = max(60, int(request.GET.get('gap_minutes', _LINE_DEFAULT_GAP_MIN)) * 60)
     except (TypeError, ValueError):
@@ -4892,6 +4916,7 @@ def _locations_api_inner(request):
     before_id = request.GET.get('before_id')
     start_date = request.GET.get("start_date")
     end_date = request.GET.get("end_date")
+    start_date, end_date = _checked_range(start_date, end_date)
     min_lng = request.GET.get("min_lng")
     min_lat = request.GET.get("min_lat")
     max_lng = request.GET.get("max_lng")
@@ -5639,6 +5664,7 @@ def stats_api(request):
     all_time = request.GET.get("all")
     start_date = request.GET.get("start_date")
     end_date = request.GET.get("end_date")
+    start_date, end_date = _checked_range(start_date, end_date)
 
     # Default all-time view (no filters) → serve the precomputed snapshot instantly.
     if all_time and not device_id and not (start_date and end_date):
@@ -6211,6 +6237,7 @@ def distance_api(request):
     all_time = request.GET.get("all")
     start_date = request.GET.get("start_date")
     end_date = request.GET.get("end_date")
+    start_date, end_date = _checked_range(start_date, end_date)
     granularity = request.GET.get("granularity", "daily")
 
     # Default all-time daily view → serve the precomputed snapshot's distance.
@@ -6485,6 +6512,7 @@ def location_diagnostics_api(request):
     all_time = request.GET.get("all")
     start_date = request.GET.get("start_date")
     end_date = request.GET.get("end_date")
+    start_date, end_date = _checked_range(start_date, end_date)
 
     qs = Location.objects.filter(device__user=request.user)
     rng = {}
@@ -6857,6 +6885,7 @@ def flag_scan_api(request):
     all_time = request.GET.get("all")
     start_date = request.GET.get("start_date")
     end_date = request.GET.get("end_date")
+    start_date, end_date = _checked_range(start_date, end_date)
     win_start = win_end = None
     if start_date and end_date:
         try:
@@ -7013,6 +7042,7 @@ def visits_api(request):
     device_id = request.GET.get("device_id")
     start_date = request.GET.get("start_date")
     end_date = request.GET.get("end_date")
+    start_date, end_date = _checked_range(start_date, end_date)
     ranged = bool(start_date and end_date)
 
     # Default all-time view (no device or range filter) → serve the precomputed snapshot.
@@ -13730,6 +13760,7 @@ def transport_breakdown_api(request):
     all_time = request.GET.get("all")
     start_date = request.GET.get("start_date")
     end_date = request.GET.get("end_date")
+    start_date, end_date = _checked_range(start_date, end_date)
 
     # Default all-time view (no filters) → serve the precomputed snapshot instantly.
     if all_time and not device_id and not (start_date and end_date):
@@ -15824,6 +15855,7 @@ def _inferred_filter(request, qs):
 
     start_date = request.GET.get('start_date')
     end_date = request.GET.get('end_date')
+    start_date, end_date = _checked_range(start_date, end_date)
     if start_date and end_date:
         try:
             # Whole days, as locations_api reads them: a bare end date is
@@ -17302,6 +17334,7 @@ def _health_range(request):
     all_time = request.GET.get('all')
     start_date = request.GET.get('start_date')
     end_date = request.GET.get('end_date')
+    start_date, end_date = _checked_range(start_date, end_date)
 
     if start_date and end_date:
         try:
@@ -20116,6 +20149,7 @@ def _cell_range_filter(request, qs):
         return qs
     start_date = request.GET.get('start_date')
     end_date = request.GET.get('end_date')
+    start_date, end_date = _checked_range(start_date, end_date)
     if start_date and end_date:
         try:
             start = datetime.fromisoformat(start_date).replace(hour=0, minute=0, second=0)

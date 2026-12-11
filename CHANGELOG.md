@@ -330,6 +330,11 @@ line, read [docs/upgrading.md](docs/upgrading.md).
   the emoji.
 - **`/api/health/workouts/?limit=-1` no longer returns a server error;** the
   limit is clamped to 1–1000.
+- **An unreadable date range no longer turns into an all-history query.**
+  Thirteen map, stats, distance, diagnostics, visits, transport, health and
+  cell endpoints ignored a `start_date`/`end_date` they couldn't parse and
+  scanned your whole history (transport took over 8 seconds); they now use
+  their normal default window.
 
 ## [1.0.3] - 2026-12-09
 
