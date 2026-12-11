@@ -1,6 +1,15 @@
 // Shared UI helpers for every page (extracted from base.html): snapshot control,
 // sortable headers, roamlyFetch.
 
+        // Classic's phone tab bar scrolls sideways once its tabs outgrow the
+        // screen (base.css); start it with the current page's tab in view.
+        (function() {
+            const inner = document.querySelector('.bottom-nav-inner');
+            const active = inner && inner.querySelector('a.active');
+            if (!active || inner.scrollWidth <= inner.clientWidth) return;
+            inner.scrollLeft = active.offsetLeft - (inner.clientWidth - active.offsetWidth) / 2;
+        })();
+
         // Shared "updated X ago · ↻ Recalculate" control for snapshot-backed
         // pages (Stats / Visits / Places). A page includes #snapshot-bar in its
         // header, calls setSnapshotUpdated(computed_at) when its data loads, and

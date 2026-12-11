@@ -405,6 +405,10 @@ line, read [docs/upgrading.md](docs/upgrading.md).
 - **Atlas section headings stay on one line on a phone**: a long side note
   (Health's “daily totals · click a day for detail”) drops below the heading
   instead of squeezing it onto two lines.
+- **Classic's phone tab bar no longer overlaps its labels**: with up to 13
+  tabs each was 29px wide and the names ran together (“STATSVISITS”); tabs
+  now keep their label's width, the bar scrolls sideways, and it opens with
+  the current page's tab in view.
 
 ## [1.0.3] - 2026-12-09
 

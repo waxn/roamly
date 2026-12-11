@@ -553,9 +553,17 @@
         .bottom-nav-inner {
             display: flex;
             align-items: center;
-            justify-content: space-around;
+            justify-content: flex-start;   /* tabs grow into spare width; space-around
+                                              centred an overflowing row, cutting off its start */
             height: 68px;
+            /* Up to 13 tabs: squeezed into 375px they were 29px each and the
+               labels ran into one another. Each tab now keeps its label's
+               width and the row scrolls sideways when they don't all fit. */
+            overflow-x: auto;
+            overscroll-behavior-x: contain;
+            scrollbar-width: none;
         }
+        .bottom-nav-inner::-webkit-scrollbar { display: none; }
         .bottom-nav a {
             display: flex;
             flex-direction: column;
@@ -569,9 +577,10 @@
             font-weight: 500;
             letter-spacing: 0.03em;
             text-transform: uppercase;
-            padding: 6px 0;
-            flex: 1 1 0;
-            min-width: 0;
+            padding: 6px 6px;
+            flex: 1 0 auto;
+            min-width: 56px;
+            white-space: nowrap;
             text-align: center;
             transition: color 0.15s;
         }
