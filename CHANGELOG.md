@@ -426,6 +426,9 @@ line, read [docs/upgrading.md](docs/upgrading.md).
 - **Admin → Logs: a non-numeric, negative or enormous retention period gets
   a message instead of a server error** (0–36,500 days; 0 keeps logs
   forever).
+- **Atlas Health's data-source list reads “Automatic (most complete each
+  day)”**, as the other layouts do, and an unnamed source shows as “Unknown
+  app” on Atlas and Classic.
 
 ## [1.0.3] - 2026-12-09
 

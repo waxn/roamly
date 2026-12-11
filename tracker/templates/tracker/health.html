@@ -510,7 +510,7 @@ function renderSources(status) {
     ` + rows.map(([name, count], i) => `
         <div class="h-source">
             <input type="radio" name="h-source" value="${escapeHtml(name)}" id="h-src-${i}" ${preferred === name ? 'checked' : ''}>
-            <label class="h-source-name" for="h-src-${i}">${escapeHtml(name || 'unknown')}</label>
+            <label class="h-source-name" for="h-src-${i}">${escapeHtml(name || 'Unknown app')}</label>
             <span class="h-source-count">${fmtInt(count)} records</span>
         </div>
     `).join('');

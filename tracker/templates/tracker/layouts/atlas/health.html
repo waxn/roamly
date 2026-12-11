@@ -609,8 +609,8 @@ function renderSources(status) {
             <span class="lx-at-row-main"><span class="lx-at-row-title">${escapeHtml(label)}</span></span>
             ${count == null ? '' : `<span class="lx-at-row-aside">${fmtInt(count)} records</span>`}
         </label>`;
-    host.innerHTML = row('h-src-auto', '', 'automatic (most complete each day)', null, !preferred)
-        + rows.map(([name, count], i) => row(`h-src-${i}`, name, name || 'unknown', count, preferred === name)).join('');
+    host.innerHTML = row('h-src-auto', '', 'Automatic (most complete each day)', null, !preferred)
+        + rows.map(([name, count], i) => row(`h-src-${i}`, name, name || 'Unknown app', count, preferred === name)).join('');
     host.querySelectorAll('input[name="h-source"]').forEach(input => {
         input.addEventListener('change', () => savePreferredSource(input.value));
     });
