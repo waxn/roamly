@@ -220,6 +220,9 @@ line, read [docs/upgrading.md](docs/upgrading.md).
 - **Saving an incomplete flight says what is missing.** The message appeared
   at the top of the form, out of view, so Save seemed to do nothing; it now
   scrolls into view and the cursor goes to the missing date or airport.
+- **Buttons that should be hidden stay hidden.** The app's button style
+  overrode the hidden state, so for example Add flight showed "Delete" and
+  "Remove track" for a flight that did not exist yet.
 
 ## [1.0.3] - 2026-12-09
 

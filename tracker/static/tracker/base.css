@@ -720,6 +720,10 @@
         .card-teal { border-left: 3px solid var(--primary); }
 
         /* ── Buttons ── */
+        /* .btn's display beat the browser's own [hidden] rule, so a button
+           set .hidden = true stayed on screen (Add flight showed Delete and
+           Remove track on a flight that did not exist yet). */
+        .btn[hidden], .badge[hidden], .toolbar-actions[hidden], .page-toolbar[hidden] { display: none; }
         .btn {
             display: inline-flex;
             align-items: center;
