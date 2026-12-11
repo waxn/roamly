@@ -351,7 +351,7 @@
             return C.primary;
         }
         // Road-following lines obey the same two switches as /map/: the account's road snapping
-        // (Settings -> Road Snapping, passed in as cfg.roads) and this browser's snapped view.
+        // (Settings -> Road snapping, passed in as cfg.roads) and this browser's snapped view.
         function roadsOn() { return !!cfg.roads && lsGet('roamly_snap_roads', 'on') === 'on'; }
         function linesFetch(iso) {
             if (lines.has(iso)) return Promise.resolve(lines.get(iso));

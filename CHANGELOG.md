@@ -266,6 +266,9 @@ line, read [docs/upgrading.md](docs/upgrading.md).
   "Last seen 71 days ago in Waldo".
 - **Trip blogs hide empty country and place counts.** Before any location
   was shared for the trip, the header led with "0 Countries".
+- **Settings and Admin panel headings use sentence case** like the rest of
+  the app ("Road snapping", "Danger zone", "Delete account"), and the hints
+  that point to them match.
 
 ## [1.0.3] - 2026-12-09
 

@@ -137,7 +137,7 @@
             align-items: center;
             flex-wrap: wrap;
         }
-        /* Road Snapping master switch — this card's one decision, given the
+        /* Road snapping master switch — this card's one decision, given the
            visual weight to match. Everything else in the card is an override. */
         .road-master {
             display: flex;
@@ -339,9 +339,9 @@
     <div class="settings-grid">
         {% include 'tracker/_appearance_settings.html' %}
         <div class="settings-page-heading" id="settings-page-heading" aria-live="polite"></div>
-        <!-- Profile Picture -->
+        <!-- Profile picture -->
         <div class="card settings-span-12">
-            <div class="card-header">Profile Picture</div>
+            <div class="card-header">Profile picture</div>
             <div class="profile-row">
                 <div id="profile-pic-preview" style="width: 80px; height: 80px; border-radius: 50%; overflow: hidden; background: var(--bg-input); display: flex; align-items: center; justify-content: center; font-size: 2rem; color: var(--primary); flex-shrink: 0;">
                     {% if user.profile.profile_picture %}
@@ -365,10 +365,10 @@
             </div>
         </div>
 
-        <!-- Two-Factor Authentication (TOTP, per-user) -->
+        <!-- Two-factor authentication (TOTP, per-user) -->
         <div class="card settings-span-12">
             <div class="card-header" style="display:flex;align-items:center;gap:0.4rem;">
-                Two-Factor Authentication
+                Two-factor authentication
                 <span class="badge" style="font-size:0.65rem;white-space:nowrap;">per-account</span>
             </div>
             <p class="settings-section-desc">
@@ -467,7 +467,7 @@
 
         <!-- Devices & Sessions — trusted browsers/apps and live sign-ins -->
         <div class="card settings-span-6" id="devices-sessions-card">
-            <div class="card-header">Devices &amp; Sessions</div>
+            <div class="card-header">Devices &amp; sessions</div>
             <p style="font-size:0.8125rem;color:var(--text-muted);margin-bottom:0.75rem;">
                 Browsers and apps you've signed in from. A trusted device skips the emailed
                 sign-in code, so revoke anything you no longer use or recognise.
@@ -499,7 +499,7 @@
 
         <!-- Location sharing -->
         <div class="card settings-span-6" id="sharing-card">
-            <div class="card-header">Location Sharing</div>
+            <div class="card-header">Location sharing</div>
             <p style="font-size:0.8125rem;color:var(--text-muted);margin-bottom:0.9rem;">
                 Create a link that shows your live location on a map, with optional history, to anyone who
                 opens it &mdash; no app needed. You choose whether it needs a PIN and/or a sign-in, how far
@@ -576,7 +576,7 @@
 
         <!-- Preferences -->
         <div class="card settings-span-6">
-            <div class="card-header">General Preferences</div>
+            <div class="card-header">General preferences</div>
             <div class="pref-grid">
                 <div class="pref-form-group">
                     <label for="theme-select" class="pref-label">Theme</label>
@@ -629,9 +629,9 @@
             </div>
         </div>
 
-        <!-- Main Map Settings -->
+        <!-- Main map settings -->
         <div class="card settings-span-6">
-            <div class="card-header">Main Map Settings</div>
+            <div class="card-header">Main map settings</div>
             <div class="pref-grid">
                 {% if has_postgis %}
                 <div class="pref-form-group">
@@ -755,7 +755,7 @@
 
         <!-- Map Display Settings -->
         <div class="card settings-span-6">
-            <div class="card-header">Map Point Display</div>
+            <div class="card-header">Map point display</div>
             <div class="pref-grid">
                 <div class="pref-form-group">
                     <label for="show-heatmap" class="pref-label">
@@ -820,9 +820,9 @@
             </div>
         </div>
 
-        <!-- Data Management -->
+        <!-- Data management -->
         <div class="card settings-span-6">
-            <div class="card-header">Data Management</div>
+            <div class="card-header">Data management</div>
 
             <div class="settings-subsection">
                 <h4>Full Backup</h4>
@@ -897,9 +897,9 @@
             </div>
         </div>
 
-        <!-- Background Jobs -->
+        <!-- Background jobs -->
         <div class="card settings-span-6">
-            <div class="card-header">Background Jobs</div>
+            <div class="card-header">Background jobs</div>
             <p class="settings-section-desc">Long-running tasks that process your location history. All run in the background — you can navigate away while they run.</p>
             <p class="settings-section-desc" style="color:var(--text-muted);">
                 Road, subway and POI data are instance-wide (shared by every user), so
@@ -1021,7 +1021,7 @@
 
         <!-- Roads & Gap Filling (per-user) -->
         <div class="card settings-span-12">
-            <div class="card-header">Road Snapping <span class="badge" style="font-size:0.65rem;white-space:nowrap;">per-account</span></div>
+            <div class="card-header">Road snapping <span class="badge" style="font-size:0.65rem;white-space:nowrap;">per-account</span></div>
             <p class="settings-section-desc">
                 GPS scatter puts recorded points beside the road instead of on it. Snapping
                 draws them where they belong, and is what makes <strong>Trip Lines Mode</strong>
@@ -1210,10 +1210,10 @@
         </div>
 
 
-        <!-- Summary Emails (per-user) -->
+        <!-- Summary emails (per-user) -->
         <div class="card settings-span-12">
             <div class="card-header" style="display:flex;align-items:center;gap:0.4rem;">
-                Summary Emails
+                Summary emails
                 <span class="badge" style="font-size:0.65rem;white-space:nowrap;">per-account</span>
             </div>
             <p class="settings-section-desc">
@@ -1257,10 +1257,10 @@
         </div>
 
 
-        <!-- Tracking Alerts (per-user) -->
+        <!-- Tracking alerts (per-user) -->
         <div class="card settings-span-12">
             <div class="card-header" style="display:flex;align-items:center;gap:0.4rem;">
-                Tracking Alerts
+                Tracking alerts
                 <span class="badge" style="font-size:0.65rem;white-space:nowrap;">per-account</span>
             </div>
             <p class="settings-section-desc">
@@ -1312,7 +1312,7 @@
 
         <!-- GPSLogger Setup -->
         <div class="card settings-span-12">
-            <div class="card-header">GPSLogger for Android Setup</div>
+            <div class="card-header">GPSLogger for Android setup</div>
             <p class="settings-section-desc">
                 <a href="https://gpslogger.app" target="_blank" style="color: var(--primary);">GPSLogger</a> is a free, open-source Android app for logging GPS data. Here's how to set it up with Roamly:
             </p>
@@ -1343,7 +1343,7 @@
 
         <!-- Hardware trackers (/trackerhw) -->
         <div class="card settings-span-12" id="hw-card">
-            <div class="card-header">Hardware Trackers</div>
+            <div class="card-header">Hardware trackers</div>
             <p class="settings-section-desc">
                 A Roamly tracker is a small GPS logger you can carry instead of your phone. It records a point
                 every 30 seconds to its own storage and uploads them over Wi-Fi only while it's charging,
@@ -1371,9 +1371,9 @@
             </p>
         </div>
 
-        <!-- Automatic Backups -->
+        <!-- Automatic backups -->
         <div class="card settings-span-12">
-            <div class="card-header">Automatic Backups</div>
+            <div class="card-header">Automatic backups</div>
             <p class="settings-section-desc">
                 Automatically back up all your data to any S3-compatible storage (AWS S3, Backblaze B2, Cloudflare R2, MinIO, Wasabi, etc.).
             </p>
@@ -1445,9 +1445,9 @@
             </div>
         </div>
 
-        <!-- API Keys -->
+        <!-- API keys -->
         <div class="card settings-span-12">
-            <div class="card-header">API Keys</div>
+            <div class="card-header">API keys</div>
             <p class="settings-section-desc">
                 Use API keys to push location data from mobile apps like GPSLogger.
             </p>
@@ -1500,9 +1500,9 @@
             </div>
         </div>
 
-        <!-- API Usage -->
+        <!-- API usage -->
         <div class="card settings-span-12">
-            <div class="card-header">API Usage</div>
+            <div class="card-header">API usage</div>
             <p class="settings-section-desc">
                 Push location data using any HTTP client. Example:
             </p>
@@ -1536,12 +1536,12 @@ curl -X POST {{ request.scheme }}://{{ request.get_host }}/api/push/ \
             </div>
         </div>
 
-        <!-- Danger Zone -->
+        <!-- Danger zone -->
         <div class="card settings-span-12" style="border-color: var(--danger);">
-            <div class="card-header" style="color: var(--danger);">Danger Zone</div>
+            <div class="card-header" style="color: var(--danger);">Danger zone</div>
 
             <div class="settings-subsection">
-                <h4>Delete Location Data</h4>
+                <h4>Delete location data</h4>
                 <p>
                     Permanently delete your location data. This cannot be undone.
                 </p>
@@ -1559,11 +1559,11 @@ curl -X POST {{ request.scheme }}://{{ request.get_host }}/api/push/ \
             </div>
 
             <div class="settings-subsection">
-                <h4>Delete Account</h4>
+                <h4>Delete account</h4>
                 <p>
                     Permanently delete your account and all associated data including devices, locations, trips, and API keys. This cannot be undone.
                 </p>
-                <button class="btn btn-danger btn-sm" onclick="deleteAccount()">Delete Account</button>
+                <button class="btn btn-danger btn-sm" onclick="deleteAccount()">Delete account</button>
             </div>
         </div>
     </div>
@@ -2337,7 +2337,7 @@ function _roadsResolvedNote(d) {
     const missing = {
         local: 'Local is selected, but no road data has been downloaded onto this server yet '
             + '(an admin downloads it in Admin panel → Downloads).',
-        mapbox: 'Mapbox is selected, but there is no Mapbox token (add one in Main Map Settings above).',
+        mapbox: 'Mapbox is selected, but there is no Mapbox token (add one in Main map settings above).',
         osrm: 'OSRM is selected, but no OSRM URL is set.',
     }[chosen] || 'On, but no road data is available yet — download road data (admin), add a Mapbox token, or set an OSRM URL.';
     status.textContent = missing;
@@ -2356,7 +2356,7 @@ function _renderRoadProviders(d) {
     }
     rows.push(['mapbox', d.has_mapbox_token, d.has_mapbox_token
         ? 'Mapbox: token set'
-        : 'Mapbox: no token (Main Map Settings above)']);
+        : 'Mapbox: no token (Main map settings above)']);
     rows.push(['osrm', !!d.osrm_url, d.osrm_url ? `OSRM: ${d.osrm_url}` : 'OSRM: no URL set']);
     const ul = document.getElementById('road-provider-availability');
     ul.replaceChildren(...rows.map(([key, ok, text]) => {
@@ -2439,7 +2439,7 @@ _loadRoadsConfig().catch(() => {});
 // without it, just as straight chords between gated points — but a user has
 // no way to discover that road-following curvature needs its own setup unless
 // something tells them. This checks the same /api/profile/roads-config/ the
-// Road Snapping card itself reads, and only bothers the user when there's
+// Road snapping card itself reads, and only bothers the user when there's
 // actually something to fix.
 function onTripLinesModeChange(value) {
     savePref('roamly_connect_lines', value);
@@ -2867,7 +2867,7 @@ function loadAlertStatus() {
 }
 document.addEventListener('DOMContentLoaded', loadAlertStatus);
 
-// ── Two-Factor Authentication (TOTP) ────────────────────────────────────────
+// ── Two-factor authentication (TOTP) ────────────────────────────────────────
 function totpToggle(id) {
     const others = ['totp-regen-panel', 'totp-disable-panel'].filter(x => x !== id);
     others.forEach(x => { document.getElementById(x).style.display = 'none'; });
@@ -3852,7 +3852,7 @@ async function deleteLocationData() {
     });
 }
 
-// Automatic Backups
+// Automatic backups
 function getBackupFields() {
     return {
         endpoint_url: document.getElementById('backup-endpoint').value,
@@ -4223,7 +4223,7 @@ loadHwTrackers();
         account: {
             label: 'Account & Security',
             description: 'Your profile, sign-in protection, connected devices, and account controls.',
-            cards: ['Profile Picture', 'Two-Factor Authentication', 'Devices', 'Devices & Sessions', 'Danger Zone']
+            cards: ['Profile picture', 'Two-factor authentication', 'Devices', 'Devices & Sessions', 'Danger zone']
         },
         appearance: {
             label: 'Appearance',
@@ -4233,27 +4233,27 @@ loadHwTrackers();
         sharing: {
             label: 'Sharing',
             description: 'Share your live location with people by link, with a PIN or sign-in, a history limit and an expiry.',
-            cards: ['Location Sharing']
+            cards: ['Location sharing']
         },
         maps: {
             label: 'Maps',
             description: 'Choose how your maps look, load, and connect recorded points.',
-            cards: ['General Preferences', 'Main Map Settings', 'Map Point Display', 'Road Snapping']
+            cards: ['General preferences', 'Main map settings', 'Map point display', 'Road snapping']
         },
         notifications: {
             label: 'Email & Notifications',
             description: 'Configure summaries, tracking alerts, and the AI service used to create insights.',
-            cards: ['Summary Emails', 'Tracking Alerts', 'AI Ask']
+            cards: ['Summary emails', 'Tracking alerts', 'AI Ask']
         },
         data: {
             label: 'Data & Tracking',
             description: 'Import, export, process, diagnose, and automatically back up your location history.',
-            cards: ['Data Management', 'Background Jobs', 'Hardware Trackers', 'GPSLogger for Android Setup', 'Automatic Backups', 'Diagnostics']
+            cards: ['Data management', 'Background jobs', 'Hardware trackers', 'GPSLogger for Android setup', 'Automatic backups', 'Diagnostics']
         },
         api: {
             label: 'API',
             description: 'Create API credentials and connect other location-tracking clients.',
-            cards: ['API Keys', 'API Usage']
+            cards: ['API keys', 'API usage']
         }
     };
     const cards = Array.from(document.querySelectorAll('.settings-grid > .card'));
@@ -4298,18 +4298,18 @@ loadHwTrackers();
     const pageKeys = Object.keys(pages);
     // Words people search for that a card doesn't literally say.
     const keywords = {
-        'Profile Picture': 'avatar photo image',
-        'Two-Factor Authentication': '2fa mfa totp authenticator one-time code otp security',
+        'Profile picture': 'avatar photo image',
+        'Two-factor authentication': '2fa mfa totp authenticator one-time code otp security',
         'Devices & Sessions': 'sign out log out logout browser phone',
-        'Danger Zone': 'delete account remove close',
+        'Danger zone': 'delete account remove close',
         'Layout': 'ui frame navigation atlas chronicle hearth classic home dashboard timeline map first beta',
         'Presets': 'theme look style',
         'Mix and Match': 'theme dark light mode palette colour color font typography shape corners background extras motion size',
         'Preview': 'style lab components',
-        'Location Sharing': 'share link live location pin',
-        'General Preferences': 'units metric imperial',
-        'Automatic Backups': 's3 restore export',
-        'API Keys': 'token credentials',
+        'Location sharing': 'share link live location pin',
+        'General preferences': 'units metric imperial',
+        'Automatic backups': 's3 restore export',
+        'API keys': 'token credentials',
         'AI Ask': 'llm model openai anthropic claude chat',
     };
     const fold = s => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\s+/g, ' ');

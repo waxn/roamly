@@ -1836,7 +1836,7 @@ function tripLinesInfo(data, pending) {
     // Name the exact control that fixes each case — "roads: off" alone
     // sent people to the sidebar button, which is a different switch.
     if (pending) roadNote = 'snapping to roads…';
-    else if (!data.snap_enabled) roadNote = 'roads: off (Settings → Road Snapping)';
+    else if (!data.snap_enabled) roadNote = 'roads: off (Settings → Road snapping)';
     else if (!data.snap_provider) roadNote = 'roads: no data (ask an admin to download road data)';
     else if (!snapOn) roadNote = 'roads: recorded line (snapped view off)';
     else {
@@ -2141,7 +2141,7 @@ document.getElementById('date-reset').addEventListener('click', resetDateFilter)
 // reason snapping looked broken: this button (the sidebar's `snapped view`,
 // backed by localStorage `roamly_snap_roads`) only decides whether snapped
 // positions are *shown* on this page in this browser. The account-wide master
-// switch is UserProfile.snap_to_roads (Settings -> Road Snapping) — with that
+// switch is UserProfile.snap_to_roads (Settings -> Road snapping) — with that
 // off, /api/roads/snap/ returns nothing and this button has nothing to show,
 // and ROAD_SNAP_ENABLED means the button isn't even rendered.
 //

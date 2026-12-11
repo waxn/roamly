@@ -4646,7 +4646,7 @@ def trip_lines_api(request):
     profile, _ = UserProfile.objects.get_or_create(user=request.user)
     # Versioned so a deploy doesn't serve old lines for the hour a past range
     # stays cached; the provider is in it so switching provider (Settings ->
-    # Road Snapping) redraws at once instead of after that hour.
+    # Road snapping) redraws at once instead of after that hour.
     snap_source = (f'{profile.road_provider_resolved}-{int(bool(profile.snap_to_roads))}'
                    f'-{road_match.MATCHER_VERSION}')
     cache_key = f"tripline:v4:{request.user.id}:{gen}:{snap_source}:{request.GET.urlencode()}"
@@ -12087,7 +12087,7 @@ def devices_api(request):
 
 
 # ---------------------------------------------------------------------------
-# Account / Danger Zone
+# Account / Danger zone
 # ---------------------------------------------------------------------------
 
 def _require_destructive_reauth(request, body, phrase):
@@ -13756,7 +13756,7 @@ def transport_breakdown_api(request):
 
 
 # ---------------------------------------------------------------------------
-# Automatic Backups (S3-compatible)
+# Automatic backups (S3-compatible)
 # ---------------------------------------------------------------------------
 
 @login_required
@@ -15074,7 +15074,7 @@ def admin_delete_user_api(request, user_id):
         return err
     if user_id == request.user.id:
         return JsonResponse(
-            {'error': 'Cannot delete your own account here. Use Settings → Danger Zone.'},
+            {'error': 'Cannot delete your own account here. Use Settings → Danger zone.'},
             status=400,
         )
     from django.contrib.auth.models import User as AuthUser

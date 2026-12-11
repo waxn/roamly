@@ -237,7 +237,7 @@
     <!-- ── Users tab ── -->
     <div id="tab-users" style="display:none;">
         <div class="card" style="transition:none;">
-            <div class="card-header">User Management</div>
+            <div class="card-header">User management</div>
             <div style="overflow-x:auto;">
                 <table style="width:100%;border-collapse:collapse;font-size:0.8125rem;table-layout:auto;" id="users-table">
                     <thead>
@@ -334,7 +334,7 @@
     <!-- ── Contact tab ── -->
     <div id="tab-contact" style="display:none;">
         <div class="card" style="transition:none;">
-            <div class="card-header">Contact Address</div>
+            <div class="card-header">Contact address</div>
             <p class="settings-section-desc">
                 Shown as a <strong>contact</strong> link in the footer of the landing and settings pages. When SMTP email is configured, that link opens a contact form that emails this address (replies go to the sender); otherwise it's a plain <code>mailto:</code> link. Leave empty to hide the contact link entirely.
             </p>
@@ -470,7 +470,7 @@
         </p>
 
         <div class="card" style="transition:none;">
-            <div class="card-header">Overpass Connection</div>
+            <div class="card-header">Overpass connection</div>
             <p class="settings-section-desc">
                 All three downloads below fetch their data from Overpass. Endpoints are
                 tried <strong>in order</strong>, moving on to the next only when one can't
@@ -2384,11 +2384,11 @@ function dlUpdateUI(kind, data, finished) {
                     if (data.last_error_kind === 'unreachable') {
                         msg = `${label} — could not reach any Overpass endpoint (${n} failed).`
                             + `${detail} Check this server's outbound internet access, or set`
-                            + ' an endpoint it can reach under Overpass Connection above, then re-run.';
+                            + ' an endpoint it can reach under Overpass connection above, then re-run.';
                     } else if (data.last_error_kind === 'timeout') {
                         msg = `${label} — every Overpass endpoint was too slow to answer (${n} failed).`
                             + `${detail} The mirrors are reachable but overloaded — try again later,`
-                            + ' or add a faster endpoint under Overpass Connection above.';
+                            + ' or add a faster endpoint under Overpass connection above.';
                     } else if (data.last_error_kind === 'http') {
                         msg = `${label} — Overpass rejected every request (${n} failed).${detail}`
                             + ' If this is a rate limit, wait and re-run, or add another endpoint above.';
