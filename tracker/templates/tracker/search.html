@@ -118,7 +118,7 @@ table tbody tr[onclick]:hover {
                placeholder="Search a city, state or place…" autocomplete="off">
     </div>
     <p class="search-hint" id="search-hint">
-        try a city/state, "here", a place like "walmart", or dates like "2026-04-21", "apr 2026", "2026", "today"
+        Try a city or state, “here”, a place like “Walmart”, or a date like “2026-04-21”, “Apr 2026”, “2026” or “today”.
     </p>
 
     <div id="search-loading" style="display:none; text-align:center; padding:2rem; color:var(--text-muted);">
@@ -272,7 +272,7 @@ async function searchHere() {
     } catch (e) {
         if (e?.name === 'AbortError') return;
         loading.style.display = 'none';
-        results.innerHTML = '<div class="card no-results">could not get your location. please enable location access.</div>';
+        results.innerHTML = '<div class="card no-results">Couldn’t get your location. Allow location access and try again.</div>';
     } finally {
         activeSearchController = null;
     }
@@ -302,7 +302,7 @@ async function performSearch(query) {
     } catch (e) {
         if (e?.name === 'AbortError') return;
         loading.style.display = 'none';
-        results.innerHTML = '<div class="card no-results">search failed. please try again.</div>';
+        results.innerHTML = '<div class="card no-results">Search failed. Please try again.</div>';
     } finally {
         activeSearchController = null;
     }
@@ -326,7 +326,7 @@ function formatDuration(seconds) {
 function renderHereResults(data) {
     const rows = data.results || [];
     if (!rows.length) {
-        results.innerHTML = '<div class="card no-results">no results found</div>';
+        results.innerHTML = '<div class="card no-results">No results found</div>';
         return;
     }
     let html = `<div class="search-summary">${data.total_days.toLocaleString()} day${data.total_days !== 1 ? 's' : ''} found &middot; ${data.total_points.toLocaleString()} points</div>`;
@@ -340,9 +340,9 @@ function renderResults(data) {
     let html = '';
 
     if (!locRows.length && !places.length) {
-        let msg = 'no results found';
+        let msg = 'No results found';
         if (data.needs_download) {
-            msg += '<br><small style="font-size:0.8125rem;">download place data above to also search stores, restaurants, airports, and more</small>';
+            msg += '<br><small style="font-size:0.8125rem;">Download place data above to also search stores, restaurants, airports and more.</small>';
         }
         results.innerHTML = `<div class="card no-results">${msg}</div>`;
         return;

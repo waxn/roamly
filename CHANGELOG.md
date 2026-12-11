@@ -365,6 +365,9 @@ line, read [docs/upgrading.md](docs/upgrading.md).
   centred across the whole (wider than the screen) table and couldn't wrap,
   so the hint ran off the right edge; they now sit in the visible part of
   the table and wrap.
+- **Search's hint and messages are in sentence case** ("No results found",
+  "Search failed. Please try again.", the location-denied message and the
+  example line).
 
 ## [1.0.3] - 2026-12-09
 
