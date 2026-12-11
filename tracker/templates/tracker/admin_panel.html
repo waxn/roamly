@@ -911,6 +911,9 @@ sudo docker compose -f docker-compose.yml -f docker-compose.standby.yml up -d --
 {% block extra_css %}
 <style>
 .tab-btn { min-width:90px; }
+/* The card descriptions share Settings' class but only settings.html styled
+   it, so here they were full-size body text with no gap before the field. */
+.settings-section-desc { font-size:0.8125rem; color:var(--text-muted); margin:-0.25rem 0 1rem; }
 .fd-usage { display:flex; flex-wrap:wrap; align-items:baseline; gap:0.4rem 0.75rem; padding:0.75rem 1rem; margin-bottom:1rem; border:1px solid var(--border); border-radius:var(--radius, 8px); background:var(--bg-card); }
 .fd-usage-label { font-family:var(--font-mono); font-size:0.7rem; letter-spacing:0.06em; text-transform:uppercase; color:var(--text-muted); }
 .fd-usage b { font-family:var(--font-mono); font-size:1.15rem; }

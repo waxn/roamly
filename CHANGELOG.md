@@ -149,6 +149,9 @@ line, read [docs/upgrading.md](docs/upgrading.md).
 - **Admin panel tabs are linkable.** The open tab is kept in the address
   (`/admin-panel/#users`), so reloading stays on it, and a link to another
   tab from within the page now switches to it.
+- **Admin panel card descriptions match Settings.** They were full-size text
+  sitting flush against the field below (Basemaps, Retention and others);
+  they are now the smaller muted text with the same spacing as in Settings.
 
 ## [1.0.3] - 2026-12-09
 
