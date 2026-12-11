@@ -70,7 +70,7 @@
 {% block content %}
 <div class="container">
     <div class="plan-top">
-        <a class="plan-back" href="/adventures/"><svg fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2"><path d="M15 18l-6-6 6-6"/></svg> trips</a>
+        <a class="plan-back" href="/adventures/"><svg fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2"><path d="M15 18l-6-6 6-6"/></svg> Adventures</a>
         <div class="plan-title">{{ trip.name }}</div>
         <div class="plan-top-actions">
             <button class="plan-linkbtn" id="edit-trip-btn">
@@ -85,7 +85,7 @@
     </div>
 
     <div id="plan-map">
-        <div class="plan-hint" id="plan-hint">click the map to place your stop</div>
+        <div class="plan-hint" id="plan-hint">Click the map to place your stop</div>
     </div>
 
     <div class="plan-cols">
@@ -95,7 +95,7 @@
                 <span class="plan-card-title">Itinerary</span>
                 <button class="plan-btn primary" id="plan-add-btn">+ add stop</button>
             </div>
-            <div id="plan-list"><div class="plan-empty">loading…</div></div>
+            <div id="plan-list"><div class="plan-empty">Loading…</div></div>
         </div>
 
         <!-- People -->
@@ -103,10 +103,10 @@
             <div class="plan-card-head">
                 <span class="plan-card-title">People</span>
             </div>
-            <div id="plan-people"><div class="plan-empty">loading…</div></div>
+            <div id="plan-people"><div class="plan-empty">Loading…</div></div>
             {% if is_creator %}
             <div style="display:flex;gap:0.5rem;margin-top:0.75rem;">
-                <input class="pm-input" id="add-member-in" placeholder="username to add…" style="flex:1;">
+                <input class="pm-input" id="add-member-in" placeholder="Username to add…" style="flex:1;">
                 <button class="plan-btn primary" id="add-member-btn">Add</button>
             </div>
             <div id="add-member-msg" style="font-size:0.72rem;color:var(--text-muted);margin-top:0.35rem;"></div>
@@ -114,8 +114,8 @@
 
             <!-- Invite by link -->
             <div style="margin-top:1.1rem;border-top:1px solid var(--border);padding-top:0.85rem;">
-                <div class="pm-label" style="margin-bottom:0.4rem;">invite link</div>
-                <div style="font-size:0.72rem;color:var(--text-muted);margin-bottom:0.5rem;">anyone with this link can log in or sign up and join the trip.</div>
+                <div class="pm-label" style="margin-bottom:0.4rem;">Invite link</div>
+                <div style="font-size:0.72rem;color:var(--text-muted);margin-bottom:0.5rem;">Anyone with this link can log in or sign up and join the trip.</div>
                 <div id="invite-none" style="display:none;">
                     <button class="plan-btn primary" id="invite-create-btn">Create invite link</button>
                 </div>
@@ -129,7 +129,7 @@
                     </div>
                     {% if email_enabled %}
                     <div style="display:flex;gap:0.5rem;margin-top:0.6rem;">
-                        <input class="pm-input" id="invite-email-in" type="email" placeholder="email an invite…" style="flex:1;">
+                        <input class="pm-input" id="invite-email-in" type="email" placeholder="Email an invite…" style="flex:1;">
                         <button class="plan-btn primary" id="invite-email-btn">Send</button>
                     </div>
                     {% endif %}
@@ -174,11 +174,11 @@
         </div>
         <div class="pm-field">
             <label for="stop-accom-in" class="pm-label">Accommodation</label>
-            <input class="pm-input" id="stop-accom-in" placeholder="where you're staying…" maxlength="300">
+            <input class="pm-input" id="stop-accom-in" placeholder="Where you're staying…" maxlength="300">
         </div>
         <div class="pm-field">
             <label for="stop-notes-in" class="pm-label">Notes</label>
-            <textarea class="pm-input" id="stop-notes-in" rows="3" placeholder="plans, must-sees…" style="resize:vertical;"></textarea>
+            <textarea class="pm-input" id="stop-notes-in" rows="3" placeholder="Plans, must-sees…" style="resize:vertical;"></textarea>
         </div>
         <div class="pm-btns">
             <button class="plan-btn" id="stop-cancel">Cancel</button>
@@ -345,22 +345,22 @@ function stopMeta(s){
 function renderPlanList(){
     const list = document.getElementById('plan-list');
     const stops = orderedStops();
-    if(!stops.length){ list.innerHTML = '<div class="plan-empty">no stops yet — add your first one.</div>'; return; }
+    if(!stops.length){ list.innerHTML = '<div class="plan-empty">No stops yet — add your first one.</div>'; return; }
     list.innerHTML = '';
     stops.forEach((s,i) => {
         const card = document.createElement('div');
         card.className = 'plan-stop-card';
         const meta = stopMeta(s);
-        const noLoc = (s.latitude==null||s.longitude==null) ? ' <span title="no map location" style="color:var(--clay-amber,#c9922e);">◇</span>' : '';
+        const noLoc = (s.latitude==null||s.longitude==null) ? ' <span title="No map location" style="color:var(--clay-amber,#c9922e);">◇</span>' : '';
         card.innerHTML =
             '<div class="plan-stop-head">' +
               '<span class="plan-stop-num">' + (i+1) + '</span>' +
               '<span class="plan-stop-name">' + esc(s.name||'untitled') + noLoc + '</span>' +
               '<span class="plan-stop-actions">' +
-                '<button class="plan-icon-btn" data-act="up" ' + (i===0?'disabled':'') + ' title="up"><svg fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><polyline points="18 15 12 9 6 15"/></svg></button>' +
-                '<button class="plan-icon-btn" data-act="down" ' + (i===stops.length-1?'disabled':'') + ' title="down"><svg fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><polyline points="6 9 12 15 18 9"/></svg></button>' +
-                '<button class="plan-icon-btn" data-act="edit" title="edit"><svg fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7"/><path d="M18.5 2.5a2.12 2.12 0 013 3L12 15l-4 1 1-4z"/></svg></button>' +
-                '<button class="plan-icon-btn" data-act="del" title="delete"><svg fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14H6L5 6"/></svg></button>' +
+                '<button class="plan-icon-btn" data-act="up" ' + (i===0?'disabled':'') + ' title="Up"><svg fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><polyline points="18 15 12 9 6 15"/></svg></button>' +
+                '<button class="plan-icon-btn" data-act="down" ' + (i===stops.length-1?'disabled':'') + ' title="Down"><svg fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><polyline points="6 9 12 15 18 9"/></svg></button>' +
+                '<button class="plan-icon-btn" data-act="edit" title="Edit"><svg fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7"/><path d="M18.5 2.5a2.12 2.12 0 013 3L12 15l-4 1 1-4z"/></svg></button>' +
+                '<button class="plan-icon-btn" data-act="del" title="Delete"><svg fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14H6L5 6"/></svg></button>' +
               '</span>' +
             '</div>' +
             (meta ? '<div class="plan-stop-meta">' + esc(meta) + '</div>' : '');
@@ -411,12 +411,12 @@ async function saveStop(){
         closeStopModal(); refreshPlan();
     } else {
         const d = await r.json().catch(()=>({}));
-        await roamlyAlert(d.error || 'could not save stop');
+        await roamlyAlert(d.error || "Couldn't save the stop.");
     }
 }
 
 async function deleteStop(id){
-    if(!await roamlyConfirm('delete this stop?', {danger:true})) return;
+    if(!await roamlyConfirm('Delete this stop?', {danger:true})) return;
     const r = await roamlyRawFetch(`/api/trips/${TRIP_ID}/plan/${id}/delete/`, {method:'POST', headers:{'X-CSRFToken':CSRF}});
     if(r.ok){ plannedStops = plannedStops.filter(x=>x.id!==id); refreshPlan(); }
     else roamlyToastFailure(r, "Couldn't delete the stop");
@@ -441,7 +441,7 @@ async function moveStop(id, dir){
 function renderPeople(){
     const host = document.getElementById('plan-people');
     const members = tripData.members || [];
-    if(!members.length){ host.innerHTML = '<div class="plan-empty">no people yet.</div>'; return; }
+    if(!members.length){ host.innerHTML = '<div class="plan-empty">No people yet.</div>'; return; }
     host.innerHTML = '';
     members.forEach((m,i) => {
         const color = MEMBER_COLORS[i % MEMBER_COLORS.length];
@@ -462,7 +462,7 @@ function renderPeople(){
             `<div class="plan-avatar" ${avStyle}>${avText}</div>` +
             `<span class="plan-person-name">${esc(m.username)}</span>` +
             `<span class="plan-person-role">${m.pending ? 'invited — not yet accepted' : esc(m.role)}</span>` +
-            (canRemove ? `<button class="plan-icon-btn" title="remove"><svg fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>` : '');
+            (canRemove ? `<button class="plan-icon-btn" title="Remove"><svg fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>` : '');
         if(canRemove){
             row.querySelector('button').addEventListener('click', () => removeMember(m.user_id, m.username));
         }
@@ -479,12 +479,12 @@ async function addMember(){
         method:'POST', headers:{'Content-Type':'application/json','X-CSRFToken':CSRF}, body: JSON.stringify({username})
     });
     const d = await r.json().catch(()=>({}));
-    if(r.ok){ inp.value=''; msg.textContent = `added ${username}`; msg.style.color='var(--clay-mint,#0dbfac)'; await load(); }
-    else { msg.textContent = d.error || 'could not add'; msg.style.color='var(--clay-coral,#c96a5e)'; }
+    if(r.ok){ inp.value=''; msg.textContent = `Added ${username}.`; msg.style.color='var(--clay-mint,#0dbfac)'; await load(); }
+    else { msg.textContent = d.error || "Couldn't add them."; msg.style.color='var(--clay-coral,#c96a5e)'; }
 }
 
 async function removeMember(userId, username){
-    if(!await roamlyConfirm(`remove ${username} from this trip?`, {danger:true})) return;
+    if(!await roamlyConfirm(`Remove ${username} from this trip?`, {danger:true})) return;
     const r = await roamlyRawFetch(`/api/trips/${TRIP_ID}/members/${userId}/remove/`, {method:'POST', headers:{'X-CSRFToken':CSRF}});
     if(r.ok) await load();
     else roamlyToastFailure(r, "Couldn't remove the member");
@@ -513,11 +513,11 @@ async function emailInvite(){
         method:'POST', headers:{'Content-Type':'application/json','X-CSRFToken':CSRF}, body: JSON.stringify({email})
     });
     const d = await r.json().catch(()=>({}));
-    if(r.ok){ inp.value=''; msg.textContent = `invite sent to ${email}`; msg.style.color='var(--clay-mint,#0dbfac)'; }
-    else { msg.textContent = d.error || 'could not send'; msg.style.color='var(--clay-coral,#c96a5e)'; }
+    if(r.ok){ inp.value=''; msg.textContent = `Invite sent to ${email}.`; msg.style.color='var(--clay-mint,#0dbfac)'; }
+    else { msg.textContent = d.error || "Couldn't send the invite."; msg.style.color='var(--clay-coral,#c96a5e)'; }
 }
 document.getElementById('invite-create-btn').addEventListener('click', ()=>createInvite(false));
-document.getElementById('invite-rotate-btn').addEventListener('click', async ()=>{ if(await roamlyConfirm('reset the link? the old one stops working.')) createInvite(true); });
+document.getElementById('invite-rotate-btn').addEventListener('click', async ()=>{ if(await roamlyConfirm('Reset the link? The old one stops working.', {confirmText: 'Reset link'})) createInvite(true); });
 document.getElementById('invite-copy-btn').addEventListener('click', () => {
     const el = document.getElementById('invite-url');
     el.select(); navigator.clipboard.writeText(el.value);
@@ -576,7 +576,7 @@ async function saveTrip(){
         await load();
     } else {
         const d = await r.json().catch(()=>({}));
-        await roamlyAlert(d.error || 'could not save');
+        await roamlyAlert(d.error || "Couldn't save.");
     }
 }
 document.getElementById('edit-trip-btn').addEventListener('click', openTripModal);

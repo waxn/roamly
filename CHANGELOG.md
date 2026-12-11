@@ -281,6 +281,9 @@ line, read [docs/upgrading.md](docs/upgrading.md).
   attribution read only "© CartoDB"; it now matches the other CARTO maps ("©
   OpenStreetMap contributors © CARTO"), as the OpenStreetMap licence
   requires.
+- **An adventure's plan page reads like the rest of the app.** Its labels,
+  buttons and messages were all lowercase, and its back link said "trips"
+  though it leads to Adventures.
 
 ## [1.0.3] - 2026-12-09
 
