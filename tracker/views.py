@@ -13985,18 +13985,16 @@ def backup_test_api(request):
 
     # Build a temporary config-like object for testing
     config = BackupConfig(user=request.user)
-    for _field, _label in (('endpoint_url', 'S3 endpoint URL'),):
-        _val = (data.get(_field) or '').strip()
-        if _val:
-            try:
-                validate_outbound_url(_val, label=_label)
-            except OutboundURLError as exc:
-                return JsonResponse({'error': str(exc)}, status=400)
     try:
         (config.endpoint_url, config.bucket_name, config.access_key, secret_key,
          config.prefix, config.region) = _s3_fields(data)
     except json_body.BadBody as e:
         return e.response()
+    if config.endpoint_url:
+        try:
+            validate_outbound_url(config.endpoint_url, label='S3 endpoint URL')
+        except OutboundURLError as exc:
+            return JsonResponse({'error': str(exc)}, status=400)
     if secret_key == '••••••••':
         # Use the saved secret key
         try:
