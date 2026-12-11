@@ -252,6 +252,7 @@ line, read [docs/upgrading.md](docs/upgrading.md).
 - **Search results name the place, not your typing.** The Location column
   repeated the query as typed ("belfast") instead of the matched place
   ("Belfast, Maine").
+- **Search counts use thousands separators** ("12,345" points, not "12345").
 
 ## [1.0.3] - 2026-12-09
 
