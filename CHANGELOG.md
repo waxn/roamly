@@ -144,6 +144,8 @@ line, read [docs/upgrading.md](docs/upgrading.md).
   nav menus and every "Admin panel → …" hint said "Admin Panel" while the
   browser tab said "Admin panel"; the Access log and Push notifications tabs
   now use sentence case like the others.
+- **Admin charts label their axis in whole numbers.** The Logins, signups &
+  errors chart could read 1.5, 3, 4.5 for counts.
 
 ## [1.0.3] - 2026-12-09
 

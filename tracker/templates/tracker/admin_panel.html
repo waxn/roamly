@@ -1284,17 +1284,20 @@ function drawLineChart(canvasId, labels, series, opts) {
     let maxVal=0;
     series.forEach(s => s.values.forEach(v => { if(v>maxVal) maxVal=v; }));
     maxVal = Math.max(maxVal, 1);
-    const step = maxVal>100?50:maxVal>10?5:1;
-    const niceMax = Math.ceil(maxVal/step)*step;
-
+    // Whole-number ticks: these are counts, so a step is 1–10 × 10^n (whole) and
+    // the axis tops out at four steps. (It used to divide a max like 6 by four
+    // and label the lines 1.5, 3, 4.5.)
     const gridLines=4;
+    const raw = maxVal/gridLines, mag = Math.pow(10, Math.floor(Math.log10(Math.max(raw, 1))));
+    const tickStep = Math.max(1, [1, 2, 3, 4, 5, 6, 8, 10].map(m => m*mag).find(st => st >= raw));
+    const niceMax = tickStep*gridLines;
+
     ctx.lineWidth=1; ctx.font="11px "+cssVar('--font-body','sans-serif');
     for (let i=0;i<=gridLines;i++){
         const y=pad.top+cH-(cH*i/gridLines);
         ctx.strokeStyle=grid; ctx.beginPath(); ctx.moveTo(pad.left,y); ctx.lineTo(W-pad.right,y); ctx.stroke();
         ctx.fillStyle=textCol; ctx.textAlign='right';
-        const val=(niceMax*i/gridLines);
-        ctx.fillText(val%1===0?val.toString():val.toFixed(1), pad.left-8, y+4);
+        ctx.fillText((tickStep*i).toLocaleString(), pad.left-8, y+4);
     }
     // X labels (first / mid / last)
     ctx.fillStyle=textCol; ctx.textAlign='center'; ctx.font="10px "+cssVar('--font-body','sans-serif');
