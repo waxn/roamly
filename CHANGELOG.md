@@ -152,6 +152,8 @@ line, read [docs/upgrading.md](docs/upgrading.md).
 - **Admin panel card descriptions match Settings.** They were full-size text
   sitting flush against the field below (Basemaps, Retention and others);
   they are now the smaller muted text with the same spacing as in Settings.
+- **Health's total tiles fill the row.** With three tiles on a wide window,
+  an empty fourth column was left at the end.
 
 ## [1.0.3] - 2026-12-09
 
