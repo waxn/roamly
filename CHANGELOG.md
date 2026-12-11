@@ -269,6 +269,8 @@ line, read [docs/upgrading.md](docs/upgrading.md).
 - **Settings and Admin panel headings use sentence case** like the rest of
   the app ("Road snapping", "Danger zone", "Delete account"), and the hints
   that point to them match.
+- **Search's prompts start with a capital** ("Search a city, state or
+  place…", "Searching…").
 
 ## [1.0.3] - 2026-12-09
 

@@ -115,14 +115,14 @@ table tbody tr[onclick]:hover {
             <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
         </svg>
         <input type="text" class="search-input" id="search-input"
-               placeholder="search a city, state, or place..." autocomplete="off">
+               placeholder="Search a city, state or place…" autocomplete="off">
     </div>
     <p class="search-hint" id="search-hint">
         try a city/state, "here", a place like "walmart", or dates like "2026-04-21", "apr 2026", "2026", "today"
     </p>
 
     <div id="search-loading" style="display:none; text-align:center; padding:2rem; color:var(--text-muted);">
-        <span class="spinner"></span> searching...
+        <span class="spinner"></span> Searching…
     </div>
 
     <div id="search-results"></div>
@@ -255,7 +255,7 @@ async function searchHere() {
     activeSearchController = new AbortController();
 
     loading.style.display = 'block';
-    loading.innerHTML = '<span class="spinner"></span> getting location...';
+    loading.innerHTML = '<span class="spinner"></span> Getting your location…';
     results.innerHTML = '';
     try {
         const pos = await new Promise((resolve, reject) => {
@@ -263,7 +263,7 @@ async function searchHere() {
                 enableHighAccuracy: true, timeout: 10000
             });
         });
-        loading.innerHTML = '<span class="spinner"></span> searching...';
+        loading.innerHTML = '<span class="spinner"></span> Searching…';
         const url = `/api/search/?mode=here&lat=${pos.coords.latitude}&lng=${pos.coords.longitude}&radius=100`;
         const resp = await fetch(url, { signal: activeSearchController.signal });
         const data = await resp.json();
@@ -286,7 +286,7 @@ async function performSearch(query) {
     history.replaceState(null, '', '?' + new URLSearchParams({ q: query }));
 
     loading.style.display = 'block';
-    loading.innerHTML = '<span class="spinner"></span> searching...';
+    loading.innerHTML = '<span class="spinner"></span> Searching…';
     results.innerHTML = '';
     try {
         const resp = await fetch(`/api/search/?q=${encodeURIComponent(query)}`, {
