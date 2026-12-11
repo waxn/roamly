@@ -319,6 +319,7 @@ line, read [docs/upgrading.md](docs/upgrading.md).
   APIs.** `?hours=abc`, a negative number or a huge one returned a server
   error from about ten endpoints; they now fall back to the default window
   or clamp to 50 years.
+- **The flight form's Airline field shows an example like its neighbours.**
 
 ## [1.0.3] - 2026-12-09
 
