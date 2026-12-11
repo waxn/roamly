@@ -243,6 +243,9 @@ line, read [docs/upgrading.md](docs/upgrading.md).
 - **Share link windows are named the same way throughout.** The preselected-
   window list said "24h" and "1d" next to checkboxes reading "24 hours" and
   "3 days".
+- **The share form no longer jumps as you pick its protection.** The
+  explanation under PIN and sign-in changed length, pushing the rest of the
+  form up and down.
 
 ## [1.0.3] - 2026-12-09
 
