@@ -261,6 +261,9 @@ line, read [docs/upgrading.md](docs/upgrading.md).
 - **The map's day pickers say they are optional.** Under a chosen range like
   "Last 24 hours" both read "select date", as if a date were still needed;
   they now read "From a day (optional)" and "To a day (optional)".
+- **A trip blog no longer says "Now in" a place left weeks ago.** With no
+  recent position it showed the last town as current; it now reads e.g.
+  "Last seen 71 days ago in Waldo".
 
 ## [1.0.3] - 2026-12-09
 

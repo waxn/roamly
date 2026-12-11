@@ -104,7 +104,7 @@
         const now = $('tb-now'), who = $('tb-who');
         if (b.cover) $('tb-cover').style.backgroundImage = `url('${b.cover}')`;
         $('tb-name').textContent = b.name;
-        let label, big;
+        let label, big, headed = null;
         if (s.stats.upcoming) {
             label = 'Starts ' + dayLabel(b.start_date); big = b.name;
         } else if (!b.live) {
@@ -112,15 +112,19 @@
         } else if (s.home) {
             label = 'Staying in'; big = s.home.city + (s.home.country ? `, ${s.home.country}` : '');
         } else if (s.people.length) {
-            const fresh = s.people.filter((p) => !p.stale)[0] || s.people[0];
-            label = 'Now in'; big = fresh.city || b.name;
+            // "Now in" only for a current position: with everyone's last fix
+            // stale it claimed a town left weeks ago, so say when instead.
+            const fresh = s.people.filter((p) => !p.stale)[0];
+            const p = fresh || s.people[0];
+            label = fresh ? 'Now in' : `Last seen ${ago(p.seen)} in`; big = p.city || b.name;
+            if (!fresh) headed = p;
         } else {
             label = dayLabel(b.start_date) + (b.end_date ? ' – ' + dayLabel(b.end_date) : ''); big = b.name;
         }
         now.innerHTML = `<span class="tb-now-label">${esc(label)}</span>${esc(big)}`;
         const lines = [];
         if (s.together) lines.push(`<span class="tb-dot"></span>${esc(s.together)}`);
-        const stale = s.people.filter((p) => p.stale);
+        const stale = s.people.filter((p) => p.stale && p !== headed);
         stale.forEach((p) => lines.push(`${esc(p.name)} · last seen ${esc(p.city || 'somewhere')} ${esc(ago(p.seen))}`));
         who.innerHTML = lines.join('<br>');
         const st = s.stats;
