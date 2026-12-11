@@ -328,6 +328,8 @@ line, read [docs/upgrading.md](docs/upgrading.md).
 - **Raw data's empty table reads like the rest of the app.** "no points
   found" was lowercase under a pin emoji; it is now sentence case without
   the emoji.
+- **`/api/health/workouts/?limit=-1` no longer returns a server error;** the
+  limit is clamped to 1–1000.
 
 ## [1.0.3] - 2026-12-09
 

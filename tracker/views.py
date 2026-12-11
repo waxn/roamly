@@ -18296,11 +18296,9 @@ def health_workouts_api(request):
     if end:
         wqs = wqs.filter(start_time__lte=end)
         aqs = aqs.filter(start_time__lte=end)
-    try:
-        limit = min(int(request.GET.get('limit', 200)), 1000)
-        offset = max(int(request.GET.get('offset', 0)), 0)
-    except (TypeError, ValueError):
-        limit, offset = 200, 0
+    # A negative limit reached the queryset slice below (Django refuses those): a 500.
+    limit = _int_param(request.GET.get('limit'), 200, 1, 1000)
+    offset = _int_param(request.GET.get('offset'), 0, 0, 10 ** 9)
     w_total, a_total = wqs.count(), aqs.count()
     total = w_total + a_total
     preferred = _health_preferred(request.user)
