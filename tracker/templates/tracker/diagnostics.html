@@ -687,6 +687,7 @@ function initReviewMap() {
     if (reviewMap) return;
     reviewMap = new maplibregl.Map({
         container: 'review-map-el',
+        cooperativeGestures: true,
         style: reviewMapStyle(),
         center: [0, 20],
         zoom: 1,
@@ -957,7 +958,7 @@ let trashData = null;
 function initTrash() {
     if (!trashMap) {
         trashMap = new maplibregl.Map({
-            container: 'trash-map-el', style: reviewMapStyle(), center: [0, 20], zoom: 1,
+            container: 'trash-map-el', cooperativeGestures: true, style: reviewMapStyle(), center: [0, 20], zoom: 1,
         });
         trashMap.on('load', () => {
             trashMap.addSource('trash-src', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });

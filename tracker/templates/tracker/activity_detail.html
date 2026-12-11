@@ -249,6 +249,7 @@ function ensureMap() {
     if (amap) return;
     amap = new maplibregl.Map({
         container: 'ad-map',
+        cooperativeGestures: true,
         style: {
             version: 8,
             sources: { base: { type:'raster', tiles:[basemap], tileSize:256,

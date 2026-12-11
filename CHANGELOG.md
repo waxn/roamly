@@ -182,6 +182,11 @@ line, read [docs/upgrading.md](docs/upgrading.md).
   days with no recorded movement, places or journal (a day holding only a
   logged flight), where it could only answer that there was nothing to
   recap.
+- **Maps inside scrolling pages no longer trap the scroll wheel.** On an
+  activity, Flights, Achievements, Diagnostics and the Admin panel,
+  scrolling over a map zoomed it instead of moving the page; zoom there now
+  takes Ctrl/⌘ + scroll (two fingers on touch), and a hint says so. Full-
+  screen maps are unchanged.
 
 ## [1.0.3] - 2026-12-09
 

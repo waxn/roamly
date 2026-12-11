@@ -736,6 +736,7 @@ function initMap() {
     if (flMap) { flMap.resize(); return; }
     flMap = new maplibregl.Map({
         container: 'fl-map',
+        cooperativeGestures: true,
         style: {
             version: 8,
             sources: { base: {
@@ -832,6 +833,7 @@ function trkMapReady() {
     return new Promise(resolve => {
         trkMap = new maplibregl.Map({
             container: 'f-trk-map',
+        cooperativeGestures: true,
             style: { version: 8, sources: { base: { type: 'raster', tileSize: 256,
                 attribution: '&copy; OpenStreetMap &copy; CARTO',
                 tiles: ['https://basemaps.cartocdn.com/' + (theme === 'light' ? 'light_all' : 'dark_all') + '/{z}/{x}/{y}.png{{ CARTO_TILE_QS|escapejs }}'] } },

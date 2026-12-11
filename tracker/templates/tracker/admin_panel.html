@@ -1349,6 +1349,7 @@ function ensureCountryMap(){
     if (countryMap) return;
     countryMap = new maplibregl.Map({
         container: 'country-map',
+        cooperativeGestures: true,
         style: { version: 8, sources: {}, layers: [
             { id:'bg', type:'background', paint:{ 'background-color': cssVar('--bg-card','#1c1a16') } },
         ] },
@@ -2015,7 +2016,7 @@ function bmShowPreview(name, style) {
     status.style.color = 'var(--text-muted)';
     bmTileErrors = 0;
     if (!bmPreviewMap) {
-        bmPreviewMap = new maplibregl.Map({ container: 'bm-preview', style: style,
+        bmPreviewMap = new maplibregl.Map({ container: 'bm-preview', cooperativeGestures: true, style: style,
             center: [-71.06, 42.36], zoom: 11, attributionControl: { compact: true } });
         bmPreviewMap.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right');
         // A rough key check: tiles either arrive or the provider refuses them.

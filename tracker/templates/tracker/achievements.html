@@ -565,6 +565,7 @@ function choropleth(containerId, tipId, data, matchProp, visitedSet, opts = {}) 
     if (liveMaps[containerId]) { try { liveMaps[containerId].remove(); } catch (e) {} }
     const map = liveMaps[containerId] = new maplibregl.Map({
         container: containerId,
+        cooperativeGestures: true,
         style: { version: 8, sources: {}, layers: [{ id: 'bg', type: 'background', paint: { 'background-color': css('--bg-elevated') } }] },
         center: opts.center || [10, 25], zoom: opts.zoom == null ? 0.35 : opts.zoom,
         attributionControl: false, dragRotate: false, pitchWithRotate: false,
