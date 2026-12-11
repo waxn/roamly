@@ -196,6 +196,8 @@ line, read [docs/upgrading.md](docs/upgrading.md).
 - **Shared-location gate pages say they are Roamly.** The "This link isn't
   active", sign-in and PIN cards showed a bare message; they now carry the
   Roamly mark, and the inactive one has a "Go to Roamly" button.
+- **The calendar's Today button lands on today.** It stopped part way, with
+  today hidden under the month's heading.
 
 ## [1.0.3] - 2026-12-09
 

@@ -928,7 +928,10 @@
 
         todayBtn.addEventListener('click', function () {
             s.focusIso = s.todayIso;
-            scrollToMonth(s.todayIso.slice(0, 7), true);
+            // Jump, not smooth: cvRove measures the day straight after, and its
+            // correction cut a running smooth scroll short, leaving today under
+            // the sticky month header.
+            scrollToMonth(s.todayIso.slice(0, 7), false);
             var b = cvButton(s.todayIso);
             if (b) cvRove(b, true);
         });
