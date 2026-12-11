@@ -13859,6 +13859,19 @@ def transport_breakdown_api(request):
 # Automatic backups (S3-compatible)
 # ---------------------------------------------------------------------------
 
+
+def _s3_fields(data):
+    """The S3 form's text fields, stripped and held to the model's lengths.
+    A null, a number or a 300-character bucket name was a 500 (``.strip()``
+    on None, or Postgres refusing the value), not a message."""
+    return (json_body.text(data, 'endpoint_url', 500, strip=True),
+            json_body.text(data, 'bucket_name', 200, strip=True),
+            json_body.text(data, 'access_key', 200, strip=True),
+            json_body.text(data, 'secret_key', 200, strip=True),
+            json_body.text(data, 'prefix', 200, strip=True) if 'prefix' in data else 'roamly-backups/',
+            json_body.text(data, 'region', 100, strip=True) if 'region' in data else 'auto')
+
+
 @login_required
 @require_http_methods(["GET", "POST"])
 def backup_config_api(request):
@@ -13900,14 +13913,12 @@ def backup_config_api(request):
     # silently switch media off by omission.
     include_media = bool(data.get('include_media', True))
 
-    endpoint_url = data.get('endpoint_url', '').strip()
-    bucket_name = data.get('bucket_name', '').strip()
-    access_key = data.get('access_key', '').strip()
-    secret_key = data.get('secret_key', '').strip()
-    prefix = data.get('prefix', 'roamly-backups/').strip()
-    region = data.get('region', 'auto').strip()
+    try:
+        endpoint_url, bucket_name, access_key, secret_key, prefix, region = _s3_fields(data)
+        max_backups = int(json_body.finite_float(data.get('max_backups'), 'max_backups', 0, 10_000) or 0)
+    except json_body.BadBody as e:
+        return e.response()
     interval = data.get('interval', 'disabled')
-    max_backups = max(0, int(data.get('max_backups', 0)))
 
     if not endpoint_url or not bucket_name or not access_key:
         return JsonResponse({'error': 'Endpoint URL, bucket name, and access key are required'}, status=400)
@@ -13970,13 +13981,11 @@ def backup_test_api(request):
                 validate_outbound_url(_val, label=_label)
             except OutboundURLError as exc:
                 return JsonResponse({'error': str(exc)}, status=400)
-    config.endpoint_url = data.get('endpoint_url', '').strip()
-    config.bucket_name = data.get('bucket_name', '').strip()
-    config.access_key = data.get('access_key', '').strip()
-    config.prefix = data.get('prefix', 'roamly-backups/').strip()
-    config.region = data.get('region', 'auto').strip()
-
-    secret_key = data.get('secret_key', '').strip()
+    try:
+        (config.endpoint_url, config.bucket_name, config.access_key, secret_key,
+         config.prefix, config.region) = _s3_fields(data)
+    except json_body.BadBody as e:
+        return e.response()
     if secret_key == '••••••••':
         # Use the saved secret key
         try:

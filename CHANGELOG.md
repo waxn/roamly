@@ -392,6 +392,10 @@ line, read [docs/upgrading.md](docs/upgrading.md).
 - **A Flightradar24 CSV with a huge `Timestamp` no longer fails the flight-
   track upload with a server error**: the column goes through the same
   timestamp parser as the rest of the CSV.
+- **Saving or testing the S3 backup settings answers a bad field with a
+  message instead of a server error**: a blank-as-null field, a non-numeric
+  or negative “Max backups”, and a bucket name, key or prefix past the
+  column's length (now cut to fit).
 
 ## [1.0.3] - 2026-12-09
 
