@@ -1353,7 +1353,7 @@ function flyToPlace(lng,lat){if(tripMap)tripMap.flyTo({center:[lng,lat],zoom:15,
 
 function startAddPlace(){
     if(placingMode){placingMode=false;document.getElementById('add-pin-btn').textContent='+ Add';document.getElementById('place-hint').classList.remove('active');tripMap.getCanvas().style.cursor='';return;}
-    placingMode=true;document.getElementById('add-pin-btn').textContent='× cancel';document.getElementById('place-hint').classList.add('active');tripMap.getCanvas().style.cursor='crosshair';
+    placingMode=true;document.getElementById('add-pin-btn').textContent='× Cancel';document.getElementById('place-hint').classList.add('active');tripMap.getCanvas().style.cursor='crosshair';
 }
 
 function showPlaceForm(lat,lng){
