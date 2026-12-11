@@ -399,6 +399,9 @@ line, read [docs/upgrading.md](docs/upgrading.md).
 - **Adventure milestones, comments, member invites and new adventures answer
   a null or non-text field with a message instead of a server error**, and a
   milestone title or emoji past its column's length is cut to fit.
+- **The themed date picker's empty label reads “Select date”**, not “select
+  date”, on every date field that sets no placeholder of its own (Stats
+  range, Atlas and Hearth pages).
 
 ## [1.0.3] - 2026-12-09
 

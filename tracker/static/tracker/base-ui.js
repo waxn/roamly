@@ -247,7 +247,7 @@
                 wrap.append(inp, trigger);
                 inp.classList.add('rly-hidden-native');
 
-                const ph = inp.getAttribute('placeholder') || 'select date';
+                const ph = inp.getAttribute('placeholder') || 'Select date';
                 const syncLabel = () => {
                     const dt = parseISO(inp.value);
                     label.textContent = dt ? dt.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }) : ph;
