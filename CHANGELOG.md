@@ -421,6 +421,8 @@ line, read [docs/upgrading.md](docs/upgrading.md).
   an edit with such a date keeps the old one.
 - **The map editor ignores a moved or copied point's time in year 1 or
   9999** rather than failing with a server error when it is saved.
+- **Chronicle Health's From/To fields open the themed calendar**, like
+  Stats, instead of the browser's bare `mm/dd/yyyy` date input.
 
 ## [1.0.3] - 2026-12-09
 

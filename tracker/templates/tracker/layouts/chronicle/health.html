@@ -48,6 +48,13 @@ html[data-layout="chronicle"] .lx-ch-h-field {
     color: var(--text); color-scheme: dark; font-family: var(--font-mono); font-size: 13px; box-shadow: none;
 }
 html[data-layout="chronicle"][data-theme="light"] .lx-ch-h-field { color-scheme: light; }
+/* The themed calendar's trigger (RoamlyChronicle.pickDate), shown in place of
+   the native input, as on Stats; the input stays behind it holding the value. */
+html[data-layout="chronicle"] .lx-ch-h-date { display: inline-flex; align-items: center; gap: 8px; }
+html[data-layout="chronicle"] .lx-ch-h-datebtn { cursor: pointer; text-align: left; white-space: nowrap; }
+html[data-layout="chronicle"] .lx-ch-h-datebtn:hover { border-color: var(--border-strong); }
+html[data-layout="chronicle"] .lx-ch-h-datebtn.is-empty { color: var(--text-muted); }
+html[data-layout="chronicle"] .lx-ch-h-field[hidden] { display: none; }
 html[data-layout="chronicle"] .lx-ch-h-field:focus-visible { outline: 2px solid var(--lx-ch-ring); outline-offset: 1px; }
 
 /* Metric tiles: flat surface, one hairline, a sparkline at the foot. */
@@ -259,8 +266,8 @@ html[data-layout="chronicle"][data-motion="calm"] .lx-ch-h * { transition: none 
             <button type="button" class="lx-ch-chip" data-range="all" aria-pressed="false">All time</button>
         </div>
         <div class="lx-ch-h-dates">
-            <label>From <input type="date" class="lx-ch-h-field rly-native" id="lxh-start"></label>
-            <label>To <input type="date" class="lx-ch-h-field rly-native" id="lxh-end"></label>
+            <span class="lx-ch-h-date"><label for="lxh-start">From</label><input type="date" class="lx-ch-h-field rly-native" id="lxh-start"><button type="button" class="lx-ch-h-field lx-ch-h-datebtn" id="lxh-start-btn" aria-haspopup="dialog" aria-expanded="false" hidden>Start date</button></span>
+            <span class="lx-ch-h-date"><label for="lxh-end">To</label><input type="date" class="lx-ch-h-field rly-native" id="lxh-end"><button type="button" class="lx-ch-h-field lx-ch-h-datebtn" id="lxh-end-btn" aria-haspopup="dialog" aria-expanded="false" hidden>End date</button></span>
             <button type="button" class="lx-ch-chip" id="lxh-clear" hidden>Clear dates</button>
         </div>
     </div>
@@ -552,6 +559,51 @@ html[data-layout="chronicle"][data-motion="calm"] .lx-ch-h * { transition: none 
             calories_total: { label: 'Total energy', tok: '--clay-coral', fb: [208, 105, 74], icon: 'flame', title: 'Total energy over time' },
         };
 
+        // ── Date fields: the themed calendar when the shell has it ────
+        // Same arrangement as Stats: the native input keeps the value and is
+        // shown only if RoamlyChronicle.pickDate is missing or throws.
+        const DATE_PICKERS = [['lxh-start', 'lxh-start-btn', 'Start date', 'From'], ['lxh-end', 'lxh-end-btn', 'End date', 'To']];
+        let pickerBroken = false;
+        function hasPicker() { return !pickerBroken && !!(window.RoamlyChronicle && typeof window.RoamlyChronicle.pickDate === 'function'); }
+        function syncDateButtons() {
+            const fancy = hasPicker();
+            DATE_PICKERS.forEach(([iid, bid, placeholder, word]) => {
+                const input = $(iid), btn = $(bid);
+                input.hidden = fancy;
+                btn.hidden = !fancy;
+                btn.textContent = input.value
+                    ? parseDay(input.value).toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' })
+                    : placeholder;
+                btn.classList.toggle('is-empty', !input.value);
+                btn.setAttribute('aria-label', word + ' date: ' + btn.textContent);
+            });
+        }
+        DATE_PICKERS.forEach(([iid, bid]) => {
+            const input = $(iid), btn = $(bid);
+            btn.addEventListener('click', () => {
+                if (!hasPicker()) { syncDateButtons(); return; }
+                const done = () => btn.setAttribute('aria-expanded', 'false');
+                try {
+                    btn.setAttribute('aria-expanded', 'true');
+                    const r = window.RoamlyChronicle.pickDate(btn, {
+                        value: input.value || undefined, max: localToday(),
+                        onPick: v => {
+                            done();
+                            if (typeof v !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(v)) return;
+                            input.value = v;
+                            input.dispatchEvent(new Event('change'));
+                            // Picking a start opens the end straight away until both are set.
+                            if (iid === 'lxh-start' && !$('lxh-end').value) setTimeout(() => $('lxh-end-btn').click(), 60);
+                        },
+                        onClose: done,
+                    });
+                    if (r === null) done();   // it toggled an open calendar shut
+                } catch (e) { done(); pickerBroken = true; syncDateButtons(); }
+            });
+        });
+        document.addEventListener('DOMContentLoaded', syncDateButtons);
+        window.addEventListener('load', syncDateButtons);
+
         // ── Range ─────────────────────────────────────────────────────
         function rangeParams() {
             const s = $('lxh-start').value, e = $('lxh-end').value;
@@ -578,6 +630,7 @@ html[data-layout="chronicle"][data-motion="calm"] .lx-ch-h * { transition: none 
             });
             $('lxh-clear').hidden = !($('lxh-start').value || $('lxh-end').value);
             $('lxh-kicker').textContent = describeRange();
+            syncDateButtons();
         }
         function rangeChanged() {
             syncRangeUi();
