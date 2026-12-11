@@ -108,6 +108,8 @@ line, read [docs/upgrading.md](docs/upgrading.md).
   the list, leaving a 140px strip of map and the "No tracked location"
   message wrapped one word per line. The column now always leaves at least
   320px of map.
+- **A collapsed Journals entry no longer flashes open on load.** The column
+  was drawn open until the page script ran, then slid shut.
 
 ## [1.0.3] - 2026-12-09
 

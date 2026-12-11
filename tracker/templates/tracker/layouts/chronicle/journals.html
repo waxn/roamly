@@ -699,6 +699,8 @@ html[data-layout="chronicle"][data-motion="calm"] .lx-ch-j *::after { transition
 {% load static %}<script src="{% static 'tracker/day-map.js' %}"></script>
 {% if basemaps %}{{ basemaps|json_script:"roamly-basemaps" }}{% endif %}
 <div class="lx-ch-j" id="lx-ch-j" data-mode="split" data-info="open" data-sheet="list" data-tile-qs="{{ CARTO_TILE_QS }}">
+    {# Decide open or closed before first paint (the page script runs only after MapLibre loads), so a collapsed entry no longer flashes open. Mirrors initialInfo(). #}
+    <script>(function () { try { var r = document.getElementById('lx-ch-j'); var p = localStorage.getItem('roamly_ch_j_info'); if (p === '0' || (p !== '1' && r.clientWidth - 316 < 820)) r.setAttribute('data-info', 'closed'); } catch (e) {} })();</script>
 
     <!-- Left: the timeline -->
     <section class="lx-ch-j-list" id="lx-ch-j-listpane" aria-label="Your entries">
