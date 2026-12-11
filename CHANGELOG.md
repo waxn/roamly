@@ -157,6 +157,8 @@ line, read [docs/upgrading.md](docs/upgrading.md).
 - **Switching between Health and Activities no longer moves the page.** The
   two tabs used different page widths, so the title and tabs jumped
   sideways.
+- **Short activities show their time in seconds.** A recording under a
+  minute read "0m moving" beside a real speed; it now reads e.g. "23s".
 
 ## [1.0.3] - 2026-12-09
 

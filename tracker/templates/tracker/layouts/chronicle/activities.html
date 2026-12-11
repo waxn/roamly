@@ -190,6 +190,8 @@ function fmtSpeed(kmh) {
 function fmtDuration(s) {
     if (!s) return '—';
     const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60);
+    // Under a minute in seconds: a short recording otherwise read "0m".
+    if (h === 0 && m === 0) return `${Math.max(1, Math.round(s))}s`;
     return h > 0 ? `${h}h ${m}m` : `${m}m`;
 }
 function escapeHtml(s) { return window.escHtml(s); }
