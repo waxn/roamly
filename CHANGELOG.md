@@ -225,6 +225,9 @@ line, read [docs/upgrading.md](docs/upgrading.md).
   "Remove track" for a flight that did not exist yet.
 - **A new API key needs a name.** Leaving the name blank quietly created a
   key called "My Device"; it now asks for one.
+- **Delete and remove dialogs name their action on the button.** About
+  thirty destructive confirmations offered a red "OK"; they now read
+  "Delete", "Remove" or "Revoke" to match the question.
 
 ## [1.0.3] - 2026-12-09
 

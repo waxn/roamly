@@ -508,7 +508,7 @@
                         const okBtn = document.createElement('button');
                         okBtn.type = 'button';
                         okBtn.className = 'rly-dialog-btn ' + (opts.danger ? 'rly-dialog-btn-danger' : 'rly-dialog-btn-primary');
-                        okBtn.textContent = opts.confirmText || 'OK';
+                        okBtn.textContent = opts.confirmText || (opts.danger && dangerVerb(message)) || 'OK';
                         okBtn.onclick = function() { close(fields.length ? values() : true); };
                         actionsEl.appendChild(cancelBtn);
                         actionsEl.appendChild(okBtn);
@@ -537,6 +537,16 @@
                     document.addEventListener('keydown', onKey);
                     overlay.classList.add('open');
                 });
+            }
+
+            // A destructive confirm says what it does on its button: "Delete
+            // this place?" gets Delete, not OK. Callers that pass confirmText
+            // keep it; a message without a known leading verb keeps OK.
+            function dangerVerb(message) {
+                const m = /^\s*(permanently delete|delete|remove|revoke|discard|clear|empty|sign out|leave|reset|move)\b/i.exec(String(message || ''));
+                if (!m) return '';
+                const v = m[1].toLowerCase();
+                return v === 'permanently delete' ? 'Delete' : v.charAt(0).toUpperCase() + v.slice(1);
             }
 
             window.RoamlyDialog = {
