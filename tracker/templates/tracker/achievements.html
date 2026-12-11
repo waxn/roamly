@@ -925,7 +925,12 @@ function renderMove(d) {
         return;
     }
     $('move-sub').textContent = t.unclassified ? `${num(t.unclassified)} points not classified yet` : '';
-    $('move').innerHTML = `${card('Distance by travel type', `<div class="donut-wrap"><canvas id="mode-donut"></canvas><ul class="legend" id="mode-legend"></ul></div>`)}
+    // Flying here is the GPS distance recorded aboard, which usually stops at
+    // take-off; the Flights page totals the logged routes. Say so, or the two
+    // figures read as a contradiction.
+    const flew = modes.some(x => x.mode === 'plane');
+    $('move').innerHTML = `${card('Distance by travel type', `<div class="donut-wrap"><canvas id="mode-donut"></canvas><ul class="legend" id="mode-legend"></ul></div>
+        ${flew ? '<div class="note" style="margin-top:0.5rem;">Flying counts only what your phone recorded in the air. <a href="/flights/">Flights</a> has the full distance of the flights you logged.</div>' : ''}`)}
         ${card('Time by travel type', `<div class="donut-wrap"><canvas id="mode-donut2"></canvas><ul class="legend" id="mode-legend2"></ul></div>
         <div class="note" style="margin-top:0.5rem;">${Object.entries(jr).map(([k, v]) => `${num(v)} ${(MODE_LABEL[k] || k).toLowerCase()} journeys`).join(' · ')}</div>`)}`;
     const items = modes.map(x => ({ label: MODE_LABEL[x.mode] || x.mode, value: x.km, color: css(MODE_COLOR[x.mode] || '--primary') }));

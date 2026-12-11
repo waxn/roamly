@@ -296,6 +296,9 @@ line, read [docs/upgrading.md](docs/upgrading.md).
   Achievements and Stats showed most of all time on foot. A gap over 15
   minutes now counts nothing, except during a flight. The next stats
   recalculation rebuilds the figures.
+- **Achievements explains its Flying distance.** It counts only the GPS
+  track recorded in the air, so it was far below the Flights page's total
+  with no word why; a note now says so and links to Flights.
 
 ## [1.0.3] - 2026-12-09
 
