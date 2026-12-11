@@ -413,6 +413,9 @@ line, read [docs/upgrading.md](docs/upgrading.md).
   (“+ New place”), modal titles, section labels, sort options, map hints and
   empty states; “Access PIN”, and “Loading…” with a real ellipsis. Number
   captions keep their small lowercase style.
+- **Symbol-led buttons and save states are in sentence case**: “+ Add stop”,
+  “+ Add event”, “+ Add place here”, “← Back to map”, “Draw to select”, and
+  the Journals save pill (“✓ Saved”, “⚠ Not saved — retry”).
 
 ## [1.0.3] - 2026-12-09
 

@@ -689,7 +689,7 @@
             <div id="timeline-load-more" style="text-align:center;display:none;margin-top:0.5rem;">
                 <button class="btn btn-outline btn-sm" onclick="loadMoreTimeline()">Load more</button>
             </div>
-            <button class="adv-inline-btn" style="display:block;margin-top:0.625rem;" onclick="toggleMilestoneForm()">+ milestone</button>
+            <button class="adv-inline-btn" style="display:block;margin-top:0.625rem;" onclick="toggleMilestoneForm()">+ Milestone</button>
             <div class="adv-compose" id="milestone-form" style="display:none;margin-top:0.5rem;">
                 <div style="display:flex;gap:0.375rem;margin-bottom:0.375rem;">
                     <input aria-label="Milestone emoji" type="text" id="ms-emoji" class="form-control" value="🏁" style="max-width:48px;padding:0.25rem;text-align:center;">
@@ -721,7 +721,7 @@
 
             <div class="adv-section-label" style="margin-top:1rem;">
                 pins
-                <button class="adv-inline-btn" id="add-pin-btn" onclick="startAddPlace()">+ add</button>
+                <button class="adv-inline-btn" id="add-pin-btn" onclick="startAddPlace()">+ Add</button>
             </div>
             <div id="places-list"></div>
             <div id="place-form-container"></div>
@@ -1150,7 +1150,7 @@ function openTrip(id) {
     tripMap.addControl(new maplibregl.NavigationControl(), 'bottom-right');
     tripMap.on('load', () => loadTripDetail(id));
     tripMap.on('click', (e) => {
-        if (placingMode) { placingMode=false; document.getElementById('add-pin-btn').textContent='+ add'; document.getElementById('place-hint').classList.remove('active'); tripMap.getCanvas().style.cursor=''; showPlaceForm(e.lngLat.lat,e.lngLat.lng); }
+        if (placingMode) { placingMode=false; document.getElementById('add-pin-btn').textContent='+ Add'; document.getElementById('place-hint').classList.remove('active'); tripMap.getCanvas().style.cursor=''; showPlaceForm(e.lngLat.lat,e.lngLat.lng); }
         else if (blurbPlacingMode) { blurbPlacingMode=false; const pb=document.getElementById('compose-pin-btn');if(pb)pb.classList.remove('placing'); document.getElementById('blurb-pin-hint').classList.remove('active'); tripMap.getCanvas().style.cursor=''; setBlurbLocation(e.lngLat.lat,e.lngLat.lng); }
     });
 }
@@ -1344,7 +1344,7 @@ function copyShareLinkSettings(){
 
 function renderPlaces(places){
     const list=document.getElementById('places-list');
-    if(!places.length){list.innerHTML='<div class="adv-no-pins">No pins yet — click + add to drop one on the map</div>';return;}
+    if(!places.length){list.innerHTML='<div class="adv-no-pins">No pins yet — click + Add to drop one on the map</div>';return;}
     const pinSvg=`<svg width="12" height="16" viewBox="0 0 32 44" fill="none" style="flex-shrink:0;margin-top:1px;"><path d="M16 2C9.37 2 4 7.37 4 14c0 9.5 12 28 12 28S28 23.5 28 14C28 7.37 22.63 2 16 2z" fill="white" stroke="var(--primary)" stroke-width="2.5"/><circle cx="16" cy="14" r="5" fill="var(--primary)"/></svg>`;
     list.innerHTML=places.map(p=>`<div class="adv-pin-item" role="button" tabindex="0" onclick="flyToPlace(${p.longitude},${p.latitude})">${pinSvg}<span class="adv-pin-name">${escHtml(p.name)}</span><span class="adv-pin-meta">${p.time_spent_display||''}</span><button class="adv-pin-del" aria-label="Delete place" onclick="event.stopPropagation();deletePlace(${p.id})">&times;</button></div>`).join('');
 }
@@ -1352,7 +1352,7 @@ function renderPlaces(places){
 function flyToPlace(lng,lat){if(tripMap)tripMap.flyTo({center:[lng,lat],zoom:15,duration:1000});}
 
 function startAddPlace(){
-    if(placingMode){placingMode=false;document.getElementById('add-pin-btn').textContent='+ add';document.getElementById('place-hint').classList.remove('active');tripMap.getCanvas().style.cursor='';return;}
+    if(placingMode){placingMode=false;document.getElementById('add-pin-btn').textContent='+ Add';document.getElementById('place-hint').classList.remove('active');tripMap.getCanvas().style.cursor='';return;}
     placingMode=true;document.getElementById('add-pin-btn').textContent='× cancel';document.getElementById('place-hint').classList.add('active');tripMap.getCanvas().style.cursor='crosshair';
 }
 
@@ -1372,7 +1372,7 @@ function updateTempCircle(lng,lat,radiusM){
 
 function cancelPlaceForm(){
     document.getElementById('place-form-container').innerHTML='';
-    document.getElementById('add-pin-btn').textContent='+ add';placingMode=false;document.getElementById('place-hint').classList.remove('active');
+    document.getElementById('add-pin-btn').textContent='+ Add';placingMode=false;document.getElementById('place-hint').classList.remove('active');
     if(tripMap){['temp-place','temp-place-circle'].forEach(id=>{if(tripMap.getLayer(id))tripMap.removeLayer(id);if(tripMap.getSource(id))tripMap.removeSource(id);});tripMap.getCanvas().style.cursor='';}
 }
 
@@ -1615,7 +1615,7 @@ function startBlurbPinModeFromModal(){
     _composeDraftText=document.getElementById('compose-text')?.value||'';
     _composeDraftReturnToModal=true;
     document.getElementById('post-modal-overlay').classList.remove('active');
-    if(placingMode){placingMode=false;document.getElementById('add-pin-btn').textContent='+ add';document.getElementById('place-hint').classList.remove('active');}
+    if(placingMode){placingMode=false;document.getElementById('add-pin-btn').textContent='+ Add';document.getElementById('place-hint').classList.remove('active');}
     blurbPlacingMode=true;
     document.getElementById('blurb-pin-hint').classList.add('active');
     if(tripMap)tripMap.getCanvas().style.cursor='crosshair';

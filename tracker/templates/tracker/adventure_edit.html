@@ -986,7 +986,7 @@ video.grid-thumb { width: 90px; height: 90px; object-fit: cover; }
         <div class="bm-field">
             <label class="bm-label">Events</label>
             <div id="tlm-events"></div>
-            <button class="bm-add-row-btn" id="tlm-add" type="button">+ add event</button>
+            <button class="bm-add-row-btn" id="tlm-add" type="button">+ Add event</button>
         </div>
         <div class="bm-btns">
             <button class="bm-cancel-btn" data-modal="timeline-modal">Cancel</button>
@@ -2324,7 +2324,7 @@ function dayCardHtml(ds, byDate){
         <div class="day-head"><span class="day-date">${fmtDayLabel(ds)}</span><button class="day-focus-btn" onclick="focusDayOnMap('${ds}')">Show on map</button></div>
         <div class="day-body">
             ${mineBlocks}
-            <button class="dn-add-entry" onclick="addDayEntry('${ds}')">+ add entry</button>
+            <button class="dn-add-entry" onclick="addDayEntry('${ds}')">+ Add entry</button>
             ${othersBlock}
         </div>
     </div>`;
@@ -2360,7 +2360,7 @@ function dayEntryEditHtml(n){
         <input class="dn-title" placeholder="Title (e.g. Morning hike)…" value="${esc(n.title||'')}" oninput="queueDaySave(${n.id})" id="dn-title-${n.id}">
         <textarea class="dn-body" placeholder="What happened…" oninput="queueDaySave(${n.id})" id="dn-body-${n.id}">${esc(n.body||'')}</textarea>
         <select aria-label="Place for this day" class="dn-place" id="dn-place-${n.id}" onchange="saveDayPlace(${n.id})">${placeOptionsHtml(n.place_id)}</select>
-        <div class="dn-photos">${photos}<label class="dn-add-photo">+ media<input type="file" accept="image/*,video/*" multiple style="display:none" onchange="uploadDayPhotos(${n.id}, this)"></label></div>
+        <div class="dn-photos">${photos}<label class="dn-add-photo">+ Media<input type="file" accept="image/*,video/*" multiple style="display:none" onchange="uploadDayPhotos(${n.id}, this)"></label></div>
     </div>`;
 }
 

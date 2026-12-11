@@ -142,7 +142,7 @@ body.ed-pencil .maplibregl-canvas { cursor:crosshair !important; }
                     <strong>Connect via roads</strong> — it routes through every point
                     recorded in between.
                 </div>
-                <a href="{% url 'tracker:map' %}" class="tool-btn" style="text-decoration:none;">← back to map</a>
+                <a href="{% url 'tracker:map' %}" class="tool-btn" style="text-decoration:none;">← Back to map</a>
             </div>
 
             <div class="sidebar-section">
@@ -206,7 +206,7 @@ body.ed-pencil .maplibregl-canvas { cursor:crosshair !important; }
                 <div class="sidebar-label">Selection <span id="sel-count" class="tool-btn-badge"></span></div>
                 <div class="sidebar-tools">
                     <button class="tool-btn" id="btn-pencil" type="button" title="Draw over points to select them. Hold Ctrl/⌘ to add to the selection, Alt to remove from it. Esc to stop.">
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>draw to select
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>Draw to select
                     </button>
                     <div class="ed-brush-size" id="brush-size-row" style="display:none;">
                         <span>Brush</span><input aria-label="Brush size" type="range" id="brush-size" min="6" max="80" step="2" value="24"><span id="brush-size-val">24px</span>
