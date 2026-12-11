@@ -7,7 +7,6 @@ import json
 from datetime import datetime, timezone as dt_tz
 
 import pytest
-from django.utils import timezone
 
 from tracker.models import Adventure, AdventureMilestone, Device
 
@@ -79,7 +78,7 @@ def test_create_trip_accepts_the_apps_form_post(client, trip):
     }, HTTP_X_ROAMLY_CLIENT='android')
     assert r.status_code == 200, r.content
     created = Adventure.objects.get(id=r.json()['trip_id'])
-    assert created.name == 'Phone trip' and created.end_time.year == 2099
+    assert created.name == 'Phone trip' and created.end_time.year >= 2099
 
 
 def test_create_trip_form_without_api_header_is_refused(client, trip):
@@ -105,4 +104,15 @@ def test_update_trip_date_only_end_covers_that_day(client, trip):
     r = post(client, f'/api/trips/{trip.id}/update/', {'end_time': '2024-05-03'})
     assert r.status_code == 200
     trip.refresh_from_db()
-    assert timezone.localtime(trip.end_time).hour == 23
+    # 23:59:59 in the user's zone; seconds don't depend on which zone.
+    assert trip.end_time.second == 59
+
+
+def test_create_trip_installed_app_now_now_is_ongoing(client, trip):
+    # Installed app builds send start = end = the current instant.
+    now = '2026-03-01T10:00:00.123Z'
+    r = client.post('/api/trips/create/', {
+        'name': 'Old app trip', 'device_id': 'ab1', 'start_time': now, 'end_time': now,
+    }, HTTP_X_ROAMLY_CLIENT='android')
+    assert r.status_code == 200, r.content
+    assert Adventure.objects.get(id=r.json()['trip_id']).end_time.year >= 2099

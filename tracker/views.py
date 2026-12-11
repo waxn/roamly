@@ -7422,7 +7422,8 @@ def create_trip(request):
     # The Android app posts this one as a form (@FormUrlEncoded), the web as
     # JSON. Reading only JSON answered every adventure created on the phone
     # with "Invalid JSON".
-    if request.content_type in ('application/x-www-form-urlencoded', 'multipart/form-data'):
+    is_form = request.content_type in ('application/x-www-form-urlencoded', 'multipart/form-data')
+    if is_form:
         data = request.POST
     else:
         try:
@@ -7464,6 +7465,11 @@ def create_trip(request):
             end = aware_local(datetime(2099, 12, 31, 23, 59, 59))
     except (KeyError, ValueError) as e:
         return JsonResponse({"error": f"Invalid dates: {e}"}, status=400)
+    # Android builds up to 1.48 post start = end = "now" for a new adventure,
+    # which would end it the moment it began. Only the app sends a form, and
+    # nobody means a zero-length adventure: read it as ongoing.
+    if is_form and end_raw and abs((end - start).total_seconds()) < 60:
+        end = aware_local(datetime(2099, 12, 31, 23, 59, 59))
     if end < start:
         return JsonResponse({"error": "The end date is before the start date."}, status=400)
 

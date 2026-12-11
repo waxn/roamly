@@ -435,6 +435,9 @@ line, read [docs/upgrading.md](docs/upgrading.md).
   refuses an adventure whose end is before its start, a name past 200
   characters is cut to fit, and an edited date-only end covers that whole
   day, as it does on create.
+- **An adventure created from an Android app already installed** (which
+  sends the same instant as both start and end) is stored as ongoing rather
+  than ending the moment it began.
 
 ## [1.0.3] - 2026-12-09
 
