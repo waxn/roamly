@@ -325,6 +325,9 @@ line, read [docs/upgrading.md](docs/upgrading.md).
   returned a server error; it now falls back to the default.
 - **Ask's mode chips drop their emoji.** Four of the five carried one
   ("Auto" didn't), unlike every other control in the app.
+- **Raw data's empty table reads like the rest of the app.** "no points
+  found" was lowercase under a pin emoji; it is now sentence case without
+  the emoji.
 
 ## [1.0.3] - 2026-12-09
 
