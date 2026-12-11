@@ -299,6 +299,10 @@ line, read [docs/upgrading.md](docs/upgrading.md).
 - **Achievements explains its Flying distance.** It counts only the GPS
   track recorded in the air, so it was far below the Flights page's total
   with no word why; a note now says so and links to Flights.
+- **Achievements' travel-type donut no longer calls its sum a total.** It
+  counts only classified travel, measured per stretch, so it never matched
+  the Odometer beside it; the centre now reads "Travel by type" (and
+  "Travelling" for time).
 
 ## [1.0.3] - 2026-12-09
 
