@@ -494,7 +494,7 @@ html[data-layout="chronicle"] .lx-ch-title {
 html[data-layout="chronicle"] .lx-ch-lede { margin-top: 8px; max-width: 60ch; font-size: 15px; line-height: 1.55; color: var(--text-muted); }
 html[data-layout="chronicle"] .lx-ch-section { margin-top: 40px; }
 html[data-layout="chronicle"] .lx-ch-section-head {
-    display: flex; align-items: baseline; justify-content: space-between; gap: 16px;
+    display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 16px;
     padding-bottom: 8px; margin-bottom: 8px; border-bottom: 1px solid var(--border);
 }
 html[data-layout="chronicle"] .lx-ch-section-title {
@@ -502,6 +502,11 @@ html[data-layout="chronicle"] .lx-ch-section-title {
 }
 html[data-layout="chronicle"] .lx-ch-section-meta {
     font-family: var(--font-mono); font-size: 12px; color: var(--text-muted); font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+/* On a phone a long meta ("1,439,480 steps over 248 active days in 2026"
+   beside the year picker) wraps instead of pushing the page sideways. */
+@media (max-width: 600px) {
+    html[data-layout="chronicle"] .lx-ch-section-meta { white-space: normal; }
 }
 html[data-layout="chronicle"] .lx-ch-stats { display: flex; flex-wrap: wrap; gap: 16px 32px; }
 html[data-layout="chronicle"] .lx-ch-stat { display: inline-flex; flex-direction: column; gap: 2px; min-width: 0; }
