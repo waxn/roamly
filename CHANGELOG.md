@@ -178,6 +178,10 @@ line, read [docs/upgrading.md](docs/upgrading.md).
 - **Timeline's month labels are no longer cut off.** Scrolled part way
   through a month, the strip at the top showed "ep" for September; the label
   now stays at the left edge while its month is visible.
+- **"Recap this day" only appears on days it can recap.** It was offered on
+  days with no recorded movement, places or journal (a day holding only a
+  logged flight), where it could only answer that there was nothing to
+  recap.
 
 ## [1.0.3] - 2026-12-09
 

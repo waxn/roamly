@@ -599,8 +599,16 @@ html[data-layout="chronicle"] .lx-ch-tm-grip[hidden] { display: none; }
                 + '<div class="lx-ch-tm-quiet-list" hidden>' + list + '</div></div>';
         }
 
-        function recapSlot(iso) {
-            if (!AI) return '';
+        // A recap is written from where you went (and the journal); a day with
+        // none of that, like one that only holds a logged flight, would just
+        // answer "nothing to recap", so it gets no button.
+        function hasRecapMaterial(d) {
+            return (d.distance_km || 0) > 0 || (d.moving_seconds || 0) > 0 || (d.visit_count || 0) > 0
+                || (Array.isArray(d.places) && d.places.length > 0) || !!d.journal
+                || (Array.isArray(d.notes) && d.notes.length > 0);
+        }
+        function recapSlot(iso, d) {
+            if (!AI || (d && !hasRecapMaterial(d))) return '';
             return '<div class="lx-ch-tm-recap" data-recap="' + esc(iso) + '">' + recapHtml(iso) + '</div>';
         }
 
@@ -622,7 +630,7 @@ html[data-layout="chronicle"] .lx-ch-tm-grip[hidden] { display: none; }
                 + '<div class="lx-ch-tm-dhead"><h2 class="lx-ch-tm-dtitle" id="lx-ch-tm-d-' + esc(iso) + '"><span class="lx-ch-tm-wd">' + esc(fmt(iso, { weekday: 'long' })) + '</span>'
                 + '<span class="lx-ch-tm-dt">' + esc(fmt(iso, dateOpts)) + '</span></h2>'
                 + (tag ? '<span class="lx-ch-tm-tag">' + esc(tag) + '</span>' : '') + '</div>'
-                + recapSlot(iso);
+                + recapSlot(iso, d);
 
             const glance = [];
             if (d.distance_km >= 0.05) glance.push(['Distance', fmtDist(d.distance_km)]);
