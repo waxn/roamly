@@ -2104,8 +2104,10 @@ const suspectBadge = document.getElementById('suspect-badge');
 
 function updateSuspectBadge() {
     if (!suspectBadge) return;
-    const n = suspectCount();
-    suspectBadge.textContent = n ? `${n.toLocaleString()} hidden` : '';
+    // Like the other toggles' badges: say what an active toggle is doing, even
+    // when that is nothing here, rather than going blank beside a lit button.
+    const n = hideSuspect ? suspectCount() : 0;
+    suspectBadge.textContent = !hideSuspect ? '' : n ? `${n.toLocaleString()} hidden` : 'none here';
 }
 
 // ═══════════════════════════════════════════════════════════════════

@@ -308,6 +308,10 @@ line, read [docs/upgrading.md](docs/upgrading.md).
   first, so a newer phone could set a country's, state's or town's first
   visit a year late (the US showed Jun 2026 while Visits said Aug 2025). The
   next Achievements scan corrects them.
+- **The map's Hide outliers and Snapped view badges match the other
+  toggles.** Hide outliers counted "hidden" points even while switched off
+  and went blank when switched on with none in view; Snapped view said a
+  bare "on". Both now say what they're doing, or "none here".
 
 ## [1.0.3] - 2026-12-09
 

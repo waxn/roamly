@@ -2176,7 +2176,7 @@ function updateSnapBadge() {
     if (!snapOn) { snapBadge.textContent = ''; return; }
     let n = 0;
     accMap.forEach(f => { if (f.properties.snapped) n++; });
-    snapBadge.textContent = n ? `${n.toLocaleString()} snapped` : 'on';
+    snapBadge.textContent = n ? `${n.toLocaleString()} snapped` : 'none here';
 }
 
 // Move features onto their cached road position. Mutates in place, so callers
