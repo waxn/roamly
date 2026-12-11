@@ -2221,7 +2221,7 @@ def raw_data_source_api(request, key):
 
     if request.GET.get('all') != '1' and src.get('windowed', True):
         try:
-            hours = max(1, min(int(request.GET.get('hours', '24')), 24 * 365 * 50))
+            hours = _hours_param(request.GET.get('hours', '24'))
         except (TypeError, ValueError):
             hours = 24
         qs = qs.filter(**{f'{tf}__gte': timezone.now() - timedelta(hours=hours)})
@@ -3828,6 +3828,25 @@ def _fill_from_previous(points, keys, ts='ts'):
     return points
 
 
+# The widest window a ?hours= may ask for: 50 years, as the data-source list allows.
+_MAX_HOURS = 24 * 365 * 50
+
+
+def _hours_param(raw, default=24):
+    """A ``?hours=`` value as a whole number of hours in 1.._MAX_HOURS.
+
+    Views parsed it with a bare int() and fed it to timedelta, so "abc" raised
+    ValueError and a huge or negative number an OverflowError, both a 500 on
+    the map, stats and distance endpoints. Anything unusable falls back to
+    ``default``; anything out of range is clamped.
+    """
+    try:
+        h = int(raw)
+    except (TypeError, ValueError):
+        return default
+    return max(1, min(h, _MAX_HOURS))
+
+
 @login_required
 def locations_bounds_api(request):
     """Return the bounding box of all user locations matching current filters. Fast — no point data returned."""
@@ -3851,7 +3870,7 @@ def locations_bounds_api(request):
         except (ValueError, TypeError):
             pass
     elif not all_time:
-        qs = qs.filter(timestamp__gte=timezone.now() - timedelta(hours=int(hours)))
+        qs = qs.filter(timestamp__gte=timezone.now() - timedelta(hours=_hours_param(hours)))
 
     if device_id:
         qs = qs.filter(device__device_id=device_id)
@@ -3939,7 +3958,7 @@ def track_api(request):
         except (ValueError, TypeError):
             pass
     elif not all_time:
-        h = int(hours_param)
+        h = _hours_param(hours_param)
         range_hours, range_start = h, timezone.now() - timedelta(hours=h)
         qs = qs.filter(timestamp__gte=timezone.now() - timedelta(hours=h))
         if h >= 720:
@@ -4677,10 +4696,7 @@ def trip_lines_api(request):
         except (ValueError, TypeError):
             range_start = range_end = None
     elif not all_time:
-        try:
-            h = int(hours_param)
-        except (TypeError, ValueError):
-            h = 24
+        h = _hours_param(hours_param)
         range_start = timezone.now() - timedelta(hours=h)
         qs = qs.filter(timestamp__gte=range_start)
         if h >= 720:
@@ -4938,7 +4954,7 @@ def _locations_api_inner(request):
         except (ValueError, TypeError):
             pass
     elif not all_time:
-        hours = int(request.GET.get("hours", 24))
+        hours = _hours_param(request.GET.get("hours", 24))
         since = timezone.now() - timedelta(hours=hours)
         locations = locations.filter(timestamp__gte=since)
         fill_start = since
@@ -5208,10 +5224,7 @@ def _tile_filters(user_id, get):
         tag = f"all:{_slow_gen(user_id)}"
         cache_ttl = 3600
     else:
-        try:
-            h = int(get.get("hours", "24"))
-        except (TypeError, ValueError):
-            h = 24
+        h = _hours_param(get.get("hours", "24"))
         tag = f"hours:{h}"
         extra_where.append("AND l.timestamp >= %(since)s")
         params["since"] = timezone.now() - timedelta(hours=h)
@@ -5429,7 +5442,7 @@ def locations_geojson_api(request):
     locations = Location.objects.filter(device__user=request.user)
 
     if not all_time:
-        hours = int(request.GET.get("hours", 24))
+        hours = _hours_param(request.GET.get("hours", 24))
         since = timezone.now() - timedelta(hours=hours)
         locations = locations.filter(timestamp__gte=since)
 
@@ -5644,7 +5657,7 @@ def stats_api(request):
         except (ValueError, TypeError):
             pass
     elif not all_time:
-        hours = int(request.GET.get("hours", 24))
+        hours = _hours_param(request.GET.get("hours", 24))
         since = timezone.now() - timedelta(hours=hours)
         locations = locations.filter(timestamp__gte=since)
 
@@ -6220,7 +6233,7 @@ def distance_api(request):
         except (ValueError, TypeError):
             pass
     elif not all_time:
-        hours = int(request.GET.get("hours", 24))
+        hours = _hours_param(request.GET.get("hours", 24))
         since = timezone.now() - timedelta(hours=hours)
         locations = locations.filter(timestamp__gte=since)
 
@@ -6479,10 +6492,7 @@ def location_diagnostics_api(request):
         except (ValueError, TypeError):
             pass
     elif not all_time:
-        try:
-            hours = int(request.GET.get("hours", 24))
-        except (ValueError, TypeError):
-            hours = 24
+        hours = _hours_param(request.GET.get("hours", 24))
         now = timezone.now()
         since = now - timedelta(hours=hours)
         qs = qs.filter(timestamp__gte=since)
@@ -6849,10 +6859,7 @@ def flag_scan_api(request):
         except (ValueError, TypeError):
             pass
     elif not all_time:
-        try:
-            hours = int(request.GET.get("hours", 24))
-        except (ValueError, TypeError):
-            hours = 24
+        hours = _hours_param(request.GET.get("hours", 24))
         win_start = timezone.now() - timedelta(hours=hours)
 
     count = _flag_suspicious_locations(request.user, window_start=win_start, window_end=win_end)
@@ -13742,10 +13749,7 @@ def transport_breakdown_api(request):
         except (ValueError, TypeError):
             pass
     elif not all_time:
-        try:
-            hours = int(request.GET.get("hours", 24))
-        except (ValueError, TypeError):
-            hours = 24
+        hours = _hours_param(request.GET.get("hours", 24))
         qs = qs.filter(timestamp__gte=timezone.now() - timedelta(hours=hours))
 
     if device_id:
@@ -15361,7 +15365,7 @@ def admin_access_logs_api(request):
         qs = qs.filter(user__username__icontains=user_filter)
     if hours:
         try:
-            qs = qs.filter(timestamp__gte=timezone.now() - timedelta(hours=int(hours)))
+            qs = qs.filter(timestamp__gte=timezone.now() - timedelta(hours=_hours_param(hours)))
         except (ValueError, TypeError):
             pass
 
@@ -15407,7 +15411,7 @@ def admin_action_logs_api(request):
         qs = qs.filter(action=action_filter)
     if hours:
         try:
-            qs = qs.filter(timestamp__gte=timezone.now() - timedelta(hours=int(hours)))
+            qs = qs.filter(timestamp__gte=timezone.now() - timedelta(hours=_hours_param(hours)))
         except (ValueError, TypeError):
             pass
 
@@ -15823,10 +15827,7 @@ def _inferred_filter(request, qs):
         except (ValueError, TypeError):
             pass
     elif not request.GET.get('all'):
-        try:
-            hours = int(request.GET.get('hours', 24))
-        except (ValueError, TypeError):
-            hours = 24
+        hours = _hours_param(request.GET.get('hours', 24))
         qs = qs.filter(timestamp__gte=timezone.now() - timedelta(hours=hours))
     return qs
 
@@ -16847,10 +16848,7 @@ def _relabel_window(qs, get):
         return qs.filter(timestamp__gte=start, timestamp__lte=end)
     if get.get('all'):
         return qs
-    try:
-        return qs.filter(timestamp__gte=timezone.now() - timedelta(hours=int(get.get('hours', '24'))))
-    except (TypeError, ValueError):
-        return None
+    return qs.filter(timestamp__gte=timezone.now() - timedelta(hours=_hours_param(get.get('hours', '24'))))
 
 
 def _relabel_scope(request, data):
@@ -17307,10 +17305,7 @@ def _health_range(request):
             pass
     if all_time:
         return None, None
-    try:
-        hours = int(request.GET.get('hours', 24 * 30))
-    except (TypeError, ValueError):
-        hours = 24 * 30
+    hours = _hours_param(request.GET.get('hours', 24 * 30), default=24 * 30)
     return timezone.now() - timedelta(hours=hours), None
 
 
@@ -20123,10 +20118,7 @@ def _cell_range_filter(request, qs):
             return qs.filter(timestamp__gte=start, timestamp__lte=end_dt)
         except (ValueError, TypeError):
             return qs
-    try:
-        hours = int(request.GET.get('hours', '24'))
-    except (TypeError, ValueError):
-        hours = 24
+    hours = _hours_param(request.GET.get('hours', '24'))
     return qs.filter(timestamp__gte=timezone.now() - timedelta(hours=hours))
 
 

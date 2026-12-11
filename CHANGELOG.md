@@ -315,6 +315,10 @@ line, read [docs/upgrading.md](docs/upgrading.md).
 - **Hiding a tile while editing the Overview no longer jumps the page.**
   Focus moved to the Hidden tray below the grid and scrolled the page down
   to it; it now moves without scrolling.
+- **A bad `hours` value no longer crashes the map, stats and distance
+  APIs.** `?hours=abc`, a negative number or a huge one returned a server
+  error from about ten endpoints; they now fall back to the default window
+  or clamp to 50 years.
 
 ## [1.0.3] - 2026-12-09
 
