@@ -583,7 +583,7 @@
             </div>
             <button type="button" class="btn btn-outline j-recap-btn" id="j-recap-toggle" aria-expanded="false" aria-controls="j-recap">
                 <svg class="j-recap-btn-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 3l1.9 4.6L18.5 9.5l-4.6 1.9L12 16l-1.9-4.6L5.5 9.5l4.6-1.9z"/><path d="M19 15l.8 1.7 1.7.8-1.7.8L19 20l-.8-1.7-1.7-.8 1.7-.8z"/></svg>
-                <span class="j-recap-btn-label">recap my past few days</span>
+                <span class="j-recap-btn-label">Recap my past few days</span>
                 <svg class="j-recap-btn-chev" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><polyline points="9 18 15 12 9 6"/></svg>
             </button>
             <div class="j-search-results" id="j-search-results">
@@ -603,7 +603,7 @@
 
     <!-- Entries, month by month -->
     <section class="j-feed-wrap" id="j-recent-card" aria-labelledby="j-feed-title">
-        <div class="j-side-title" id="j-feed-title">your entries</div>
+        <div class="j-side-title" id="j-feed-title">Your entries</div>
         <div id="j-recent" aria-busy="true">
             <div class="j-feed">
                 {% for i in "1234" %}
@@ -660,7 +660,7 @@
             <input type="text" class="form-control j-weather-input" id="j-weather" placeholder="Weather (e.g. Sunny, 22°)" maxlength="60">
 
             <div class="j-quick">
-                <label class="j-quick-label" for="j-quick"><span>quick note</span><span>shows on the map</span></label>
+                <label class="j-quick-label" for="j-quick"><span>Quick note</span><span>Shows on the map</span></label>
                 <textarea id="j-quick" rows="1" maxlength="2000" placeholder="What you did, in a line"></textarea>
             </div>
 
@@ -681,7 +681,7 @@
             <div class="j-map-stats" id="j-map-stats"></div>
             <div class="j-map-empty" id="j-map-empty" style="display:none">
                 <svg viewBox="0 0 24 24"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
-                <span>no tracked location for this day</span>
+                <span>No tracked location for this day</span>
             </div>
         </div>
     </div>
@@ -839,7 +839,7 @@ function renderFeed() {
     const el = document.getElementById('j-recent');
     el.removeAttribute('aria-busy');
     if (!feedEntries.length) {
-        el.innerHTML = `<div class="j-empty-state">no entries yet — start with today ✍️</div>`;
+        el.innerHTML = `<div class="j-empty-state">No entries yet — start with today ✍️</div>`;
         return;
     }
     const shown = feedEntries.slice(0, feedShown);
@@ -900,7 +900,7 @@ function escapeHtml(s){ return window.escHtml(s); }
 
 function renderEntryCards(entries, container) {
     if (!entries.length) {
-        container.innerHTML = `<div class="j-empty-state">no matches found</div>`;
+        container.innerHTML = `<div class="j-empty-state">No matches found</div>`;
         return;
     }
     container.innerHTML = entries.map(entryCardHtml).join('');

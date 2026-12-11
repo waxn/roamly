@@ -552,15 +552,15 @@
         <button class="adv-filter-chip" data-filter="week" onclick="setFilter('week',this)">This week</button>
         <button class="adv-filter-chip" data-filter="month" onclick="setFilter('month',this)">This month</button>
         <select aria-label="Device" class="adv-filter-select" id="adv-device-filter" onchange="filterAdventures()">
-            <option value="">all devices</option>
+            <option value="">All devices</option>
             {% for device in devices %}
             <option value="{{ device.name|default:device.device_id }}">{{ device.name|default:device.device_id }}</option>
             {% endfor %}
         </select>
         <select aria-label="Sort by" class="adv-filter-select adv-sort-select" id="adv-sort" onchange="filterAdventures()">
-            <option value="newest">newest first</option>
-            <option value="oldest">oldest first</option>
-            <option value="points">most points</option>
+            <option value="newest">Newest first</option>
+            <option value="oldest">Oldest first</option>
+            <option value="points">Most points</option>
         </select>
     </div>
 
@@ -583,7 +583,7 @@
         </div>
 
         <div style="display:flex;gap:0.375rem;flex-wrap:wrap;margin-bottom:1rem;">
-            <span style="font-size:0.75rem;color:var(--text-muted);align-self:center;margin-right:0.25rem;">quick:</span>
+            <span style="font-size:0.75rem;color:var(--text-muted);align-self:center;margin-right:0.25rem;">Quick:</span>
             <button class="btn btn-outline btn-sm" onclick="setDatePreset('today')">Today</button>
             <button class="btn btn-outline btn-sm" onclick="setDatePreset('yesterday')">Yesterday</button>
             <button class="btn btn-outline btn-sm" onclick="setDatePreset('week')">This week</button>
@@ -632,8 +632,8 @@
 <div id="trip-fullscreen" class="trip-fullscreen">
     <div id="trip-map"></div>
     <div id="trip-map-loading-bar"></div>
-    <div class="trip-map-hint" id="place-hint">click on the map to place a marker</div>
-    <div class="trip-map-hint" id="blurb-pin-hint" style="top:58px;">click on the map to pin location</div>
+    <div class="trip-map-hint" id="place-hint">Click on the map to place a marker</div>
+    <div class="trip-map-hint" id="blurb-pin-hint" style="top:58px;">Click on the map to pin location</div>
 
     <!-- Map controls -->
     <div class="adv-style-overlay">
@@ -706,7 +706,7 @@
 
         <!-- Details tab -->
         <div class="adv-tab-panel" id="tab-details">
-            <div class="adv-section-label">notes</div>
+            <div class="adv-section-label">Notes</div>
             <textarea class="adv-notes" id="trip-notes" placeholder="Write about this adventure..."></textarea>
             <div class="notes-status" id="notes-status"></div>
 
@@ -717,7 +717,7 @@
                     <input type="file" accept="image/*" multiple style="display:none;" id="adv-photo-input" onchange="uploadAdventurePhotos(this)">
                 </label>
             </div>
-            <div class="adv-photos-grid" id="adv-photos-grid"><span class="adv-no-photos">no photos yet</span></div>
+            <div class="adv-photos-grid" id="adv-photos-grid"><span class="adv-no-photos">No photos yet</span></div>
 
             <div class="adv-section-label" style="margin-top:1rem;">
                 pins
@@ -726,7 +726,7 @@
             <div id="places-list"></div>
             <div id="place-form-container"></div>
 
-            <div class="adv-section-label" style="margin-top:1rem;">visits</div>
+            <div class="adv-section-label" style="margin-top:1rem;">Visits</div>
             <div style="display:flex;gap:4px;margin-bottom:0.625rem;">
                 <button class="btn btn-outline btn-sm active" onclick="switchVisitsTab('countries',this)" style="font-size:0.6875rem;padding:2px 10px;">Countries</button>
                 <button class="btn btn-outline btn-sm" onclick="switchVisitsTab('cities',this)" style="font-size:0.6875rem;padding:2px 10px;">Cities</button>
@@ -734,7 +734,7 @@
             <div id="visits-countries-pane">
                 <table class="visits-table">
                     <thead><tr><th>Country</th><th>Cities</th><th>Time</th></tr></thead>
-                    <tbody id="visits-countries-body"><tr><td colspan="3" style="color:var(--text-muted);padding:4px 0;">loading...</td></tr></tbody>
+                    <tbody id="visits-countries-body"><tr><td colspan="3" style="color:var(--text-muted);padding:4px 0;">Loading…</td></tr></tbody>
                 </table>
             </div>
             <div id="visits-cities-pane" style="display:none;">
@@ -747,7 +747,7 @@
 
         <!-- People tab -->
         <div class="adv-tab-panel" id="tab-people">
-            <div class="adv-section-label" style="margin-top:0;">members</div>
+            <div class="adv-section-label" style="margin-top:0;">Members</div>
             <div id="members-list" style="margin-bottom:0.5rem;"></div>
             <div id="add-member-area" style="display:none;">
                 <div style="display:flex;gap:0.375rem;margin-top:0.25rem;">
@@ -761,7 +761,7 @@
         <!-- Share tab -->
         <div class="adv-tab-panel" id="tab-share">
             <div class="adv-share-toggle-row" id="creator-share-section" style="display:none;">
-                <span class="adv-share-label">visibility</span>
+                <span class="adv-share-label">Visibility</span>
                 <button id="toggle-public-btn" class="btn btn-outline btn-sm" onclick="togglePublic()">Make public</button>
             </div>
             <div id="share-link-area" style="display:none;margin-top:0.5rem;">
@@ -771,10 +771,10 @@
                     <button class="btn btn-outline btn-sm" style="font-size:0.6875rem;padding:3px 8px;flex-shrink:0;" onclick="copyShareLink()">Copy</button>
                 </div>
                 <div class="adv-pin-row">
-                    <span class="adv-pin-label">access pin</span>
+                    <span class="adv-pin-label">Access PIN</span>
                     <input type="text" class="adv-pin-input" id="share-pin-input" placeholder="none" maxlength="20" onchange="savePin(this.value)" onblur="savePin(this.value)" onkeydown="if(event.key==='Enter'){this.blur();}">
                 </div>
-                <div class="adv-share-saved" id="share-saved-msg" style="display:none;">saved</div>
+                <div class="adv-share-saved" id="share-saved-msg" style="display:none;">Saved</div>
             </div>
             <div id="member-share-link" style="display:none;margin-top:0.5rem;">
                 <div class="adv-share-link-row">
@@ -793,7 +793,7 @@
 <div class="adv-modal-overlay" id="post-modal-overlay" data-rly-modal="closePost" onclick="if(event.target===this)closePost()">
     <div class="adv-modal adv-post-modal">
         <div class="adv-modal-header" style="margin-bottom:0;">
-            <span id="post-modal-label" style="font-size:0.75rem;font-weight:600;color:var(--text-muted);">post</span>
+            <span id="post-modal-label" style="font-size:0.75rem;font-weight:600;color:var(--text-muted);">Post</span>
             <button class="adv-modal-close" onclick="closePost()" aria-label="Close">✕</button>
         </div>
         <div id="post-modal-body" style="padding-top:0.875rem;"></div>
@@ -808,7 +808,7 @@
             <button class="adv-modal-close" onclick="closeSettings()" aria-label="Close">✕</button>
         </div>
 
-        <div class="adv-settings-section">name &amp; dates</div>
+        <div class="adv-settings-section">Name &amp; dates</div>
         <div class="form-group">
             <label for="settings-name">Name</label>
             <input type="text" id="settings-name" class="form-control" placeholder="Adventure name">
@@ -824,7 +824,7 @@
             </div>
         </div>
 
-        <div class="adv-settings-section">device</div>
+        <div class="adv-settings-section">Device</div>
         <div class="form-group">
             <select aria-label="Device" id="settings-device" class="form-control">
                 {% for device in devices %}
@@ -833,13 +833,13 @@
             </select>
         </div>
 
-        <div class="adv-settings-section">notes</div>
+        <div class="adv-settings-section">Notes</div>
         <textarea class="adv-notes" id="settings-notes" placeholder="Write about this adventure..." style="min-height:72px;"></textarea>
 
-        <div class="adv-settings-section">sharing</div>
+        <div class="adv-settings-section">Sharing</div>
         <div id="settings-share-section" style="display:none;">
             <div class="adv-share-toggle-row">
-                <span class="adv-share-label">visibility</span>
+                <span class="adv-share-label">Visibility</span>
                 <button id="settings-public-btn" class="btn btn-outline btn-sm" onclick="settingsTogglePublic()">Make public</button>
             </div>
             <div id="settings-link-area" style="display:none;margin-top:0.625rem;">
@@ -849,7 +849,7 @@
                     <button class="btn btn-outline btn-sm" style="font-size:0.6875rem;padding:3px 8px;flex-shrink:0;" onclick="copyShareLinkSettings()">Copy</button>
                 </div>
                 <div class="adv-pin-row">
-                    <span class="adv-pin-label">access pin</span>
+                    <span class="adv-pin-label">Access PIN</span>
                     <input type="text" class="adv-pin-input" id="settings-pin-input" placeholder="none" maxlength="20">
                 </div>
             </div>
@@ -1185,7 +1185,7 @@ function loadTripDetail(id) {
             renderTripOnMap(data); renderPlaces(data.places||[]); renderMembers(data.members||[]); renderSharingOptions(data);
             timelinePage=1; timelineHasMore=false;
             document.getElementById('timeline-list').innerHTML='';
-            document.getElementById('adv-photos-grid').innerHTML='<span class="adv-no-photos">loading...</span>';
+            document.getElementById('adv-photos-grid').innerHTML='<span class="adv-no-photos">Loading…</span>';
             loadTimeline(id,1);
         })
         .catch(err => { hideTripMapLoading(); document.getElementById('sidebar-trip-name').textContent='Error loading adventure'; document.getElementById('sidebar-trip-dates').textContent=err._serverMsg||err.message; });
@@ -1344,7 +1344,7 @@ function copyShareLinkSettings(){
 
 function renderPlaces(places){
     const list=document.getElementById('places-list');
-    if(!places.length){list.innerHTML='<div class="adv-no-pins">no pins yet — click + add to drop one on the map</div>';return;}
+    if(!places.length){list.innerHTML='<div class="adv-no-pins">No pins yet — click + add to drop one on the map</div>';return;}
     const pinSvg=`<svg width="12" height="16" viewBox="0 0 32 44" fill="none" style="flex-shrink:0;margin-top:1px;"><path d="M16 2C9.37 2 4 7.37 4 14c0 9.5 12 28 12 28S28 23.5 28 14C28 7.37 22.63 2 16 2z" fill="white" stroke="var(--primary)" stroke-width="2.5"/><circle cx="16" cy="14" r="5" fill="var(--primary)"/></svg>`;
     list.innerHTML=places.map(p=>`<div class="adv-pin-item" role="button" tabindex="0" onclick="flyToPlace(${p.longitude},${p.latitude})">${pinSvg}<span class="adv-pin-name">${escHtml(p.name)}</span><span class="adv-pin-meta">${p.time_spent_display||''}</span><button class="adv-pin-del" aria-label="Delete place" onclick="event.stopPropagation();deletePlace(${p.id})">&times;</button></div>`).join('');
 }
@@ -1406,7 +1406,7 @@ function loadTimeline(id,page){
         } else {
             data.events.forEach(ev=>{ if(ev.type==='blurb') timelineEventsMap[ev.id]=ev; });
         }
-        if(!data.events.length&&page===1){document.getElementById('timeline-list').innerHTML='<div style="font-size:0.75rem;color:var(--text-muted);padding:0.25rem 0;">no entries yet</div>';return;}
+        if(!data.events.length&&page===1){document.getElementById('timeline-list').innerHTML='<div style="font-size:0.75rem;color:var(--text-muted);padding:0.25rem 0;">No entries yet</div>';return;}
         const html=data.events.map(ev=>ev.type==='milestone'?renderMilestoneInline(ev):renderPostCard(ev)).join('');
         if(page===1)document.getElementById('timeline-list').innerHTML=html;
         else document.getElementById('timeline-list').insertAdjacentHTML('beforeend',html);
@@ -1461,7 +1461,7 @@ function openPost(blurbId){
         ${bodyHtml?`<div class="adv-post-body">${bodyHtml}</div>`:''}
         ${photosHtml}${locHtml}
         <div class="adv-comments-section">
-            <div class="adv-comments-label">comments</div>
+            <div class="adv-comments-label">Comments</div>
             <div id="post-comments-list" style="margin-bottom:0.5rem;"></div>
             <div class="add-comment-row">
                 <input type="text" id="post-comment-input" placeholder="Add a comment..." onkeydown="if(event.key==='Enter')submitPostComment(${ev.id})">
@@ -1482,7 +1482,7 @@ function loadPostComments(blurbId){
     if(!list)return;
     roamlyFetch(`/api/trips/${currentTripId}/blurbs/${blurbId}/comments/`,{toast:false}).then(data=>{
         if(!list)return;
-        list.innerHTML=data.comments.map(c=>{const d=c.can_delete?`<button style="background:none;border:none;color:var(--danger);cursor:pointer;font-size:0.7rem;padding:0 2px;" aria-label="Delete comment" onclick="deletePostComment(${c.id})">&times;</button>`:'';return `<div class="comment-item"><span class="comment-author">${escHtml(c.author)}</span><span class="comment-text">${escHtml(c.text)}</span>${d}</div>`;}).join('')||'<div style="font-size:0.75rem;color:var(--text-muted);padding:2px 0;">no comments yet</div>';
+        list.innerHTML=data.comments.map(c=>{const d=c.can_delete?`<button style="background:none;border:none;color:var(--danger);cursor:pointer;font-size:0.7rem;padding:0 2px;" aria-label="Delete comment" onclick="deletePostComment(${c.id})">&times;</button>`:'';return `<div class="comment-item"><span class="comment-author">${escHtml(c.author)}</span><span class="comment-text">${escHtml(c.text)}</span>${d}</div>`;}).join('')||'<div style="font-size:0.75rem;color:var(--text-muted);padding:2px 0;">No comments yet</div>';
     }).catch(()=>{list.textContent="Couldn't load the comments.";});
 }
 
@@ -1673,7 +1673,7 @@ function submitBlurb(){
 function renderMembers(members){
     document.getElementById('add-member-area').style.display=currentIsCreator?'block':'none';
     const list=document.getElementById('members-list');
-    if(!members.length){list.innerHTML='<div style="font-size:0.8125rem;color:var(--text-muted);">no members yet</div>';return;}
+    if(!members.length){list.innerHTML='<div style="font-size:0.8125rem;color:var(--text-muted);">No members yet</div>';return;}
     list.innerHTML=members.map(m=>{
         let av;if(m.avatar&&m.avatar.type==='image'&&m.avatar.url)av=`<img src="${m.avatar.url}" alt="">`;else if(m.avatar&&m.avatar.type==='initials')av=`<span style="background:${m.avatar.color};color:#fff;width:100%;height:100%;display:flex;align-items:center;justify-content:center;font-size:0.6875rem;font-weight:700;">${m.avatar.initials}</span>`;else av=m.username.charAt(0).toUpperCase();
         const rb=currentIsCreator&&m.role!=='creator'?`<button class="member-remove-btn" aria-label="Remove member" onclick="removeMember(${m.user_id})">&times;</button>`:'';
@@ -1684,7 +1684,7 @@ function renderMembers(members){
 function addMember(){const input=document.getElementById('add-member-input'),username=input.value.trim();if(!username)return;const e=document.getElementById('add-member-error');e.textContent='';fetch(`/api/trips/${currentTripId}/members/add/`,{method:'POST',headers:{'Content-Type':'application/json','X-CSRFToken':csrfToken},body:JSON.stringify({username})}).then(r=>r.json()).then(data=>{if(data.status==='ok'){input.value='';loadTripDetail(currentTripId);window.roamlyToast('Invitation sent — they join from their own account.',{type:'success'});}else e.textContent=data.error||'Error';}).catch(()=>{e.textContent='Could not send the invitation.';});}
 async function removeMember(userId){if(!await roamlyConfirm('Remove this member?', {danger:true}))return;roamlyFetch(`/api/trips/${currentTripId}/members/${userId}/remove/`,{method:'POST',errorMessage:"Couldn't remove the member"}).then(()=>loadTripDetail(currentTripId)).catch(()=>{});}
 
-async function uploadAdventurePhotos(input){const files=Array.from(input.files).slice(0,10);if(!files.length)return;document.getElementById('adv-photos-grid').innerHTML='<span class="adv-no-photos">uploading...</span>';const fd=new FormData();fd.append('text','📷');files.forEach(f=>fd.append('photos',f));try{await roamlyFetch(`/api/trips/${currentTripId}/blurbs/create/`,{method:'POST',body:fd,errorMessage:"Couldn't upload the photos"});}catch(e){}input.value='';timelinePage=1;loadTimeline(currentTripId,1);}
+async function uploadAdventurePhotos(input){const files=Array.from(input.files).slice(0,10);if(!files.length)return;document.getElementById('adv-photos-grid').innerHTML='<span class="adv-no-photos">Uploading…</span>';const fd=new FormData();fd.append('text','📷');files.forEach(f=>fd.append('photos',f));try{await roamlyFetch(`/api/trips/${currentTripId}/blurbs/create/`,{method:'POST',body:fd,errorMessage:"Couldn't upload the photos"});}catch(e){}input.value='';timelinePage=1;loadTimeline(currentTripId,1);}
 
 // ─── Sharing ──────────────────────────────────────────────────
 
@@ -1712,7 +1712,7 @@ function switchVisitsTab(tab,btn){btn.parentElement.querySelectorAll('button').f
 function loadVisits(){
     if(visitsLoaded)return;visitsLoaded=true;
     roamlyFetch(`/api/trips/${currentTripId}/visits/`,{errorMessage:"Couldn't load the visits"}).then(data=>{
-        document.getElementById('visits-countries-body').innerHTML=data.countries.map(c=>`<tr><td>${escHtml(c.country)}</td><td>${c.city_count}</td><td>${formatDuration(c.time_spent)}</td></tr>`).join('')||'<tr><td colspan="3" style="color:var(--text-muted)">no data</td></tr>';
+        document.getElementById('visits-countries-body').innerHTML=data.countries.map(c=>`<tr><td>${escHtml(c.country)}</td><td>${c.city_count}</td><td>${formatDuration(c.time_spent)}</td></tr>`).join('')||'<tr><td colspan="3" style="color:var(--text-muted)">No data</td></tr>';
         document.getElementById('visits-cities-body').innerHTML=data.cities.map(c=>`<tr><td>${escHtml(c.city)}</td><td>${escHtml(c.country)}</td><td>${formatDuration(c.time_spent)}</td></tr>`).join('')||'<tr><td colspan="3" style="color:var(--text-muted)">no data</td></tr>';
     }).catch(()=>{visitsLoaded=false;});
 }

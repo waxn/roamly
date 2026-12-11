@@ -255,7 +255,7 @@
         <div class="toolbar-actions" id="snapshot-bar">
             <span id="snapshot-updated" style="font-size:0.75rem;color:var(--text-muted);font-weight:600;white-space:nowrap;">updated …</span>
             <button id="snapshot-recalc" class="btn btn-outline btn-sm" title="Recompute now">↻ Recalculate</button>
-            <button class="btn btn-primary btn-sm" onclick="openCreate()">+ new place</button>
+            <button class="btn btn-primary btn-sm" onclick="openCreate()">+ New place</button>
         </div>
     </div>
 
@@ -263,7 +263,7 @@
          create modal prefilled; creating the place is what clears it from here. -->
     <div id="suggest-wrap" style="display:none;margin-bottom:1.5rem;">
         <div class="sg-header">
-            <span class="sg-title">suggested places</span>
+            <span class="sg-title">Suggested places</span>
             <span class="sg-sub" id="suggest-sub"></span>
         </div>
         <div id="suggest-list" class="sg-list"></div>
@@ -292,9 +292,9 @@
     </div>
     <div id="places-empty" class="card place-empty" style="display:none;">
         <div class="pe-emoji">📍</div>
-        <p style="margin-top:0.75rem;font-weight:700;">no places yet</p>
-        <p style="margin-top:0.35rem;">drop a pin on the map and give it a name to get started.</p>
-        <button class="btn btn-primary" style="margin-top:1rem;" onclick="openCreate()">+ new place</button>
+        <p style="margin-top:0.75rem;font-weight:700;">No places yet</p>
+        <p style="margin-top:0.35rem;">Drop a pin on the map and give it a name to get started.</p>
+        <button class="btn btn-primary" style="margin-top:1rem;" onclick="openCreate()">+ New place</button>
     </div>
 </div>
 
@@ -306,7 +306,7 @@
             <button class="pl-modal-close" onclick="closeEdit()" aria-label="Close">&times;</button>
         </div>
         <div class="pl-body-pane">
-            <div class="pl-modal-title" id="edit-title">new place</div>
+            <div class="pl-modal-title" id="edit-title">New place</div>
             <div class="form-group">
                 <label for="edit-name">Name</label>
                 <input class="form-control" id="edit-name" type="text" maxlength="200" placeholder="home, work, mom's house…">
@@ -317,7 +317,7 @@
                     <input type="range" id="edit-radius" min="25" max="2000" step="25" value="150">
                     <span class="pl-radius-val" id="edit-radius-val">150 m</span>
                 </div>
-                <div class="pl-hint">click the map to move the center.</div>
+                <div class="pl-hint">Click the map to move the center.</div>
             </div>
             <div class="pl-actions">
                 <button class="btn btn-primary" id="edit-save" onclick="savePlace()" style="flex:1;">Save</button>
@@ -335,14 +335,14 @@
             <button class="pl-modal-close" onclick="closeDetail()" aria-label="Close">&times;</button>
         </div>
         <div class="pl-body-pane">
-            <div class="pl-modal-title" id="detail-title">place</div>
+            <div class="pl-modal-title" id="detail-title">Place</div>
             <div id="detail-loading" style="display:none;align-items:center;gap:0.6rem;color:var(--text-muted);font-weight:600;font-size:0.85rem;padding:0.5rem 0 1rem;">
                 <span class="spinner"></span> loading…
             </div>
             <div class="pl-stat-grid" id="detail-stats"></div>
             <div id="detail-notes-wrap" style="margin-bottom:1.25rem;">
                 <label for="detail-notes" style="display:flex;justify-content:space-between;align-items:center;font-size:0.7rem;font-weight:800;color:var(--text-muted);letter-spacing:0.04em;margin-bottom:0.4rem;">
-                    <span>details</span>
+                    <span>Details</span>
                     <span id="detail-notes-status" style="font-weight:700;color:var(--text-dim);font-size:0.66rem;text-transform:none;letter-spacing:0;"></span>
                 </label>
                 <textarea id="detail-notes" class="form-control" rows="4" placeholder="Add notes about this place — anything you want to remember…" style="resize:vertical;min-height:5rem;"></textarea>
@@ -692,7 +692,7 @@ async function loadSuggestions() {
 function openCreate() { openEdit(null); }
 function openEdit(place, suggestion) {
     editId = place ? place.id : null;
-    document.getElementById('edit-title').textContent = place ? 'edit place' : 'new place';
+    document.getElementById('edit-title').textContent = place ? 'Edit place' : 'New place';
     document.getElementById('edit-name').value =
         place ? place.name : (suggestion && suggestion.suggested_name) || '';
     editRadius = place ? Math.round(place.radius_m)

@@ -409,6 +409,10 @@ line, read [docs/upgrading.md](docs/upgrading.md).
   tabs each was 29px wide and the names ran together (“STATSVISITS”); tabs
   now keep their label's width, the bar scrolls sideways, and it opens with
   the current page's tab in view.
+- **Classic Places, Journals and Adventures are in sentence case**: buttons
+  (“+ New place”), modal titles, section labels, sort options, map hints and
+  empty states; “Access PIN”, and “Loading…” with a real ellipsis. Number
+  captions keep their small lowercase style.
 
 ## [1.0.3] - 2026-12-09
 
