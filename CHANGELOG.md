@@ -175,6 +175,9 @@ line, read [docs/upgrading.md](docs/upgrading.md).
 - **Settings confirms preference changes.** Theme, units and the map display
   options save as soon as you pick them, with no sign they had; a short
   "Saved" toast now shows.
+- **Timeline's month labels are no longer cut off.** Scrolled part way
+  through a month, the strip at the top showed "ep" for September; the label
+  now stays at the left edge while its month is visible.
 
 ## [1.0.3] - 2026-12-09
 

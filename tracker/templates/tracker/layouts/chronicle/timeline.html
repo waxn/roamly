@@ -95,6 +95,9 @@ html[data-layout="chronicle"] .lx-ch-tm-strip-month { display: flex; flex-direct
 html[data-layout="chronicle"] .lx-ch-tm-strip-label {
     padding: 2px 0; font-family: var(--font-mono); font-size: 11px; line-height: 1.2; color: var(--text-dim);
     background: none; border: 0; cursor: pointer; text-align: left;
+    /* Stays at the strip's left edge while its month is in view: scrolled part
+       way through a month, the label was cut to "ep". */
+    position: sticky; left: 0; align-self: flex-start;
 }
 html[data-layout="chronicle"] .lx-ch-tm-strip-label:hover { color: var(--text); }
 html[data-layout="chronicle"] .lx-ch-tm-strip-days { display: flex; align-items: flex-end; height: 26px; }
