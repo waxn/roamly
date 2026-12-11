@@ -540,7 +540,8 @@
                 <div class="share-prot">
                     <label class="share-check"><input type="checkbox" id="share-login"> Viewer must sign in to a Roamly account</label>
                     <label class="share-field share-pin">PIN (4 digits, optional)
-                        <input type="text" id="share-pin" class="form-control" inputmode="numeric" pattern="[0-9]*" maxlength="4" autocomplete="off" placeholder="none">
+                        <input type="text" id="share-pin" class="form-control" inputmode="numeric" pattern="[0-9]*" maxlength="4" autocomplete="off" placeholder="none" aria-describedby="share-pin-err">
+                        <span id="share-pin-err" role="alert" style="color:var(--danger);" hidden>Use exactly 4 digits.</span>
                     </label>
                     <label class="share-check" id="share-pin-clear-wrap" hidden><input type="checkbox" id="share-pin-clear"> Remove the current PIN</label>
                 </div>
@@ -3234,6 +3235,7 @@ function resetShareForm() {
     document.getElementById('share-pin').placeholder = 'none';
     document.getElementById('share-pin-clear').checked = false;
     document.getElementById('share-pin-clear-wrap').hidden = true;
+    document.getElementById('share-pin-err').hidden = true;
     document.querySelectorAll('#share-wins input').forEach(i => { i.checked = (i.value === '24'); });
     refreshShareDefault(24);
     refreshShareHint();
@@ -3331,10 +3333,12 @@ async function toggleShareLog(id, btn) {
 async function saveShare(btn) {
     const expiry = document.getElementById('share-expiry').value;
     const pin = document.getElementById('share-pin').value.trim();
-    if (pin && !/^\d{4}$/.test(pin)) {
-        window.roamlyToast('The PIN must be exactly 4 digits.', {type: 'error'});
-        return;
-    }
+    // Shown at the field rather than in a passing toast, so it is clear which
+    // box to fix.
+    const pinBad = !!pin && !/^\d{4}$/.test(pin);
+    document.getElementById('share-pin-err').hidden = !pinBad;
+    document.getElementById('share-pin').setAttribute('aria-invalid', pinBad ? 'true' : 'false');
+    if (pinBad) { document.getElementById('share-pin').focus(); return; }
     const login = document.getElementById('share-login').checked;
     const wins = shareTickedWindows();
     if (expiry === 'never' && !login && !pin) {
@@ -3403,6 +3407,7 @@ async function revokeShare(id) {
     document.getElementById('share-login').addEventListener('change', refreshShareHint);
     document.getElementById('share-pin').addEventListener('input', function () {
         this.value = this.value.replace(/\D/g, '').slice(0, 4); refreshShareHint();
+        document.getElementById('share-pin-err').hidden = true; this.removeAttribute('aria-invalid');
     });
     document.getElementById('share-pin-clear').addEventListener('change', refreshShareHint);
     refreshShareDefault(24);

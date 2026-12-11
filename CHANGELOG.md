@@ -234,6 +234,9 @@ line, read [docs/upgrading.md](docs/upgrading.md).
 - **A new share link no longer offers "Remove the current PIN".** The option
   is meant only when editing a link that has a PIN, but it showed on every
   new link too.
+- **A share link's PIN error shows at the PIN box.** A PIN that wasn't 4
+  digits was reported in a toast that vanished; the message now sits under
+  the field until you fix it.
 
 ## [1.0.3] - 2026-12-09
 
