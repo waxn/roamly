@@ -132,21 +132,21 @@ body.ed-pencil .maplibregl-canvas { cursor:crosshair !important; }
     <div class="map-sidebar">
         <div class="sidebar-content">
             <div class="sidebar-section">
-                <div class="sidebar-label">map editor</div>
+                <div class="sidebar-label">Map editor</div>
                 <div class="ed-hint">
                     Click a point to select. <strong>Ctrl</strong>-click adds to the selection,
                     <strong>Shift</strong>-drag selects a box.
                 </div>
                 <div class="ed-hint">
                     To fill a spotty drive, select its first and last point and
-                    <strong>connect via roads</strong> — it routes through every point
+                    <strong>Connect via roads</strong> — it routes through every point
                     recorded in between.
                 </div>
                 <a href="{% url 'tracker:map' %}" class="tool-btn" style="text-decoration:none;">← back to map</a>
             </div>
 
             <div class="sidebar-section">
-                <div class="sidebar-label">filter by place</div>
+                <div class="sidebar-label">Filter by place</div>
                 <input type="search" id="place-search" class="form-control" autocomplete="off"
                        placeholder="Town, county, state, country" aria-label="Search for a place">
                 <div class="ed-place-results" id="place-results"></div>
@@ -162,7 +162,7 @@ body.ed-pencil .maplibregl-canvas { cursor:crosshair !important; }
             </div>
 
             <div class="sidebar-section">
-                <div class="sidebar-label">time range</div>
+                <div class="sidebar-label">Time range</div>
                 <select aria-label="Time range" id="time-range" class="form-control">
                     <option value="24">Last 24 hours</option>
                     <option value="168">Last week</option>
@@ -176,7 +176,7 @@ body.ed-pencil .maplibregl-canvas { cursor:crosshair !important; }
             </div>
 
             <div class="sidebar-section">
-                <div class="sidebar-label">device</div>
+                <div class="sidebar-label">Device</div>
                 <select aria-label="Device" id="device-filter" class="form-control">
                     <option value="">All devices</option>
                     {% for device in devices %}
@@ -186,13 +186,13 @@ body.ed-pencil .maplibregl-canvas { cursor:crosshair !important; }
             </div>
 
             <div class="sidebar-section" id="basemap-section">
-                <div class="sidebar-label">basemap</div>
+                <div class="sidebar-label">Basemap</div>
                 {# Built by map-core.js from #roamly-basemaps (Admin panel → Basemaps). #}
             </div>
 
             {% if ROAD_SNAP_ENABLED %}
             <div class="sidebar-section">
-                <div class="sidebar-label">layers</div>
+                <div class="sidebar-label">Layers</div>
                 <div class="sidebar-tools">
                     <button class="tool-btn" id="snap-btn" type="button">
                         snap to roads
@@ -203,17 +203,17 @@ body.ed-pencil .maplibregl-canvas { cursor:crosshair !important; }
             {% endif %}
 
             <div class="sidebar-section">
-                <div class="sidebar-label">selection <span id="sel-count" class="tool-btn-badge"></span></div>
+                <div class="sidebar-label">Selection <span id="sel-count" class="tool-btn-badge"></span></div>
                 <div class="sidebar-tools">
                     <button class="tool-btn" id="btn-pencil" type="button" title="Draw over points to select them. Hold Ctrl/⌘ to add to the selection, Alt to remove from it. Esc to stop.">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>draw to select
                     </button>
                     <div class="ed-brush-size" id="brush-size-row" style="display:none;">
-                        <span>brush</span><input aria-label="Brush size" type="range" id="brush-size" min="6" max="80" step="2" value="24"><span id="brush-size-val">24px</span>
+                        <span>Brush</span><input aria-label="Brush size" type="range" id="brush-size" min="6" max="80" step="2" value="24"><span id="brush-size-val">24px</span>
                     </div>
                     <button class="tool-btn" id="btn-clear-sel" type="button" disabled>Clear selection</button>
                     <button class="tool-btn" id="btn-route" type="button" disabled>
-                        Connect via roads<span class="tool-btn-badge">start + end</span>
+                        Connect via roads<span class="tool-btn-badge">Start + end</span>
                     </button>
                     <button class="tool-btn" id="btn-move" type="button" disabled>
                         Move / retime<span class="tool-btn-badge">1 point</span>
@@ -223,16 +223,16 @@ body.ed-pencil .maplibregl-canvas { cursor:crosshair !important; }
                 </div>
                 <div class="ed-panel" id="panel-relabel" style="display:none;">
                     <div class="ed-field">
-                        <label class="ed-check" id="relabel-scope-filter"><input type="radio" name="relabel-scope" value="filter"> <span>every point in this filter</span></label>
-                        <label class="ed-check" id="relabel-scope-selection"><input type="radio" name="relabel-scope" value="selection"> <span>selected points only</span></label>
+                        <label class="ed-check" id="relabel-scope-filter"><input type="radio" name="relabel-scope" value="filter"> <span>Every point in this filter</span></label>
+                        <label class="ed-check" id="relabel-scope-selection"><input type="radio" name="relabel-scope" value="selection"> <span>Selected points only</span></label>
                     </div>
                     <div class="ed-hint" id="relabel-hint"></div>
                     <div class="ed-field"><label for="relabel-city">Town</label>
-                        <input type="text" id="relabel-city" list="relabel-city-list" maxlength="200" autocomplete="off" placeholder="keep as is"></div>
+                        <input type="text" id="relabel-city" list="relabel-city-list" maxlength="200" autocomplete="off" placeholder="Keep as is"></div>
                     <div class="ed-field"><label for="relabel-state">State</label>
-                        <input type="text" id="relabel-state" list="relabel-state-list" maxlength="200" autocomplete="off" placeholder="keep as is"></div>
+                        <input type="text" id="relabel-state" list="relabel-state-list" maxlength="200" autocomplete="off" placeholder="Keep as is"></div>
                     <div class="ed-field"><label for="relabel-country">Country</label>
-                        <input type="text" id="relabel-country" list="relabel-country-list" maxlength="100" autocomplete="off" placeholder="keep as is"></div>
+                        <input type="text" id="relabel-country" list="relabel-country-list" maxlength="100" autocomplete="off" placeholder="Keep as is"></div>
                     <datalist id="relabel-city-list"></datalist>
                     <datalist id="relabel-state-list"></datalist>
                     <datalist id="relabel-country-list"></datalist>
@@ -245,7 +245,7 @@ body.ed-pencil .maplibregl-canvas { cursor:crosshair !important; }
             </div>
 
             <div class="sidebar-section">
-                <div class="sidebar-label">add points</div>
+                <div class="sidebar-label">Add points</div>
                 <div class="sidebar-tools">
                     <button class="tool-btn" id="btn-add-single" type="button">Place a point</button>
                     <button class="tool-btn" id="btn-add-run" type="button" disabled>
@@ -261,7 +261,7 @@ body.ed-pencil .maplibregl-canvas { cursor:crosshair !important; }
                         <label for="add-interval">Seconds between points</label>
                         <input type="number" id="add-interval" value="60" min="1" max="3600">
                     </div>
-                    <label class="ed-check"><input type="checkbox" id="add-as-real"> count as real data</label>
+                    <label class="ed-check"><input type="checkbox" id="add-as-real"> Count as real data</label>
                     <div class="ed-hint" id="add-hint">Click the map to place.</div>
                     <div class="ed-actions">
                         <button class="tool-btn" id="btn-add-save" type="button">Save</button>
@@ -271,7 +271,7 @@ body.ed-pencil .maplibregl-canvas { cursor:crosshair !important; }
                 <div class="ed-panel" id="panel-route" style="display:none;">
                     <div class="ed-hint" id="route-hint">Pick the route you actually took.</div>
                     <div class="ed-field" id="field-gap" style="display:none;">
-                        <div class="ed-range-label"><span>fill gaps longer than</span><span id="gap-label"></span></div>
+                        <div class="ed-range-label"><span>Fill gaps longer than</span><span id="gap-label"></span></div>
                         <input aria-label="Gap length" type="range" class="ed-range" id="gap-range" min="0" max="13" step="1">
                         <div class="ed-hint" id="gap-hint"></div>
                     </div>
@@ -295,7 +295,7 @@ body.ed-pencil .maplibregl-canvas { cursor:crosshair !important; }
             </div>
 
             <div class="sidebar-section">
-                <div class="sidebar-label">copy a stretch</div>
+                <div class="sidebar-label">Copy a stretch</div>
                 <div class="sidebar-tools">
                     <button class="tool-btn" id="btn-copy" type="button">Copy &amp; paste range</button>
                 </div>
@@ -306,7 +306,7 @@ body.ed-pencil .maplibregl-canvas { cursor:crosshair !important; }
                         <input type="datetime-local" id="copy-src-end" step="1"></div>
                     <div class="ed-field"><label for="copy-dest">Paste starting at</label>
                         <input type="datetime-local" id="copy-dest" step="1"></div>
-                    <label class="ed-check"><input type="checkbox" id="copy-as-real"> count as real data</label>
+                    <label class="ed-check"><input type="checkbox" id="copy-as-real"> Count as real data</label>
                     <div class="ed-hint" id="copy-hint">
                         Off: stored as reconstruction, invisible to stats. On: real points that
                         count toward distance and visits.
@@ -320,17 +320,17 @@ body.ed-pencil .maplibregl-canvas { cursor:crosshair !important; }
             </div>
 
             <div class="sidebar-section">
-                <div class="sidebar-label">recent edits</div>
+                <div class="sidebar-label">Recent edits</div>
                 <div class="sidebar-tools" id="batch-list">
                     <div class="ed-hint">Nothing yet.</div>
                 </div>
-                <a href="{% url 'tracker:diagnostics' %}?tab=trash" class="tool-btn" style="text-decoration:none;">open trash →</a>
+                <a href="{% url 'tracker:diagnostics' %}?tab=trash" class="tool-btn" style="text-decoration:none;">Open trash →</a>
             </div>
         </div>
     </div>
 
     <div id="map-loading-bar"></div>
-    <div class="map-info" id="map-info">loading...</div>
+    <div class="map-info" id="map-info">Loading…</div>
     <div class="map-detail-controls" id="map-detail-controls">
         <span id="map-detail-hint"></span>
         <button id="map-load-more-btn" type="button">Load all points</button>
@@ -854,7 +854,7 @@ function renderPlaceDays() {
     const d = placeDays;
     document.getElementById('place-days-summary').textContent =
         `${d.points.toLocaleString()} point(s) on ${d.days.toLocaleString()} day(s). Pick dates to narrow it down.`;
-    const rows = [dayButton('all dates', `${d.ranges.length + d.more} stay(s)`, d.first, d.last)];
+    const rows = [dayButton('All dates', `${d.ranges.length + d.more} ${d.ranges.length + d.more === 1 ? 'stay' : 'stays'}`, d.first, d.last)];
     d.ranges.forEach(r => rows.push(dayButton(
         r.start === r.end ? fmtDay(r.start) : `${fmtDay(r.start)} – ${fmtDay(r.end)}`,
         r.points.toLocaleString(), r.start, r.end)));
@@ -916,7 +916,7 @@ function previewRelabel() {
         relabelPoints = d.points;
         relabelApply.disabled = !d.points;
         const now = d.labels.map(l =>
-            `${[l.city, l.state || l.country].filter(Boolean).join(', ') || 'no label'} (${l.points.toLocaleString()})`);
+            `${[l.city, l.state || l.country].filter(Boolean).join(', ') || 'No label'} (${l.points.toLocaleString()})`);
         if (d.more_labels) now.push(`${d.more_labels} more`);
         relabelHint.textContent = d.points
             ? `${d.points.toLocaleString()} point(s), now: ${now.join('; ')}.`
@@ -1239,7 +1239,7 @@ function loadBatches() {
         el.innerHTML = rows.map(b => `
             <button class="tool-btn" type="button" onclick="undoBatch(${b.id})" title="Undo this edit">
                 ${b.kind_label.toLowerCase()} · ${b.point_count}
-                <span class="tool-btn-badge">undo</span>
+                <span class="tool-btn-badge">Undo</span>
             </button>`).join('');
     }).catch(() => {});
 }

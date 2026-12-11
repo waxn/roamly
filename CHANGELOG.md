@@ -284,6 +284,9 @@ line, read [docs/upgrading.md](docs/upgrading.md).
 - **An adventure's plan page reads like the rest of the app.** Its labels,
   buttons and messages were all lowercase, and its back link said "trips"
   though it leads to Adventures.
+- **The map editor's labels and buttons start with a capital** ("Map
+  editor", "Connect via roads", "Count as real data"), and the day list says
+  "1 stay" rather than "1 stay(s)".
 
 ## [1.0.3] - 2026-12-09
 
