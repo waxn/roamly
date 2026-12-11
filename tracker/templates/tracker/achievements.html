@@ -103,7 +103,7 @@
 .tbl th { text-align:left; font-weight:600; color:var(--text-muted); padding:0.4rem 0.5rem; border-bottom:1px solid var(--border); cursor:pointer; white-space:nowrap; user-select:none; }
 .tbl td { padding:0.38rem 0.5rem; border-bottom:1px solid var(--border); vertical-align:middle; }
 .tbl td.n { font-family:var(--font-mono); text-align:right; white-space:nowrap; }
-.tbl .mini { width:90px; }
+.tbl .mini { width:90px; max-width:100%; }  /* shrinks with its cell on a phone instead of making the table scroll sideways */
 .tbl-wrap { max-height:460px; overflow:auto; }
 /* A place's state on its own line under the name, always: inline it wrapped
    only when the name was long, so rows alternated between one line and two. */

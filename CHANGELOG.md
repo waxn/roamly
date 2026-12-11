@@ -348,6 +348,8 @@ line, read [docs/upgrading.md](docs/upgrading.md).
 - **Health no longer scrolls sideways on a phone.** The step heatmap's
   summary line couldn't wrap and pushed the page to 500px wide; Chronicle
   section headers now wrap on narrow screens.
+- **Achievements' by-state table fits a phone screen**: its progress bars
+  shrink with their column instead of making the table scroll sideways.
 
 ## [1.0.3] - 2026-12-09
 
