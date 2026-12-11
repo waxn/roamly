@@ -190,6 +190,9 @@ line, read [docs/upgrading.md](docs/upgrading.md).
 - **Diagnostics' trash buttons are disabled while the trash is empty.**
   "Restore all" and "Empty trash" could be pressed with nothing in the
   trash.
+- **Diagnostics' tabs and headings agree.** The tabs read "Quality Review"
+  and "Subway Gaps" above headings in sentence case, and the Subway gaps
+  intro began mid-sentence in lowercase.
 
 ## [1.0.3] - 2026-12-09
 

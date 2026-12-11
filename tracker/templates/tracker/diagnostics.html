@@ -4,9 +4,9 @@
 {% block content %}
 <div class="container">
     <div class="diag-tabs">
-        <button class="diag-tab active" id="tab-stats" onclick="switchTab('stats')">Coverage &amp; Stats</button>
-        <button class="diag-tab" id="tab-review" onclick="switchTab('review')">Quality Review</button>
-        <button class="diag-tab" id="tab-subway" onclick="switchTab('subway')">Subway Gaps</button>
+        <button class="diag-tab active" id="tab-stats" onclick="switchTab('stats')">Coverage &amp; stats</button>
+        <button class="diag-tab" id="tab-review" onclick="switchTab('review')">Quality review</button>
+        <button class="diag-tab" id="tab-subway" onclick="switchTab('subway')">Subway gaps</button>
         <button class="diag-tab" id="tab-trash" onclick="switchTab('trash')">Trash</button>
     </div>
 
@@ -68,7 +68,7 @@
                     <input type="date" id="review-end" class="form-control" style="width:auto;" placeholder="end date">
                 </span>
                 <button class="btn btn-primary btn-sm" id="scan-btn" onclick="runScan()">Scan for issues</button>
-                <span id="scan-status" style="font-size:0.82rem;color:var(--text-muted);">No scan run yet.</span>
+                <span id="scan-status" style="font-size:0.82rem;color:var(--text-muted);margin-right:0.25rem;">No scan run yet.</span>
             </div>
         </div>
         <div class="review-layout">
@@ -99,7 +99,7 @@
             <div>
                 <h1>Subway gaps</h1>
                 <p class="page-lead" style="margin-bottom:0;">
-                    underground rides GPS never recorded. Pick the line you rode and fill the
+                    Underground rides your GPS never recorded. Pick the line you rode and fill the
                     gap along the real track — the ride's distance then counts toward your stats.
                 </p>
             </div>

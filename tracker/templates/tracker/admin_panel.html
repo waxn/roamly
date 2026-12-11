@@ -538,7 +538,7 @@
             </div>
             <p class="settings-section-desc">
                 Fetch OpenStreetMap subway tracks and stations for the areas anyone on this
-                instance has been, so <strong>Diagnostics → Subway Gaps</strong> can find
+                instance has been, so <strong>Diagnostics → Subway gaps</strong> can find
                 underground rides GPS never recorded and fill them along the real line.
                 Subway data is far smaller than road data. Re-run after someone rides the
                 metro somewhere new, or leave auto-download on below.
@@ -2263,7 +2263,7 @@ const DL_JOBS = {
         startUrl: '/api/subway/download/', statusUrl: '/api/subway/download/status/',
         stopUrl: '/api/subway/download/stop/', deleteUrl: '/api/subway/delete/',
         deleteConfirm: 'Delete all downloaded subway data for this instance?\n\n'
-            + 'Diagnostics → Subway Gaps will stop finding rides until you download it again. '
+            + 'Diagnostics → Subway gaps will stop finding rides until you download it again. '
             + 'Points already filled are kept.',
         finishedMsg: (d, label) => `${label} — ${(d.ways || 0).toLocaleString()} track segments, `
             + `${(d.stations || 0).toLocaleString()} stations stored`,
