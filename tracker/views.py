@@ -396,6 +396,8 @@ def location_shares_api(request):
         data = json.loads(request.body or b'{}')
     except (json.JSONDecodeError, ValueError):
         data = request.POST
+    if not isinstance(data, dict):
+        return JsonResponse({'error': 'Expected a JSON object.'}, status=400)
 
     device = None
     device_id = (data.get('device_id') or '').strip()
@@ -433,7 +435,7 @@ def location_share_update_api(request, share_id):
     if not sh:
         return JsonResponse({'error': 'Not found'}, status=404)
     try:
-        data = json.loads(request.body or b'{}')
+        data = _json_object(request.body or b'{}')
     except (json.JSONDecodeError, ValueError):
         return JsonResponse({'error': 'Invalid JSON'}, status=400)
     err = _share_apply_settings(sh, data)
@@ -584,7 +586,7 @@ def share_unlock_api(request, token):
     if _rate_limited(request, 'share_unlock', 20, 900, identifier=f"share{sh.id}"):
         return JsonResponse({'error': 'Too many attempts. Try again later.'}, status=429)
     try:
-        data = json.loads(request.body or b'{}')
+        data = _json_object(request.body or b'{}')
     except (json.JSONDecodeError, ValueError):
         return JsonResponse({'error': 'Invalid JSON'}, status=400)
     if data.get('website'):                               # honeypot
@@ -2495,7 +2497,7 @@ def site_turnstile_api(request):
         return JsonResponse({'error': 'Admin access required.'}, status=403)
 
     try:
-        data = json.loads(request.body or '{}')
+        data = _json_object(request.body or '{}')
     except (json.JSONDecodeError, ValueError):
         return JsonResponse({'error': 'Invalid request.'}, status=400)
 
@@ -2530,7 +2532,7 @@ def site_opensky_api(request):
     if err:
         return err
     try:
-        data = json.loads(request.body or '{}')
+        data = _json_object(request.body or '{}')
     except (json.JSONDecodeError, ValueError):
         return JsonResponse({'error': 'Invalid request.'}, status=400)
     config = SiteConfig.load()
@@ -2573,7 +2575,7 @@ def site_web_search_api(request):
     if err:
         return err
     try:
-        data = json.loads(request.body or '{}')
+        data = _json_object(request.body or '{}')
     except (json.JSONDecodeError, ValueError):
         return JsonResponse({'error': 'Invalid request.'}, status=400)
     config = SiteConfig.load()
@@ -2619,7 +2621,7 @@ def site_aerodatabox_api(request):
     if err:
         return err
     try:
-        data = json.loads(request.body or '{}')
+        data = _json_object(request.body or '{}')
     except (json.JSONDecodeError, ValueError):
         return JsonResponse({'error': 'Invalid request.'}, status=400)
 
@@ -2660,7 +2662,7 @@ def site_carto_api(request):
     if err:
         return err
     try:
-        data = json.loads(request.body or '{}')
+        data = _json_object(request.body or '{}')
     except (json.JSONDecodeError, ValueError):
         return JsonResponse({'error': 'Invalid request.'}, status=400)
 
@@ -2717,7 +2719,7 @@ def site_fcm_api(request):
     if err:
         return err
     try:
-        data = json.loads(request.body or '{}')
+        data = _json_object(request.body or '{}')
     except (json.JSONDecodeError, ValueError):
         return JsonResponse({'error': 'Invalid request.'}, status=400)
 
@@ -2761,7 +2763,7 @@ def site_auto_download_api(request):
     if err:
         return err
     try:
-        data = json.loads(request.body or '{}')
+        data = _json_object(request.body or '{}')
     except (json.JSONDecodeError, ValueError):
         return JsonResponse({'error': 'Invalid request.'}, status=400)
 
@@ -2797,7 +2799,7 @@ def site_overpass_config_api(request):
     config = SiteConfig.load()
     if request.method == 'POST':
         try:
-            data = json.loads(request.body or '{}')
+            data = _json_object(request.body or '{}')
         except (json.JSONDecodeError, ValueError):
             return JsonResponse({'error': 'Invalid request.'}, status=400)
         raw = (data.get('overpass_urls') or '').strip()
@@ -2856,6 +2858,8 @@ def overpass_test_api(request):
         data = json.loads(request.body or '{}')
     except (json.JSONDecodeError, ValueError):
         data = {}
+    if not isinstance(data, dict):
+        return JsonResponse({'error': 'Expected a JSON object.'}, status=400)
     urls = overpass.parse_endpoint_list('\n'.join(data.get('endpoints') or []))
     results = overpass.probe_endpoints(urls=urls[:overpass.MAX_ENDPOINTS] or None)
     return JsonResponse({'ok': any(r['ok'] for r in results), 'endpoints': results})
@@ -2932,7 +2936,7 @@ def profile_ai_config_api(request):
         return JsonResponse({'ai_ask_enabled': profile.ai_ask_enabled, 'configured': profile.ai_configured})
 
     try:
-        data = json.loads(request.body or '{}')
+        data = _json_object(request.body or '{}')
     except (json.JSONDecodeError, ValueError):
         return JsonResponse({'error': 'Invalid request.'}, status=400)
 
@@ -3039,7 +3043,7 @@ def profile_summary_email_api(request):
         })
 
     try:
-        data = json.loads(request.body or '{}')
+        data = _json_object(request.body or '{}')
     except (json.JSONDecodeError, ValueError):
         return JsonResponse({'error': 'Invalid request.'}, status=400)
 
@@ -3125,7 +3129,7 @@ def profile_alerts_api(request):
         })
 
     try:
-        data = json.loads(request.body or '{}')
+        data = _json_object(request.body or '{}')
     except (json.JSONDecodeError, ValueError):
         return JsonResponse({'error': 'Invalid request.'}, status=400)
 
@@ -3201,7 +3205,7 @@ def profile_mapbox_token_api(request):
     profile, _ = UserProfile.objects.get_or_create(user=request.user)
     if request.method == 'POST':
         try:
-            data = json.loads(request.body or '{}')
+            data = _json_object(request.body or '{}')
         except (json.JSONDecodeError, ValueError):
             return JsonResponse({'error': 'Invalid request.'}, status=400)
         profile.mapbox_token = (data.get('mapbox_token') or '').strip()[:500]
@@ -3221,7 +3225,7 @@ def profile_distance_unit_api(request):
     profile, _ = UserProfile.objects.get_or_create(user=request.user)
     if request.method == 'POST':
         try:
-            data = json.loads(request.body or '{}')
+            data = _json_object(request.body or '{}')
         except (json.JSONDecodeError, ValueError):
             return JsonResponse({'error': 'Invalid request.'}, status=400)
         unit = data.get('distance_unit')
@@ -3284,7 +3288,7 @@ def totp_confirm_api(request):
     if not profile.totp_secret:
         return JsonResponse({'status': 'error', 'message': 'Start setup first.'}, status=400)
     try:
-        data = json.loads(request.body or '{}')
+        data = _json_object(request.body or '{}')
     except (json.JSONDecodeError, ValueError):
         return JsonResponse({'status': 'error', 'message': 'Invalid request.'}, status=400)
     import pyotp
@@ -3305,7 +3309,7 @@ def totp_disable_api(request):
     password rather than a TOTP code, so losing the authenticator app doesn't
     also lock the user out of turning 2FA off."""
     try:
-        data = json.loads(request.body or '{}')
+        data = _json_object(request.body or '{}')
     except (json.JSONDecodeError, ValueError):
         return JsonResponse({'status': 'error', 'message': 'Invalid request.'}, status=400)
     if not request.user.check_password(data.get('password') or ''):
@@ -3330,7 +3334,7 @@ def totp_backup_codes_regenerate_api(request):
     if not profile.totp_enabled:
         return JsonResponse({'status': 'error', 'message': 'TOTP is not enabled.'}, status=400)
     try:
-        data = json.loads(request.body or '{}')
+        data = _json_object(request.body or '{}')
     except (json.JSONDecodeError, ValueError):
         return JsonResponse({'status': 'error', 'message': 'Invalid request.'}, status=400)
     import pyotp
@@ -3353,6 +3357,8 @@ def ask_test_api(request):
         data = json.loads(request.body or '{}')
     except (json.JSONDecodeError, ValueError):
         data = {}
+    if not isinstance(data, dict):
+        return JsonResponse({'error': 'Expected a JSON object.'}, status=400)
 
     profile, _ = UserProfile.objects.get_or_create(user=request.user)
     # Build a transient (unsaved) profile view from posted overrides.
@@ -3826,6 +3832,21 @@ def _fill_from_previous(points, keys, ts='ts'):
         else:
             prev = p
     return points
+
+
+def _json_object(raw):
+    """``json.loads(raw)`` that only accepts an object.
+
+    Handlers parse the body in try/except (JSONDecodeError or ValueError) and
+    then call ``data.get``; a valid but non-object body ("[]", "\"x\"", "1")
+    got past the except and raised AttributeError there, a 500. A non-object
+    now raises JSONDecodeError (a ValueError), so it takes the handler's own
+    bad-JSON branch.
+    """
+    data = json.loads(raw)
+    if not isinstance(data, dict):
+        raise json.JSONDecodeError('Expected a JSON object', str(raw)[:40], 0)
+    return data
 
 
 def _checked_range(start_date, end_date):
@@ -7380,7 +7401,7 @@ def create_trip(request):
     if err:
         return err
     try:
-        data = json.loads(request.body)
+        data = _json_object(request.body)
     except json.JSONDecodeError:
         return JsonResponse({"error": "Invalid JSON"}, status=400)
 
@@ -7858,7 +7879,7 @@ def create_trip_place(request, trip_id):
     """Create a POI (a located AdventureBlurb) on an adventure."""
     trip = _get_trip_for_user(trip_id, request.user)
     try:
-        data = json.loads(request.body)
+        data = _json_object(request.body)
     except json.JSONDecodeError:
         return JsonResponse({"error": "Invalid JSON"}, status=400)
 
@@ -7887,7 +7908,7 @@ def update_trip_place(request, trip_id, place_id):
     trip = _get_trip_for_user(trip_id, request.user)
     blurb = get_object_or_404(AdventureBlurb, id=place_id, adventure=trip)
     try:
-        data = json.loads(request.body)
+        data = _json_object(request.body)
     except json.JSONDecodeError:
         return JsonResponse({"error": "Invalid JSON"}, status=400)
 
@@ -7985,7 +8006,7 @@ def create_trip_plan_stop(request, trip_id):
         return err
     trip = _get_trip_for_user(trip_id, request.user)
     try:
-        data = json.loads(request.body)
+        data = _json_object(request.body)
     except json.JSONDecodeError:
         return JsonResponse({"error": "Invalid JSON"}, status=400)
     name = (data.get('name') or '').strip()
@@ -8012,7 +8033,7 @@ def update_trip_plan_stop(request, trip_id, stop_id):
     trip = _get_trip_for_user(trip_id, request.user)
     stop = get_object_or_404(PlannedStop, id=stop_id, adventure=trip)
     try:
-        data = json.loads(request.body)
+        data = _json_object(request.body)
     except json.JSONDecodeError:
         return JsonResponse({"error": "Invalid JSON"}, status=400)
     _apply_planned_stop_fields(stop, data)
@@ -8059,6 +8080,8 @@ def trip_invite_api(request, trip_id):
         data = json.loads(request.body or '{}')
     except json.JSONDecodeError:
         data = {}
+    if not isinstance(data, dict):
+        return JsonResponse({'error': 'Expected a JSON object.'}, status=400)
     if data.get('rotate'):
         import secrets as _secrets
         trip.invite_token = _secrets.token_urlsafe(18)[:32]
@@ -8075,7 +8098,7 @@ def trip_invite_email_api(request, trip_id):
     """Email the invite link to an address (requires SMTP configured)."""
     trip = _get_trip_for_user(trip_id, request.user)
     try:
-        data = json.loads(request.body or '{}')
+        data = _json_object(request.body or '{}')
     except json.JSONDecodeError:
         return JsonResponse({"error": "Invalid JSON"}, status=400)
     email = (data.get('email') or '').strip()
@@ -8151,7 +8174,7 @@ def trip_add_member(request, trip_id):
         return err
     trip = get_object_or_404(Adventure, id=trip_id, device__user=request.user)
     try:
-        data = json.loads(request.body)
+        data = _json_object(request.body)
     except json.JSONDecodeError:
         return JsonResponse({"error": "Invalid JSON"}, status=400)
     username = data.get('username', '').strip()
@@ -8375,7 +8398,7 @@ def trip_day_note_save(request, trip_id, note_id):
     trip = _get_trip_for_user(trip_id, request.user)
     note = _own_day_note(trip, request.user, note_id)
     try:
-        data = json.loads(request.body or '{}')
+        data = _json_object(request.body or '{}')
     except json.JSONDecodeError:
         return JsonResponse({"error": "Invalid JSON"}, status=400)
     if 'title' in data:
@@ -8464,7 +8487,7 @@ def trip_create_comment(request, trip_id, blurb_id):
     trip = _get_trip_for_user(trip_id, request.user)
     blurb = get_object_or_404(AdventureBlurb, id=blurb_id, adventure=trip)
     try:
-        data = json.loads(request.body)
+        data = _json_object(request.body)
     except json.JSONDecodeError:
         return JsonResponse({"error": "Invalid JSON"}, status=400)
     text = data.get('text', '').strip()
@@ -8498,7 +8521,7 @@ def trip_create_milestone(request, trip_id):
         return err
     trip = _get_trip_for_user(trip_id, request.user)
     try:
-        data = json.loads(request.body)
+        data = _json_object(request.body)
     except json.JSONDecodeError:
         return JsonResponse({"error": "Invalid JSON"}, status=400)
     title = data.get('title', '').strip()
@@ -8541,7 +8564,7 @@ def trip_delete_milestone(request, trip_id, milestone_id):
 def trip_update_body(request, trip_id):
     trip = _get_trip_for_user(trip_id, request.user)
     try:
-        data = json.loads(request.body)
+        data = _json_object(request.body)
     except json.JSONDecodeError:
         return JsonResponse({"error": "Invalid JSON"}, status=400)
     body = data.get('body')
@@ -8891,7 +8914,7 @@ def trip_public_create_comment(request, slug, blurb_id):
         return JsonResponse({"error": "Too many comments. Try again later."}, status=429)
     blurb = get_object_or_404(AdventureBlurb, id=blurb_id, adventure=trip)
     try:
-        data = json.loads(request.body)
+        data = _json_object(request.body)
     except json.JSONDecodeError:
         return JsonResponse({"error": "Invalid JSON"}, status=400)
     text = str(data.get('text', '')).strip()[:2000]
@@ -8990,6 +9013,8 @@ def regeocode_start_api(request):
         body = json.loads(request.body or b'{}')
     except ValueError:
         body = {}
+    if not isinstance(body, dict):
+        return JsonResponse({'error': 'Expected a JSON object.'}, status=400)
     return JsonResponse(regeocode_tasks.start(request.user.id, rebuild=bool(body.get('rebuild')),
                                               overwrite_hand=bool(body.get('overwrite_hand'))))
 
@@ -12216,7 +12241,7 @@ def delete_data_preview_api(request):
 def delete_location_data(request):
     """Delete location data for the authenticated user within a time range."""
     try:
-        body = json.loads(request.body)
+        body = _json_object(request.body)
     except (json.JSONDecodeError, ValueError):
         return JsonResponse({"error": "Invalid JSON"}, status=400)
 
@@ -12277,6 +12302,8 @@ def delete_account(request):
         body = json.loads(request.body or b'{}')
     except (json.JSONDecodeError, ValueError):
         body = request.POST
+    if not isinstance(body, dict):
+        return JsonResponse({'error': 'Expected a JSON object.'}, status=400)
     if _rate_limited(request, 'destructive', 5, 900, identifier=str(user.id)):
         return JsonResponse({"error": "Too many attempts. Please wait a few minutes."}, status=429)
     # The phrase is the username: an account deletion should be impossible to
@@ -12971,7 +12998,7 @@ def places_api(request):
     """List the user's custom places (with light stats) or create a new one."""
     if request.method == "POST":
         try:
-            data = json.loads(request.body or '{}')
+            data = _json_object(request.body or '{}')
         except (ValueError, TypeError):
             return JsonResponse({'error': 'invalid JSON'}, status=400)
         name = (data.get('name') or '').strip()
@@ -13411,7 +13438,7 @@ def place_points_api(request, place_id):
 def place_update(request, place_id):
     place = get_object_or_404(CustomPlace, id=place_id, user=request.user)
     try:
-        data = json.loads(request.body or '{}')
+        data = _json_object(request.body or '{}')
     except (ValueError, TypeError):
         return JsonResponse({'error': 'invalid JSON'}, status=400)
     if 'name' in data:
@@ -13591,7 +13618,7 @@ def place_suggestion_dismiss_api(request):
     rows are untouched, so Stats/Search/AI keep seeing the stays.
     """
     try:
-        data = json.loads(request.body or '{}')
+        data = _json_object(request.body or '{}')
         lat = float(data['lat'])
         lng = float(data['lng'])
     except (ValueError, TypeError, KeyError):
@@ -13829,7 +13856,7 @@ def backup_config_api(request):
             return JsonResponse({'configured': False})
 
     try:
-        data = json.loads(request.body)
+        data = _json_object(request.body)
     except json.JSONDecodeError:
         return JsonResponse({'error': 'Invalid JSON'}, status=400)
 
@@ -13904,7 +13931,7 @@ def backup_config_api(request):
 def backup_test_api(request):
     """Test S3 connection with the saved or provided credentials."""
     try:
-        data = json.loads(request.body)
+        data = _json_object(request.body)
     except json.JSONDecodeError:
         return JsonResponse({'error': 'Invalid JSON'}, status=400)
 
@@ -14535,7 +14562,7 @@ def journal_settings_api(request):
     profile = request.user.profile
     if request.method == 'POST':
         try:
-            data = json.loads(request.body or b'{}')
+            data = _json_object(request.body or b'{}')
         except (json.JSONDecodeError, ValueError):
             return JsonResponse({'error': 'Invalid JSON'}, status=400)
         changed = []
@@ -14995,7 +15022,7 @@ def admin_update_user_api(request, user_id):
     if err:
         return err
     try:
-        data = json.loads(request.body or b'{}')
+        data = _json_object(request.body or b'{}')
     except (ValueError, TypeError):
         return JsonResponse({'error': 'Invalid JSON.'}, status=400)
 
@@ -15717,7 +15744,7 @@ def profile_roads_config_api(request):
         })
 
     try:
-        data = json.loads(request.body or '{}')
+        data = _json_object(request.body or '{}')
     except (json.JSONDecodeError, ValueError):
         return JsonResponse({'error': 'Invalid request.'}, status=400)
 
@@ -15761,7 +15788,7 @@ def roads_snap_api(request):
         return JsonResponse({'snapped': {}, 'provider': ''})
 
     try:
-        data = json.loads(request.body or '{}')
+        data = _json_object(request.body or '{}')
     except (json.JSONDecodeError, ValueError):
         return JsonResponse({'error': 'Invalid request.'}, status=400)
 
@@ -16164,7 +16191,7 @@ def subway_gap_fill_api(request):
     from . import editor_tasks, subway_gap_tasks
 
     try:
-        data = json.loads(request.body or '{}')
+        data = _json_object(request.body or '{}')
         start_id = int(data['start_id'])
         end_id = int(data['end_id'])
     except (json.JSONDecodeError, ValueError, TypeError, KeyError):
@@ -16212,7 +16239,7 @@ def subway_gap_dismiss_api(request):
     from . import subway_gap_tasks
 
     try:
-        data = json.loads(request.body or '{}')
+        data = _json_object(request.body or '{}')
         start_id = int(data['start_id'])
         end_id = int(data['end_id'])
     except (json.JSONDecodeError, ValueError, TypeError, KeyError):
@@ -16436,7 +16463,7 @@ def editor_delete_api(request):
     from .models import EditBatch
 
     try:
-        data = json.loads(request.body or '{}')
+        data = _json_object(request.body or '{}')
     except (json.JSONDecodeError, ValueError):
         return JsonResponse({'error': 'Invalid request.'}, status=400)
 
@@ -16550,7 +16577,7 @@ def editor_route_api(request):
     from . import editor_tasks, roads as roads_mod
 
     try:
-        data = json.loads(request.body or '{}')
+        data = _json_object(request.body or '{}')
     except (json.JSONDecodeError, ValueError):
         return JsonResponse({'error': 'Invalid request.'}, status=400)
 
@@ -16630,7 +16657,7 @@ def editor_route_commit_api(request):
     from . import editor_tasks
 
     try:
-        data = json.loads(request.body or '{}')
+        data = _json_object(request.body or '{}')
     except (json.JSONDecodeError, ValueError):
         return JsonResponse({'error': 'Invalid request.'}, status=400)
 
@@ -16682,7 +16709,7 @@ def editor_add_api(request):
     from . import editor_tasks
 
     try:
-        data = json.loads(request.body or '{}')
+        data = _json_object(request.body or '{}')
     except (json.JSONDecodeError, ValueError):
         return JsonResponse({'error': 'Invalid request.'}, status=400)
 
@@ -16727,7 +16754,7 @@ def editor_add_api(request):
 def editor_move_api(request, location_id):
     """Reposition or retime a single real point."""
     try:
-        data = json.loads(request.body or '{}')
+        data = _json_object(request.body or '{}')
     except (json.JSONDecodeError, ValueError):
         return JsonResponse({'error': 'Invalid request.'}, status=400)
 
@@ -16776,7 +16803,7 @@ def editor_copy_preview_api(request):
     aggregate double-counts. Hence an explicit conflict check.
     """
     try:
-        data = json.loads(request.body or '{}')
+        data = _json_object(request.body or '{}')
     except (json.JSONDecodeError, ValueError):
         return JsonResponse({'error': 'Invalid request.'}, status=400)
 
@@ -16807,7 +16834,7 @@ def editor_copy_api(request):
     from . import editor_tasks
 
     try:
-        data = json.loads(request.body or '{}')
+        data = _json_object(request.body or '{}')
     except (json.JSONDecodeError, ValueError):
         return JsonResponse({'error': 'Invalid request.'}, status=400)
 
@@ -16929,7 +16956,7 @@ def editor_relabel_preview_api(request):
     """How many points a relabel would touch and what they are labelled now,
     plus the names already in the history to suggest."""
     try:
-        data = json.loads(request.body or '{}')
+        data = _json_object(request.body or '{}')
     except (json.JSONDecodeError, ValueError):
         return JsonResponse({'error': 'Invalid request.'}, status=400)
     qs, err = _relabel_scope(request, data)
@@ -16975,7 +17002,7 @@ def editor_relabel_api(request):
     from .offline_geocode import country_by_name
 
     try:
-        data = json.loads(request.body or '{}')
+        data = _json_object(request.body or '{}')
     except (json.JSONDecodeError, ValueError):
         return JsonResponse({'error': 'Invalid request.'}, status=400)
 
@@ -17194,7 +17221,7 @@ def overlap_hide_api(request, overlap_id):
     from . import overlap_tasks
     o = _own_overlap(request, overlap_id)
     try:
-        data = json.loads(request.body or '{}')
+        data = _json_object(request.body or '{}')
         device_id = int(data.get('device_id'))
     except (TypeError, ValueError, json.JSONDecodeError):
         return JsonResponse({'error': 'device_id required'}, status=400)
@@ -18405,6 +18432,8 @@ def health_source_api(request):
         data = json.loads(request.body.decode('utf-8') or '{}')
     except (json.JSONDecodeError, ValueError, UnicodeDecodeError):
         data = {}
+    if not isinstance(data, dict):
+        return JsonResponse({'error': 'Expected a JSON object.'}, status=400)
     profile.health_preferred_source = str(data.get('preferred_source') or '').strip()[:128]
     profile.save(update_fields=['health_preferred_source'])
     _bust_health_cache(request.user.id)
@@ -18444,6 +18473,8 @@ def health_zepp_config_api(request):
         data = json.loads(request.body.decode('utf-8') or '{}')
     except (json.JSONDecodeError, ValueError, UnicodeDecodeError):
         data = {}
+    if not isinstance(data, dict):
+        return JsonResponse({'error': 'Expected a JSON object.'}, status=400)
 
     profile.zepp_enabled = bool(data.get('enabled'))
     profile.zepp_user_id = str(data.get('user_id') or '').strip()[:64]
@@ -18486,6 +18517,8 @@ def health_zepp_sync_api(request):
         data = json.loads(request.body.decode('utf-8') or '{}')
     except (json.JSONDecodeError, ValueError, UnicodeDecodeError):
         data = {}
+    if not isinstance(data, dict):
+        return JsonResponse({'error': 'Expected a JSON object.'}, status=400)
     days = data.get('days')
 
     started = zepp_tasks.start_sync(request.user, days=days)
@@ -19025,7 +19058,7 @@ def activities_api(request):
     if err:
         return err
     try:
-        data = json.loads(request.body.decode('utf-8') or '{}')
+        data = _json_object(request.body.decode('utf-8') or '{}')
     except (json.JSONDecodeError, ValueError, UnicodeDecodeError):
         return JsonResponse({'error': 'Invalid JSON'}, status=400)
 
@@ -19718,7 +19751,7 @@ def family_circles_api(request):
         if err:
             return err
         try:
-            data = json.loads(request.body or '{}')
+            data = _json_object(request.body or '{}')
         except (ValueError, TypeError):
             return JsonResponse({'error': 'Invalid JSON'}, status=400)
         name = (data.get('name') or '').strip()
@@ -19762,7 +19795,7 @@ def family_circle_rename_api(request, circle_id):
     if membership.role != 'creator':
         return JsonResponse({'error': 'Only the circle creator can rename it'}, status=403)
     try:
-        data = json.loads(request.body or '{}')
+        data = _json_object(request.body or '{}')
     except (ValueError, TypeError):
         return JsonResponse({'error': 'Invalid JSON'}, status=400)
     name = (data.get('name') or '').strip()
@@ -19801,6 +19834,8 @@ def family_circle_invite_api(request, circle_id):
         data = json.loads(request.body or '{}')
     except json.JSONDecodeError:
         data = {}
+    if not isinstance(data, dict):
+        return JsonResponse({'error': 'Expected a JSON object.'}, status=400)
     if data.get('rotate'):
         import secrets as _secrets
         circle.invite_token = _secrets.token_urlsafe(18)[:32]
@@ -19859,7 +19894,7 @@ def family_share_api(request):
     if err:
         return err
     try:
-        data = json.loads(request.body or '{}')
+        data = _json_object(request.body or '{}')
         circle_id = int(data['circle_id'])
     except (ValueError, TypeError, KeyError):
         return JsonResponse({'error': 'circle_id required'}, status=400)
@@ -19915,7 +19950,7 @@ def family_places_api(request, circle_id):
         if err:
             return err
         try:
-            data = json.loads(request.body or '{}')
+            data = _json_object(request.body or '{}')
         except (ValueError, TypeError):
             return JsonResponse({'error': 'Invalid JSON'}, status=400)
         name = (data.get('name') or '').strip()
@@ -19950,7 +19985,7 @@ def family_place_update_api(request, place_id):
         return err
     place = _get_family_place_for_user(place_id, request.user)
     try:
-        data = json.loads(request.body or '{}')
+        data = _json_object(request.body or '{}')
     except (ValueError, TypeError):
         return JsonResponse({'error': 'Invalid JSON'}, status=400)
     fields = []
@@ -20016,7 +20051,7 @@ def family_place_alerts_api(request, place_id):
         if err:
             return err
         try:
-            data = json.loads(request.body or '{}')
+            data = _json_object(request.body or '{}')
         except (ValueError, TypeError):
             return JsonResponse({'error': 'Invalid JSON'}, status=400)
         alert, _ = FamilyPlaceAlert.objects.get_or_create(place=place, user=request.user)
@@ -20083,7 +20118,7 @@ def family_push_token_register_api(request):
     if err:
         return err
     try:
-        data = json.loads(request.body or '{}')
+        data = _json_object(request.body or '{}')
     except (ValueError, TypeError):
         return JsonResponse({'error': 'Invalid JSON'}, status=400)
     token = (data.get('token') or '').strip()
@@ -20114,6 +20149,8 @@ def family_push_token_unregister_api(request):
         data = json.loads(request.body or '{}')
     except (ValueError, TypeError):
         data = {}
+    if not isinstance(data, dict):
+        return JsonResponse({'error': 'Expected a JSON object.'}, status=400)
     token = (data.get('token') or '').strip()
     if token:
         FamilyPushToken.objects.filter(user=request.user, token=token).delete()
@@ -21810,7 +21847,7 @@ def hw_pair_claim(request):
     except Exception:
         pass
     try:
-        data = json.loads(request.body.decode('utf-8'))
+        data = _json_object(request.body.decode('utf-8'))
     except (json.JSONDecodeError, UnicodeDecodeError):
         return JsonResponse({'status': 'error', 'error': 'bad_json'}, status=400)
 

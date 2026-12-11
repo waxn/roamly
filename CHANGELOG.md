@@ -335,6 +335,10 @@ line, read [docs/upgrading.md](docs/upgrading.md).
   cell endpoints ignored a `start_date`/`end_date` they couldn't parse and
   scanned your whole history (transport took over 8 seconds); they now use
   their normal default window.
+- **A JSON array or string sent to the API gets a clear error instead of a
+  server error.** About seventy endpoints assumed the body was an object and
+  crashed on `[]`; those whose fallback would act on defaults (start a re-
+  geocode, rewrite Zepp settings) now refuse it outright.
 
 ## [1.0.3] - 2026-12-09
 
