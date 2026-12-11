@@ -186,8 +186,16 @@ private fun parseDay(iso: String?): LocalDate? {
 internal fun tripDates(startIso: String?, endIso: String?): String {
     val s = parseDay(startIso) ?: return ""
     val e = parseDay(endIso) ?: s
-    val days = ChronoUnit.DAYS.between(s, e) + 1
     val full = DateTimeFormatter.ofPattern("d MMM yyyy")
+    // The server stores "no end yet" as 31 Dec 2099 (the web reads year >= 2099
+    // as ongoing): show it as such, not as a 27,000-day range.
+    if (e.year >= 2099) {
+        val today = LocalDate.now()
+        if (s.isAfter(today)) return "From ${s.format(full)}"
+        val day = ChronoUnit.DAYS.between(s, today) + 1
+        return if (day > 1) "Since ${s.format(full)} · day $day" else "Since ${s.format(full)}"
+    }
+    val days = ChronoUnit.DAYS.between(s, e) + 1
     val range = when {
         s == e -> s.format(full)
         s.year == e.year && s.month == e.month -> "${s.dayOfMonth} – ${e.format(full)}"
