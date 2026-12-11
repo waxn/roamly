@@ -51,6 +51,7 @@ def test_add_member_null_username_is_400(client, trip):
     assert post(client, f'/api/trips/{trip.id}/members/add/', {'username': None}).status_code == 400
 
 
-def test_create_trip_null_start_is_400(client, owner):
+def test_create_trip_null_start_is_400(client, trip):
+    # `trip` creates device ab1: create_trip looks the device up (404) first.
     r = post(client, '/api/trips/create/', {'device_id': 'ab1', 'name': 'X', 'start_time': None})
     assert r.status_code == 400
