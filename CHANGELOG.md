@@ -86,6 +86,9 @@ line, read [docs/upgrading.md](docs/upgrading.md).
   windows, blocked storage, some embedded browsers) the refusal went
   unhandled and set off the page-wide error toast on every load, covering
   the mobile tab bar.
+- **Adventure plan avatars show the member's initials or photo.** They were
+  drawn as empty circles, and each one made a request for a page called
+  "[object Object]".
 
 ## [1.0.3] - 2026-12-09
 

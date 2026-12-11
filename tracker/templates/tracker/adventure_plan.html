@@ -47,7 +47,7 @@
 /* People list */
 .plan-person { display: flex; align-items: center; gap: 0.6rem; padding: 0.4rem 0; border-bottom: 1px solid var(--border); }
 .plan-person:last-child { border-bottom: none; }
-.plan-avatar { width: 30px; height: 30px; border-radius: 50%; flex-shrink: 0; background-size: cover; background-position: center; border: 2px solid var(--border); }
+.plan-avatar { width: 30px; height: 30px; border-radius: 50%; flex-shrink: 0; background-size: cover; background-position: center; border: 2px solid var(--border); display: flex; align-items: center; justify-content: center; color: #fff; font-size: 0.6875rem; font-weight: 700; }
 .plan-person-name { flex: 1; font-size: 0.875rem; font-weight: 600; }
 .plan-person-role { font-size: 0.7rem; color: var(--text-muted); font-family: var(--font-mono, monospace); text-transform: uppercase; }
 .plan-swatch { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
@@ -445,11 +445,19 @@ function renderPeople(){
         const color = MEMBER_COLORS[i % MEMBER_COLORS.length];
         const row = document.createElement('div');
         row.className = 'plan-person';
-        const av = m.avatar ? `style="background-image:url('${esc(m.avatar)}')"` : `style="background:${color}"`;
+        // The API's avatar is an object ({type:'image', url} or {type:'initials',
+        // initials, color}); used as a URL it requested "[object Object]" and drew
+        // an empty circle.
+        const a = m.avatar || {};
+        const avColor = /^#[0-9a-f]{3,8}$/i.test(a.color || '') ? a.color : color;
+        const avStyle = a.type === 'image' && a.url
+            ? `style="background-image:url('${esc(a.url)}')"`
+            : `style="background:${avColor}"`;
+        const avText = a.type === 'image' && a.url ? '' : esc(a.initials || (m.username || '?').charAt(0).toUpperCase());
         const canRemove = IS_CREATOR && m.role !== 'creator';
         row.innerHTML =
             `<span class="plan-swatch" style="background:${color}"></span>` +
-            `<div class="plan-avatar" ${av}></div>` +
+            `<div class="plan-avatar" ${avStyle}>${avText}</div>` +
             `<span class="plan-person-name">${esc(m.username)}</span>` +
             `<span class="plan-person-role">${m.pending ? 'invited — not yet accepted' : esc(m.role)}</span>` +
             (canRemove ? `<button class="plan-icon-btn" title="remove"><svg fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>` : '');
