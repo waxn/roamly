@@ -361,6 +361,10 @@ line, read [docs/upgrading.md](docs/upgrading.md).
 - **Long durations in Wrapped and the summary emails are readable.** A
   year's top town read "3583h 20m"; it now uses the app's shared format
   ("4mo 27d", "1d 2h", "3h 20m").
+- **Raw data's "no points" and error messages are fully visible.** They were
+  centred across the whole (wider than the screen) table and couldn't wrap,
+  so the hint ran off the right edge; they now sit in the visible part of
+  the table and wrap.
 
 ## [1.0.3] - 2026-12-09
 

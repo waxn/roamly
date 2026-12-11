@@ -107,6 +107,11 @@
 {% block extra_css %}
 <style>
 .toolbar-actions .btn-sm { padding: 0.5rem 0.75rem; }
+/* An empty or error row spans every column of a table wider than the card, so
+   its centred text sat off to the right, half outside the visible area. The
+   message box pins to the scroller's left edge at the scroller's own width. */
+#loc-card .table-responsive, #raw-scroll { container-type: inline-size; }
+.dt-empty { position: sticky; left: 0; width: 100cqi; max-width: 100%; box-sizing: border-box; padding: 2.5rem 1rem; text-align: center; white-space: normal; }
 #raw-body tr.raw-open { cursor: pointer; }
 #raw-body tr.raw-open:hover td, #raw-body tr.raw-open:focus-visible td { background: var(--bg-elevated); }
 #raw-body tr.raw-open:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
@@ -186,10 +191,10 @@ function renderRows() {
     }).join('');
 
     document.getElementById('data-table-body').innerHTML = html ||
-        `<tr><td colspan="11" style="text-align:center;padding:2.5rem 1rem;">
+        `<tr><td colspan="11" style="padding:0;"><div class="dt-empty">
             <div style="font-weight:700;color:var(--text-muted);">No points found</div>
             <div style="margin-top:0.35rem;color:var(--text-dim);font-size:0.85rem;">Try a different device or a wider time range, or install the mobile app to start tracking.</div>
-        </td></tr>`;
+        </div></td></tr>`;
 
     // attach click handlers to rows to open map focused on that point's day
     document.querySelectorAll('#data-table-body tr[id^="loc-"]').forEach(tr => {
@@ -375,7 +380,7 @@ function loadData(append = false) {
         .catch(err => {
             console.error('Failed to load data:', err);
             document.getElementById('data-table-body').innerHTML =
-                `<tr><td colspan="11" style="text-align:center;color:var(--danger);padding:2rem;">Error loading data: ${escHtml(err._serverMsg || err.message)}. Check the server logs for details.</td></tr>`;
+                `<tr><td colspan="11" style="padding:0;"><div class="dt-empty" style="color:var(--danger);">Error loading data: ${escHtml(err._serverMsg || err.message)}. Check the server logs for details.</div></td></tr>`;
             document.getElementById('data-info').textContent = '';
             loadMoreBtn.disabled = false;
             loadMoreBtn.textContent = 'Retry';
@@ -566,7 +571,7 @@ function rawRender() {
     document.getElementById('raw-body').innerHTML = raw.rows.length
         ? raw.rows.map(r => `<tr data-id="${Number(r.id)}"${openAttrs}>` + cols.map(c =>
             `<td${c.type === 'time' ? ' style="color:var(--text-muted)"' : ''}>${fmtRaw(r[c.key], c.type)}</td>`).join('') + '</tr>').join('')
-        : `<tr><td colspan="${n}" style="text-align:center;padding:2.5rem 1rem;color:var(--text-muted);">${escHtml(empty)}</td></tr>`;
+        : `<tr><td colspan="${n}" style="padding:0;"><div class="dt-empty" style="color:var(--text-muted);">${escHtml(empty)}</div></td></tr>`;
     document.getElementById('raw-info').textContent = `Showing ${raw.rows.length} rows`;
 }
 
