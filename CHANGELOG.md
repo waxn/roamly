@@ -312,6 +312,9 @@ line, read [docs/upgrading.md](docs/upgrading.md).
   toggles.** Hide outliers counted "hidden" points even while switched off
   and went blank when switched on with none in view; Snapped view said a
   bare "on". Both now say what they're doing, or "none here".
+- **Hiding a tile while editing the Overview no longer jumps the page.**
+  Focus moved to the Hidden tray below the grid and scrolled the page down
+  to it; it now moves without scrolling.
 
 ## [1.0.3] - 2026-12-09
 

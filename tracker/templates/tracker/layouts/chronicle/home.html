@@ -1876,7 +1876,9 @@ html[data-motion="calm"][data-layout="chronicle"] .lx-ch-hm *, html[data-motion=
         if (!hiding && (id === 'journal' || id === 'entries') && shells[id] && shells[id].sec.getAttribute('aria-busy') === 'true') retry(BY_ID[id]);
         announce(BY_ID[id].title + (hiding ? ' hidden. It is listed under Hidden in the edit bar.' : ' shown.'));
         var target = hiding ? document.querySelector('#lx-ch-hm-tray-list [data-show="' + id + '"]') : shells[id].sec;
-        if (target && target.focus) target.focus();
+        // preventScroll: the Hidden tray sits below the grid, and focusing it
+        // scrolled the page away from where the user was working.
+        if (target && target.focus) target.focus({ preventScroll: true });
     }
     function setEditing(on) {
         on = !!on;
