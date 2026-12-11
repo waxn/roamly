@@ -120,6 +120,9 @@ line, read [docs/upgrading.md](docs/upgrading.md).
   dark theme.
 - **Visits' last column clears the scrollbar.** "Time spent" ran right up
   against the table's scrollbar and looked cut off.
+- **Visits → Cities labels its point count as Points.** The column headed
+  "Visits" counted recorded points, the same figure the Countries and States
+  tabs already call Points.
 
 ## [1.0.3] - 2026-12-09
 
