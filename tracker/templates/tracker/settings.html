@@ -436,20 +436,22 @@
         <div class="card settings-span-6">
             <div class="card-header">Devices</div>
             <div class="settings-table-wrap">
-            <table>
+            <table style="min-width:0;table-layout:auto;">
                 <thead>
-                    <tr><th>Name</th><th>Device ID</th><th>Added</th><th>Color</th></tr>
+                    <tr><th>Device</th><th>Added</th><th style="width:3.5rem;">Color</th></tr>
                 </thead>
                 <tbody>
+                    {% comment %}The ID goes under the name, and only when it differs: most devices are
+                       named by their ID, and a separate column repeated it and pushed the
+                       table out of its half-width card.{% endcomment %}
                     {% for device in devices %}
                     <tr>
-                        <td>{{ device.name|default:device.device_id }}</td>
-                        <td style="color: var(--text-muted);"><code style="font-family: var(--font-body);">{{ device.device_id }}</code></td>
-                        <td style="color: var(--text-muted);">{{ device.created_at|date:"M d, Y" }}</td>
+                        <td style="overflow-wrap:anywhere;">{{ device.name|default:device.device_id }}{% if device.name and device.name != device.device_id %}<code style="display:block;font-family:var(--font-body);font-size:0.75rem;color:var(--text-muted);">{{ device.device_id }}</code>{% endif %}</td>
+                        <td style="color: var(--text-muted);white-space:nowrap;">{{ device.created_at|date:"M j, Y" }}</td>
                         <td><input aria-label="Device colour" type="color" class="device-color-picker" data-device-id="{{ device.device_id }}" onchange="saveDeviceColor(this.dataset.deviceId, this.value)" style="width: 32px; height: 24px; padding: 0; border: 1px solid var(--border); border-radius:var(--r-auto, 0); background: none; cursor: pointer;"></td>
                     </tr>
                     {% empty %}
-                    <tr><td colspan="4" style="color: var(--text-muted);">No devices yet</td></tr>
+                    <tr><td colspan="3" style="color: var(--text-muted);">No devices yet</td></tr>
                     {% endfor %}
                 </tbody>
             </table>

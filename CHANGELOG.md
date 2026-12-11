@@ -165,6 +165,9 @@ line, read [docs/upgrading.md](docs/upgrading.md).
 - **Dropdowns filled after the page loads show their value.** Settings →
   Health → Zepp's "API host" stayed blank although a host was saved, because
   the styled dropdown did not notice options added later.
+- **Settings → Devices fits its card.** The table scrolled sideways and
+  listed most device IDs twice; the ID now sits under the device's name,
+  only when the two differ.
 
 ## [1.0.3] - 2026-12-09
 
