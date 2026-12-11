@@ -7538,7 +7538,10 @@ def _apply_trip_update(request, trip, data):
     if 'description' in data:
         trip.description = json_body.text(data, 'description')
     if 'name' in data:
-        trip.name = json_body.text(data, 'name', 200)
+        name = json_body.text(data, 'name', 200).strip()
+        if not name:
+            return JsonResponse({"error": "An adventure needs a name."}, status=400)
+        trip.name = name
     if 'subtitle' in data:
         trip.subtitle = json_body.text(data, 'subtitle', 400)
     if 'start_time' in data and data['start_time']:
@@ -8479,7 +8482,10 @@ def trip_update_body(request, trip_id):
         return JsonResponse({"error": "body must be a list"}, status=400)
     body = _clean_body(body)
     if 'name' in data:
-        trip.name = str(data['name'])[:200]
+        name = str(data['name'] or '')[:200].strip()
+        if not name:
+            return JsonResponse({"error": "An adventure needs a name."}, status=400)
+        trip.name = name
     if 'subtitle' in data:
         trip.subtitle = str(data['subtitle'])[:400]
     trip.body = body

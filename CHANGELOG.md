@@ -78,6 +78,9 @@ line, read [docs/upgrading.md](docs/upgrading.md).
   now refuses until the adventure has loaded and says to reload.
 - **A freshly opened adventure says "saved".** The editor's status label
   started at "unsaved changes" before anything was typed.
+- **An adventure can't be saved without a name.** Clearing the editor's
+  title and clicking away saved a blank name; the server now refuses it and
+  the editor shows why.
 
 ## [1.0.3] - 2026-12-09
 

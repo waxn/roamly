@@ -58,3 +58,21 @@ def test_empty_adventure_has_zero_points(client, alice):
     row = next(t for t in client.get('/api/trips/').json()['trips'] if t['id'] == adv.id)
     assert row['location_count'] == 0
     assert row['preview'] == []
+
+
+@pytest.mark.parametrize('url,payload', [
+    ('/api/trips/{id}/update/', {'name': '   '}),
+    ('/api/trips/{id}/body/', {'body': [], 'name': ''}),
+])
+def test_blank_name_is_refused_and_story_kept(client, alice, url, payload):
+    # The editor's title box autosaves on blur; a cleared title must not blank
+    # the adventure, and a refused save must not touch the story either.
+    adv = _adventure(alice, 1)
+    adv.body = [{'type': 'paragraph', 'content': 'kept'}]
+    adv.save(update_fields=['body'])
+    client.force_login(alice)
+    r = client.post(url.format(id=adv.id), payload, content_type='application/json')
+    assert r.status_code == 400
+    adv.refresh_from_db()
+    assert adv.name == 'Ride'
+    assert adv.body == [{'type': 'paragraph', 'content': 'kept'}]
