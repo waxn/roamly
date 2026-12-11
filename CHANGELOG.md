@@ -416,6 +416,9 @@ line, read [docs/upgrading.md](docs/upgrading.md).
 - **Symbol-led buttons and save states are in sentence case**: “+ Add stop”,
   “+ Add event”, “+ Add place here”, “← Back to map”, “Draw to select”, and
   the Journals save pill (“✓ Saved”, “⚠ Not saved — retry”).
+- **An adventure dated at the edge of the calendar (year 1 or 9999) is
+  refused, not a server error**: creating one says the date is invalid, and
+  an edit with such a date keeps the old one.
 
 ## [1.0.3] - 2026-12-09
 

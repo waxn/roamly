@@ -3849,6 +3849,16 @@ def _json_object(raw):
     return data
 
 
+def _iso_dt(raw):
+    """``datetime.fromisoformat`` for an adventure's start or end, refusing
+    years outside 1900..9998 with ValueError: at the edges, moving the value
+    to UTC (aware_local, or Postgres on save) overflowed into a 500."""
+    dt = datetime.fromisoformat(raw.replace('Z', '+00:00'))
+    if not 1900 <= dt.year <= 9998:
+        raise ValueError('year out of range')
+    return dt
+
+
 def _checked_range(start_date, end_date):
     """``(start_date, end_date)`` as given, or ``(None, None)`` if either will
     not parse as an ISO date in years 1900..9998.
@@ -7427,13 +7437,13 @@ def create_trip(request):
         start_raw = json_body.text(data, 'start_time', 40, strip=True)
         if not start_raw:
             return JsonResponse({"error": "Start date is required"}, status=400)
-        start = datetime.fromisoformat(start_raw.replace('Z', '+00:00'))
+        start = _iso_dt(start_raw)
         if timezone.is_naive(start):
             start = aware_local(start)
 
         end_raw = json_body.text(data, 'end_time', 40, strip=True)
         if end_raw:
-            end = datetime.fromisoformat(end_raw.replace('Z', '+00:00'))
+            end = _iso_dt(end_raw)
             # Date-only: set to end of day
             if len(end_raw) <= 10:
                 end = end.replace(hour=23, minute=59, second=59)
@@ -7644,7 +7654,7 @@ def _apply_trip_update(request, trip, data):
     if 'start_time' in data and data['start_time']:
         raw = json_body.text(data, 'start_time')
         try:
-            start = datetime.fromisoformat(raw.replace('Z', '+00:00'))
+            start = _iso_dt(raw)
             trip.start_time = aware_local(start) if timezone.is_naive(start) else start
         except (ValueError, TypeError):
             pass
@@ -7652,7 +7662,7 @@ def _apply_trip_update(request, trip, data):
         raw = json_body.text(data, 'end_time', strip=True)
         if raw:
             try:
-                end = datetime.fromisoformat(raw.replace('Z', '+00:00'))
+                end = _iso_dt(raw)
                 trip.end_time = aware_local(end) if timezone.is_naive(end) else end
             except (ValueError, TypeError):
                 pass

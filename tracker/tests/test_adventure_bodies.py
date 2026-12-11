@@ -55,3 +55,16 @@ def test_create_trip_null_start_is_400(client, trip):
     # `trip` creates device ab1: create_trip looks the device up (404) first.
     r = post(client, '/api/trips/create/', {'device_id': 'ab1', 'name': 'X', 'start_time': None})
     assert r.status_code == 400
+
+
+@pytest.mark.parametrize('start', ['9999-12-31', '0001-01-01T00:00'])
+def test_create_trip_edge_year_is_400(client, trip, start):
+    r = post(client, '/api/trips/create/', {'device_id': 'ab1', 'name': 'X', 'start_time': start})
+    assert r.status_code == 400
+
+
+def test_update_trip_edge_year_keeps_the_old_start(client, trip):
+    r = post(client, f'/api/trips/{trip.id}/update/', {'start_time': '9999-12-31T23:59'})
+    assert r.status_code == 200
+    trip.refresh_from_db()
+    assert trip.start_time == WHEN
