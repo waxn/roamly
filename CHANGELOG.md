@@ -381,6 +381,10 @@ line, read [docs/upgrading.md](docs/upgrading.md).
 - **Loading placeholders and the map sidebar's section labels are in
   sentence case** ("Loading…" on Achievements, an activity and a share link;
   "Waiting for points…"; "Get a key").
+- **Places, family places, suggestion dismissals, trip POIs and the editor's
+  point move refuse coordinates off the globe** (`NaN`, `Infinity`, latitude
+  past ±90): they were stored and broke the radius queries and maps built on
+  them.
 
 ## [1.0.3] - 2026-12-09
 

@@ -7921,10 +7921,13 @@ def update_trip_place(request, trip_id, place_id):
         blurb.title = (data['name'] or '')[:200]
     if 'notes' in data:
         blurb.text = data['notes'] or ''
-    if data.get('latitude') is not None:
-        blurb.latitude = float(data['latitude'])
-    if data.get('longitude') is not None:
-        blurb.longitude = float(data['longitude'])
+    try:
+        if data.get('latitude') is not None:
+            blurb.latitude = json_body.finite_float(data['latitude'], 'latitude', -90, 90)
+        if data.get('longitude') is not None:
+            blurb.longitude = json_body.finite_float(data['longitude'], 'longitude', -180, 180)
+    except json_body.BadBody as e:
+        return e.response()
     if 'rating' in data:
         blurb.rating = _clean_rating(data['rating'])
     if 'category' in data:
@@ -11149,6 +11152,17 @@ def restore_backup(request):
     })
 
 
+def _lat_lng(lat, lng):
+    """``(lat, lng)`` as floats on the globe, or ValueError. Plain ``float()``
+    takes "nan", "inf" and 1e9, which then sat in a FloatField and broke the
+    radius queries and maps built on the point."""
+    lat, lng = float(lat), float(lng)
+    if not (math.isfinite(lat) and math.isfinite(lng)
+            and -90 <= lat <= 90 and -180 <= lng <= 180):
+        raise ValueError('coordinates out of range')
+    return lat, lng
+
+
 def _safe_float(value):
     """Convert a value to float, returning None for empty/invalid/NaN values."""
     if value is None:
@@ -13010,8 +13024,7 @@ def places_api(request):
         if not name:
             return JsonResponse({'error': 'name required'}, status=400)
         try:
-            lat = float(data['lat'])
-            lng = float(data['lng'])
+            lat, lng = _lat_lng(data['lat'], data['lng'])
             radius_m = float(data.get('radius_m', 150))
         except (KeyError, ValueError, TypeError):
             return JsonResponse({'error': 'lat, lng required'}, status=400)
@@ -13453,8 +13466,7 @@ def place_update(request, place_id):
         place.name = name[:200]
     if 'lat' in data and 'lng' in data:
         try:
-            place.latitude = float(data['lat'])
-            place.longitude = float(data['lng'])
+            place.latitude, place.longitude = _lat_lng(data['lat'], data['lng'])
         except (ValueError, TypeError):
             return JsonResponse({'error': 'invalid lat/lng'}, status=400)
     if 'radius_m' in data:
@@ -13624,8 +13636,7 @@ def place_suggestion_dismiss_api(request):
     """
     try:
         data = _json_object(request.body or '{}')
-        lat = float(data['lat'])
-        lng = float(data['lng'])
+        lat, lng = _lat_lng(data['lat'], data['lng'])
     except (ValueError, TypeError, KeyError):
         return JsonResponse({'error': 'lat, lng required'}, status=400)
 
@@ -16769,8 +16780,7 @@ def editor_move_api(request, location_id):
 
     if data.get('lat') is not None and data.get('lng') is not None:
         try:
-            loc.latitude = float(data['lat'])
-            loc.longitude = float(data['lng'])
+            loc.latitude, loc.longitude = _lat_lng(data['lat'], data['lng'])
         except (TypeError, ValueError):
             return JsonResponse({'error': 'Invalid coordinates.'}, status=400)
     when = _parse_dt(data.get('timestamp'))
@@ -19962,8 +19972,7 @@ def family_places_api(request, circle_id):
         if not name:
             return JsonResponse({'error': 'name required'}, status=400)
         try:
-            lat = float(data['lat'])
-            lng = float(data['lng'])
+            lat, lng = _lat_lng(data['lat'], data['lng'])
             radius_m = float(data.get('radius_m', 150))
         except (KeyError, ValueError, TypeError):
             return JsonResponse({'error': 'lat, lng required'}, status=400)
@@ -20002,8 +20011,7 @@ def family_place_update_api(request, place_id):
         fields.append('name')
     if 'lat' in data and 'lng' in data:
         try:
-            place.latitude = float(data['lat'])
-            place.longitude = float(data['lng'])
+            place.latitude, place.longitude = _lat_lng(data['lat'], data['lng'])
         except (ValueError, TypeError):
             return JsonResponse({'error': 'Invalid lat/lng'}, status=400)
         fields += ['latitude', 'longitude']
