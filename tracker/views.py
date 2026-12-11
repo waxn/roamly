@@ -301,11 +301,14 @@ _SHARE_STYLES = ('lines', 'dots', 'both')
 _SHARE_VIEW_DEDUPE_S = 600
 
 
-def _share_payload(sh):
+def _share_payload(sh, request):
     return {
         'id': sh.id,
         'token': sh.token,
-        'url': f"{settings.SITE_URL.rstrip('/')}/share/{sh.token}/",
+        # The address the user is on, like the adventure invite links: SITE_URL
+        # is for request-less code (emails), and an install that never set it to
+        # its real address handed out links to someone else's host.
+        'url': request.build_absolute_uri(f'/share/{sh.token}/'),
         'label': sh.label,
         'device_id': sh.device.device_id if sh.device else None,
         'device_name': (sh.device.name or sh.device.device_id) if sh.device else 'All devices',
@@ -387,7 +390,7 @@ def location_shares_api(request):
     if request.method == 'GET':
         shares = (LocationShare.objects.filter(user=request.user)
                   .select_related('device'))
-        return JsonResponse({'shares': [_share_payload(s) for s in shares]})
+        return JsonResponse({'shares': [_share_payload(s, request) for s in shares]})
 
     try:
         data = json.loads(request.body or b'{}')
@@ -419,7 +422,7 @@ def location_shares_api(request):
     _log_action(request, 'share_create',
                 description=(f"share={sh.id} windows={sh.allowed_windows} "
                              f"permanent={sh.is_permanent} login={sh.require_login} pin={sh.has_pin}"))
-    return JsonResponse({'status': 'ok', 'share': _share_payload(sh)})
+    return JsonResponse({'status': 'ok', 'share': _share_payload(sh, request)})
 
 
 @login_required
@@ -447,7 +450,7 @@ def location_share_update_api(request, share_id):
             sh.expires_at = timezone.now() + timedelta(hours=hours)
     sh.save()
     cache.delete_many([f'sharedata:{sh.id}:{w}' for w in _SHARE_WINDOW_CHOICES])
-    return JsonResponse({'status': 'ok', 'share': _share_payload(sh)})
+    return JsonResponse({'status': 'ok', 'share': _share_payload(sh, request)})
 
 
 @login_required
@@ -462,7 +465,7 @@ def location_share_revoke_api(request, share_id):
         sh.revoked_at = timezone.now()
         sh.save(update_fields=['revoked_at'])
     _log_action(request, 'share_revoke', description=f"share={sh.id}")
-    return JsonResponse({'status': 'ok', 'share': _share_payload(sh)})
+    return JsonResponse({'status': 'ok', 'share': _share_payload(sh, request)})
 
 
 @login_required

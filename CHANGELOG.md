@@ -97,6 +97,12 @@ line, read [docs/upgrading.md](docs/upgrading.md).
   appeared and the address kept a chat link that no longer existed. The
   error now stays on screen, your question goes back in the box, and the
   page returns to a fresh chat.
+- **Share links point at your Roamly.** Location share links, trip blog
+  invites and trip blog share links were built from the `SITE_URL` setting,
+  so an install with a placeholder there handed out links to example.com.
+  They now use the address you are on, like adventure invites already did.
+  Emails still use `SITE_URL`, because they are sent without a browser
+  request.
 
 ## [1.0.3] - 2026-12-09
 

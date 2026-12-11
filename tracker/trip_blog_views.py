@@ -98,7 +98,7 @@ def _parse_date(s):
         return None
 
 
-def _blog_payload(blog, me):
+def _blog_payload(blog, me, request):
     members = list(blog.members.select_related('user').order_by('joined_at'))
     return {
         'id': blog.id, 'name': blog.name, 'subtitle': blog.subtitle,
@@ -111,7 +111,7 @@ def _blog_payload(blog, me):
         'members': [{'id': m.user_id, 'name': tb.display_name(m.user), 'username': m.user.username,
                      'role': m.role, 'accepted': m.is_accepted, 'share_location': m.share_location}
                     for m in members],
-        'invite_url': (f"{settings.SITE_URL}/trip/join/{blog.invite_token}/"
+        'invite_url': (request.build_absolute_uri(f'/trip/join/{blog.invite_token}/')
                        if blog.invite_token else None),
         'post_count': blog.posts.filter(published=True).count(),
         'subscriber_count': blog.subscribers.filter(confirmed_at__isnull=False,
@@ -252,7 +252,7 @@ def trip_blog_api(request, blog_id):
     m = _member(request, blog_id)
     blog = m.blog
     if request.method == 'GET':
-        return JsonResponse(_blog_payload(blog, m))
+        return JsonResponse(_blog_payload(blog, m, request))
     err = _require_api_intent(request)
     if err:
         return err
@@ -307,7 +307,7 @@ def trip_blog_api(request, blog_id):
             cache.delete(f"tripfeatured:{request.user.id}")
         m.refresh_from_db()
     tb.bump(blog.id)
-    out = _blog_payload(blog, m)
+    out = _blog_payload(blog, m, request)
     if ignored:
         out['ignored'] = ignored
     return JsonResponse(out)
@@ -382,7 +382,7 @@ def trip_blog_invite_api(request, blog_id):
     if data.get('rotate') or not blog.invite_token:
         blog.invite_token = secrets.token_hex(12)
         blog.save(update_fields=['invite_token'])
-    return JsonResponse({'invite_url': f"{settings.SITE_URL}/trip/join/{blog.invite_token}/"})
+    return JsonResponse({'invite_url': request.build_absolute_uri(f'/trip/join/{blog.invite_token}/')})
 
 
 @login_required
@@ -427,9 +427,9 @@ def trip_featured_api(request):
 
 # ── share links (members) ───────────────────────────────────────────────────
 
-def _link_payload(link):
+def _link_payload(link, request):
     return {
-        'id': link.id, 'label': link.label, 'url': f"{settings.SITE_URL}/t/{link.token}/",
+        'id': link.id, 'label': link.label, 'url': request.build_absolute_uri(f'/t/{link.token}/'),
         'expires_at': link.expires_at.isoformat() if link.expires_at else None,
         'max_uses': link.max_uses, 'use_count': link.use_count,
         'has_pin': link.has_pin, 'active': link.is_active,
@@ -476,7 +476,7 @@ def _apply_link(link, data):
 def trip_links_api(request, blog_id):
     m = _member(request, blog_id)
     if request.method == 'GET':
-        return JsonResponse({'links': [_link_payload(link) for link in m.blog.share_links.all()]})
+        return JsonResponse({'links': [_link_payload(link, request) for link in m.blog.share_links.all()]})
     err = _require_api_intent(request)
     if err:
         return err
@@ -488,7 +488,7 @@ def trip_links_api(request, blog_id):
     if msg:
         return _bad(msg)
     link.save()
-    return JsonResponse(_link_payload(link))
+    return JsonResponse(_link_payload(link, request))
 
 
 @login_required
@@ -511,7 +511,7 @@ def trip_link_update_api(request, blog_id, link_id):
     if msg:
         return _bad(msg)
     link.save()
-    return JsonResponse(_link_payload(link))
+    return JsonResponse(_link_payload(link, request))
 
 
 @login_required
@@ -534,7 +534,7 @@ def trip_views_api(request, blog_id):
     out = []
     for link in m.blog.share_links.all():
         uses = list(link.uses.all()[:500])
-        out.append({'link': _link_payload(link), 'viewers': [{
+        out.append({'link': _link_payload(link, request), 'viewers': [{
             'id': u.id, 'name': u.guest_name or f"Viewer ·{u.viewer_key[:4]}",
             'named': bool(u.guest_name), 'first_at': u.first_at.isoformat(),
             'last_at': u.last_at.isoformat(), 'visits': u.visits,
