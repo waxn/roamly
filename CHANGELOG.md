@@ -217,6 +217,9 @@ line, read [docs/upgrading.md](docs/upgrading.md).
   week and you click to place the pin.
 - **Saving a place without a name says why.** Save only moved the cursor to
   the name box; it now shows "Give the place a name." under it.
+- **Saving an incomplete flight says what is missing.** The message appeared
+  at the top of the form, out of view, so Save seemed to do nothing; it now
+  scrolls into view and the cursor goes to the missing date or airport.
 
 ## [1.0.3] - 2026-12-09
 

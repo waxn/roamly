@@ -1211,8 +1211,17 @@ async function lookupFlight() {
 
 function flightBody() {
     const dep = airportCode('dep'), arr = airportCode('arr');
-    if (!F('f-date').value) { setStatus('A date is required.', 'error'); return null; }
-    if (!dep || !arr) { setStatus('Pick both airports (type a code like JFK, or search by city).', 'error'); return null; }
+    // The status line sits at the top of a tall form, out of sight of the Save
+    // button, so a refused save looked like nothing happened: bring it into
+    // view and put the cursor in the field at fault.
+    const refuse = (msg, id) => {
+        setStatus(msg, 'error');
+        F('f-status').scrollIntoView({ block: 'nearest' });
+        F(id).focus({ preventScroll: true });
+        return null;
+    };
+    if (!F('f-date').value) return refuse('A date is required.', 'f-date');
+    if (!dep || !arr) return refuse('Pick both airports (type a code like JFK, or search by city).', dep ? 'f-arr' : 'f-dep');
     const body = {
         flight_number: F('f-number').value,
         date: F('f-date').value,
