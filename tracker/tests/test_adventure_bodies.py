@@ -7,6 +7,7 @@ import json
 from datetime import datetime, timezone as dt_tz
 
 import pytest
+from django.utils import timezone
 
 from tracker.models import Adventure, AdventureMilestone, Device
 
@@ -68,3 +69,40 @@ def test_update_trip_edge_year_keeps_the_old_start(client, trip):
     assert r.status_code == 200
     trip.refresh_from_db()
     assert trip.start_time == WHEN
+
+
+def test_create_trip_accepts_the_apps_form_post(client, trip):
+    # The Android app's createTrip is @FormUrlEncoded and sends its API key.
+    r = client.post('/api/trips/create/', {
+        'name': 'Phone trip', 'device_id': 'ab1',
+        'start_time': '2026-03-01T10:00:00Z', 'end_time': '',
+    }, HTTP_X_ROAMLY_CLIENT='android')
+    assert r.status_code == 200, r.content
+    created = Adventure.objects.get(id=r.json()['trip_id'])
+    assert created.name == 'Phone trip' and created.end_time.year == 2099
+
+
+def test_create_trip_form_without_api_header_is_refused(client, trip):
+    # A plain cross-site form can't add the header, so it stays a 403.
+    r = client.post('/api/trips/create/', {'name': 'X', 'device_id': 'ab1', 'start_time': '2026-03-01'})
+    assert r.status_code == 403
+
+
+def test_create_trip_end_before_start_is_400(client, trip):
+    r = post(client, '/api/trips/create/', {'device_id': 'ab1', 'name': 'X',
+                                            'start_time': '2026-03-05', 'end_time': '2026-03-01'})
+    assert r.status_code == 400
+
+
+def test_update_trip_end_before_start_is_400(client, trip):
+    r = post(client, f'/api/trips/{trip.id}/update/', {'end_time': '2020-01-01T00:00:00Z'})
+    assert r.status_code == 400
+    trip.refresh_from_db()
+    assert trip.end_time == WHEN
+
+
+def test_update_trip_date_only_end_covers_that_day(client, trip):
+    r = post(client, f'/api/trips/{trip.id}/update/', {'end_time': '2024-05-03'})
+    assert r.status_code == 200
+    trip.refresh_from_db()
+    assert timezone.localtime(trip.end_time).hour == 23

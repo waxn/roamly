@@ -429,6 +429,12 @@ line, read [docs/upgrading.md](docs/upgrading.md).
 - **Atlas Health's data-source list reads “Automatic (most complete each
   day)”**, as the other layouts do, and an unnamed source shows as “Unknown
   app” on Atlas and Classic.
+- **Creating an adventure from the Android app works**: the app sends a
+  form, and the server only read JSON, so every adventure created on the
+  phone failed with “Invalid JSON”. The server now accepts either. It also
+  refuses an adventure whose end is before its start, a name past 200
+  characters is cut to fit, and an edited date-only end covers that whole
+  day, as it does on create.
 
 ## [1.0.3] - 2026-12-09
 

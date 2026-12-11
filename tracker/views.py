@@ -7419,12 +7419,22 @@ def create_trip(request):
     err = _require_api_intent(request)
     if err:
         return err
+    # The Android app posts this one as a form (@FormUrlEncoded), the web as
+    # JSON. Reading only JSON answered every adventure created on the phone
+    # with "Invalid JSON".
+    if request.content_type in ('application/x-www-form-urlencoded', 'multipart/form-data'):
+        data = request.POST
+    else:
+        try:
+            data = _json_object(request.body)
+        except json.JSONDecodeError:
+            return JsonResponse({"error": "Invalid JSON"}, status=400)
     try:
-        data = _json_object(request.body)
-    except json.JSONDecodeError:
-        return JsonResponse({"error": "Invalid JSON"}, status=400)
-
-    device_id = data.get('device_id')
+        device_id = json_body.text(data, 'device_id', 100, strip=True)
+        name = json_body.text(data, 'name', 200, strip=True) or 'Untitled Adventure'
+        description = json_body.text(data, 'description')
+    except json_body.BadBody as e:
+        return e.response()
     if not device_id:
         return JsonResponse({"error": "device_id required"}, status=400)
 
@@ -7454,12 +7464,14 @@ def create_trip(request):
             end = aware_local(datetime(2099, 12, 31, 23, 59, 59))
     except (KeyError, ValueError) as e:
         return JsonResponse({"error": f"Invalid dates: {e}"}, status=400)
+    if end < start:
+        return JsonResponse({"error": "The end date is before the start date."}, status=400)
 
     trip = Adventure.objects.create(
         device=device,
         creator=request.user,
-        name=data.get('name', 'Untitled Adventure'),
-        description=data.get('description', ''),
+        name=name,
+        description=description,
         start_time=start,
         end_time=end,
     )
@@ -7663,11 +7675,19 @@ def _apply_trip_update(request, trip, data):
         if raw:
             try:
                 end = _iso_dt(raw)
-                trip.end_time = aware_local(end) if timezone.is_naive(end) else end
+                # Date-only: the whole of that day, as create_trip reads it.
+                if len(raw) <= 10:
+                    end = end.replace(hour=23, minute=59, second=59)
+                trip.end_time = aware_local(end, end_of_day=True) if timezone.is_naive(end) else end
             except (ValueError, TypeError):
                 pass
         else:
             trip.end_time = aware_local(datetime(2099, 12, 31, 23, 59, 59))
+    # Only when this save moves a date, so an adventure stored inverted before
+    # this check can still be renamed.
+    dates_moved = ('start_time' in data or 'end_time' in data) and is_owner
+    if dates_moved and trip.start_time and trip.end_time and trip.end_time < trip.start_time:
+        return JsonResponse({"error": "The end date is before the start date."}, status=400)
     if 'device_id' in data and data['device_id']:
         try:
             device = Device.objects.get(user=request.user, device_id=json_body.text(data, 'device_id'))
