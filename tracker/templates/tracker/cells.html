@@ -270,7 +270,7 @@ async function loadCellInsights() {
             const link = document.createElement('td');
             const a = document.createElement('a');
             a.href = `/map/?lat=${w.lat}&lng=${w.lng}&zoom=15`;
-            a.textContent = 'show on map';
+            a.textContent = 'Show on map';
             link.appendChild(a);
             tr.append(net, best, n, loc, link);
             tb.appendChild(tr);

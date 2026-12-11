@@ -1117,11 +1117,11 @@
                 <div class="pref-grid" style="margin-bottom:0.75rem;">
                     <div>
                         <label for="zepp-token" style="font-size:0.8125rem;color:var(--text-muted);display:block;margin-bottom:0.25rem;">App token</label>
-                        <input type="password" id="zepp-token" class="form-control" placeholder="apptoken header value">
+                        <input type="password" id="zepp-token" class="form-control" placeholder="Value of the apptoken header">
                     </div>
                     <div>
                         <label for="zepp-user-id" style="font-size:0.8125rem;color:var(--text-muted);display:block;margin-bottom:0.25rem;">User ID</label>
-                        <input type="text" id="zepp-user-id" class="form-control" placeholder="numeric Zepp user id">
+                        <input type="text" id="zepp-user-id" class="form-control" placeholder="Numeric Zepp user ID">
                     </div>
                     <div>
                         <label for="zepp-host" style="font-size:0.8125rem;color:var(--text-muted);display:block;margin-bottom:0.25rem;">API host <span style="opacity:0.7;">(region)</span></label>
@@ -2227,7 +2227,7 @@ function updateTransportUI(data, finished) {
     if (finished) {
         bar.style.background = data.status === 'completed' ? 'var(--success)' : 'var(--text-muted)';
         if (data.status === 'completed' && data.total === 0) {
-            statusEl.textContent = 'no location points to classify yet.';
+            statusEl.textContent = 'No location points to classify yet.';
         } else {
             const label = data.status === 'completed' ? 'done' : 'stopped';
             statusEl.textContent = `${label} — ${data.processed.toLocaleString()}/${data.total.toLocaleString()} points, ${done} classified`;
@@ -2393,7 +2393,7 @@ function _loadRoadsConfig() {
 function _saveRoadsConfig(successToast) {
     if (!_roadsConfigLoaded) return;
     const status = document.getElementById('roads-config-status');
-    status.textContent = 'saving…';
+    status.textContent = 'Saving…';
     status.style.color = 'var(--text-muted)';
     fetch('/api/profile/roads-config/', {
         method: 'POST',
@@ -2411,7 +2411,7 @@ function _saveRoadsConfig(successToast) {
         status.textContent = d.error || 'save failed.';
         status.style.color = 'var(--danger)';
     })
-    .catch(() => { status.textContent = 'save failed.'; status.style.color = 'var(--danger)'; });
+    .catch(() => { status.textContent = 'Save failed.'; status.style.color = 'var(--danger)'; });
 }
 
 function onSnapMasterChange() {
@@ -2616,7 +2616,7 @@ function loadZeppConfig() {
             renderZeppStatus(cfg);
         })
         .catch(() => {
-            document.getElementById('zepp-status').textContent = 'could not load settings';
+            document.getElementById('zepp-status').textContent = 'Could not load settings';
         });
 }
 
@@ -2625,11 +2625,11 @@ function renderZeppStatus(cfg) {
     const err = document.getElementById('zepp-error');
 
     if (cfg.running) {
-        status.textContent = 'syncing…';
+        status.textContent = 'Syncing…';
     } else if (cfg.last_sync) {
-        status.textContent = 'last synced ' + new Date(cfg.last_sync).toLocaleString();
+        status.textContent = 'Last synced ' + new Date(cfg.last_sync).toLocaleString();
     } else if (cfg.configured) {
-        status.textContent = 'never synced';
+        status.textContent = 'Never synced';
     } else {
         status.textContent = '';
     }
@@ -2646,7 +2646,7 @@ function renderZeppStatus(cfg) {
 
 function saveZeppConfig() {
     const status = document.getElementById('zepp-status');
-    status.textContent = 'saving…';
+    status.textContent = 'Saving…';
     const token = document.getElementById('zepp-token').value.trim();
     fetch('/api/health/zepp/', {
         method: 'POST',
@@ -2671,7 +2671,7 @@ function saveZeppConfig() {
 
 function syncZeppNow() {
     const status = document.getElementById('zepp-status');
-    status.textContent = 'starting…';
+    status.textContent = 'Starting…';
     fetch('/api/health/zepp/sync/', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrfToken },
@@ -2679,7 +2679,7 @@ function syncZeppNow() {
     })
     .then(r => r.json().then(j => { if (!r.ok) throw new Error(j.error || 'sync failed'); return j; }))
     .then(() => {
-        status.textContent = 'syncing…';
+        status.textContent = 'Syncing…';
         // The sync runs in a background thread, so poll until it reports done.
         const poll = setInterval(() => {
             fetch('/api/health/zepp/').then(r => r.json()).then(cfg => {
@@ -2703,7 +2703,7 @@ function importHealthFile() {
     }
     const fd = new FormData();
     fd.append('file', input.files[0]);
-    status.textContent = 'importing…';
+    status.textContent = 'Importing…';
     fetch('/api/health/import/', {
         method: 'POST', headers: { 'X-CSRFToken': csrfToken }, body: fd,
     })
@@ -2735,7 +2735,7 @@ function _aiConfigPayload() {
 }
 function saveAiConfig() {
     const status = document.getElementById('ai-config-status');
-    status.textContent = 'saving…'; status.style.color = 'var(--text-muted)';
+    status.textContent = 'Saving…'; status.style.color = 'var(--text-muted)';
     fetch('/api/profile/ai-config/', {
         method: 'POST',
         headers: { 'X-CSRFToken': '{{ csrf_token }}', 'Content-Type': 'application/json' },
@@ -2751,11 +2751,11 @@ function saveAiConfig() {
             status.style.color = 'var(--danger)';
         }
     })
-    .catch(() => { status.textContent = 'save failed.'; status.style.color = 'var(--danger)'; });
+    .catch(() => { status.textContent = 'Save failed.'; status.style.color = 'var(--danger)'; });
 }
 function testAiConnection() {
     const status = document.getElementById('ai-config-status');
-    status.textContent = 'testing…'; status.style.color = 'var(--text-muted)';
+    status.textContent = 'Testing…'; status.style.color = 'var(--text-muted)';
     fetch('/api/ask/test/', {
         method: 'POST',
         headers: { 'X-CSRFToken': '{{ csrf_token }}', 'Content-Type': 'application/json' },
@@ -2763,10 +2763,10 @@ function testAiConnection() {
     })
     .then(r => r.json())
     .then(d => {
-        if (d.ok) { status.textContent = 'connection ok ✓'; status.style.color = 'var(--success)'; }
+        if (d.ok) { status.textContent = 'Connection OK ✓'; status.style.color = 'var(--success)'; }
         else { status.textContent = d.error || 'connection failed.'; status.style.color = 'var(--danger)'; }
     })
-    .catch(() => { status.textContent = 'connection failed.'; status.style.color = 'var(--danger)'; });
+    .catch(() => { status.textContent = 'Connection failed.'; status.style.color = 'var(--danger)'; });
 }
 
 // Summary emails
@@ -2780,7 +2780,7 @@ function _summaryPayload() {
 }
 function saveSummaryConfig() {
     const status = document.getElementById('summary-config-status');
-    status.textContent = 'saving…'; status.style.color = 'var(--text-muted)';
+    status.textContent = 'Saving…'; status.style.color = 'var(--text-muted)';
     fetch('/api/profile/summary-email/', {
         method: 'POST',
         headers: { 'X-CSRFToken': '{{ csrf_token }}', 'Content-Type': 'application/json' },
@@ -2788,14 +2788,14 @@ function saveSummaryConfig() {
     })
     .then(r => r.json().then(d => ({ ok: r.ok, d })))
     .then(({ ok, d }) => {
-        if (ok && d.ok) { status.textContent = 'saved.'; status.style.color = 'var(--success)'; }
+        if (ok && d.ok) { status.textContent = 'Saved.'; status.style.color = 'var(--success)'; }
         else { status.textContent = d.error || 'save failed.'; status.style.color = 'var(--danger)'; }
     })
-    .catch(() => { status.textContent = 'save failed.'; status.style.color = 'var(--danger)'; });
+    .catch(() => { status.textContent = 'Save failed.'; status.style.color = 'var(--danger)'; });
 }
 function sendSummaryTest() {
     const status = document.getElementById('summary-config-status');
-    status.textContent = 'sending test…'; status.style.color = 'var(--text-muted)';
+    status.textContent = 'Sending test…'; status.style.color = 'var(--text-muted)';
     fetch('/api/profile/summary-email/', {
         method: 'POST',
         headers: { 'X-CSRFToken': '{{ csrf_token }}', 'Content-Type': 'application/json' },
@@ -2803,10 +2803,10 @@ function sendSummaryTest() {
     })
     .then(r => r.json().then(d => ({ ok: r.ok, d })))
     .then(({ ok, d }) => {
-        if (ok && d.ok) { status.textContent = 'test sent — check your inbox.'; status.style.color = 'var(--success)'; }
+        if (ok && d.ok) { status.textContent = 'Test sent — check your inbox.'; status.style.color = 'var(--success)'; }
         else { status.textContent = d.error || 'test failed.'; status.style.color = 'var(--danger)'; }
     })
-    .catch(() => { status.textContent = 'test failed.'; status.style.color = 'var(--danger)'; });
+    .catch(() => { status.textContent = 'Test failed.'; status.style.color = 'var(--danger)'; });
 }
 
 // ── Tracking alerts ("no data received") ────────────────────────────────────
@@ -2815,7 +2815,7 @@ function sendSummaryTest() {
 function saveAlertConfig() {
     const status = document.getElementById('alert-config-status');
     if (!status) return;
-    status.textContent = 'saving…'; status.style.color = 'var(--text-muted)';
+    status.textContent = 'Saving…'; status.style.color = 'var(--text-muted)';
     fetch('/api/profile/alerts/', {
         method: 'POST',
         headers: { 'X-CSRFToken': '{{ csrf_token }}', 'Content-Type': 'application/json' },
@@ -2826,14 +2826,14 @@ function saveAlertConfig() {
     })
     .then(r => r.json().then(d => ({ ok: r.ok, d })))
     .then(({ ok, d }) => {
-        if (ok && d.ok) { status.textContent = 'saved.'; status.style.color = 'var(--success)'; }
+        if (ok && d.ok) { status.textContent = 'Saved.'; status.style.color = 'var(--success)'; }
         else { status.textContent = d.error || 'save failed.'; status.style.color = 'var(--danger)'; }
     })
-    .catch(() => { status.textContent = 'save failed.'; status.style.color = 'var(--danger)'; });
+    .catch(() => { status.textContent = 'Save failed.'; status.style.color = 'var(--danger)'; });
 }
 function sendAlertTest() {
     const status = document.getElementById('alert-config-status');
-    status.textContent = 'sending test…'; status.style.color = 'var(--text-muted)';
+    status.textContent = 'Sending test…'; status.style.color = 'var(--text-muted)';
     fetch('/api/profile/alerts/', {
         method: 'POST',
         headers: { 'X-CSRFToken': '{{ csrf_token }}', 'Content-Type': 'application/json' },
@@ -2841,10 +2841,10 @@ function sendAlertTest() {
     })
     .then(r => r.json().then(d => ({ ok: r.ok, d })))
     .then(({ ok, d }) => {
-        if (ok && d.ok) { status.textContent = 'test sent — check your inbox.'; status.style.color = 'var(--success)'; }
+        if (ok && d.ok) { status.textContent = 'Test sent — check your inbox.'; status.style.color = 'var(--success)'; }
         else { status.textContent = d.error || 'test failed.'; status.style.color = 'var(--danger)'; }
     })
-    .catch(() => { status.textContent = 'test failed.'; status.style.color = 'var(--danger)'; });
+    .catch(() => { status.textContent = 'Test failed.'; status.style.color = 'var(--danger)'; });
 }
 // Show when the last fix actually landed, so "no alerts yet" is distinguishable
 // from "alerts are broken" without having to open the map.
@@ -2890,10 +2890,10 @@ function totpStartSetup() {
             document.getElementById('totp-status-off').style.display = 'none';
             document.getElementById('totp-setup').style.display = 'block';
         } else {
-            err.textContent = 'could not start setup.';
+            err.textContent = 'Could not start setup.';
         }
     })
-    .catch(() => { err.textContent = 'could not start setup.'; });
+    .catch(() => { err.textContent = 'Could not start setup.'; });
 }
 function totpCancelSetup() {
     document.getElementById('totp-setup').style.display = 'none';
@@ -2902,7 +2902,7 @@ function totpCancelSetup() {
 function totpConfirmSetup() {
     const status = document.getElementById('totp-setup-status');
     const code = document.getElementById('totp-confirm-code').value.trim();
-    status.textContent = 'checking…'; status.style.color = 'var(--text-muted)';
+    status.textContent = 'Checking…'; status.style.color = 'var(--text-muted)';
     fetch('/api/profile/totp/confirm/', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'X-CSRFToken': '{{ csrf_token }}' },
@@ -2919,7 +2919,7 @@ function totpConfirmSetup() {
             status.textContent = d.message || 'invalid code.'; status.style.color = 'var(--danger)';
         }
     })
-    .catch(() => { status.textContent = 'save failed.'; status.style.color = 'var(--danger)'; });
+    .catch(() => { status.textContent = 'Save failed.'; status.style.color = 'var(--danger)'; });
 }
 function totpRenderBackupCodes(codes) {
     const list = document.getElementById('totp-backup-codes-list');
@@ -2936,7 +2936,7 @@ function totpAckBackupCodes() {
 function totpRegenerateBackupCodes() {
     const status = document.getElementById('totp-regen-status');
     const code = document.getElementById('totp-regen-code').value.trim();
-    status.textContent = 'checking…'; status.style.color = 'var(--text-muted)';
+    status.textContent = 'Checking…'; status.style.color = 'var(--text-muted)';
     fetch('/api/profile/totp/backup-codes/regenerate/', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'X-CSRFToken': '{{ csrf_token }}' },
@@ -2952,12 +2952,12 @@ function totpRegenerateBackupCodes() {
             status.textContent = d.message || 'invalid code.'; status.style.color = 'var(--danger)';
         }
     })
-    .catch(() => { status.textContent = 'failed.'; status.style.color = 'var(--danger)'; });
+    .catch(() => { status.textContent = 'Failed.'; status.style.color = 'var(--danger)'; });
 }
 function totpDisable() {
     const status = document.getElementById('totp-disable-status');
     const password = document.getElementById('totp-disable-password').value;
-    status.textContent = 'checking…'; status.style.color = 'var(--text-muted)';
+    status.textContent = 'Checking…'; status.style.color = 'var(--text-muted)';
     fetch('/api/profile/totp/disable/', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'X-CSRFToken': '{{ csrf_token }}' },
@@ -2971,7 +2971,7 @@ function totpDisable() {
             status.textContent = d.message || 'incorrect password.'; status.style.color = 'var(--danger)';
         }
     })
-    .catch(() => { status.textContent = 'failed.'; status.style.color = 'var(--danger)'; });
+    .catch(() => { status.textContent = 'Failed.'; status.style.color = 'var(--danger)'; });
 }
 
 // Theme

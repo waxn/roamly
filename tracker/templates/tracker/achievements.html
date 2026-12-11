@@ -1311,7 +1311,7 @@ function load() {
     fetch('/api/achievements/').then(r => r.json()).then(d => {
         if (d.status === 'pending') {
             if (!haveData) { $('ach-pending').style.display = ''; $('ach-root').style.display = 'none'; }
-            $('ach-updated').textContent = 'first scan running…';
+            $('ach-updated').textContent = 'First scan running…';
             wasRunning = true;
             showJob(d.job || { status: 'running' });
             if (!pollTimer) pollTimer = setInterval(poll, 2000);
@@ -1323,7 +1323,7 @@ function load() {
         setUpdated(d.computed_at);
         wasRunning = d.job && d.job.status === 'running';
         showJob(d.job);
-    }).catch(e => { console.error(e); $('ach-updated').textContent = 'could not load'; });
+    }).catch(e => { console.error(e); $('ach-updated').textContent = 'Could not load'; });
 }
 $('ach-rescan').onclick = () => {
     $('ach-rescan').disabled = true;

@@ -392,7 +392,7 @@ function closeStopModal(){ document.getElementById('stop-modal').classList.remov
 
 async function saveStop(){
     const name = document.getElementById('stop-name-in').value.trim();
-    if(!name){ await roamlyAlert('give the stop a name'); return; }
+    if(!name){ await roamlyAlert('Give the stop a name'); return; }
     const payload = {
         name,
         arrival_date: document.getElementById('stop-date-in').value || null,
@@ -557,7 +557,7 @@ function openTripModal(){
 function closeTripModal(){ document.getElementById('trip-modal').classList.remove('open'); }
 async function saveTrip(){
     const name = document.getElementById('trip-name-in').value.trim();
-    if(!name){ await roamlyAlert('the trip needs a name'); return; }
+    if(!name){ await roamlyAlert('The trip needs a name'); return; }
     const start = document.getElementById('trip-start-in').value;
     const end = document.getElementById('trip-end-in').value;
     const payload = {

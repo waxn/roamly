@@ -165,7 +165,7 @@ async function checkPoiStatus() {
             if (data.status === 'running') {
                 banner.style.display = 'flex';
                 const pct = data.total > 0 ? Math.round(data.processed / data.total * 100) : 0;
-                info.textContent = `downloading places... ${data.processed}/${data.total} cities (${data.pois_added} pois)`;
+                info.textContent = `Downloading places... ${data.processed}/${data.total} cities (${data.pois_added} pois)`;
                 progressWrap.style.display = 'block';
                 progressBar.style.width = pct + '%';
                 btn.textContent = 'Stop';

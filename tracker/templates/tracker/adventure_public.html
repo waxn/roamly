@@ -345,7 +345,7 @@
         <h3>Leave a comment?</h3>
         <p>enter your name to post comments. it's saved locally.</p>
         <div id="name-chips" style="margin-bottom:0.75rem;"></div>
-        <input type="text" id="gate-name-input" class="form-control" placeholder="your name" style="margin-bottom:0.75rem;"
+        <input type="text" id="gate-name-input" class="form-control" placeholder="Your name" style="margin-bottom:0.75rem;"
                onkeydown="if(event.key==='Enter') confirmName()">
         <button class="btn btn-primary" style="width:100%;" onclick="confirmName()">Continue</button>
         <button class="btn" style="width:100%;margin-top:0.5rem;background:none;border:1px solid var(--border);color:var(--text-muted);"
@@ -680,7 +680,7 @@ function renderBlurb(b){
         <div class="pub-comment-thread" id="comments-${b.id}">
             <div id="comment-list-${b.id}"></div>
             <div class="pub-comment-form">
-                <input type="text" placeholder="leave a comment…" id="comment-input-${b.id}"
+                <input type="text" placeholder="Leave a comment…" id="comment-input-${b.id}"
                     onkeydown="if(event.key==='Enter') postComment(${b.id})">
                 <button onclick="postComment(${b.id})">Post</button>
             </div>

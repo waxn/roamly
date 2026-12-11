@@ -345,7 +345,7 @@
                     <span>details</span>
                     <span id="detail-notes-status" style="font-weight:700;color:var(--text-dim);font-size:0.66rem;text-transform:none;letter-spacing:0;"></span>
                 </label>
-                <textarea id="detail-notes" class="form-control" rows="4" placeholder="add notes about this place — anything you want to remember…" style="resize:vertical;min-height:5rem;"></textarea>
+                <textarea id="detail-notes" class="form-control" rows="4" placeholder="Add notes about this place — anything you want to remember…" style="resize:vertical;min-height:5rem;"></textarea>
             </div>
             <div id="detail-notify-wrap" style="margin-bottom:1.25rem;">
                 <label style="display:block;font-size:0.7rem;font-weight:800;color:var(--text-muted);letter-spacing:0.04em;margin-bottom:0.4rem;">Notify me</label>
@@ -747,7 +747,7 @@ document.getElementById('edit-radius').addEventListener('input', (e) => {
 async function savePlace() {
     const name = document.getElementById('edit-name').value.trim();
     if (!name) { document.getElementById('edit-name').focus(); return; }
-    if (!editCenter) { await roamlyAlert('click the map to set the center first'); return; }
+    if (!editCenter) { await roamlyAlert('Click the map to set the center first'); return; }
     const btn = document.getElementById('edit-save');
     btn.disabled = true;
     btn.textContent = 'Saving…';
@@ -799,7 +799,7 @@ function setupDetailNotes(d) {
     ta.value = d.notes || '';
     status.textContent = '';
     ta.oninput = () => {
-        status.textContent = 'saving…';
+        status.textContent = 'Saving…';
         clearTimeout(_notesTimer);
         _notesTimer = setTimeout(() => saveNotes(d.id, ta.value, status), 700);
     };
@@ -821,7 +821,7 @@ function setupDetailNotify(place) {
 async function saveNotify() {
     const status = document.getElementById('notify-status');
     if (!detailId) return;
-    status.textContent = 'saving…';
+    status.textContent = 'Saving…';
     try {
         await window.roamlyFetch(`/api/places/${detailId}/update/`, {
             method: 'POST', toast: false,
@@ -830,8 +830,8 @@ async function saveNotify() {
                 notify_leave: document.getElementById('notify-leave').checked,
             },
         });
-        status.textContent = 'saved ✓';
-        setTimeout(() => { if (status.textContent === 'saved ✓') status.textContent = ''; }, 1800);
+        status.textContent = 'Saved ✓';
+        setTimeout(() => { if (status.textContent === 'Saved ✓') status.textContent = ''; }, 1800);
     } catch (e) {
         status.style.color = 'var(--danger)';
         status.textContent = e.message || 'not saved';
@@ -846,8 +846,8 @@ async function saveNotes(id, notes, status) {
             body: JSON.stringify({ notes }),
         });
         status.textContent = res.ok ? 'saved ✓' : 'save failed';
-    } catch (e) { status.textContent = 'save failed'; }
-    setTimeout(() => { if (status.textContent === 'saved ✓') status.textContent = ''; }, 1800);
+    } catch (e) { status.textContent = 'Save failed'; }
+    setTimeout(() => { if (status.textContent === 'Saved ✓') status.textContent = ''; }, 1800);
 }
 
 async function openDetail(id) {

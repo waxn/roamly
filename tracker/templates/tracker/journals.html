@@ -578,7 +578,7 @@
         <!-- Sidebar -->
         <div class="j-side">
             <div class="j-search-wrap">
-                <input class="j-search-input" id="j-search" type="text" placeholder="search entries…" autocomplete="off">
+                <input class="j-search-input" id="j-search" type="text" placeholder="Search entries…" autocomplete="off">
                 <button class="j-search-clear" id="j-search-clear" title="Clear">×</button>
             </div>
             <button type="button" class="btn btn-outline j-recap-btn" id="j-recap-toggle" aria-expanded="false" aria-controls="j-recap">
@@ -596,7 +596,7 @@
                     <span class="j-mini-title" id="j-mini-title">today</span>
                     <span class="j-save-pill" id="j-mini-pill"></span>
                 </div>
-                <textarea class="j-mini-text" id="j-mini-text" placeholder="what happened today?" aria-label="Today's journal entry" disabled></textarea>
+                <textarea class="j-mini-text" id="j-mini-text" placeholder="What happened today?" aria-label="Today's journal entry" disabled></textarea>
             </div>
         </div>
     </div>
@@ -653,18 +653,18 @@
                 </div>
             </div>
 
-            <input type="text" class="j-title-input" id="j-title" placeholder="give the day a title…" maxlength="300">
+            <input type="text" class="j-title-input" id="j-title" placeholder="Give the day a title…" maxlength="300">
 
             <div class="j-mood-row" id="j-mood-row"></div>
 
-            <input type="text" class="form-control j-weather-input" id="j-weather" placeholder="weather (e.g. sunny, 22°)" maxlength="60">
+            <input type="text" class="form-control j-weather-input" id="j-weather" placeholder="Weather (e.g. Sunny, 22°)" maxlength="60">
 
             <div class="j-quick">
                 <label class="j-quick-label" for="j-quick"><span>quick note</span><span>shows on the map</span></label>
-                <textarea id="j-quick" rows="1" maxlength="2000" placeholder="what you did, in a line"></textarea>
+                <textarea id="j-quick" rows="1" maxlength="2000" placeholder="What you did, in a line"></textarea>
             </div>
 
-            <textarea class="j-body-input" id="j-body" placeholder="what happened today?"></textarea>
+            <textarea class="j-body-input" id="j-body" placeholder="What happened today?"></textarea>
 
             <div class="j-photos" id="j-photos"></div>
             <input type="file" id="j-photo-input" accept="image/*" multiple style="display:none">
@@ -1434,7 +1434,7 @@ document.getElementById('j-today-nav').onclick = ()=>{ const d=new Date(); viewY
 const mini = document.getElementById('j-mini-text');
 const miniPill = document.getElementById('j-mini-pill');
 let miniDirty = false, miniTimer = null, miniReady = false;
-document.getElementById('j-mini-title').textContent = 'today · ' + fmtLong(todayStr());
+document.getElementById('j-mini-title').textContent = 'Today · ' + fmtLong(todayStr());
 
 function editorOnToday() {
     return document.getElementById('j-modal-overlay').classList.contains('open') && currentDate === todayStr();

@@ -686,7 +686,7 @@ video.grid-thumb { width: 90px; height: 90px; object-fit: cover; }
             <div class="editor-hero-scrim"></div>
 
             <!-- Back button (top-left) -->
-            <a href="/adventures/" class="editor-hero-back" title="back to adventures">
+            <a href="/adventures/" class="editor-hero-back" title="Back to adventures">
                 <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><path d="M15 18l-6-6 6-6"/></svg>
             </a>
 
@@ -710,26 +710,26 @@ video.grid-thumb { width: 90px; height: 90px; object-fit: cover; }
 
             <!-- Title + subtitle overlaid (bottom-left) -->
             <div class="editor-hero-text">
-                <textarea class="editor-title" id="editor-title" rows="1" placeholder="adventure title…">{{ trip.name }}</textarea>
+                <textarea class="editor-title" id="editor-title" rows="1" placeholder="Adventure title…">{{ trip.name }}</textarea>
                 <textarea class="editor-subtitle" id="editor-subtitle" rows="1" placeholder="one-line subtitle…">{{ trip.subtitle }}</textarea>
             </div>
 
             <!-- Floating control toolbar (bottom-right of hero) -->
             <div class="editor-hero-toolbar">
-                <a class="editor-tool-btn" href="/adventures/{{ trip_id }}/plan/" title="trip plan & people">
+                <a class="editor-tool-btn" href="/adventures/{{ trip_id }}/plan/" title="Trip plan & people">
                     <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><circle cx="3.5" cy="6" r="1.2"/><circle cx="3.5" cy="12" r="1.2"/><circle cx="3.5" cy="18" r="1.2"/></svg>
                 </a>
-                <a class="editor-tool-btn" id="view-public-btn" href="/adventures/{{ trip_id }}/preview/" target="_blank" rel="noopener" title="preview public page">
+                <a class="editor-tool-btn" id="view-public-btn" href="/adventures/{{ trip_id }}/preview/" target="_blank" rel="noopener" title="Preview public page">
                     <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7z"/><circle cx="12" cy="12" r="3"/></svg>
                 </a>
-                <button class="editor-tool-btn" id="settings-btn" title="adventure settings">
+                <button class="editor-tool-btn" id="settings-btn" title="Adventure settings">
                     <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 010 2.83 2 2 0 01-2.83 0l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-4 0v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 01-2.83 0 2 2 0 010-2.83l.06-.06A1.65 1.65 0 004.68 15a1.65 1.65 0 00-1.51-1H3a2 2 0 010-4h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 010-2.83 2 2 0 012.83 0l.06.06A1.65 1.65 0 009 4.68a1.65 1.65 0 001-1.51V3a2 2 0 014 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 012.83 0 2 2 0 010 2.83l-.06.06A1.65 1.65 0 0019.4 9a1.65 1.65 0 001.51 1H21a2 2 0 010 4h-.09a1.65 1.65 0 00-1.51 1z"/></svg>
                 </button>
-                <button class="editor-tool-btn" id="hero-add-block-btn" title="add a block">
+                <button class="editor-tool-btn" id="hero-add-block-btn" title="Add a block">
                     <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
                 </button>
                 <span class="save-status saved" id="save-status" aria-hidden="true"></span>
-                <span class="save-label" id="save-label" role="status" aria-live="polite">saved</span>
+                <span class="save-label" id="save-label" role="status" aria-live="polite">Saved</span>
                 <button class="save-btn" id="save-btn">Save</button>
             </div>
         </div>
@@ -761,7 +761,7 @@ video.grid-thumb { width: 90px; height: 90px; object-fit: cover; }
     </div>
 
     <!-- Draggable splitter -->
-    <div class="editor-resizer" id="editor-resizer" title="drag to resize"></div>
+    <div class="editor-resizer" id="editor-resizer" title="Drag to resize"></div>
 
     <!-- ── RIGHT: Map ── -->
     <div class="editor-map-pane">
@@ -823,11 +823,11 @@ video.grid-thumb { width: 90px; height: 90px; object-fit: cover; }
         <h3 id="poi-modal-title">Add POI</h3>
         <div class="bm-field">
             <label for="poi-title-in" class="bm-label">Title</label>
-            <input class="bm-input" id="poi-title-in" placeholder="name this point…" maxlength="200">
+            <input class="bm-input" id="poi-title-in" placeholder="Name this point…" maxlength="200">
         </div>
         <div class="bm-field">
             <label for="poi-notes-in" class="bm-label">Notes</label>
-            <textarea class="bm-input" id="poi-notes-in" rows="3" placeholder="notes about this point…" style="resize:vertical;"></textarea>
+            <textarea class="bm-input" id="poi-notes-in" rows="3" placeholder="Notes about this point…" style="resize:vertical;"></textarea>
         </div>
         <div class="bm-field">
             <label for="poi-category-in" class="bm-label">Category</label>
@@ -886,7 +886,7 @@ video.grid-thumb { width: 90px; height: 90px; object-fit: cover; }
         </div>
         <div class="bm-field">
             <label for="hm-text" class="bm-label">Text</label>
-            <input class="bm-input" id="hm-text" placeholder="heading text…">
+            <input class="bm-input" id="hm-text" placeholder="Heading text…">
         </div>
         <div class="bm-btns">
             <button class="bm-cancel-btn" data-modal="heading-modal">Cancel</button>
@@ -905,7 +905,7 @@ video.grid-thumb { width: 90px; height: 90px; object-fit: cover; }
                 <button class="bm-emoji-btn{% if forloop.first %} active{% endif %}" data-emoji="{{ emoji }}">{{ emoji }}</button>
                 {% endfor %}
             </div>
-            <input class="bm-input" id="cm-emoji-custom" placeholder="or type any emoji…" maxlength="4" style="width:120px; margin-top:0.25rem;">
+            <input class="bm-input" id="cm-emoji-custom" placeholder="Or type any emoji…" maxlength="4" style="width:120px; margin-top:0.25rem;">
         </div>
         <div class="bm-field">
             <label class="bm-label">Color</label>
@@ -919,7 +919,7 @@ video.grid-thumb { width: 90px; height: 90px; object-fit: cover; }
         </div>
         <div class="bm-field">
             <label for="cm-text" class="bm-label">Text</label>
-            <textarea class="bm-input" id="cm-text" rows="3" placeholder="callout text…" style="resize:vertical;"></textarea>
+            <textarea class="bm-input" id="cm-text" rows="3" placeholder="Callout text…" style="resize:vertical;"></textarea>
         </div>
         <div class="bm-btns">
             <button class="bm-cancel-btn" data-modal="callout-modal">Cancel</button>
@@ -1027,7 +1027,7 @@ video.grid-thumb { width: 90px; height: 90px; object-fit: cover; }
             <div class="settings-section">
                 <div class="settings-section-label">access pin</div>
                 <div class="settings-row">
-                    <input class="settings-input" id="st-pin" placeholder="leave blank for no pin" maxlength="20" style="letter-spacing:0.1em;">
+                    <input class="settings-input" id="st-pin" placeholder="Leave blank for no pin" maxlength="20" style="letter-spacing:0.1em;">
                     <button class="settings-btn primary" id="st-pin-save">Save</button>
                 </div>
                 <div class="settings-msg" style="font-size:0.7rem;color:var(--text-muted);">visitors must enter this pin to view the public page</div>
@@ -1038,7 +1038,7 @@ video.grid-thumb { width: 90px; height: 90px; object-fit: cover; }
                 <div class="settings-section-label">members</div>
                 <div id="st-members-list"></div>
                 <div class="settings-row" style="margin-top:0.5rem;">
-                    <input class="settings-input" id="st-add-member" placeholder="username to add…">
+                    <input class="settings-input" id="st-add-member" placeholder="Username to add…">
                     <button class="settings-btn primary" id="st-add-member-btn">Add</button>
                 </div>
                 <div id="st-member-msg" class="settings-msg"></div>
@@ -1059,10 +1059,10 @@ video.grid-thumb { width: 90px; height: 90px; object-fit: cover; }
 
 <!-- Media lightbox (photo or video) -->
 <div class="lightbox-overlay" id="lightbox" data-rly-modal="">
-    <button class="lightbox-close" onclick="closeLightbox()" title="close">×</button>
-    <button class="lightbox-prev" onclick="lightboxStep(-1)" title="previous">‹</button>
+    <button class="lightbox-close" onclick="closeLightbox()" title="Close">×</button>
+    <button class="lightbox-prev" onclick="lightboxStep(-1)" title="Previous">‹</button>
     <div id="lightbox-media" class="lightbox-media"></div>
-    <button class="lightbox-next" onclick="lightboxStep(1)" title="next">›</button>
+    <button class="lightbox-next" onclick="lightboxStep(1)" title="Next">›</button>
 </div>
 
 {% endblock %}
@@ -1177,13 +1177,13 @@ function setSaveStatus(state, msg=''){
     const el = document.getElementById('save-status');
     const label = document.getElementById('save-label');
     el.className = 'save-status ' + state;
-    const base = state === 'saving' ? 'saving…'
-               : state === 'saved'  ? 'saved'
-               : state === 'error'  ? 'save failed'
-               : 'unsaved changes';
+    const base = state === 'saving' ? 'Saving…'
+               : state === 'saved'  ? 'Saved'
+               : state === 'error'  ? 'Save failed'
+               : 'Unsaved changes';
     // `msg` carries the real reason from the caller's catch and was previously
     // discarded, so a failure said nothing about what went wrong.
-    const text = (state === 'error' && msg) ? `save failed — ${msg}` : base;
+    const text = (state === 'error' && msg) ? `Save failed — ${msg}` : base;
     el.title = text;
     if (label) {
         label.textContent = text;
@@ -1244,7 +1244,7 @@ function buildBlockEl(block, index){
                 : `<img class="grid-thumb" src="${esc(ph.thumb||ph.url)}" alt="${esc(ph.name||'Photo')}" title="${esc(ph.name||'')}" loading="lazy">`;
             return `<span class="grid-thumb-wrap">
                 ${media}
-                <button class="grid-thumb-remove" data-block-id="${block._id}" data-photo-id="${pid}" title="remove photo">&times;</button>
+                <button class="grid-thumb-remove" data-block-id="${block._id}" data-photo-id="${pid}" title="Remove photo">&times;</button>
             </span>`;
         }).join('');
         inner = `<div class="block-photo-grid">
@@ -1267,9 +1267,9 @@ function buildBlockEl(block, index){
 
     // Toolbar
     const toolbar = `<div class="block-toolbar">
-        <button class="block-tool-btn drag-handle" title="drag to reorder"><svg fill="currentColor" viewBox="0 0 16 16"><circle cx="5" cy="4" r="1.2"/><circle cx="5" cy="8" r="1.2"/><circle cx="5" cy="12" r="1.2"/><circle cx="11" cy="4" r="1.2"/><circle cx="11" cy="8" r="1.2"/><circle cx="11" cy="12" r="1.2"/></svg></button>
-        <button class="block-tool-btn" title="edit block" data-action="edit"><svg fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z"/></svg></button>
-        <button class="block-tool-btn danger" title="delete block" data-action="delete"><svg fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6M14 11v6"/><path d="M9 6V4h6v2"/></svg></button>
+        <button class="block-tool-btn drag-handle" title="Drag to reorder"><svg fill="currentColor" viewBox="0 0 16 16"><circle cx="5" cy="4" r="1.2"/><circle cx="5" cy="8" r="1.2"/><circle cx="5" cy="12" r="1.2"/><circle cx="11" cy="4" r="1.2"/><circle cx="11" cy="8" r="1.2"/><circle cx="11" cy="12" r="1.2"/></svg></button>
+        <button class="block-tool-btn" title="Edit block" data-action="edit"><svg fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z"/></svg></button>
+        <button class="block-tool-btn danger" title="Delete block" data-action="delete"><svg fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6M14 11v6"/><path d="M9 6V4h6v2"/></svg></button>
     </div>`;
 
     wrap.innerHTML = inner + toolbar;
@@ -1351,7 +1351,7 @@ function buildInsertRow(afterIndex){
     const row = document.createElement('div');
     row.className = 'block-insert-row';
     row.innerHTML = `<div class="block-insert-line"></div>
-        <button class="block-insert-btn" title="insert block here" data-after="${afterIndex}">
+        <button class="block-insert-btn" title="Insert block here" data-after="${afterIndex}">
             <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
         </button>
         <div class="block-insert-line"></div>`;
@@ -1627,10 +1627,10 @@ function renderTimelineModal(){
         <div class="tlm-event-row" data-idx="${i}">
             <div class="tlm-event-grid">
                 <input aria-label="Event date" class="bm-input tlm-date" type="date" value="${esc(ev.date||'')}">
-                <input class="bm-input tlm-title-in" placeholder="event title…" value="${esc(ev.title||'')}">
-                <button class="tlm-remove" data-idx="${i}" type="button" title="remove">&times;</button>
+                <input class="bm-input tlm-title-in" placeholder="Event title…" value="${esc(ev.title||'')}">
+                <button class="tlm-remove" data-idx="${i}" type="button" title="Remove">&times;</button>
             </div>
-            <textarea class="bm-input tlm-note" rows="2" placeholder="note (optional)…" style="resize:vertical;margin-top:4px;">${esc(ev.note||'')}</textarea>
+            <textarea class="bm-input tlm-note" rows="2" placeholder="Note (optional)…" style="resize:vertical;margin-top:4px;">${esc(ev.note||'')}</textarea>
         </div>
     `).join('') || '<div style="font-size:0.8125rem;color:var(--text-muted);">no events yet</div>';
 }
@@ -1702,7 +1702,7 @@ function populatePlaceSelect(selectedId){
     });
     if(!places.length){
         const opt = document.createElement('option');
-        opt.textContent = 'no places yet — add them on the map';
+        opt.textContent = 'No places yet — add them on the map';
         sel.appendChild(opt);
     }
 }
@@ -1985,7 +1985,7 @@ async function savePOI(){
     const notes = document.getElementById('poi-notes-in').value.trim();
     const category = document.getElementById('poi-category-in').value;
     const rating = poiRatingVal || null;
-    if(!title && !notes){ await roamlyAlert('add a title or some notes'); return; }
+    if(!title && !notes){ await roamlyAlert('Add a title or some notes'); return; }
     let r;
     if(poiEditId){
         r = await roamlyRawFetch(`/api/trips/${TRIP_ID}/places/${poiEditId}/update/`, {
@@ -2048,7 +2048,7 @@ window.openPOIPopupEdit = function(id){
     openPOIModal(id);
 };
 window.deletePOI = async function(id){
-    if(!await roamlyConfirm('delete this POI?', {danger:true})) return;
+    if(!await roamlyConfirm('Delete this POI?', {danger:true})) return;
     const r = await roamlyRawFetch(`/api/trips/${TRIP_ID}/places/${id}/delete/`, {method:'POST',headers:{'X-CSRFToken':CSRF}});
     if(r.ok){
         document.getElementById('poi-popup-overlay').classList.remove('open');
@@ -2177,8 +2177,8 @@ function renderSettingsNotes(){
                 <div class="settings-note-meta">${esc(n.author)} ${locIcon}</div>
             </div>
             <div class="settings-note-actions">
-                <button onclick="openPOIModal(${n.id})" title="edit">Edit</button>
-                <button class="danger" onclick="deletePOI(${n.id})" title="delete">Delete</button>
+                <button onclick="openPOIModal(${n.id})" title="Edit">Edit</button>
+                <button class="danger" onclick="deletePOI(${n.id})" title="Delete">Delete</button>
             </div>
         </div>`;
     }).join('');
@@ -2210,7 +2210,7 @@ document.getElementById('st-slug-save').addEventListener('click', async function
         body: JSON.stringify({public_slug: slug})
     });
     let d = {}; try { d = await r.json(); } catch(e) {}
-    if(r.ok){ tripData.public_slug = d.public_slug; populateSettings(); msg.textContent = 'link saved'; msg.className = 'settings-msg ok'; }
+    if(r.ok){ tripData.public_slug = d.public_slug; populateSettings(); msg.textContent = 'Link saved'; msg.className = 'settings-msg ok'; }
     else { msg.textContent = d.error || 'error'; msg.className = 'settings-msg err'; }
     setTimeout(()=>{ msg.textContent=''; }, 3000);
 });
@@ -2241,20 +2241,20 @@ document.getElementById('st-add-member-btn').addEventListener('click', async fun
         body: JSON.stringify({username})
     });
     let d = {}; try { d = await r.json(); } catch(e) {}
-    if(r.ok){ document.getElementById('st-add-member').value=''; await loadTrip(); renderSettingsMembers(); msg.textContent='member added'; msg.className='settings-msg ok'; }
+    if(r.ok){ document.getElementById('st-add-member').value=''; await loadTrip(); renderSettingsMembers(); msg.textContent='Member added'; msg.className='settings-msg ok'; }
     else { msg.textContent = d.error || 'user not found'; msg.className='settings-msg err'; }
     setTimeout(()=>{ msg.textContent=''; }, 3000);
 });
 
 async function removeMember(userId){
-    if(!await roamlyConfirm('remove this member?', {danger:true})) return;
+    if(!await roamlyConfirm('Remove this member?', {danger:true})) return;
     const r = await roamlyRawFetch(`/api/trips/${TRIP_ID}/members/${userId}/remove/`, {method:'POST',headers:{'X-CSRFToken':CSRF}});
     if(r.ok){ await loadTrip(); renderSettingsMembers(); }
     else failToast(r, "Couldn't remove the member");
 }
 
 document.getElementById('st-delete-btn').addEventListener('click', async function(){
-    if(!await roamlyConfirm('permanently delete this adventure? this cannot be undone.', {danger:true})) return;
+    if(!await roamlyConfirm('Permanently delete this adventure? This cannot be undone.', {danger:true})) return;
     const r = await roamlyRawFetch(`/api/trips/${TRIP_ID}/delete/`, {method:'POST',headers:{'X-CSRFToken':CSRF}});
     if(r.ok) location.href = '/adventures/';
     else failToast(r, "Couldn't delete the adventure");
@@ -2345,7 +2345,7 @@ function mediaCellHtml(m, delId){
     const inner = (m.type === 'video')
         ? `<video src="${esc(full)}" muted preload="metadata"></video><span class="dn-play">▶</span>`
         : `<img src="${esc(m.thumb || m.url)}" alt="">`;
-    const del = delId ? `<button class="dn-photo-del" title="remove" onclick="deleteDayPhoto(${delId})">×</button>` : '';
+    const del = delId ? `<button class="dn-photo-del" title="Remove" onclick="deleteDayPhoto(${delId})">×</button>` : '';
     return `<div class="dn-photo${m.type==='video'?' dn-photo-vid':''}" data-type="${m.type||'image'}" data-full="${esc(full)}">${inner}${del}</div>`;
 }
 
@@ -2355,10 +2355,10 @@ function dayEntryEditHtml(n){
     return `<div class="dn-entry dn-mine" data-note="${n.id}">
         <div class="dn-entry-head">
             <span class="dn-mine-label">your entry <span class="dn-status" id="dn-status-${n.id}"></span></span>
-            <button class="dn-entry-del" title="delete entry" onclick="deleteDayEntry(${n.id})">×</button>
+            <button class="dn-entry-del" title="Delete entry" onclick="deleteDayEntry(${n.id})">×</button>
         </div>
-        <input class="dn-title" placeholder="title (e.g. morning hike)…" value="${esc(n.title||'')}" oninput="queueDaySave(${n.id})" id="dn-title-${n.id}">
-        <textarea class="dn-body" placeholder="what happened…" oninput="queueDaySave(${n.id})" id="dn-body-${n.id}">${esc(n.body||'')}</textarea>
+        <input class="dn-title" placeholder="Title (e.g. Morning hike)…" value="${esc(n.title||'')}" oninput="queueDaySave(${n.id})" id="dn-title-${n.id}">
+        <textarea class="dn-body" placeholder="What happened…" oninput="queueDaySave(${n.id})" id="dn-body-${n.id}">${esc(n.body||'')}</textarea>
         <select aria-label="Place for this day" class="dn-place" id="dn-place-${n.id}" onchange="saveDayPlace(${n.id})">${placeOptionsHtml(n.place_id)}</select>
         <div class="dn-photos">${photos}<label class="dn-add-photo">+ media<input type="file" accept="image/*,video/*" multiple style="display:none" onchange="uploadDayPhotos(${n.id}, this)"></label></div>
     </div>`;
@@ -2488,7 +2488,7 @@ window.selectCalDay = function(ds){
 // and structural edits re-render.
 window.queueDaySave = function(id){
     const st = document.getElementById('dn-status-' + id);
-    if(st) st.textContent = 'saving…';
+    if(st) st.textContent = 'Saving…';
     clearTimeout(daySaveTimers[id]);
     daySaveTimers[id] = setTimeout(() => saveDayNote(id), 700);
 };
@@ -2543,7 +2543,7 @@ window.addDayEntry = async function(ds){
     } else failToast(r, "Couldn't add the entry");
 };
 window.deleteDayEntry = async function(id){
-    if(!await roamlyConfirm('delete this entry?', {danger:true})) return;
+    if(!await roamlyConfirm('Delete this entry?', {danger:true})) return;
     const r = await roamlyRawFetch(`/api/trips/${TRIP_ID}/days/note/${id}/delete/`, {method:'POST', headers:{'X-CSRFToken':CSRF}});
     if(r.ok){ dayNotes = dayNotes.filter(n => n.id !== id); renderDayLog(); }
     else failToast(r, "Couldn't delete the entry");

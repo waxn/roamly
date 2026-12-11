@@ -337,7 +337,7 @@
         function renderStatus() {
             const pill = $('pill'), st = $('p-status');
             if (!data) return;
-            if (!data.current) { pill.className = 'pill off'; st.textContent = 'no location yet'; return; }
+            if (!data.current) { pill.className = 'pill off'; st.textContent = 'No location yet'; return; }
             const age = Date.now() - new Date(data.current.ts).getTime();
             const stale = age > 15 * 60 * 1000;
             pill.className = 'pill' + (stale ? ' stale' : '');
@@ -360,7 +360,7 @@
                 }
                 d = await r.json();
             } catch (_) {
-                $('p-status').textContent = 'offline — retrying';
+                $('p-status').textContent = 'Offline — retrying';
                 $('pill').className = 'pill off';
                 return;
             }

@@ -1768,7 +1768,7 @@ function removeCellTowerLayers() {
 async function applyCellSignalToggle(force) {
     cellSigBtn.classList.toggle('active', cellSigOn);
     if (cellSigOn) {
-        cellSigBadge.textContent = 'loading…';
+        cellSigBadge.textContent = 'Loading…';
         await loadCellSignal(force);
         if (!cellSigOn) return;  // toggled back off while the fetch was in flight
         removeCellSignalLayers();
@@ -1786,7 +1786,7 @@ async function applyCellSignalToggle(force) {
 async function applyCellCoverageToggle(force) {
     cellCovBtn.classList.toggle('active', cellCovOn);
     if (cellCovOn) {
-        cellCovBadge.textContent = 'loading…';
+        cellCovBadge.textContent = 'Loading…';
         await loadCellCoverage(force);
         if (!cellCovOn) return;
         removeCellCoverageLayers();
@@ -1803,7 +1803,7 @@ async function applyCellCoverageToggle(force) {
 async function applyCellTowerToggle() {
     cellTowerBtn.classList.toggle('active', cellTowersOn);
     if (cellTowersOn) {
-        cellTowerBadge.textContent = 'loading…';
+        cellTowerBadge.textContent = 'Loading…';
         await loadCellTowers();
         if (!cellTowersOn) return;
         addCellTowerLayers();
@@ -1921,7 +1921,7 @@ map.on('click', 'celltower-layer', e => {
                 // Matches on SITE, not cell: a tower is a mast now, so this
                 // shows every sector and band of it rather than one of twelve.
                 map.setFilter('cellsig-layer', ['==', ['get', 'site'], t.id]);
-                cellSigBadge.textContent = `filtered to ${t.id}`;
+                cellSigBadge.textContent = `Filtered to ${t.id}`;
             } else {
                 roamlyToast('Turn on the "cell signal" layer first.', { type: 'error' });
             }
@@ -2460,7 +2460,7 @@ async function loadReplayDay(dateStr) {
     if (!dateStr) return;
     replayPlayBtn.disabled = true;
     replaySlider.disabled = true;
-    replayClock.textContent = 'loading…';
+    replayClock.textContent = 'Loading…';
     replayBadge.textContent = dateStr;
     stopReplayPlayback();
 
@@ -2481,7 +2481,7 @@ async function loadReplayDay(dateStr) {
         if (!r.ok) throw new Error(`HTTP ${r.status}`);
         data = await r.json();
     } catch (e) {
-        replayClock.textContent = 'error loading';
+        replayClock.textContent = 'Error loading';
         replayDevices = [];
         return;
     }
@@ -2508,7 +2508,7 @@ async function loadReplayDay(dateStr) {
     });
 
     if (!replayDevices.length) {
-        replayClock.textContent = 'no data this day';
+        replayClock.textContent = 'No data this day';
         ensureReplayLayers();
         map.getSource(REPLAY_TRAIL_SRC).setData({ type: 'FeatureCollection', features: [] });
         map.getSource(REPLAY_HEAD_SRC).setData({ type: 'FeatureCollection', features: [] });

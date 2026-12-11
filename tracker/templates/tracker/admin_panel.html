@@ -389,7 +389,7 @@
             <div class="form-group">
                 <label for="carto-api-key">API key</label>
                 <input type="text" id="carto-api-key" class="form-control" maxlength="255"
-                    placeholder="unset — tiles will show the CARTO watermark"
+                    placeholder="Unset — tiles will show the CARTO watermark"
                     value="{{ site_carto_api_key }}"
                     style="max-width:520px;font-family:var(--font-mono);font-size:0.8125rem;">
             </div>
@@ -671,7 +671,7 @@
             <div class="form-group">
                 <label for="fcm-project-id">Project ID</label>
                 <input type="text" id="fcm-project-id" class="form-control" readonly
-                    value="{{ site_fcm_project_id }}" placeholder="detected automatically from the JSON below"
+                    value="{{ site_fcm_project_id }}" placeholder="Detected automatically from the JSON below"
                     style="max-width:420px;font-family:var(--font-mono);font-size:0.8125rem;">
             </div>
             <div class="form-group">
@@ -714,7 +714,7 @@
             <div class="form-group">
                 <label for="adb-key">API key</label>
                 <input type="password" id="adb-key" class="form-control" autocomplete="off"
-                    value="{% if site_aerodatabox_set %}••••••••{% endif %}" placeholder="paste your AeroDataBox key"
+                    value="{% if site_aerodatabox_set %}••••••••{% endif %}" placeholder="Paste your AeroDataBox key"
                     style="max-width:420px;font-family:var(--font-mono);font-size:0.8125rem;">
             </div>
             <p class="settings-section-desc" style="margin-top:-0.35rem;">Clear the field and save to turn lookup off. <strong>Test</strong> spends one API call.</p>
@@ -740,7 +740,7 @@
             <div class="form-group">
                 <label for="osk-secret">Client secret</label>
                 <input type="password" id="osk-secret" class="form-control" autocomplete="off"
-                    value="{% if site_opensky_secret_set %}••••••••{% endif %}" placeholder="paste the client secret"
+                    value="{% if site_opensky_secret_set %}••••••••{% endif %}" placeholder="Paste the client secret"
                     style="max-width:420px;font-family:var(--font-mono);font-size:0.8125rem;">
             </div>
             <p class="settings-section-desc" style="margin-top:-0.35rem;">Clear both fields and save to turn OpenSky off. <strong>Test</strong> signs in and spends one credit, which also refreshes the count above.</p>
@@ -777,7 +777,7 @@
             <div class="form-group" id="ws-key-row">
                 <label for="ws-key">API key</label>
                 <input type="password" id="ws-key" class="form-control" autocomplete="off"
-                    value="{% if site_web_search_key_set %}••••••••{% endif %}" placeholder="paste the API key"
+                    value="{% if site_web_search_key_set %}••••••••{% endif %}" placeholder="Paste the API key"
                     style="max-width:420px;font-family:var(--font-mono);font-size:0.8125rem;">
             </div>
             <p class="settings-section-desc" style="margin-top:-0.35rem;">Pick <strong>Off</strong> and save to turn web search off for everyone. <strong>Test</strong> runs one search.</p>
@@ -2057,7 +2057,7 @@ function addCustomRow(c) {
     row.innerHTML = `
         <input type="text" class="form-control bm-name" placeholder="Name" aria-label="Basemap name" maxlength="40" value="${bmEsc(c.name)}">
         <input type="text" class="form-control bm-url" aria-label="Tile URL" placeholder="https://tiles.example.com/{z}/{x}/{y}.png" value="${bmEsc(c.url)}">
-        <input type="number" class="form-control bm-mz" min="1" max="24" title="max zoom" value="${bmEsc(c.max_zoom || 19)}">
+        <input type="number" class="form-control bm-mz" min="1" max="24" title="Max zoom" value="${bmEsc(c.max_zoom || 19)}">
         <div class="bm-inline" style="flex-wrap:nowrap;">
             <button class="btn btn-outline btn-sm" type="button" title="Preview">Preview</button>
             <button class="btn btn-outline btn-sm" type="button" title="Remove" style="color:var(--danger);">✕</button>
@@ -2334,7 +2334,7 @@ function dlUpdateUI(kind, data, finished) {
         bar.style.background = '';
         bar.classList.add('bar-flow');
         statusEl.style.color = 'var(--text-muted)';
-        statusEl.textContent = 'scanning location history to work out which areas to fetch…';
+        statusEl.textContent = 'Scanning location history to work out which areas to fetch…';
         return;
     }
 
@@ -2352,17 +2352,17 @@ function dlUpdateUI(kind, data, finished) {
             const covered = data.covered || 0;
             const stored = cfg.storedCount(data);
             if (!covered) {
-                statusEl.textContent = 'no location points to cover yet.';
+                statusEl.textContent = 'No location points to cover yet.';
                 statusEl.style.color = 'var(--text-muted)';
             } else if (!stored) {
-                statusEl.textContent = `nothing fetched — all ${covered.toLocaleString()} `
+                statusEl.textContent = `Nothing fetched — all ${covered.toLocaleString()} `
                     + `${cfg.coverUnit} in your history are already marked as downloaded, but `
                     + 'nothing is stored. An earlier run got empty answers from an Overpass '
                     + `endpoint that could not serve them. Press "${cfg.deleteLabel}" to clear `
                     + 'the coverage record, then download again.';
                 statusEl.style.color = 'var(--danger)';
             } else {
-                statusEl.textContent = `nothing new to fetch — all `
+                statusEl.textContent = `Nothing new to fetch — all `
                     + `${covered.toLocaleString()} ${cfg.coverUnit} in your history are already `
                     + `downloaded (${stored.toLocaleString()} stored).`;
                 statusEl.style.color = 'var(--text-muted)';
@@ -2421,7 +2421,7 @@ function dlStart(kind) {
     const statusEl = _dlEl(kind, 'status');
     _dlEl(kind, 'progress-wrap').style.display = 'block';
     statusEl.style.color = 'var(--text-muted)';
-    statusEl.textContent = 'working out what to fetch…';
+    statusEl.textContent = 'Working out what to fetch…';
     const bar = _dlEl(kind, 'bar');
     bar.style.width = '0%';
     bar.style.background = '';
@@ -2435,13 +2435,13 @@ function dlStart(kind) {
         .catch(err => {
             dlSetUI(kind, false);
             statusEl.style.color = 'var(--danger)';
-            statusEl.textContent = 'could not start the download (' + err.message + '). Check the server logs.';
+            statusEl.textContent = 'Could not start the download (' + err.message + '). Check the server logs.';
         });
 }
 
 function dlStop(kind) {
     _dlEl(kind, 'stop-btn').disabled = true;
-    _dlEl(kind, 'status').textContent = 'stopping…';
+    _dlEl(kind, 'status').textContent = 'Stopping…';
     roamlyFetch(DL_JOBS[kind].stopUrl, {method: 'POST', errorMessage: "Couldn't stop the download"})
         .catch(() => { _dlEl(kind, 'stop-btn').disabled = false; });
 }
@@ -2463,14 +2463,14 @@ function dlPoll(kind) {
                     clearInterval(interval);
                     dlSetUI(kind, false);
                     statusEl.style.color = 'var(--danger)';
-                    statusEl.textContent = 'the download did not start — no job was recorded. Check the server logs.';
+                    statusEl.textContent = 'The download did not start — no job was recorded. Check the server logs.';
                 }
             })
             .catch(err => {
                 clearInterval(interval);
                 dlSetUI(kind, false);
                 statusEl.style.color = 'var(--danger)';
-                statusEl.textContent = 'lost contact with the download (' + err.message + ').';
+                statusEl.textContent = 'Lost contact with the download (' + err.message + ').';
             });
     }, 2000);
 }
@@ -2483,17 +2483,17 @@ async function dlDelete(kind) {
 
     btn.disabled = true;
     _dlEl(kind, 'progress-wrap').style.display = 'block';
-    statusEl.textContent = 'deleting…';
+    statusEl.textContent = 'Deleting…';
     statusEl.style.color = 'var(--text-muted)';
 
     fetch(cfg.deleteUrl, { method: 'POST', headers: { 'X-CSRFToken': getCookie('csrftoken') } })
         .then(r => r.json())
         .then(d => {
             _dlEl(kind, 'bar').style.width = '0%';
-            statusEl.textContent = d.status === 'ok' ? cfg.deleteMsg(d) : 'delete failed.';
+            statusEl.textContent = d.status === 'ok' ? cfg.deleteMsg(d) : 'Delete failed.';
             statusEl.style.color = d.status === 'ok' ? 'var(--text-muted)' : 'var(--danger)';
         })
-        .catch(() => { statusEl.textContent = 'delete failed.'; statusEl.style.color = 'var(--danger)'; })
+        .catch(() => { statusEl.textContent = 'Delete failed.'; statusEl.style.color = 'var(--danger)'; })
         .finally(() => { btn.disabled = false; });
 }
 
@@ -2642,7 +2642,7 @@ function testOverpass() {
     const el = document.getElementById('overpass-test-result');
     btn.disabled = true;
     el.style.color = 'var(--text-muted)';
-    el.textContent = 'probing every endpoint…';
+    el.textContent = 'Probing every endpoint…';
     fetch('/api/site/overpass-test/', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'X-CSRFToken': getCookie('csrftoken') },

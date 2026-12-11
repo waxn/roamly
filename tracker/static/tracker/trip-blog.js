@@ -398,7 +398,7 @@
             return;
         }
         if (t.dataset.cdel) {
-            if (!t.dataset.sure && !MEMBER) { t.dataset.sure = '1'; t.textContent = 'delete — sure?'; return; }
+            if (!t.dataset.sure && !MEMBER) { t.dataset.sure = '1'; t.textContent = 'Delete — sure?'; return; }
             if (MEMBER && !(await confirmIt('Delete this comment?', true))) return;
             try {
                 await api(`/comment/${t.dataset.cdel}/delete/`, {method: 'POST', body: {}});
