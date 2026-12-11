@@ -323,6 +323,8 @@ line, read [docs/upgrading.md](docs/upgrading.md).
 - **Bad `limit`, `offset`, `page` and `per_page` values no longer crash the
   locations, export, trip timeline and admin log APIs.** A non-number
   returned a server error; it now falls back to the default.
+- **Ask's mode chips drop their emoji.** Four of the five carried one
+  ("Auto" didn't), unlike every other control in the app.
 
 ## [1.0.3] - 2026-12-09
 
