@@ -334,8 +334,10 @@ def test_group_points_detail_is_clipped_to_the_viewport_on_a_finer_grid(client, 
     phone = Device.objects.create(user=user, device_id='phone')
     t = datetime(2025, 7, 1, 12, 0, tzinfo=dt_timezone.utc)
     # Two fixes ~20 m apart: one cell of the whole-town grid, two cells zoomed in.
-    _fix(phone, 44.4500, -69.1000, t)
-    _fix(phone, 44.4502, -69.1000, t + timedelta(minutes=1))
+    # Kept off 44.45, the box's midpoint: a whole-grid cell edge falls there, and
+    # which side a fix lands on turns on the last bits of the extent.
+    _fix(phone, 44.4506, -69.1000, t)
+    _fix(phone, 44.4508, -69.1000, t + timedelta(minutes=1))
     _fix(phone, 44.4100, -69.1900, t + timedelta(minutes=9))   # inside, but off the viewport
 
     client.force_login(user)
@@ -345,7 +347,7 @@ def test_group_points_detail_is_clipped_to_the_viewport_on_a_finer_grid(client, 
 
     d = client.get(url + '&bbox=-69.11,44.445,-69.09,44.455').json()
     assert d['status'] == 'ready'
-    assert sorted(d['inside']) == [[-69.1, 44.45], [-69.1, 44.4502]]
+    assert sorted(d['inside']) == [[-69.1, 44.4506], [-69.1, 44.4508]]
     assert d['step'] < whole['step']
     assert d['bbox'] == [-69.11, 44.445, -69.09, 44.455]
 
