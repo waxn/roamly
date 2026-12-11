@@ -396,6 +396,9 @@ line, read [docs/upgrading.md](docs/upgrading.md).
   message instead of a server error**: a blank-as-null field, a non-numeric
   or negative “Max backups”, and a bucket name, key or prefix past the
   column's length (now cut to fit).
+- **Adventure milestones, comments, member invites and new adventures answer
+  a null or non-text field with a message instead of a server error**, and a
+  milestone title or emoji past its column's length is cut to fit.
 
 ## [1.0.3] - 2026-12-09
 

@@ -7424,14 +7424,14 @@ def create_trip(request):
         return JsonResponse({"error": "Device not found"}, status=404)
 
     try:
-        start_raw = data.get('start_time', '').strip()
+        start_raw = json_body.text(data, 'start_time', 40, strip=True)
         if not start_raw:
             return JsonResponse({"error": "Start date is required"}, status=400)
         start = datetime.fromisoformat(start_raw.replace('Z', '+00:00'))
         if timezone.is_naive(start):
             start = aware_local(start)
 
-        end_raw = data.get('end_time', '').strip()
+        end_raw = json_body.text(data, 'end_time', 40, strip=True)
         if end_raw:
             end = datetime.fromisoformat(end_raw.replace('Z', '+00:00'))
             # Date-only: set to end of day
@@ -8189,7 +8189,10 @@ def trip_add_member(request, trip_id):
         data = _json_object(request.body)
     except json.JSONDecodeError:
         return JsonResponse({"error": "Invalid JSON"}, status=400)
-    username = data.get('username', '').strip()
+    try:
+        username = json_body.text(data, 'username', 150, strip=True)
+    except json_body.BadBody as e:
+        return e.response()
     if not username:
         return JsonResponse({"error": "username required"}, status=400)
     from django.contrib.auth.models import User as AuthUser
@@ -8502,7 +8505,10 @@ def trip_create_comment(request, trip_id, blurb_id):
         data = _json_object(request.body)
     except json.JSONDecodeError:
         return JsonResponse({"error": "Invalid JSON"}, status=400)
-    text = data.get('text', '').strip()
+    try:
+        text = json_body.text(data, 'text', strip=True)
+    except json_body.BadBody as e:
+        return e.response()
     if not text:
         return JsonResponse({"error": "Text required"}, status=400)
     comment = AdventureComment.objects.create(blurb=blurb, author=request.user, text=text)
@@ -8536,10 +8542,15 @@ def trip_create_milestone(request, trip_id):
         data = _json_object(request.body)
     except json.JSONDecodeError:
         return JsonResponse({"error": "Invalid JSON"}, status=400)
-    title = data.get('title', '').strip()
+    try:
+        title = json_body.text(data, 'title', 200, strip=True)
+        description = json_body.text(data, 'description')
+        emoji = json_body.text(data, 'emoji', 10, strip=True) if 'emoji' in data else '🏁'
+        date_raw = json_body.text(data, 'date', 40, strip=True)
+    except json_body.BadBody as e:
+        return e.response()
     if not title:
         return JsonResponse({"error": "Title required"}, status=400)
-    date_raw = data.get('date', '').strip()
     try:
         date_val = datetime.fromisoformat(date_raw.replace('Z', '+00:00'))
         if timezone.is_naive(date_val):
@@ -8549,8 +8560,8 @@ def trip_create_milestone(request, trip_id):
     milestone = AdventureMilestone.objects.create(
         adventure=trip, author=request.user,
         title=title,
-        description=data.get('description', ''),
-        emoji=data.get('emoji', '🏁'),
+        description=description,
+        emoji=emoji,
         date=date_val,
     )
     return JsonResponse({"status": "ok", "milestone_id": milestone.id})
