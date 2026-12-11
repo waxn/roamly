@@ -560,6 +560,11 @@
     .day-notes-panel { left: auto; right: 0; transform: none; }
     .day-notes-pill { max-width: calc(100vw - 256px); }
 }
+/* On a phone the panel's height left out the bottom nav and the point-count
+   row, so an open panel ran down underneath "n points · n devices". */
+@media (max-width: 768px) {
+    .sidebar-content { max-height: calc(100dvh - var(--nav-h, 56px) - var(--bottom-nav-height, 0px) - 64px); }
+}
 @media (max-width: 600px) {
     .map-sidebar.collapsed .sidebar-content { width: auto; min-width: 150px; }
     .dn-pill-text { display: none; }

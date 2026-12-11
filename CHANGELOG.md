@@ -209,6 +209,8 @@ line, read [docs/upgrading.md](docs/upgrading.md).
   top of "No tracked location for this day".
 - **The map's point count reads naturally.** "0 points · 0 device(s)" and
   the abbreviated "pts" now read e.g. "1 point · 2 devices".
+- **On a phone, the open map options panel stops above the point count**
+  instead of running underneath it.
 
 ## [1.0.3] - 2026-12-09
 
