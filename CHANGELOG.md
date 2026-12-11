@@ -320,6 +320,9 @@ line, read [docs/upgrading.md](docs/upgrading.md).
   error from about ten endpoints; they now fall back to the default window
   or clamp to 50 years.
 - **The flight form's Airline field shows an example like its neighbours.**
+- **Bad `limit`, `offset`, `page` and `per_page` values no longer crash the
+  locations, export, trip timeline and admin log APIs.** A non-number
+  returned a server error; it now falls back to the default.
 
 ## [1.0.3] - 2026-12-09
 

@@ -3828,6 +3828,17 @@ def _fill_from_previous(points, keys, ts='ts'):
     return points
 
 
+def _int_param(raw, default, lo, hi):
+    """A whole-number query parameter clamped to lo..hi, or ``default`` when it
+    is missing or not a number. A bare int() on ?limit=, ?offset= or ?page=
+    turned a typo into a 500."""
+    try:
+        v = int(raw)
+    except (TypeError, ValueError):
+        return default
+    return max(lo, min(v, hi))
+
+
 # The widest window a ?hours= may ask for: 50 years, as the data-source list allows.
 _MAX_HOURS = 24 * 365 * 50
 
@@ -4873,8 +4884,8 @@ def locations_api(request):
 def _locations_api_inner(request):
     device_id = request.GET.get("device_id")
     all_time = request.GET.get("all")
-    limit = min(int(request.GET.get("limit", 5000)), 50000)
-    offset = int(request.GET.get("offset", 0))
+    limit = _int_param(request.GET.get("limit"), 5000, 1, 50000)
+    offset = _int_param(request.GET.get("offset"), 0, 0, 10 ** 9)
     sort_key = request.GET.get('sort_key', 'timestamp')
     sort_dir = request.GET.get('sort_dir', 'desc').lower()
     before_value = request.GET.get('before_value')
@@ -5437,7 +5448,7 @@ def locations_geojson_api(request):
     """Return locations as GeoJSON FeatureCollection."""
     device_id = request.GET.get("device_id")
     all_time = request.GET.get("all")
-    limit = min(int(request.GET.get("limit", 5000)), 50000)
+    limit = _int_param(request.GET.get("limit"), 5000, 1, 50000)
 
     locations = Location.objects.filter(device__user=request.user)
 
@@ -8174,7 +8185,7 @@ def trip_toggle_public(request, trip_id):
 @login_required
 def trip_timeline_api(request, trip_id):
     trip = _get_trip_for_user(trip_id, request.user)
-    page = int(request.GET.get('page', 1))
+    page = _int_param(request.GET.get('page'), 1, 1, 10 ** 6)
     per_page = 50
     events = []
     for b in trip.blurbs.select_related('author__profile').prefetch_related('photos', 'comments'):
@@ -15349,8 +15360,8 @@ def admin_access_logs_api(request):
         return err
     from .models import AccessLog
 
-    page = max(1, int(request.GET.get('page', 1)))
-    per_page = min(200, max(1, int(request.GET.get('per_page', 50))))
+    page = _int_param(request.GET.get('page'), 1, 1, 10 ** 6)
+    per_page = _int_param(request.GET.get('per_page'), 50, 1, 200)
     ip_filter = request.GET.get('ip', '').strip()
     path_filter = request.GET.get('path', '').strip()
     user_filter = request.GET.get('user', '').strip()
@@ -15397,8 +15408,8 @@ def admin_action_logs_api(request):
         return err
     from .models import ActionLog
 
-    page = max(1, int(request.GET.get('page', 1)))
-    per_page = min(200, max(1, int(request.GET.get('per_page', 50))))
+    page = _int_param(request.GET.get('page'), 1, 1, 10 ** 6)
+    per_page = _int_param(request.GET.get('per_page'), 50, 1, 200)
     action_filter = request.GET.get('action', '').strip()
     hours = request.GET.get('hours', '')
 
