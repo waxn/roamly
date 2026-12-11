@@ -179,12 +179,16 @@ async function checkPoiStatus() {
                     info.textContent = `${data.total_pois.toLocaleString()} places indexed`;
                     progressWrap.style.display = 'none';
                     btn.textContent = 'Re-download';
+                    // Already downloaded: refreshing is a side option, not the
+                    // page's main action, so it should not shout in orange.
+                    btn.classList.replace('btn-primary', 'btn-outline');
                     btn.onclick = startPoiDownload;
                 } else {
                     banner.style.display = 'flex';
-                    info.textContent = 'download place data to search for stores, restaurants, airports, etc.';
+                    info.textContent = 'Download place data to search for stores, restaurants, airports and more.';
                     progressWrap.style.display = 'none';
                     btn.textContent = 'Download places';
+                    btn.classList.replace('btn-outline', 'btn-primary');
                     btn.onclick = startPoiDownload;
                 }
             }
