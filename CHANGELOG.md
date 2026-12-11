@@ -170,6 +170,8 @@ line, read [docs/upgrading.md](docs/upgrading.md).
   only when the two differ.
 - **Checkboxes and radio buttons use the theme's colour.** Native ones
   (Settings, Admin panel) were white with the browser's blue tick.
+- **File pickers match the app's buttons.** The health import's "Choose
+  file" was the browser's grey system button.
 
 ## [1.0.3] - 2026-12-09
 
