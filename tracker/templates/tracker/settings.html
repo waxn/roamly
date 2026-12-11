@@ -573,7 +573,7 @@
             <div class="pref-grid">
                 <div class="pref-form-group">
                     <label for="theme-select" class="pref-label">Theme</label>
-                    <select id="theme-select" class="form-control" onchange="saveTheme(this.value)">
+                    <select id="theme-select" class="form-control" onchange="saveTheme(this.value); prefSaved()">
                         <option value="dark">Dark</option>
                         <option value="light">Light</option>
                     </select>
@@ -592,7 +592,7 @@
 
                 <div class="pref-form-group">
                     <label for="speed-unit" class="pref-label">Distance Unit</label>
-                    <select id="speed-unit" class="form-control" onchange="saveSpeedUnit(this.value)">
+                    <select id="speed-unit" class="form-control" onchange="saveSpeedUnit(this.value); prefSaved()">
                         <option value="kmh">Kilometers</option>
                         <option value="mph">Miles</option>
                     </select>
@@ -2985,6 +2985,16 @@ saveSpeedUnit(document.getElementById('speed-unit').value); // sync current pref
 // Generic preference save + init
 function savePref(key, value) {
     localStorage.setItem(key, value);
+    prefSaved();
+}
+// These selects save as they change, which gave no sign anything happened.
+// One quiet toast, collapsed when several change in a row.
+let _prefSavedTimer = null;
+function prefSaved() {
+    clearTimeout(_prefSavedTimer);
+    _prefSavedTimer = setTimeout(() => {
+        if (window.roamlyToast) window.roamlyToast('Saved', { type: 'success' });
+    }, 250);
 }
 document.getElementById('default-time-range').value = localStorage.getItem('roamly_default_time_range') || '24';
 document.getElementById('load-more-pos').value = localStorage.getItem('roamly_load_more_pos') || 'corner';
@@ -3017,6 +3027,7 @@ function updateClassicOptions() {
 }
 function saveMapRenderer(value) {
     localStorage.setItem('roamly_map_renderer', value);
+    prefSaved();
     updateClassicOptions();
 }
 if (document.getElementById('map-renderer'))

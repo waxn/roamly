@@ -172,6 +172,9 @@ line, read [docs/upgrading.md](docs/upgrading.md).
   (Settings, Admin panel) were white with the browser's blue tick.
 - **File pickers match the app's buttons.** The health import's "Choose
   file" was the browser's grey system button.
+- **Settings confirms preference changes.** Theme, units and the map display
+  options save as soon as you pick them, with no sign they had; a short
+  "Saved" toast now shows.
 
 ## [1.0.3] - 2026-12-09
 
