@@ -97,12 +97,17 @@
 .card h3 svg { margin-right:0.15rem; color:var(--primary); }
 
 /* Tables */
-.tbl { width:100%; border-collapse:collapse; font-size:0.8125rem; }
+/* auto, not the global fixed layout: fixed split every column evenly, so a
+   short "%" column was as wide as the place name and long names overflowed. */
+.tbl { width:100%; border-collapse:collapse; font-size:0.8125rem; table-layout:auto; }
 .tbl th { text-align:left; font-weight:600; color:var(--text-muted); padding:0.4rem 0.5rem; border-bottom:1px solid var(--border); cursor:pointer; white-space:nowrap; user-select:none; }
 .tbl td { padding:0.38rem 0.5rem; border-bottom:1px solid var(--border); vertical-align:middle; }
 .tbl td.n { font-family:var(--font-mono); text-align:right; white-space:nowrap; }
 .tbl .mini { width:90px; }
 .tbl-wrap { max-height:460px; overflow:auto; }
+/* A place's state on its own line under the name, always: inline it wrapped
+   only when the name was long, so rows alternated between one line and two. */
+.tbl .tbl-sub { display:block; font-size:0.7rem; color:var(--text-muted); }
 
 .rank { list-style:none; padding:0; margin:0; counter-reset:r; }
 .rank li { display:grid; grid-template-columns:1.5rem 1fr auto; gap:0.5rem; padding:0.35rem 0; border-bottom:1px solid var(--border); font-size:0.8125rem; align-items:center; }
@@ -864,11 +869,11 @@ function renderRoads(d) {
     const types = r.types.filter(t => t.km > 0);
     drawDonut($('road-donut'), types.map((t, i) => ({ label: t.label, value: t.km, color: pal[i % pal.length] })), $('road-legend'), v => km(v));
     const cols = [
-        { key: 'name', label: 'Place', fmt: a => `${esc(a.name)}${a.pct >= 90 ? '<span class="stamp">90%+</span>' : ''}<span class="note"> ${esc(a.state)}</span>` },
+        { key: 'name', label: 'Place', fmt: a => `${esc(a.name)}${a.pct >= 90 ? '<span class="stamp">90%+</span>' : ''}<span class="tbl-sub">${esc(a.state)}</span>` },
         { key: 'pct', label: '%', num: true, fmt: a => `${pctS(a.pct)}` },
         { key: 'km', label: 'Travelled', num: true, fmt: a => `${km(a.km, 1)} / ${km(a.total_km)}` },
     ];
-    sortableTable($('road-towns'), [{ ...cols[0], fmt: a => `${placeLink(a.name, { city: a.name, state: a.state })}${a.pct >= 90 ? '<span class="stamp">90%+</span>' : ''}<span class="note"> ${esc(a.state)}</span>` }, ...cols.slice(1)], r.towns);
+    sortableTable($('road-towns'), [{ ...cols[0], fmt: a => `${placeLink(a.name, { city: a.name, state: a.state })}${a.pct >= 90 ? '<span class="stamp">90%+</span>' : ''}<span class="tbl-sub">${esc(a.state)}</span>` }, ...cols.slice(1)], r.towns);
     sortableTable($('road-counties'), cols, r.counties);
 }
 
@@ -1155,7 +1160,7 @@ function renderYears(d) {
             <div><b style="color:${diff >= 0 ? 'var(--success)' : 'var(--danger)'}">${diff >= 0 ? '+' : '−'}${km(Math.abs(diff))}</b>difference</div></div>
             ${y.personal_bests && y.personal_bests.length ? `<p class="note" style="margin-top:0.6rem;">${icon('trend', 13)} Personal bests this year: <strong>${y.personal_bests.map(esc).join(', ')}</strong></p>` : ''}`)}
         ${card('Personal records by year', rows.length ? `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Year</th><th>Distance</th><th>Towns</th><th>New</th><th>Countries</th><th>Best day</th></tr></thead><tbody>${
-            [...rows].reverse().map(r => `<tr><td>${r.year}</td><td class="n">${km(r.km)}</td><td class="n">${num(r.towns)}</td><td class="n">${num(r.new_towns)}</td><td class="n">${num(r.countries)}</td><td class="n">${km(r.best_day_km)}</td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">—</div>')}`;
+            [...rows].reverse().map(r => `<tr><td>${r.year}</td><td class="n">${km(r.km)}</td><td class="n">${num(r.towns)}</td><td class="n">${num(r.new_towns)}</td><td class="n">${num(r.countries)}</td><td class="n">${km(r.best_day_km)}</td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">—</div>', 'style="grid-column:1 / -1;"')}`;
     requestAnimationFrame(() => {
         if (rows.length) drawBars($('years-chart'), rows.map(r => String(r.year)), [
             { name: 'distance', values: rows.map(r => r.km), color: css('--primary') },

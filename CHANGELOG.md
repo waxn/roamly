@@ -132,6 +132,11 @@ line, read [docs/upgrading.md](docs/upgrading.md).
   are both a Census city and a town subdivision with the same outline, such
   as Belfast, Maine, appeared twice with identical figures. Takes effect at
   the next Achievements scan.
+- **Achievements tables fit their cards.** Columns were split evenly, so
+  long county names pushed the road tables into a sideways scroll, and
+  "Personal records by year" hid its Best day column in a third-width card;
+  columns now size to their content, the records table spans the row, and a
+  place's state always sits on its own line.
 
 ## [1.0.3] - 2026-12-09
 
