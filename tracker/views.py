@@ -4882,6 +4882,10 @@ def dwell_points_api(request):
         end_epoch = float(request.GET.get('end', ''))
     except (TypeError, ValueError):
         return JsonResponse({'error': 'start and end are required.'}, status=400)
+    # NaN slips past every comparison below and a huge epoch overflows
+    # fromtimestamp, both as a 500; year 1970..9999 covers any real window.
+    if not all(math.isfinite(v) and 0 <= v < 253402300800 for v in (start_epoch, end_epoch)):
+        return JsonResponse({'error': 'Invalid request.'}, status=400)
     if not device_id or end_epoch < start_epoch:
         return JsonResponse({'error': 'Invalid request.'}, status=400)
     if end_epoch - start_epoch > _DWELL_WINDOW_MAX_S:
@@ -12844,11 +12848,16 @@ def search_api(request):
 
     if mode == 'here':
         try:
-            lat = float(request.GET['lat'])
-            lng = float(request.GET['lng'])
+            lat, lng = _lat_lng(request.GET['lat'], request.GET['lng'])
         except (KeyError, ValueError):
             return JsonResponse({'error': 'lat and lng required'}, status=400)
-        radius_m = float(request.GET.get('radius', 100))
+        try:
+            radius_m = float(request.GET.get('radius', 100))
+        except ValueError:
+            radius_m = 100.0
+        # The same bounds a saved place's radius has; NaN fails both
+        # comparisons and lands on the default.
+        radius_m = min(50000.0, max(10.0, radius_m)) if math.isfinite(radius_m) else 100.0
 
         cache_key = (
             f"search:{request.user.id}:{gen}:here:"

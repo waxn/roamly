@@ -385,6 +385,10 @@ line, read [docs/upgrading.md](docs/upgrading.md).
   point move refuse coordinates off the globe** (`NaN`, `Infinity`, latitude
   past ±90): they were stored and broke the radius queries and maps built on
   them.
+- **Search “here” and the dwell-points endpoint no longer return a server
+  error for a junk number** in the query string (a non-numeric or `nan`
+  radius, a `nan` or out-of-range time); the radius falls back to 100 m and
+  is held to 10 m–50 km.
 
 ## [1.0.3] - 2026-12-09
 
