@@ -146,13 +146,13 @@ CATALOG = [
     ('Streets', 'built-in', 'Streets', 'CARTO Positron — light, low-contrast.', None, True,
      lambda k, c: _carto('light_all', c)),
     ('Dark', 'built-in', 'Dark', 'CARTO Dark Matter.', None, True,
-     lambda k, c: _carto('dark_all', c, '&copy; CartoDB')),
+     lambda k, c: _carto('dark_all', c)),
     ('Satellite', 'built-in', 'Satellite', 'Esri World Imagery.', None, True,
      lambda k, c: _esri('World_Imagery')),
 
     # ── free, no key ─────────────────────────────────────────────────────
     ('Dark Terrain', 'free', 'Dark Terrain', 'CARTO Dark with free terrain hillshading — a key-less dark outdoors.', None, False,
-     lambda k, c: _with_hillshade(_carto('dark_all', c, '&copy; CartoDB'), dark=True)),
+     lambda k, c: _with_hillshade(_carto('dark_all', c), dark=True)),
     ('Light Terrain', 'free', 'Terrain', 'CARTO Voyager with terrain hillshading.', None, False,
      lambda k, c: _with_hillshade(_carto('rastertiles/voyager', c), dark=False)),
     ('Voyager', 'free', 'Voyager', 'CARTO Voyager — colourful, readable streets.', None, False,

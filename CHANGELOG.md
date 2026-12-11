@@ -277,6 +277,10 @@ line, read [docs/upgrading.md](docs/upgrading.md).
   and two-factor screens were written all in lowercase ("log in to your
   account", "i am 18 or older"), unlike the rest of the app and the Django
   field labels beside them.
+- **The Dark and Dark Terrain basemaps credit OpenStreetMap.** Their
+  attribution read only "© CartoDB"; it now matches the other CARTO maps ("©
+  OpenStreetMap contributors © CARTO"), as the OpenStreetMap licence
+  requires.
 
 ## [1.0.3] - 2026-12-09
 
