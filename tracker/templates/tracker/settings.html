@@ -1719,7 +1719,17 @@ function copyKey(key) {
 }
 
 function createApiKey() {
-    const name = document.getElementById('key-name').value || 'My Device';
+    // A blank name used to become "My Device" without a word, so several
+    // keys could end up with the same meaningless name.
+    const input = document.getElementById('key-name');
+    const name = input.value.trim();
+    if (!name) {
+        input.setAttribute('aria-invalid', 'true');
+        input.focus();
+        if (window.roamlyToast) window.roamlyToast('Name the key after the device that will use it.', { type: 'error' });
+        return;
+    }
+    input.removeAttribute('aria-invalid');
     const formData = new FormData();
     formData.append('name', name);
 

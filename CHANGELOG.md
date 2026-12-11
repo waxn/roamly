@@ -223,6 +223,8 @@ line, read [docs/upgrading.md](docs/upgrading.md).
 - **Buttons that should be hidden stay hidden.** The app's button style
   overrode the hidden state, so for example Add flight showed "Delete" and
   "Remove track" for a flight that did not exist yet.
+- **A new API key needs a name.** Leaving the name blank quietly created a
+  key called "My Device"; it now asks for one.
 
 ## [1.0.3] - 2026-12-09
 
