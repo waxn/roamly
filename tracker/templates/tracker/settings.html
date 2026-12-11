@@ -1744,7 +1744,9 @@ function createApiKey() {
 }
 
 async function deleteApiKey(id) {
-    if (!await roamlyConfirm('Delete this API key?', {danger:true})) return;
+    // Name the key: the list can hold several, and the dialog hides the row.
+    const keyName = (document.getElementById(`key-name-display-${id}`)?.textContent || '').trim();
+    if (!await roamlyConfirm(keyName ? `Delete the API key “${keyName}”? Anything using it stops uploading.` : 'Delete this API key? Anything using it stops uploading.', {danger:true, confirmText:'Delete'})) return;
     // The row used to be removed whatever the server said (a JSON 4xx still
     // parsed fine), so a key that was never deleted vanished from the list.
     roamlyFetch(`/api/keys/${id}/delete/`, {method: 'POST', errorMessage: "Couldn't delete the API key"})

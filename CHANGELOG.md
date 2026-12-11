@@ -228,6 +228,9 @@ line, read [docs/upgrading.md](docs/upgrading.md).
 - **Delete and remove dialogs name their action on the button.** About
   thirty destructive confirmations offered a red "OK"; they now read
   "Delete", "Remove" or "Revoke" to match the question.
+- **Deleting an API key names it.** The dialog asked "Delete this API key?"
+  without saying which; it now names the key and warns that whatever uses it
+  stops uploading.
 
 ## [1.0.3] - 2026-12-09
 
