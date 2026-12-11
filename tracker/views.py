@@ -6319,6 +6319,11 @@ _DIAG_TIMELINE_BUCKETS = 120
 _DETAIL_MAX_BINS = 300
 
 
+def _plural(n, one, many=None):
+    """``_plural(3, 'point')`` -> "3 points"; ``_plural(1, 'city', 'cities')`` -> "1 city"."""
+    return f"{n:,} {one if n == 1 else (many or one + 's')}"
+
+
 def _fmt_duration(seconds):
     """Compact human duration ('45s', '3m 5s', '2h 10m', '1d 4h') from seconds."""
     seconds = int(round(seconds or 0))
@@ -16478,7 +16483,7 @@ def editor_delete_api(request):
         if device:
             batch = EditBatch.objects.create(
                 user=request.user, device_id=device, kind='delete', target='location',
-                note=f'{len(real_ids)} point(s)')
+                note=_plural(len(real_ids), 'point'))
             trashed = editor_tasks.trash_locations(request.user, qs, batch=batch)
             batch.point_count = trashed
             batch.save(update_fields=['point_count'])
@@ -16687,7 +16692,7 @@ def editor_route_commit_api(request):
         return JsonResponse({'error': 'That gap is too short to place any points in.'}, status=400)
 
     device = Device.objects.get(id=rows[0]['device_id'])
-    via = f' via {len(rows) - 2} recorded point(s)' if len(rows) > 2 else ''
+    via = f" via {_plural(len(rows) - 2, 'recorded point')}" if len(rows) > 2 else ''
     batch = editor_tasks.create_batch(
         request.user, device, 'route', pts, target='inferred',
         note=f'{route_len / 1000:.1f}km along roads{via}')
@@ -16852,7 +16857,7 @@ def editor_copy_api(request):
         device=device, timestamp__gte=dest_start, timestamp__lte=dest_start + span)
     conflicts = dest_qs.count()
     if conflicts and not data.get('replace'):
-        return JsonResponse({'error': f'{conflicts} point(s) already exist in that window. '
+        return JsonResponse({'error': f"{_plural(conflicts, 'point')} already {'exists' if conflicts == 1 else 'exist'} in that window. "
                                       f'Choose replace, or pick an empty destination.',
                              'conflicts': conflicts}, status=409)
 
@@ -16870,7 +16875,7 @@ def editor_copy_api(request):
     pts = [(r['longitude'], r['latitude'], r['timestamp'] + offset) for r in rows]
     batch = editor_tasks.create_batch(
         request.user, device, 'copy', pts, target=target,
-        note=f"{len(pts)} point(s) from {src_start.date()}")
+        note=f"{_plural(len(pts), 'point')} from {src_start.date()}")
     _bust_user_cache(request.user.id)
     return JsonResponse({'status': 'ok', 'batch_id': batch.id,
                          'points': batch.point_count, 'replaced': replaced,

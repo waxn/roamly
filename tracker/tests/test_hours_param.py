@@ -42,3 +42,11 @@ def test_an_unparseable_range_is_dropped_not_widened():
     assert _checked_range('99999-01-01', '99999-12-31') == (None, None)
     assert _checked_range('0001-01-01', '2026-01-01') == (None, None)
     assert _checked_range('2026-01-01', None) == ('2026-01-01', None)
+
+
+def test_plural():
+    from tracker.views import _plural
+    assert _plural(1, 'point') == '1 point'
+    assert _plural(0, 'point') == '0 points'
+    assert _plural(1204, 'recorded point') == '1,204 recorded points'
+    assert _plural(2, 'city', 'cities') == '2 cities'
