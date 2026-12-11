@@ -1106,6 +1106,9 @@ let places = [];     // [{id, name, lat, lng, notes}]
 let blurbs = [];     // [{id, lat, lng, text, author, photos}] — only those with coords (map pins)
 let allNotes = [];   // every blurb/note, including ones without coordinates
 let tripData = {};
+// False until the adventure has loaded. Saving sends the whole story, so a
+// save from a page whose load failed would replace it with an empty one.
+let tripLoaded = false;
 let saveTimer = null;
 let pinMiniMap = null;
 let editMap = null;
@@ -1142,6 +1145,11 @@ function scheduleAutoSave(){
 }
 
 async function doSave(){
+    clearTimeout(saveTimer);
+    if(!tripLoaded){
+        setSaveStatus('error', "the adventure didn't load, so saving now would erase it. Reload the page");
+        return;
+    }
     setSaveStatus('saving');
     const title = document.getElementById('editor-title').value.trim();
     const subtitle = document.getElementById('editor-subtitle').value.trim();
@@ -2102,6 +2110,7 @@ async function loadTrip(){
     if(!r.ok){ await failToast(r, "Couldn't load the adventure"); throw new Error('trip load failed: ' + r.status); }
     tripData = await r.json();
     blocks = (tripData.body||[]).map(b=>({...b, _id:uid()}));
+    tripLoaded = true;
     places = (tripData.places||[]).map(p=>({id:p.id,name:p.name,latitude:p.latitude,longitude:p.longitude,notes:p.notes||'',rating:p.rating,category:p.category||''}));
     // blurbs are loaded from timeline API in init(), not here
 

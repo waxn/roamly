@@ -72,6 +72,10 @@ line, read [docs/upgrading.md](docs/upgrading.md).
 - **Admin → Web search opens.** The tab was never registered with the admin
   panel's tab switcher, so it showed a blank page and web search for Ask
   could not be set up.
+- **The adventure editor can no longer erase a story it failed to load.**
+  Saving sends the whole story, so a save or autosave (leaving the title box
+  triggers one) after a failed load replaced it with an empty one. Saving
+  now refuses until the adventure has loaded and says to reload.
 
 ## [1.0.3] - 2026-12-09
 
