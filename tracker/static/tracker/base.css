@@ -73,6 +73,13 @@
             --ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
         }
 
+        /* Native scrollbars, date pickers and selects follow the theme. Without
+           this the browser drew them light on the dark theme: bright white
+           scrollbars down the Visits, Achievements and Raw data tables. The
+           thumb uses the theme's strong border so it reads on any palette. */
+        :root { color-scheme: dark; scrollbar-color: var(--border-strong) transparent; }
+        [data-theme="light"] { color-scheme: light; }
+
         [data-theme="light"] {
             /* Daylight / paper — warm off-white, ink text, same blaze accent */
             --clay-mint: #5f7a4f;

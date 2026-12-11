@@ -114,6 +114,10 @@ line, read [docs/upgrading.md](docs/upgrading.md).
   (Overview's "Start today's page", the notification bell) selected the day
   but left the entry column collapsed if you had collapsed it before. It now
   opens, without changing your saved choice.
+- **No more bright white scrollbars on the dark theme.** Tables that scroll
+  (Visits, Achievements, Raw data) showed the browser's light scrollbar;
+  scrollbars, date pickers and other native controls now follow the light or
+  dark theme.
 
 ## [1.0.3] - 2026-12-09
 
