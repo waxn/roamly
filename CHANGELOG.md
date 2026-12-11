@@ -255,6 +255,9 @@ line, read [docs/upgrading.md](docs/upgrading.md).
 - **Search counts use thousands separators** ("12,345" points, not "12345").
 - **Search's "Re-download" is a quiet button.** Once places were downloaded,
   refreshing them was still the page's bright primary button.
+- **The adventure card menu no longer offers "Open on the map" twice over.**
+  Its two map items now say what they do: "Open adventure" and "Show its
+  dates on the main map".
 
 ## [1.0.3] - 2026-12-09
 

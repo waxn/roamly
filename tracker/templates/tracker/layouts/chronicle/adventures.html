@@ -1453,7 +1453,7 @@ html[data-layout="chronicle"] .lx-ch-adv-photopreview img { width: 44px; height:
     }
     function tripLinks(id, t) {
         const items = [
-            { icon: 'map', label: 'Open on the main map', href: mainMapUrl(t) },
+            { icon: 'map', label: 'Show its dates on the main map', href: mainMapUrl(t) },
             { icon: 'plan', label: 'Plan', href: '/adventures/' + id + '/plan/' },
             { icon: 'edit', label: 'Edit details', href: '/adventures/' + id + '/edit/' }
         ];
@@ -1465,7 +1465,7 @@ html[data-layout="chronicle"] .lx-ch-adv-photopreview img { width: 44px; height:
     }
     function cardMenu(btn) {
         const id = Number(btn.dataset.id), t = tripsById.get(id);
-        openMenu(btn, [{ icon: 'map', label: 'Open on the map', run: () => openTrip(id, btn) }].concat(tripLinks(id, t)));
+        openMenu(btn, [{ icon: 'pin', label: 'Open adventure', run: () => openTrip(id, btn) }].concat(tripLinks(id, t)));
     }
     function panelMenu(btn) {
         if (!currentTripId) return;
