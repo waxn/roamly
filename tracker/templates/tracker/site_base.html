@@ -91,7 +91,7 @@
     <div id="copy-status" class="sr" role="status" aria-live="polite"></div>
     {% include 'tracker/_contact.html' %}
     <script src="{% static 'tracker/site.js' %}" defer></script>
-    <script>if ('serviceWorker' in navigator) { navigator.serviceWorker.register('/sw.js', { scope: '/' }); }</script>
+    <script>if ('serviceWorker' in navigator) { navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(function () {}); }</script>
     {% if CUSTOM_JS_SNIPPET %}{{ CUSTOM_JS_SNIPPET|safe }}{% endif %}
 </body>
 </html>

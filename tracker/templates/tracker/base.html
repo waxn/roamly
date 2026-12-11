@@ -710,7 +710,10 @@
         })();
 
         if ('serviceWorker' in navigator) {
-            navigator.serviceWorker.register('/sw.js', { scope: '/' });
+            // Offline support is optional: a refusal (private window, storage
+            // blocked, an embedded browser) must not reach the page-wide
+            // "Something went wrong" net as an unhandled rejection.
+            navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(function () {});
         }
     </script>
     {% if CUSTOM_JS_SNIPPET %}{{ CUSTOM_JS_SNIPPET|safe }}{% endif %}

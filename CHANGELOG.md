@@ -81,6 +81,11 @@ line, read [docs/upgrading.md](docs/upgrading.md).
 - **An adventure can't be saved without a name.** Clearing the editor's
   title and clicking away saved a blank name; the server now refuses it and
   the editor shows why.
+- **No "Something went wrong" toast on every page when offline support is
+  unavailable.** When the browser refused the service worker (private
+  windows, blocked storage, some embedded browsers) the refusal went
+  unhandled and set off the page-wide error toast on every load, covering
+  the mobile tab bar.
 
 ## [1.0.3] - 2026-12-09
 
