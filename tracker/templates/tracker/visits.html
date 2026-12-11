@@ -187,6 +187,8 @@ function sortedData(table) {
     return rows;
 }
 
+const DATE_FMT = { month: 'short', day: 'numeric', year: 'numeric' };
+
 function renderTable(table) {
     const rows = sortedData(table);
     const tbody = document.getElementById(`${table}-table`);
@@ -217,8 +219,9 @@ function renderTable(table) {
         </tr>`).join('');
     } else {
         html = rows.map(c => {
-            const first = c.first_seen ? new Date(c.first_seen).toLocaleDateString() : '-';
-            const last = c.last_seen ? new Date(c.last_seen).toLocaleDateString() : '-';
+            // "Jan 16, 2026", the date style the rest of the app uses, not 1/16/2026.
+            const first = c.first_seen ? new Date(c.first_seen).toLocaleDateString(undefined, DATE_FMT) : '–';
+            const last = c.last_seen ? new Date(c.last_seen).toLocaleDateString(undefined, DATE_FMT) : '–';
             const href = mapHref({city: c.city, state: c.state, country: c.country});
             return `<tr class="vrow" data-href="${href}">
                 <td><a href="${href}">${esc(c.city)}</a></td>

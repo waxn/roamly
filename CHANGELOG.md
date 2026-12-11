@@ -123,6 +123,8 @@ line, read [docs/upgrading.md](docs/upgrading.md).
 - **Visits → Cities labels its point count as Points.** The column headed
   "Visits" counted recorded points, the same figure the Countries and States
   tabs already call Points.
+- **Visits shows dates as "Jan 16, 2026".** The cities table used the bare
+  1/16/2026 form, unlike the rest of the app.
 
 ## [1.0.3] - 2026-12-09
 
