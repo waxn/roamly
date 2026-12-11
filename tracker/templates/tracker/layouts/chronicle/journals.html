@@ -700,7 +700,7 @@ html[data-layout="chronicle"][data-motion="calm"] .lx-ch-j *::after { transition
 {% if basemaps %}{{ basemaps|json_script:"roamly-basemaps" }}{% endif %}
 <div class="lx-ch-j" id="lx-ch-j" data-mode="split" data-info="open" data-sheet="list" data-tile-qs="{{ CARTO_TILE_QS }}">
     {# Decide open or closed before first paint (the page script runs only after MapLibre loads), so a collapsed entry no longer flashes open. Mirrors initialInfo(). #}
-    <script>(function () { try { var r = document.getElementById('lx-ch-j'); var p = localStorage.getItem('roamly_ch_j_info'); if (p === '0' || (p !== '1' && r.clientWidth - 316 < 820)) r.setAttribute('data-info', 'closed'); } catch (e) {} })();</script>
+    <script>(function () { try { var r = document.getElementById('lx-ch-j'); if (new URLSearchParams(location.search).get('date')) return; var p = localStorage.getItem('roamly_ch_j_info'); if (p === '0' || (p !== '1' && r.clientWidth - 316 < 820)) r.setAttribute('data-info', 'closed'); } catch (e) {} })();</script>
 
     <!-- Left: the timeline -->
     <section class="lx-ch-j-list" id="lx-ch-j-listpane" aria-label="Your entries">
@@ -1030,6 +1030,7 @@ html[data-layout="chronicle"][data-motion="calm"] .lx-ch-j *::after { transition
         const mqSheet = window.matchMedia ? window.matchMedia('(max-width: 1000px)') : null;
         const isSheet = () => root.getAttribute('data-mode') === 'sheet';
         let infoOpen = true;
+        let deepLinked = false;
         let snap = 'half';                 // sheet: peek | half | full
         let sheetView = 'list';            // sheet: list | entry
 
@@ -1047,6 +1048,10 @@ html[data-layout="chronicle"][data-motion="calm"] .lx-ch-j *::after { transition
             }
         }
         function initialInfo() {
+            // A link to a day (?date=, e.g. Overview's "Start today's page") is a
+            // request to read or write it, so the entry opens whatever the saved
+            // preference; it is not saved, so the next plain visit is unchanged.
+            if (deepLinked) return true;
             const pref = infoPref();
             if (pref === '1') return true;
             if (pref === '0') return false;
@@ -2515,7 +2520,7 @@ html[data-layout="chronicle"][data-motion="calm"] .lx-ch-j *::after { transition
         let first = null;
         try {
             const q = new URLSearchParams(location.search).get('date');
-            if (q && parse(q)) first = q;
+            if (q && parse(q)) { first = q; deepLinked = true; }
         } catch (e) {}
         // Plain /journals/ opens today, as the classic page did. The shared date
         // context is only written to (syncChrome), never read: the timeline sets

@@ -110,6 +110,10 @@ line, read [docs/upgrading.md](docs/upgrading.md).
   320px of map.
 - **A collapsed Journals entry no longer flashes open on load.** The column
   was drawn open until the page script ran, then slid shut.
+- **Links to a Journals day open its entry.** `/journals/?date=…`
+  (Overview's "Start today's page", the notification bell) selected the day
+  but left the entry column collapsed if you had collapsed it before. It now
+  opens, without changing your saved choice.
 
 ## [1.0.3] - 2026-12-09
 
