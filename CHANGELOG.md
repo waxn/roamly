@@ -69,6 +69,9 @@ line, read [docs/upgrading.md](docs/upgrading.md).
 - **No stray template note on the admin Flight data tab.** A two-line
   template comment about OpenSky credits rendered as visible text above the
   credit counter.
+- **Admin → Web search opens.** The tab was never registered with the admin
+  panel's tab switcher, so it showed a blank page and web search for Ask
+  could not be set up.
 
 ## [1.0.3] - 2026-12-09
 
