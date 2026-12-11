@@ -389,6 +389,9 @@ line, read [docs/upgrading.md](docs/upgrading.md).
   error for a junk number** in the query string (a non-numeric or `nan`
   radius, a `nan` or out-of-range time); the radius falls back to 100 m and
   is held to 10 m–50 km.
+- **A Flightradar24 CSV with a huge `Timestamp` no longer fails the flight-
+  track upload with a server error**: the column goes through the same
+  timestamp parser as the rest of the CSV.
 
 ## [1.0.3] - 2026-12-09
 

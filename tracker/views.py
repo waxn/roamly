@@ -11977,8 +11977,9 @@ def _parse_track_csv(f):
             lon = _safe_float(pos[1]) if len(pos) == 2 else None
             ts = _parse_timestamp(_get_csv_field(row, 'UTC'))
             if ts is None:
-                unix = _safe_float(_get_csv_field(row, 'Timestamp'))
-                ts = datetime.fromtimestamp(unix, tz=dt_timezone.utc) if unix else None
+                # The unix column, through the same parser so a junk or huge
+                # value is skipped rather than overflowing into a 500.
+                ts = _parse_timestamp(_get_csv_field(row, 'Timestamp'))
             ft = _safe_float(_get_csv_field(row, 'Altitude'))
             kt = _safe_float(_get_csv_field(row, 'Speed'))
             alt = ft / 3.28084 if ft is not None else None
