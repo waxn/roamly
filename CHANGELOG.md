@@ -231,6 +231,9 @@ line, read [docs/upgrading.md](docs/upgrading.md).
 - **Deleting an API key names it.** The dialog asked "Delete this API key?"
   without saying which; it now names the key and warns that whatever uses it
   stops uploading.
+- **A new share link no longer offers "Remove the current PIN".** The option
+  is meant only when editing a link that has a PIN, but it showed on every
+  new link too.
 
 ## [1.0.3] - 2026-12-09
 
