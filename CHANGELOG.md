@@ -203,6 +203,8 @@ line, read [docs/upgrading.md](docs/upgrading.md).
   figure.
 - **The map's range says "Custom dates" when you set both days.** It read
   "All time" while the map showed only the chosen dates.
+- **Settings' "per-account" tags stay on one line** on narrow screens,
+  instead of breaking at the hyphen.
 
 ## [1.0.3] - 2026-12-09
 
