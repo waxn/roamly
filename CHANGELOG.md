@@ -402,6 +402,9 @@ line, read [docs/upgrading.md](docs/upgrading.md).
 - **The themed date picker's empty label reads “Select date”**, not “select
   date”, on every date field that sets no placeholder of its own (Stats
   range, Atlas and Hearth pages).
+- **Atlas section headings stay on one line on a phone**: a long side note
+  (Health's “daily totals · click a day for detail”) drops below the heading
+  instead of squeezing it onto two lines.
 
 ## [1.0.3] - 2026-12-09
 

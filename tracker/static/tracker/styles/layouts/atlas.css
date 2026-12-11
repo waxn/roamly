@@ -874,9 +874,11 @@ html[data-layout="atlas"] .lx-at-section { margin-top: 32px; }
 html[data-layout="atlas"] .lx-at-section:first-child { margin-top: 0; }
 html[data-layout="atlas"] .lx-at-section-head {
     display: flex;
+    flex-wrap: wrap;            /* a long note drops below the title on phones
+                                   instead of squeezing it onto two lines */
     align-items: baseline;
     justify-content: space-between;
-    gap: 12px;
+    gap: 4px 12px;
     margin-bottom: 12px;
 }
 html[data-layout="atlas"] .lx-at-section-title {
