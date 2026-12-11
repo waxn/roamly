@@ -237,6 +237,9 @@ line, read [docs/upgrading.md](docs/upgrading.md).
 - **A share link's PIN error shows at the PIN box.** A PIN that wasn't 4
   digits was reported in a toast that vanished; the message now sits under
   the field until you fix it.
+- **Revoked and expired share links can be removed.** They stayed in
+  Settings → Sharing for good; a Remove button now clears them (live links
+  still need revoking first).
 
 ## [1.0.3] - 2026-12-09
 

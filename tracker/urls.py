@@ -210,6 +210,7 @@ urlpatterns = [
     path('api/shares/<int:share_id>/update/', views.location_share_update_api, name='location_share_update'),
     path('api/shares/<int:share_id>/views/', views.location_share_views_api, name='location_share_views'),
     path('api/shares/<int:share_id>/revoke/', views.location_share_revoke_api, name='location_share_revoke'),
+    path('api/shares/<int:share_id>/delete/', views.location_share_delete_api, name='location_share_delete'),
     path('api/profile/activity/', views.profile_activity_api, name='profile_activity'),
     path('api/profile/devices/', views.profile_devices_api, name='profile_devices'),
     path('api/profile/devices/<int:device_id>/revoke/', views.profile_device_revoke_api, name='profile_device_revoke'),

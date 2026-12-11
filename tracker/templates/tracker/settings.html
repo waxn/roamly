@@ -3302,7 +3302,8 @@ async function loadShares() {
                     ${sh.active ? `<button class="btn btn-outline btn-sm" onclick="copyShare('${escapeHtml(sh.url)}')">Copy link</button>
                     <button class="btn btn-outline btn-sm" onclick="editShare(${sh.id})">Edit</button>` : ''}
                     <button class="btn btn-outline btn-sm" onclick="toggleShareLog(${sh.id}, this)">Access log</button>
-                    ${sh.revoked ? '' : `<button class="btn btn-outline btn-sm" onclick="revokeShare(${sh.id})">Revoke</button>`}
+                    ${sh.active ? `<button class="btn btn-outline btn-sm" onclick="revokeShare(${sh.id})">Revoke</button>`
+                                : `<button class="btn btn-outline btn-sm" onclick="deleteShare(${sh.id})">Remove</button>`}
                 </div>
                 <div class="share-log" id="share-log-${sh.id}" hidden></div>
             </div>`;
@@ -3388,6 +3389,18 @@ function copyShare(url) {
     }).catch(() => {
         window.roamlyAlert(url, {title: 'Copy this link'});
     });
+}
+
+// A revoked or expired link stayed in the list for good; this clears it.
+async function deleteShare(id) {
+    if (!await roamlyConfirm('Remove this link from the list? Its view history goes with it.',
+                             {danger: true, confirmText: 'Remove'})) return;
+    try {
+        await window.roamlyFetch(`/api/shares/${id}/delete/`, {
+            method: 'POST', errorMessage: "Couldn't remove that link"});
+        if (editingShareId === id) resetShareForm();
+        loadShares();
+    } catch (e) { /* toasted */ }
 }
 
 async function revokeShare(id) {

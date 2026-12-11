@@ -469,6 +469,21 @@ def location_share_revoke_api(request, share_id):
 
 
 @login_required
+@require_POST
+def location_share_delete_api(request, share_id):
+    """Remove a link that no longer works (revoked or expired) from the list,
+    with its view log. A live link must be revoked first, so a stray click
+    cannot cut someone off without the revoke confirmation."""
+    sh = LocationShare.objects.filter(user=request.user, id=share_id).first()
+    if not sh:
+        return JsonResponse({'error': 'Not found'}, status=404)
+    if sh.is_active:
+        return JsonResponse({'error': 'Revoke the link before removing it.'}, status=400)
+    sh.delete()
+    return JsonResponse({'status': 'ok'})
+
+
+@login_required
 @require_http_methods(["GET"])
 def location_share_views_api(request, share_id):
     """Recent visits to one of the caller's links: time + username (null = not signed in)."""
