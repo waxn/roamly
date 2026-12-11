@@ -76,6 +76,8 @@ line, read [docs/upgrading.md](docs/upgrading.md).
   Saving sends the whole story, so a save or autosave (leaving the title box
   triggers one) after a failed load replaced it with an empty one. Saving
   now refuses until the adventure has loaded and says to reload.
+- **A freshly opened adventure says "saved".** The editor's status label
+  started at "unsaved changes" before anything was typed.
 
 ## [1.0.3] - 2026-12-09
 
