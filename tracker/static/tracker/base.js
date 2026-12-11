@@ -1,7 +1,7 @@
 // Shared UI helpers for every page (extracted from base.html): snapshot control,
 // sortable headers, roamlyFetch.
 
-        // Shared "updated X ago · ↻ recalculate" control for snapshot-backed
+        // Shared "updated X ago · ↻ Recalculate" control for snapshot-backed
         // pages (Stats / Visits / Places). A page includes #snapshot-bar in its
         // header, calls setSnapshotUpdated(computed_at) when its data loads, and
         // defines window.onSnapshotReady to re-fetch after a recalculation.
@@ -26,7 +26,7 @@
             function finish() {
                 polling = false;
                 btn.disabled = false;
-                btn.innerHTML = '↻ recalculate';
+                btn.innerHTML = '↻ Recalculate';
             }
             async function poll() {
                 let s;
@@ -61,7 +61,7 @@
                 if (polling) return;
                 polling = true;
                 btn.disabled = true;
-                btn.innerHTML = '<span class="spinner" style="width:0.85rem;height:0.85rem;border-width:2px;"></span> recalculating…';
+                btn.innerHTML = '<span class="spinner" style="width:0.85rem;height:0.85rem;border-width:2px;"></span> Recalculating…';
                 try {
                     // The POST's failure used to be swallowed by an empty catch
                     // and the poll started anyway, so a rejected request looked

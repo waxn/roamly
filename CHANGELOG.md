@@ -271,6 +271,8 @@ line, read [docs/upgrading.md](docs/upgrading.md).
   that point to them match.
 - **Search's prompts start with a capital** ("Search a city, state or
   place…", "Searching…").
+- **"Recalculate" buttons start with a capital** on Stats, Visits and
+  Places, matching the buttons around them.
 
 ## [1.0.3] - 2026-12-09
 

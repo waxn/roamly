@@ -2557,7 +2557,7 @@ function _renderStatsRecalc(data, running) {
     const status = document.getElementById('stats-recalc-status');
     if (running) {
         btn.disabled = true;
-        status.innerHTML = '<span class="spinner"></span> recalculating…';
+        status.innerHTML = '<span class="spinner"></span> Recalculating…';
     } else {
         btn.disabled = false;
         const when = data && data.computed_at ? `Last updated ${_relTimeAgo(data.computed_at)}.` : 'Not computed yet.';
