@@ -103,6 +103,11 @@ line, read [docs/upgrading.md](docs/upgrading.md).
   They now use the address you are on, like adventure invites already did.
   Emails still use `SITE_URL`, because they are sent without a browser
   request.
+- **The Journals map stays usable with an entry open on a laptop screen.**
+  At 1366px the entry column could take three quarters of the space beside
+  the list, leaving a 140px strip of map and the "No tracked location"
+  message wrapped one word per line. The column now always leaves at least
+  320px of map.
 
 ## [1.0.3] - 2026-12-09
 

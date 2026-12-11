@@ -24,6 +24,12 @@
 html[data-layout="chronicle"] .lx-ch-j {
     --lx-ch-j-list-w: clamp(320px, 28vw, 392px);
     --lx-ch-j-info-w: 408px;
+    /* The entry column as drawn: its chosen width, but never so wide that less
+       than 320px of map shows beside it (at 1366px with the list open, 75% of
+       the stage left a 140px strip and the "no track" message one word per
+       line), and never under its 340px minimum. The % resolves where it is
+       used, against the stage. */
+    --lx-ch-j-info-eff: min(var(--lx-ch-j-info-w), max(340px, calc(100% - 320px)));
     --lx-ch-j-ease: cubic-bezier(0.22, 1, 0.36, 1);
     position: relative; z-index: 1;
     display: grid;
@@ -281,7 +287,7 @@ html[data-layout="chronicle"] .lx-ch-j-map { position: absolute; inset: 0; backg
 html[data-layout="chronicle"] .lx-ch-j-map .maplibregl-ctrl-bottom-right,
 html[data-layout="chronicle"] .lx-ch-j-map .maplibregl-ctrl-bottom-left { z-index: 2; bottom: 0; transition: right 220ms var(--lx-ch-j-ease), bottom 240ms var(--lx-ch-j-ease); }
 html[data-layout="chronicle"] .lx-ch-j-map .maplibregl-ctrl-bottom-right .maplibregl-ctrl { margin: 0 12px 12px 0; }
-html[data-layout="chronicle"] .lx-ch-j[data-info="open"]:not([data-mode="sheet"]) .lx-ch-j-map .maplibregl-ctrl-bottom-right { right: var(--lx-ch-j-info-w); }
+html[data-layout="chronicle"] .lx-ch-j[data-info="open"]:not([data-mode="sheet"]) .lx-ch-j-map .maplibregl-ctrl-bottom-right { right: var(--lx-ch-j-info-eff); }
 html[data-layout="chronicle"] .lx-ch-j[data-mode="sheet"] .lx-ch-j-map .maplibregl-ctrl-bottom-right { bottom: var(--lx-ch-j-vis, 0px); }
 html[data-layout="chronicle"] .lx-ch-j-map .maplibregl-ctrl-attrib {
     background: var(--bg); color: var(--text-muted); border: 1px solid var(--border); border-radius: var(--r-2, 0px);
@@ -388,7 +394,7 @@ html[data-layout="chronicle"] .lx-ch-j-tilebar {
     background: var(--bg-elevated); border: 1px solid var(--border-strong); border-radius: var(--r-2, 0px);
     font-size: 13px; color: var(--text);
 }
-html[data-layout="chronicle"] .lx-ch-j[data-info="open"]:not([data-mode="sheet"]) .lx-ch-j-tilebar { left: calc((100% - var(--lx-ch-j-info-w)) / 2); }
+html[data-layout="chronicle"] .lx-ch-j[data-info="open"]:not([data-mode="sheet"]) .lx-ch-j-tilebar { left: calc((100% - var(--lx-ch-j-info-eff)) / 2); }
 html[data-layout="chronicle"] .lx-ch-j-tilebar .lx-ch-btn { min-height: 30px; padding: 0 10px; font-size: 13px; }
 
 /* Map states that cover the map: first load, no track, no map library. */
@@ -397,7 +403,7 @@ html[data-layout="chronicle"] .lx-ch-j-mapstate {
     display: flex; align-items: center; justify-content: center; padding: 32px 24px;
     background: var(--surface-0, var(--bg-elevated)); text-align: center;
 }
-html[data-layout="chronicle"] .lx-ch-j[data-info="open"]:not([data-mode="sheet"]) .lx-ch-j-mapstate { right: var(--lx-ch-j-info-w); }
+html[data-layout="chronicle"] .lx-ch-j[data-info="open"]:not([data-mode="sheet"]) .lx-ch-j-mapstate { right: var(--lx-ch-j-info-eff); }
 html[data-layout="chronicle"] .lx-ch-j-mapstate.is-loading .skeleton { position: absolute; inset: 0; border-radius: 0; }
 html[data-layout="chronicle"] .lx-ch-j-msg { position: relative; max-width: 34ch; }
 html[data-layout="chronicle"] .lx-ch-j-msg-t { font-family: var(--font-display); font-size: 20px; line-height: 1.25; font-weight: 500; color: var(--text); }
@@ -406,7 +412,7 @@ html[data-layout="chronicle"] .lx-ch-j-msg .lx-ch-btn { margin-top: 16px; }
 
 /* The entry column (over the map, collapsible) */
 html[data-layout="chronicle"] .lx-ch-j-info {
-    position: absolute; top: 0; right: 0; bottom: 0; z-index: 8; width: var(--lx-ch-j-info-w); max-width: min(100%, 75%);
+    position: absolute; top: 0; right: 0; bottom: 0; z-index: 8; width: var(--lx-ch-j-info-eff); max-width: 100%;
     display: flex; flex-direction: column;
     background: var(--bg); border-left: 1px solid var(--border);
     visibility: visible;
