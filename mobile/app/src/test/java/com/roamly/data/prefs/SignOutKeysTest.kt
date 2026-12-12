@@ -9,7 +9,7 @@ class SignOutKeysTest {
     fun signOutForgetsTheRecordingSessionAndCredentials() {
         val names = UserPreferences.SIGN_OUT_KEYS.map { it.name }.toSet()
         for (k in listOf("activity_id", "activity_started_at", "activity_kind", "activity_paused_at",
-                         "activity_pauses", "api_key", "session_id", "server_url", "username")) {
+                         "activity_pauses", "boost_until_ms", "api_key", "session_id", "server_url", "username")) {
             assertTrue("sign-out must clear $k", k in names)
         }
     }

@@ -71,6 +71,7 @@ object TrackingCoordinator {
         prefs.setAutoStartTracking(false)
         prefs.setTrackingActive(false)
         prefs.setTrackingPaused(false)  // the next start begins capturing, not paused
+        prefs.setBoostUntilMs(0L)       // a Boost never outlives the tracking it rode on
         TrackingAlarmReceiver.cancel(context)
         UploadWorker.cancelPeriodic(context)
         // Flush whatever is still cached so a stop never silently drops points.

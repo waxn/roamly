@@ -55,6 +55,10 @@ object CaptureStats {
         // would be a SharedPreferences write a second for the length of a ride.
         ACTIVITY_REJECTED("activity_rejected", "Recording: fixes rejected"),
         ACTIVITY_UPLOAD_FAILED("activity_upload_failed", "Recording: track uploads that failed"),
+        // Boost writes a point a second, so both are tallied in memory by the service
+        // and added here in batches rather than as a preferences write per fix.
+        BOOST_SAVED("boost_saved", "Boost: points saved"),
+        BOOST_REJECTED("boost_rejected", "Boost: fixes rejected (accuracy or physics)"),
     }
 
     private const val PREFS = "roamly_capture_stats"

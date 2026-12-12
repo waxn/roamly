@@ -114,6 +114,8 @@ class UserPreferences @Inject constructor(
         private val KEY_CELL_LOGGING            = booleanPreferencesKey("cell_logging_enabled")
         // Drop to one point a minute after a few minutes parked; see LocationTrackingService.
         private val KEY_SLOW_WHEN_STILL         = booleanPreferencesKey("slow_when_still")
+        // Boost: 1 Hz capture until this epoch-ms (0 = off, com.roamly.tracking.Boost.UNTIL_STOPPED = no end).
+        private val KEY_BOOST_UNTIL_MS          = longPreferencesKey("boost_until_ms")
 
         // Simple Mode: a reduced bottom nav (Map / Family / Settings) for a
         // non-technical family member. Local-only, per device -- not synced to
@@ -196,6 +198,7 @@ class UserPreferences @Inject constructor(
             KEY_HEALTH_LAST_SYNC_SUCCESS, KEY_HEALTH_LAST_SYNC_COUNT, KEY_HEALTH_LAST_SYNC_ERROR,
             KEY_ACTIVITY_ID, KEY_ACTIVITY_STARTED_AT, KEY_ACTIVITY_KIND,
             KEY_ACTIVITY_PAUSED_AT, KEY_ACTIVITY_PAUSES,
+            KEY_BOOST_UNTIL_MS,
         )
     }
 
@@ -240,6 +243,9 @@ class UserPreferences @Inject constructor(
     val cellLoggingEnabled: Flow<Boolean> = context.dataStore.data.map { it[KEY_CELL_LOGGING] ?: false }
     /** Record once a minute after ~5 minutes parked, back to the normal interval on moving. */
     val slowWhenStill: Flow<Boolean> = context.dataStore.data.map { it[KEY_SLOW_WHEN_STILL] ?: false }
+    /** When Boost ends, as epoch ms: 0 = off, [com.roamly.tracking.Boost.UNTIL_STOPPED] = until the user ends it.
+     *  A value in the past also means off (the service clears it when it notices). */
+    val boostUntilMs: Flow<Long> = context.dataStore.data.map { it[KEY_BOOST_UNTIL_MS] ?: 0L }
 
     // ── Simple Mode ────────────────────────────────────────────────────────
 
@@ -459,6 +465,17 @@ class UserPreferences @Inject constructor(
 
     suspend fun setSlowWhenStill(enabled: Boolean) {
         context.dataStore.edit { it[KEY_SLOW_WHEN_STILL] = enabled }
+    }
+
+    /** Start Boost until [untilMs] (epoch ms, or [com.roamly.tracking.Boost.UNTIL_STOPPED]); 0 ends it. */
+    suspend fun setBoostUntilMs(untilMs: Long) {
+        context.dataStore.edit { it[KEY_BOOST_UNTIL_MS] = untilMs.coerceAtLeast(0L) }
+    }
+
+    /** End Boost only if it is still the one that [expectedUntilMs] described, so a
+     *  stale expiry alarm can never cut short a Boost the user started afterwards. */
+    suspend fun clearBoostIfUntil(expectedUntilMs: Long) {
+        context.dataStore.edit { if ((it[KEY_BOOST_UNTIL_MS] ?: 0L) == expectedUntilMs) it[KEY_BOOST_UNTIL_MS] = 0L }
     }
 
     suspend fun setCellLoggingEnabled(enabled: Boolean) {

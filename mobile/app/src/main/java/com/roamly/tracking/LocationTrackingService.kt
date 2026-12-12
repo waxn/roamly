@@ -161,13 +161,18 @@ const val ACTION_STOP     = "com.roamly.STOP"
 const val ACTION_PAUSE    = "com.roamly.PAUSE"
 const val ACTION_RESUME   = "com.roamly.RESUME"
 const val ACTION_TAKE_FIX = "com.roamly.TAKE_FIX"
+/** Boost's end-time alarm. Ends Boost only if the stored end time is still the one armed. */
+const val ACTION_BOOST_END = "com.roamly.BOOST_END"
+private const val EXTRA_BOOST_UNTIL = "boost_until"
+private const val BOOST_END_REQUEST_CODE = 7015
 
-/** The four prefs folded into one flow so the outer combine in observeConfig stays 5-arity. */
+/** The five prefs folded into one flow so the outer combine in observeConfig stays 5-arity. */
 private data class ExtraFlags(
     val activity: ActivitySession?,
     val adaptiveInterval: Boolean,
     val cellLogging: Boolean,
     val slowWhenStill: Boolean,
+    val boostUntilMs: Long,
 )
 
 /** Snapshot of the user's tracking knobs. Changes restart the location request live. */
@@ -190,6 +195,10 @@ private data class TrackingConfig(
     val cellLogging: Boolean = false,
     /** Drop to STILL_INTERVAL_MS once parked for STILL_AFTER_MS (see [stillParked]). */
     val slowWhenStill: Boolean = false,
+    /** The stored Boost end time (see [Boost]); kept so a change of end re-arms the alarm. */
+    val boostUntilMs: Long = 0L,
+    /** Boost was running when this config was built. An activity still outranks it. */
+    val boosting: Boolean = false,
 ) {
     val recording: Boolean get() = activity != null
 }
@@ -216,6 +225,26 @@ class LocationTrackingService : Service() {
     private val driftAnchor = DriftAnchor()
     /** Owns capture while an activity is being recorded. See [applyCapture]. */
     private lateinit var recorder: ActivityRecorder
+    /**
+     * Boost's own 1 Hz stream (see [startBoost]). Kept apart from [locationStream]: the
+     * all-day stream is shaped for a 10–30 s cadence, and the hand-off to the hardware
+     * tracker stops *that* one, whereas a Boost the user asked for is never handed off.
+     */
+    private var boostStream: FixStream? = null
+    private var boostArmedScreenOn: Boolean? = null
+    /** Per-fix accuracy and physics gate for Boost: [ActivityFilter], whose rules were
+     *  written for a 1 Hz track, at the [ActivitySport.OTHER] ceiling because Boost does
+     *  not know whether the user is on foot or in a car. Replaced at every Boost start. */
+    private var boostFilter = ActivityFilter(ActivitySport.OTHER)
+    /** [driftAnchor]'s counterpart with streaks sized for 1 Hz (see [DriftAnchor.forBoost]). */
+    private val boostAnchor = DriftAnchor.forBoost(enabled = true)
+    @Volatile private var lastBoostFixAtElapsedMs = 0L
+    @Volatile private var lastBoostAccuracyM: Float? = null
+    /** Boost's CaptureStats, tallied in memory (see [flushBoostStats]). */
+    private val boostSavedTally = java.util.concurrent.atomic.AtomicInteger(0)
+    private val boostRejectedTally = java.util.concurrent.atomic.AtomicInteger(0)
+    /** The end time already being cleared, so a burst of late fixes asks only once. */
+    @Volatile private var boostEndRequestedFor = 0L
     private var isPaused = false
     /** The Roamly hardware tracker is near, recording and holding a fix, and is set
      *  to record while the two are together (see [com.roamly.tracker.TrackerLink]):
@@ -401,8 +430,10 @@ class LocationTrackingService : Service() {
                     prefs.setTrackingEnabled(false)
                     prefs.setAutoStartTracking(false)
                     prefs.setTrackingPaused(false)
+                    prefs.setBoostUntilMs(0L)
                 }
                 cancelNextFix()
+                cancelBoostEnd()
                 TrackingAlarmReceiver.cancel(applicationContext)
                 UploadWorker.cancelPeriodic(applicationContext)
                 stopSelf()
@@ -414,8 +445,22 @@ class LocationTrackingService : Service() {
                 scope.launch { prefs.setTrackingPaused(true) }
                 stillRef = null; stillParked = false
                 recorder.stop()
+                stopBoost(); boostAnchor.reset()
                 stopLocationUpdates(); streamArmed = false; pinWakeLock = false; releaseWakeLock()
                 updateNotification(force = true)
+                return START_STICKY
+            }
+            ACTION_BOOST_END -> {
+                // The end-of-Boost alarm. Clears the stored end only if it is still the
+                // one this alarm was armed for; the config observer does the rest.
+                val until = intent?.getLongExtra(EXTRA_BOOST_UNTIL, 0L) ?: 0L
+                if (until != 0L && !Boost.isActive(until, System.currentTimeMillis())) requestBoostEnd(until)
+                if (!initialized) {
+                    // Woken cold by the alarm. Only come back up if tracking should be on;
+                    // ending a Boost must never be what turns tracking back on.
+                    if (runBlocking { prefs.trackingEnabled.first() }) initTracking()
+                    else { stopSelf(); return START_NOT_STICKY }
+                }
                 return START_STICKY
             }
             ACTION_RESUME -> {
@@ -479,6 +524,9 @@ class LocationTrackingService : Service() {
         // expire now; if the tracker is gone, phoneShouldPause drops and the
         // collector in onCreate restarts capture.
         if (initialized && handoffPaused) runCatching { trackerLink.reevaluate() }
+        // The heartbeat is also a backstop for Boost's end, should its alarm be lost.
+        currentConfig?.takeIf { it.boosting && !Boost.isActive(it.boostUntilMs, System.currentTimeMillis()) }
+            ?.let { requestBoostEnd(it.boostUntilMs) }
 
         if (!initialized) {
             initTracking()
@@ -574,6 +622,7 @@ class LocationTrackingService : Service() {
         trackerLink.phoneTracking = false
         trackerLink.stopPresence()
         stopLocationUpdates()
+        stopBoost()
         // Stop the recording stream and write out its buffer. The session itself
         // stays in DataStore, so a restarted service resumes the recording.
         runCatching {
@@ -722,9 +771,9 @@ class LocationTrackingService : Service() {
             // adaptive interval arrived and again here for cell logging.
             val activityAdaptiveCell = combine(
                 prefs.activitySession, prefs.adaptiveIntervalEnabled, prefs.cellLoggingEnabled,
-                prefs.slowWhenStill,
-            ) { activity, adaptiveInterval, cellLogging, slowWhenStill ->
-                ExtraFlags(activity, adaptiveInterval, cellLogging, slowWhenStill)
+                prefs.slowWhenStill, prefs.boostUntilMs,
+            ) { activity, adaptiveInterval, cellLogging, slowWhenStill, boostUntil ->
+                ExtraFlags(activity, adaptiveInterval, cellLogging, slowWhenStill, boostUntil)
             }
 
             combine(
@@ -733,7 +782,7 @@ class LocationTrackingService : Service() {
                 prefs.maxAccuracyM,
                 prefs.suppressStationaryDrift,
                 activityAdaptiveCell,
-            ) { interval, priority, maxAcc, suppressDrift, (activity, adaptiveInterval, cellLogging, slowWhenStill) ->
+            ) { interval, priority, maxAcc, suppressDrift, (activity, adaptiveInterval, cellLogging, slowWhenStill, boostUntil) ->
                 // A live session hands capture to the recorder rather than touching
                 // the user's preferences — which is why stopping restores nothing:
                 // clearing the session *is* the restore.
@@ -743,6 +792,12 @@ class LocationTrackingService : Service() {
                 val act = activity?.takeIf {
                     !it.paused && it.activeMs() < ACTIVITY_MAX_MS
                 }
+                // Decided once, here; the end itself is enforced by the alarm, the
+                // per-fix check and the watchdog, which all clear the stored value so
+                // this re-emits. A stored end already in the past (the phone was off
+                // through it) is simply off, and is cleared so the card agrees.
+                val boosting = Boost.isActive(boostUntil, System.currentTimeMillis())
+                if (boostUntil != 0L && !boosting) requestBoostEnd(boostUntil)
                 TrackingConfig(
                     intervalMs = interval.coerceIn(5, 120) * 1000L,
                     priority = priority,
@@ -752,14 +807,18 @@ class LocationTrackingService : Service() {
                     adaptiveInterval = adaptiveInterval,
                     cellLogging = cellLogging,
                     slowWhenStill = slowWhenStill,
+                    boostUntilMs = if (boosting) boostUntil else 0L,
+                    boosting = boosting,
                 )
             }.distinctUntilChanged().collect { cfg ->
                 // All-day capture was suspended for the length of a recording, so a
                 // dedup window and a drift anchor from before it must not survive
                 // into what comes after.
-                if (cfg.activity?.id != currentConfig?.activity?.id) {
+                if (cfg.activity?.id != currentConfig?.activity?.id ||
+                    cfg.boosting != (currentConfig?.boosting == true)) {
                     filter.reset()
                     driftAnchor.reset()
+                    boostAnchor.reset()
                 }
                 // Read before currentConfig is replaced below — turning cell
                 // logging off forgets the gate, so switching it back on records
@@ -767,12 +826,15 @@ class LocationTrackingService : Service() {
                 // until a stale heartbeat expires.
                 if (currentConfig?.cellLogging == true && !cfg.cellLogging) CellScanner.reset()
                 currentConfig = cfg
-                filter.minTimeBetweenMs = cfg.intervalMs
+                // Boost keeps every fix a second apart, so the interval de-dup must be off;
+                // duplicate, out-of-order and impossible fixes are still rejected.
+                filter.minTimeBetweenMs = if (cfg.boosting) 0L else cfg.intervalMs
                 driftAnchor.enabled = cfg.suppressDrift
+                boostAnchor.enabled = cfg.suppressDrift
                 // Allow a fix to be up to two intervals old before it's "stale", so a
                 // freshly-acquired or post-wake fix is never dropped for lagging now().
                 filter.maxAgeMs = (cfg.intervalMs * 2).coerceAtLeast(30_000L)
-                Log.i(TAG, "Applying config: interval=${cfg.intervalMs}ms priority=${cfg.priority} maxAcc=${cfg.maxAccuracyM}m")
+                Log.i(TAG, "Applying config: interval=${cfg.intervalMs}ms priority=${cfg.priority} maxAcc=${cfg.maxAccuracyM}m boost=${cfg.boosting}")
                 applyCapture(cfg)
             }
         }
@@ -836,6 +898,9 @@ class LocationTrackingService : Service() {
         // A deliberately recorded activity is never handed off to the tracker.
         if (act != null && !isPaused) {
             stopLocationUpdates()
+            // A Boost running underneath waits: its clock keeps going, and it picks up
+            // again when the recording ends if there is any of it left.
+            stopBoost()
             cancelNextFix()
             pinWakeLock = false
             releaseWakeLock()
@@ -844,6 +909,22 @@ class LocationTrackingService : Service() {
             return
         }
         if (recorder.active) recorder.stop()
+        // Boost: the same shape as a recording (the all-day loop off, one 1 Hz
+        // satellite stream on), but its fixes go into ordinary history. Like a
+        // recording it is never handed off to the hardware tracker; the user's own
+        // Pause does suspend it, and the clock keeps running while paused.
+        if (cfg.boosting && !isPaused) {
+            stopLocationUpdates()
+            cancelNextFix()
+            pinWakeLock = false
+            releaseWakeLock()
+            startBoost(screenOn, force = forceRearm)
+            scheduleBoostEnd(cfg.boostUntilMs)
+            updateNotification(force = true)
+            return
+        }
+        stopBoost()
+        cancelBoostEnd()
         if (!capturePaused) {
             startLocationUpdates(cfg)    // primary: smooth warm stream whenever not deep-Doze
             // pinWakeLock carries exactly the old `streaming` assignment, so wake-lock
@@ -872,6 +953,138 @@ class LocationTrackingService : Service() {
         if (!capturePaused) scope.launch { runFixCycle() }  // take one now; it schedules the next + catch-up
     }
 
+    // ── Boost ─────────────────────────────────────────────────────────────────
+
+    /**
+     * Arm (or keep) Boost's 1 Hz stream. The request is exactly [ActivityRecorder]'s,
+     * the path this app already trusts for a screen-off 1 Hz track: HIGH accuracy,
+     * satellites only (a Wi-Fi or cell fix interleaved every few seconds is a zig-zag),
+     * delivered every second with the screen on and batched by the chip with it off,
+     * so the CPU wakes every [Boost.BATCH_SCREEN_OFF_MS] rather than every second and
+     * no wake lock is needed. Idempotent unless the screen changed or [force]d.
+     */
+    @Suppress("MissingPermission")
+    private fun startBoost(screenOn: Boolean, force: Boolean = false) {
+        if (!force && boostStream != null && boostArmedScreenOn == screenOn) return
+        val fresh = boostStream == null
+        boostStream?.cancel()
+        if (fresh) {
+            boostFilter = ActivityFilter(ActivitySport.OTHER)
+            lastBoostFixAtElapsedMs = 0L
+            lastBoostAccuracyM = null
+        }
+        val batchMs = if (screenOn) 0L else Boost.BATCH_SCREEN_OFF_MS
+        // A batched fix is stamped when produced, so let it be that much older on arrival.
+        filter.batchAllowanceMs = batchMs
+        boostStream = locationSource.requestUpdates(
+            FixRequest(
+                intervalMs = Boost.INTERVAL_MS,
+                minIntervalMs = Boost.INTERVAL_MS,
+                maxDelayMs = maxOf(Boost.INTERVAL_MS, batchMs),
+                accuracy = FixAccuracy.HIGH,
+                gnssOnly = true,
+            ),
+            callbackLooper,
+        ) { handleBoostFix(it) }
+        boostArmedScreenOn = screenOn
+        // Counted from arming, so the watchdog gives a cold chip a full minute.
+        lastBoostFixAtElapsedMs = SystemClock.elapsedRealtime()
+        if (boostStream == null) Log.e(TAG, "Could not arm ${locationSource.label} for Boost")
+        else Log.i(TAG, "Boost stream armed (screenOn=$screenOn)")
+    }
+
+    /** Add the in-memory Boost tallies to [CaptureStats]: one preferences write per
+     *  watchdog tick or stop, not one per fix. */
+    private fun flushBoostStats() {
+        boostSavedTally.getAndSet(0).takeIf { it > 0 }?.let { CaptureStats.bump(CaptureStats.Counter.BOOST_SAVED, it) }
+        boostRejectedTally.getAndSet(0).takeIf { it > 0 }?.let { CaptureStats.bump(CaptureStats.Counter.BOOST_REJECTED, it) }
+    }
+
+    private fun stopBoost() {
+        flushBoostStats()
+        if (boostStream == null) return
+        boostStream?.cancel()
+        boostStream = null
+        boostArmedScreenOn = null
+        filter.batchAllowanceMs = 0L
+        Log.i(TAG, "Boost stream stopped")
+    }
+
+    /**
+     * One Boost fix, on the callback thread, in delivery order. Never a dwell point:
+     * a fix that fails the gate is a gap, because at 1 Hz a re-stamped copy of the
+     * previous position is a visible backward jump in a moving track.
+     */
+    private fun handleBoostFix(loc: android.location.Location) {
+        val cfg = currentConfig ?: return
+        if (isPaused || !cfg.boosting || cfg.recording) return
+        // The end is enforced here too: the alarm can be late or denied, and this is the
+        // one thing guaranteed to run while Boost is actually costing battery.
+        if (!Boost.isActive(cfg.boostUntilMs, System.currentTimeMillis())) {
+            requestBoostEnd(cfg.boostUntilMs)
+            return
+        }
+        // The user's own "discard fixes worse than" still applies when it is the stricter one.
+        if (loc.hasAccuracy() && loc.accuracy > cfg.maxAccuracyM) {
+            boostRejectedTally.incrementAndGet()
+            return
+        }
+        if (!boostFilter.accept(loc)) {
+            boostRejectedTally.incrementAndGet()
+            return
+        }
+        if (!filter.accept(loc)) return
+        if (savePoint(loc, SaveSource.BOOST)) {
+            lastBoostFixAtElapsedMs = SystemClock.elapsedRealtime()
+            lastBoostAccuracyM = if (loc.hasAccuracy()) loc.accuracy else null
+        }
+    }
+
+    /** Clear the stored Boost end if it is still [untilMs]; the config re-emits and
+     *  capture goes back to normal. Asked once per end time. */
+    private fun requestBoostEnd(untilMs: Long) {
+        if (untilMs == 0L || boostEndRequestedFor == untilMs) return
+        boostEndRequestedFor = untilMs
+        Log.i(TAG, "Boost finished — back to normal tracking")
+        scope.launch { prefs.clearBoostIfUntil(untilMs) }
+    }
+
+    /**
+     * Arm the end-of-Boost alarm. A coroutine delay is frozen in Doze, which is exactly
+     * where a screen-off Boost spends its time, so the end is a wall-clock exact alarm.
+     * Its intent carries the end time it was armed for, so one left over from an earlier
+     * Boost can never end a newer one.
+     */
+    private fun scheduleBoostEnd(untilMs: Long) {
+        if (untilMs == Boost.UNTIL_STOPPED || untilMs <= 0L) { cancelBoostEnd(); return }
+        val am = getSystemService(AlarmManager::class.java) ?: return
+        val pi = boostEndPendingIntent(untilMs)
+        val canExact = Build.VERSION.SDK_INT < Build.VERSION_CODES.S || am.canScheduleExactAlarms()
+        try {
+            if (canExact) am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, untilMs, pi)
+            else am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, untilMs, pi)
+        } catch (e: SecurityException) {
+            Log.w(TAG, "Exact alarm denied for Boost end, falling back to inexact", e)
+            am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, untilMs, pi)
+        }
+    }
+
+    private fun cancelBoostEnd() {
+        val am = getSystemService(AlarmManager::class.java) ?: return
+        am.cancel(boostEndPendingIntent(0L))
+    }
+
+    private fun boostEndPendingIntent(untilMs: Long): PendingIntent {
+        val intent = Intent(this, LocationTrackingService::class.java)
+            .setAction(ACTION_BOOST_END)
+            .putExtra(EXTRA_BOOST_UNTIL, untilMs)
+        val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
+            PendingIntent.getForegroundService(this, BOOST_END_REQUEST_CODE, intent, flags)
+        else
+            PendingIntent.getService(this, BOOST_END_REQUEST_CODE, intent, flags)
+    }
+
     private fun observeRuntimePreferences() {
         syncPrefJob?.cancel()
         syncPrefJob = scope.launch {
@@ -887,9 +1100,9 @@ class LocationTrackingService : Service() {
     private fun runFixCycle() {
         if (capturePaused) return
         val cfg = currentConfig ?: return
-        // A stale alarm from before a recording started: the recorder owns capture,
-        // and applyCapture re-anchors this cadence when the recording ends.
-        if (cfg.recording) return
+        // A stale alarm from before a recording or a Boost started: that stream owns
+        // capture, and applyCapture re-anchors this cadence when it ends.
+        if (cfg.recording || cfg.boosting) return
         if (fixInProgress) {
             // Normally the in-flight cycle reschedules; but if it wedged (a hung provider
             // callback the timeout somehow didn't unblock) the cadence would die silently.
@@ -1305,6 +1518,21 @@ class LocationTrackingService : Service() {
                     updateNotification()
                     continue
                 }
+                flushBoostStats()
+                val boostCfg = currentConfig
+                if (boostCfg != null && boostCfg.boosting && !isPaused) {
+                    if (!Boost.isActive(boostCfg.boostUntilMs, System.currentTimeMillis())) {
+                        requestBoostEnd(boostCfg.boostUntilMs)
+                    } else if (screenOn && boostStream != null &&
+                        SystemClock.elapsedRealtime() - lastBoostFixAtElapsedMs > Boost.STALL_MS) {
+                        // Screen-on fixes come every second, so a silent minute means the
+                        // stream died. Screen-off they come in batches; silence proves nothing.
+                        Log.w(TAG, "Watchdog: Boost stream silent — re-arming")
+                        startBoost(screenOn, force = true)
+                    }
+                    updateNotification()
+                    continue
+                }
                 updateNotification()
                 if (!pinWakeLock) continue
                 val cfg = currentConfig ?: continue
@@ -1400,7 +1628,12 @@ class LocationTrackingService : Service() {
         val now = System.currentTimeMillis()
         val reachedTimeThreshold = now - lastUploadScheduleAt >= UPLOAD_SCHEDULE_MIN_INTERVAL_MS
         val unsynced = db.pointDao().unsyncedCount()
-        val shouldSchedule = reachedTimeThreshold || unsynced >= UPLOAD_BATCH_TRIGGER_COUNT
+        // The two point-count triggers assume one point per 10–30 s. Boost writes one a
+        // second, so they would fire on every write: an enqueue per second, and a REPLACE
+        // every minute that cancels the healthy upload already in flight. While boosting,
+        // upload on the minute and leave the stuck check to the time-based signal alone.
+        val boosting = currentConfig?.boosting == true
+        val shouldSchedule = reachedTimeThreshold || (!boosting && unsynced >= UPLOAD_BATCH_TRIGGER_COUNT)
         if (!shouldSchedule) return
         lastUploadScheduleAt = now
         // Detect a wedged uploader and break it with REPLACE; a KEEP enqueue is
@@ -1417,7 +1650,7 @@ class LocationTrackingService : Service() {
         val deliveryStale = unsynced > 0 &&
             (lastSyncAt == 0L || (!lastSyncOk && now - lastSyncAt >= UPLOAD_STUCK_AGE_MS))
         val backloggedStuck = reachedTimeThreshold &&
-            (deliveryStale || unsynced >= UPLOAD_STUCK_THRESHOLD)
+            (deliveryStale || (!boosting && unsynced >= UPLOAD_STUCK_THRESHOLD))
         UploadWorker.scheduleNow(applicationContext, syncOnMobileData, replace = backloggedStuck)
     }
 
@@ -1454,7 +1687,9 @@ class LocationTrackingService : Service() {
             }
             // Suppress stationary GPS drift: while parked, snap the wandering fix back onto a
             // stable anchor (speed 0). Pass-through when disabled or genuinely moving.
-            val loc = if (driftAnchor.enabled && !isDwell) driftAnchor.resolve(rawLoc) else rawLoc
+            // Boost's 1 Hz fixes have their own anchor, with streaks sized for that cadence.
+            val anchor = if (source == SaveSource.BOOST) boostAnchor else driftAnchor
+            val loc = if (anchor.enabled && !isDwell) anchor.resolve(rawLoc) else rawLoc
 
             // Speed implied by how far we actually moved since the last accepted fix —
             // a sanity check against GPS speed glitches. lastAcceptedLocation is still
@@ -1489,7 +1724,8 @@ class LocationTrackingService : Service() {
             // return between here and the trySend below, so every commit is matched by
             // exactly one enqueued write.
             filter.commit(loc)
-            CaptureStats.bump(if (isDwell) CaptureStats.Counter.DWELL else CaptureStats.Counter.SAVED)
+            if (source == SaveSource.BOOST) boostSavedTally.incrementAndGet()
+            else CaptureStats.bump(if (isDwell) CaptureStats.Counter.DWELL else CaptureStats.Counter.SAVED)
             lastAcceptedLocation = loc
             lastAcceptedAtMs = System.currentTimeMillis()
             if (!isDwell) {
@@ -1532,7 +1768,7 @@ class LocationTrackingService : Service() {
         // seeds a fix, which comes back through here).
         if (stillChanged) {
             val cfg = currentConfig
-            if (cfg != null && cfg.slowWhenStill && !cfg.recording && !capturePaused) {
+            if (cfg != null && cfg.slowWhenStill && !cfg.recording && !cfg.boosting && !capturePaused) {
                 Log.i(TAG, "Still state → ${if (stillParked) "parked" else "moving"}; re-selecting capture")
                 scope.launch { if (!capturePaused) currentConfig?.let { applyCapture(it) } }
             }
@@ -1607,6 +1843,12 @@ class LocationTrackingService : Service() {
                 ?: " · waiting for GPS"
             return "Recording ${act.kind} · ${mins}m$gps$warn"
         }
+        currentConfig?.takeIf { it.boosting }?.let { cfg ->
+            val left = Boost.remainingLabel(cfg.boostUntilMs, System.currentTimeMillis())
+                ?.let { " · $it" } ?: " · until you end it"
+            val gps = lastBoostAccuracyM?.let { " · GPS ±${it.toInt()}m" } ?: " · waiting for GPS"
+            return "Boost: a point every second$left$gps$warn"
+        }
         val loc = lastAcceptedLocation ?: return "Waiting for the next fix$warn"
         val ageSec = ((System.currentTimeMillis() - lastAcceptedAtMs) / 1000L).coerceAtLeast(0)
         val accuracy = if (loc.hasAccuracy()) "${loc.accuracy.toInt()}m" else "unknown accuracy"
@@ -1623,7 +1865,7 @@ class LocationTrackingService : Service() {
     private fun updateNotification(force: Boolean = false) {
         val now = SystemClock.elapsedRealtime()
         val floor = when {
-            currentConfig?.recording == true -> NOTIFY_RECORDING_MIN_INTERVAL_MS
+            currentConfig?.let { it.recording || it.boosting } == true -> NOTIFY_RECORDING_MIN_INTERVAL_MS
             !screenOn -> NOTIFY_SCREEN_OFF_MIN_INTERVAL_MS
             else -> NOTIFY_MIN_INTERVAL_MS
         }

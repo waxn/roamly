@@ -19,4 +19,6 @@ enum class SaveSource(val csv: String) {
     DWELL("dwell"),
     /** The immediate point taken when capture is (re)armed. */
     SEED("seed"),
+    /** Boost's 1 Hz satellite stream. */
+    BOOST("boost"),
 }
