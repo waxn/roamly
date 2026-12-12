@@ -95,7 +95,9 @@ class WidgetRefreshWorker @AssistedInject constructor(
         if (!mapsOnly) RoamlyWidgets.repaint(ctx, WidgetKind.STATS, WidgetKind.ACHIEVEMENTS)
 
         renderMaps(ctx, onlyId.takeIf { it != AppWidgetManager.INVALID_APPWIDGET_ID })
-        RoamlyWidgets.repaint(ctx, WidgetKind.MAP, WidgetKind.OVERVIEW)
+        // A maps-only pass for every widget is a theme change: the figure widgets need the new colours too.
+        if (mapsOnly && onlyId == AppWidgetManager.INVALID_APPWIDGET_ID) RoamlyWidgets.repaintAll(ctx)
+        else RoamlyWidgets.repaint(ctx, WidgetKind.MAP, WidgetKind.OVERVIEW)
         WidgetStore.markRefreshed(ctx)
         return Result.success()
     }
