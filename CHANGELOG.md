@@ -8,6 +8,13 @@ line, read [docs/upgrading.md](docs/upgrading.md).
 
 ## [Unreleased]
 
+### Added
+
+- **`GET /api/achievements/app/`** serves the Android app's Achievements
+  screen: the badges plus the Explorer, Regulars, Speed & Distance, Extremes,
+  Big Days and Seasons & Years figures, without the county and region
+  outlines that make the full payload megabytes.
+
 ## [1.1.0] - 2026-12-11
 
 ### Changed

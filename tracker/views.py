@@ -13168,8 +13168,9 @@ def achievements_view(request):
     return render(request, layout_templates(request, 'achievements'), {'stat_labels': stat_label_map()})
 
 
-@login_required
-def achievements_api(request):
+def _achievements_payload(request):
+    """The snapshot's payload with status/job, or a 'pending' JsonResponse while
+    the first scan runs."""
     from .achievement_tasks import get_status, start_achievement_scan
     snap = (AchievementSnapshot.objects.filter(user=request.user)
             .only('id', 'status', 'computed_at').first())
@@ -13196,13 +13197,47 @@ def achievements_api(request):
     payload['computed_at'] = snap.computed_at.isoformat()
     payload['status'] = 'ready'
     payload['job'] = get_status(request.user.id)
+    return payload
+
+
+def _achievements_json(payload):
+    resp = JsonResponse(payload)
+    resp['Cache-Control'] = 'private, no-cache'
+    return resp
+
+
+@login_required
+def achievements_api(request):
+    payload = _achievements_payload(request)
+    if isinstance(payload, JsonResponse):
+        return payload
     if request.GET.get('only') == 'game':
         # The phone only draws the badge side; the full payload carries every
         # county and region polygon, which is megabytes it would throw away.
         payload = {k: payload.get(k) for k in ('status', 'game', 'computed_at', 'job')}
-    resp = JsonResponse(payload)
-    resp['Cache-Control'] = 'private, no-cache'
-    return resp
+    return _achievements_json(payload)
+
+
+# What the Android app's Achievements screen draws: the badges plus the
+# Explorer, Regulars, Speed & Distance, Extremes, Big Days and Seasons & Years
+# sections. No map geometry (the county and region outlines are most of the
+# full payload's size).
+_ACH_APP_KEYS = ('status', 'computed_at', 'job', 'game', 'metrics', 'explorer', 'places',
+                 'speed', 'distance', 'extremes', 'big_days', 'years')
+
+
+@login_required
+def achievements_app_api(request):
+    """The app's Achievements payload. A separate path rather than another
+    ``only=`` value: a server without it answers 404 and the app falls back to
+    ``?only=game``, where an unknown ``only`` would send the multi-MB payload."""
+    payload = _achievements_payload(request)
+    if isinstance(payload, JsonResponse):
+        return payload
+    out = {k: payload.get(k) for k in _ACH_APP_KEYS}
+    out['explorer'] = {k: v for k, v in (payload.get('explorer') or {}).items()
+                       if k not in ('county_geo', 'abroad_geo')}
+    return _achievements_json(out)
 
 
 @login_required

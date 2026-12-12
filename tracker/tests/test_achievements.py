@@ -242,6 +242,32 @@ def test_api_kicks_a_scan_then_serves_the_snapshot(client, monkeypatch):
     assert client.get('/achievements/').status_code == 200
 
 
+@pytest.mark.django_db
+def test_app_api_serves_the_sections_without_geometry(client, monkeypatch):
+    from django.contrib.auth.models import User
+    from tracker.models import AchievementSnapshot, Device
+
+    monkeypatch.setattr(at, 'start_achievement_scan', lambda uid: 'started')
+    user = User.objects.create_user('ach_app', password='x')
+    Device.objects.create(user=user, device_id='p')
+    client.force_login(user)
+    assert client.get('/api/achievements/app/').json()['status'] == 'pending'
+
+    at.compute_achievements(user.id)
+    snap = AchievementSnapshot.objects.get(user=user)
+    snap.payload_json['explorer']['county_geo'] = {'type': 'FeatureCollection', 'features': [{'big': 1}]}
+    snap.payload_json['explorer']['abroad_geo'] = {'FR': {'features': []}}
+    snap.save(update_fields=['payload_json'])
+
+    d = client.get('/api/achievements/app/').json()
+    assert d['status'] == 'ready' and 'game' in d
+    for k in ('metrics', 'explorer', 'places', 'speed', 'distance', 'extremes', 'big_days', 'years'):
+        assert k in d
+    assert 'county_geo' not in d['explorer'] and 'abroad_geo' not in d['explorer']
+    assert 'countries_v' in d['explorer']
+    assert 'roads' not in d and 'transport' not in d
+
+
 def _square(lat0, lon0, lat1, lon1):
     from django.contrib.gis.geos import MultiPolygon, Polygon
     p = Polygon(((lon0, lat0), (lon1, lat0), (lon1, lat1), (lon0, lat1), (lon0, lat0)), srid=4326)
