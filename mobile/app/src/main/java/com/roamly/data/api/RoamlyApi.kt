@@ -508,6 +508,10 @@ interface RoamlyApi {
     @GET("api/achievements/")
     suspend fun getAchievements(@Query("only") only: String? = "game"): Response<AchievementsResponse>
 
+    /** Badges plus the stats sections, without map geometry. Servers from before it answer 404. */
+    @GET("api/achievements/app/")
+    suspend fun getAchievementsApp(): Response<AchievementsResponse>
+
     // --- Family Circle (mutual location sharing + place enter/exit alerts) ---
 
     @GET("api/family/circles/")

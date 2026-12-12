@@ -70,7 +70,11 @@ private fun tierColors(): List<Color> {
 }
 private val TIER_NAMES = listOf("Locked", "Bronze", "Silver", "Gold", "Platinum")
 
-/** Level, XP and every badge, grouped like the web's Badge Wall. Read-only: scans run on the server. */
+/**
+ * Level, XP, the web page's stats sections ([StatSections], from a server that
+ * has /api/achievements/app/) and every badge, grouped like the web's Badge
+ * Wall. Read-only: scans run on the server.
+ */
 @Composable
 fun AchievementsScreen(
     onBack: () -> Unit,
@@ -119,6 +123,10 @@ fun AchievementsScreen(
                                 AlmostRow(b, miles)
                             }
                         }
+                    }
+                    state.data?.takeIf { hasSections(it) }?.let { data ->
+                        SectionTitle("Your stats", Modifier.padding(top = 6.dp))
+                        StatSections(data, state.folded, miles, viewModel::toggleFold)
                     }
                     BadgeGroups(game, state.filter, state.folded, miles, viewModel)
                 }

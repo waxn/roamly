@@ -1392,4 +1392,159 @@ data class AchievementsResponse(
     val game: AchGame? = null,
     @SerializedName("computed_at") val computedAt: String? = null,
     val job: AchJob? = null,
+    // The sections below come only from /api/achievements/app/; on an older
+    // server (badges only, ?only=game) they stay null and are not drawn.
+    val metrics: AchMetrics? = null,
+    val explorer: AchExplorer? = null,
+    val places: AchPlaces? = null,
+    val speed: AchSpeed? = null,
+    val distance: AchDistance? = null,
+    val extremes: AchExtremes? = null,
+    @SerializedName("big_days") val bigDays: AchBigDays? = null,
+    val years: AchYears? = null,
+)
+
+// ── Achievements sections (tracker/achievement_tasks.py, same keys as the web page) ──
+
+data class AchMetrics(
+    val cells: Long? = null,
+    val towns: Int? = null,
+    @SerializedName("home_state_town_pct") val homeStateTownPct: Double? = null,
+)
+
+data class AchCountry(val cc: String = "", val name: String = "", val days: Int = 0, val first: String? = null)
+
+data class AchStateRow(
+    val state: String = "",
+    val visited: Boolean = false,
+    @SerializedName("place_v") val placeV: Int = 0,
+    @SerializedName("place_t") val placeT: Int = 0,
+    @SerializedName("cousub_v") val cousubV: Int = 0,
+    @SerializedName("cousub_t") val cousubT: Int = 0,
+    @SerializedName("county_v") val countyV: Int = 0,
+    @SerializedName("county_t") val countyT: Int = 0,
+)
+
+data class AchUs(
+    @SerializedName("states_v") val statesV: Int = 0,
+    @SerializedName("states_t") val statesT: Int = 0,
+    @SerializedName("states_pct") val statesPct: Double? = null,
+    val states: List<String> = emptyList(),
+    @SerializedName("towns_v") val townsV: Int = 0,
+    @SerializedName("towns_t") val townsT: Int = 0,
+    @SerializedName("towns_pct") val townsPct: Double? = null,
+    @SerializedName("cousub_v") val cousubV: Int = 0,
+    @SerializedName("cousub_t") val cousubT: Int = 0,
+    @SerializedName("counties_v") val countiesV: Int = 0,
+    @SerializedName("counties_t") val countiesT: Int = 0,
+    @SerializedName("counties_pct") val countiesPct: Double? = null,
+    @SerializedName("has_towns") val hasTowns: Boolean = false,
+    @SerializedName("has_counties") val hasCounties: Boolean = false,
+    @SerializedName("home_state") val homeState: String? = null,
+    val rows: List<AchStateRow> = emptyList(),
+)
+
+data class AchAbroad(
+    val cc: String = "",
+    val name: String = "",
+    val days: Int = 0,
+    val detailed: Boolean = false,
+    @SerializedName("needs_days") val needsDays: Int = 0,
+    @SerializedName("adm1_v") val adm1V: Int = 0,
+    @SerializedName("adm1_t") val adm1T: Int = 0,
+    @SerializedName("adm1_pct") val adm1Pct: Double? = null,
+    @SerializedName("adm2_v") val adm2V: Int = 0,
+    @SerializedName("adm2_t") val adm2T: Int = 0,
+    @SerializedName("adm2_pct") val adm2Pct: Double? = null,
+    @SerializedName("visited_regions") val visitedRegions: List<String> = emptyList(),
+)
+
+data class AchExplorer(
+    val countries: List<AchCountry> = emptyList(),
+    @SerializedName("countries_v") val countriesV: Int = 0,
+    @SerializedName("countries_t") val countriesT: Int = 0,
+    @SerializedName("countries_pct") val countriesPct: Double? = null,
+    val us: AchUs? = null,
+    val abroad: List<AchAbroad> = emptyList(),
+    @SerializedName("min_days") val minDays: Int = 0,
+)
+
+data class AchPlace(
+    val name: String = "",
+    val visits: Int = 0,
+    val hours: Double = 0.0,
+    val city: String = "",
+    val lat: Double? = null,
+    val lon: Double? = null,
+)
+
+data class AchChain(val name: String = "", val branches: Int = 0, val visits: Int = 0)
+
+data class AchCommute(val from: String = "", val to: String = "", val count: Int = 0, val back: Int = 0)
+
+data class AchPlaces(
+    @SerializedName("has_visits") val hasVisits: Boolean = false,
+    val distinct: Int = 0,
+    val regulars: Int = 0,
+    @SerializedName("new_this_year") val newThisYear: Int = 0,
+    /** store, grocery, cafe, food, bar, fuel, park, culture, beach. */
+    val tops: Map<String, List<AchPlace>> = emptyMap(),
+    val overall: List<AchPlace> = emptyList(),
+    val chains: List<AchChain> = emptyList(),
+    val commute: AchCommute? = null,
+)
+
+data class AchSpeedPoint(val kmh: Double = 0.0, val ts: String? = null, val lat: Double? = null, val lon: Double? = null)
+
+data class AchSpeed(
+    val max: AchSpeedPoint? = null,
+    @SerializedName("by_mode") val byMode: Map<String, AchSpeedPoint> = emptyMap(),
+    val plane: AchSpeedPoint? = null,
+)
+
+data class AchBestDay(val date: String = "", val km: Double = 0.0)
+
+data class AchDistance(
+    @SerializedName("total_km") val totalKm: Double = 0.0,
+    @SerializedName("earth_laps") val earthLaps: Double = 0.0,
+    @SerializedName("moon_pct") val moonPct: Double = 0.0,
+    @SerializedName("avg_day_km") val avgDayKm: Double = 0.0,
+    @SerializedName("best_day") val bestDay: AchBestDay? = null,
+    @SerializedName("move_streak") val moveStreak: Int? = null,
+)
+
+data class AchExtreme(val v: Double = 0.0, val lat: Double? = null, val lon: Double? = null, val place: String? = null, val ts: String? = null)
+
+data class AchExtremes(
+    val n: AchExtreme? = null,
+    val s: AchExtreme? = null,
+    val e: AchExtreme? = null,
+    val w: AchExtreme? = null,
+    val hi: AchExtreme? = null,
+    val lo: AchExtreme? = null,
+    val far: AchExtreme? = null,
+)
+
+data class AchBigDay(val date: String = "", val count: Int = 0, val items: List<String> = emptyList())
+
+data class AchBigDays(val towns: AchBigDay? = null, val states: AchBigDay? = null, val countries: AchBigDay? = null)
+
+data class AchYearRow(
+    val year: Int = 0,
+    val km: Double = 0.0,
+    val towns: Int = 0,
+    @SerializedName("new_towns") val newTowns: Int = 0,
+    val countries: Int = 0,
+    @SerializedName("best_day_km") val bestDayKm: Double = 0.0,
+)
+
+data class AchBusiestMonth(val year: Int = 0, val month: Int = 0, val km: Double = 0.0)
+
+data class AchYears(
+    val rows: List<AchYearRow> = emptyList(),
+    val seasons: Map<String, Double> = emptyMap(),
+    @SerializedName("busiest_month") val busiestMonth: AchBusiestMonth? = null,
+    @SerializedName("personal_bests") val personalBests: List<String> = emptyList(),
+    @SerializedName("ytd_km") val ytdKm: Double = 0.0,
+    @SerializedName("last_ytd_km") val lastYtdKm: Double = 0.0,
 )

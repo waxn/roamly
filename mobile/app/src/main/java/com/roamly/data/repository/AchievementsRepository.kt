@@ -9,5 +9,14 @@ import javax.inject.Singleton
 class AchievementsRepository @Inject constructor(
     private val api: RoamlyApi,
 ) {
-    suspend fun load(): Result<AchievementsResponse> = safeApiCall { api.getAchievements() }
+    /**
+     * Badges plus the stats sections (`/api/achievements/app/`), or just the
+     * badges (`?only=game`) when the server is older than the sections endpoint
+     * and answers 404. Not remembered: the next account may be on a newer server.
+     */
+    suspend fun load(): Result<AchievementsResponse> {
+        val r = runCatching { api.getAchievementsApp() }.getOrNull()
+        if (r != null && r.code() == 404) return safeApiCall { api.getAchievements() }
+        return safeApiCall { r ?: api.getAchievementsApp() }
+    }
 }

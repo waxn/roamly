@@ -25,9 +25,12 @@ data class AchievementsUiState(
     val error: String? = null,
     /** "all" or a badge group id. */
     val filter: String = "all",
-    /** Group ids the user has minimised. */
-    val folded: Set<String> = emptySet(),
+    /** Badge group ids and stats sections ([STAT_SECTIONS]) the user has minimised. Explorer
+     *  and Your regulars start open; the other stats sections start folded so the badges stay near. */
+    val folded: Set<String> = STAT_SECTIONS.toSet() - setOf("s:explorer", "s:regulars"),
     val computedAt: String? = null,
+    /** The whole answer, for the stats sections (none from a server older than /api/achievements/app/). */
+    val data: AchievementsResponse? = null,
 )
 
 @HiltViewModel
@@ -59,7 +62,7 @@ class AchievementsViewModel @Inject constructor(
             }
         } else {
             poll?.cancel()
-            _state.update { it.copy(loading = false, pending = false, game = game, computedAt = r.computedAt, error = null) }
+            _state.update { it.copy(loading = false, pending = false, game = game, computedAt = r.computedAt, data = r, error = null) }
         }
     }
 
