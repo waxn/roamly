@@ -65,7 +65,35 @@ private const val HARD_BREAK_M = 300f
 class DriftAnchor(
     /** When false, [resolve] is a pass-through (today's exact behaviour). */
     @Volatile var enabled: Boolean = true,
+    /** Doppler below this reads as not moving. */
+    private val stillSpeedMps: Float = STILL_SPEED_MPS,
+    /** Consecutive not-moving fixes needed to drop an anchor. */
+    private val enterStillStreak: Int = ENTER_STILL_STREAK,
+    /** Displacement release: this far from the anchor ... */
+    private val departRadiusM: Float = DEPART_RADIUS_M,
+    /** ... for this many fixes in a row. */
+    private val exitDisplaceStreak: Int = EXIT_DISPLACE_STREAK,
 ) {
+    companion object {
+        /**
+         * Tuned for Boost's 1 Hz stream. The streaks above count *fixes*, and the
+         * defaults assume ~10 s between them: three still fixes is half a minute
+         * parked. At 1 Hz that would be three seconds, so a pause at a crossing or a
+         * car creeping in traffic would plant an anchor and have the next stretch of
+         * real movement snapped onto it. Here an anchor needs ten seconds below a
+         * stricter Doppler bar (satellite-only fixes carry clean Doppler), and
+         * displacement releases it sooner and closer, so the most any real movement
+         * can be held on an anchor is a few metres for a few seconds.
+         */
+        fun forBoost(enabled: Boolean) = DriftAnchor(
+            enabled = enabled,
+            stillSpeedMps = 0.5f,
+            enterStillStreak = 10,
+            departRadiusM = 25f,
+            exitDisplaceStreak = 4,
+        )
+    }
+
     private var anchorLat: Double? = null
     private var anchorLon: Double? = null
     private var anchorAccuracy: Float? = null
@@ -108,9 +136,9 @@ class DriftAnchor(
             }
 
             // Sustained displacement — release even when Doppler is absent entirely.
-            if (d > DEPART_RADIUS_M) {
+            if (d > departRadiusM) {
                 departStreak++
-                if (departStreak >= EXIT_DISPLACE_STREAK) {
+                if (departStreak >= exitDisplaceStreak) {
                     Log.d(TAG, "Anchor released (departed ${d.toInt()}m over $departStreak fixes)")
                     clearAnchor()
                     return loc
@@ -153,7 +181,7 @@ class DriftAnchor(
 
         // Not anchored. Grow / start a candidate cluster when the fix reads stationary.
         val stationary = when {
-            dop != null -> dop < STILL_SPEED_MPS
+            dop != null -> dop < stillSpeedMps
             // No Doppler: fall back to displacement from the running candidate centroid.
             stillStreak > 0 -> distanceM(loc.latitude, loc.longitude, candLat, candLon) < ENTER_RADIUS_M
             else -> false
@@ -170,7 +198,7 @@ class DriftAnchor(
             candLon += (loc.longitude - candLon) * ANCHOR_EMA_ALPHA
         }
         stillStreak++
-        if (stillStreak >= ENTER_STILL_STREAK) {
+        if (stillStreak >= enterStillStreak) {
             anchorLat = candLat
             anchorLon = candLon
             anchorAccuracy = if (loc.hasAccuracy()) loc.accuracy else null
