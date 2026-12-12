@@ -253,6 +253,9 @@ class LocationTrackingService : Service() {
     @Volatile private var handoffPaused = false
     /** What capture actually obeys: the user's pause or the hand-off. */
     private val capturePaused get() = isPaused || handoffPaused
+    /** Something is capturing that should react to the screen and the watchdog. Boost
+     *  is never handed off, so only the user's pause stops it; otherwise as [capturePaused]. */
+    private val captureLive get() = if (currentConfig?.boosting == true) !isPaused else !capturePaused
     private var initialized = false
     /** Set by [abandonStart]: onDestroy must not ask the restarter to try again. */
     private var foregroundRefused = false
@@ -724,7 +727,7 @@ class LocationTrackingService : Service() {
                     if (ps == powerSave) return
                     powerSave = ps
                     Log.i(TAG, "Battery saver ${if (ps) "on" else "off"} — re-selecting capture mode")
-                    if (!capturePaused) currentConfig?.let { applyCapture(it) }
+                    if (captureLive) currentConfig?.let { applyCapture(it) }
                     return
                 }
                 val on = when (intent?.action) {
@@ -735,7 +738,9 @@ class LocationTrackingService : Service() {
                 if (on == screenOn) return
                 screenOn = on
                 Log.i(TAG, "Screen ${if (on) "on" else "off"} — re-selecting capture mode")
-                if (!capturePaused) currentConfig?.let { applyCapture(it) }
+                // captureLive, not !capturePaused: a Boost running through a hand-off must
+                // still switch between per-second and batched delivery with the screen.
+                if (captureLive) currentConfig?.let { applyCapture(it) }
             }
         }
         screenReceiver = rcv
@@ -913,7 +918,10 @@ class LocationTrackingService : Service() {
         // satellite stream on), but its fixes go into ordinary history. Like a
         // recording it is never handed off to the hardware tracker; the user's own
         // Pause does suspend it, and the clock keeps running while paused.
-        if (cfg.boosting && !isPaused) {
+        // An end that passed while paused (or during a recording) is noticed here too.
+        val boostLive = cfg.boosting && Boost.isActive(cfg.boostUntilMs, System.currentTimeMillis())
+        if (cfg.boosting && !boostLive) requestBoostEnd(cfg.boostUntilMs)
+        if (boostLive && !isPaused) {
             stopLocationUpdates()
             cancelNextFix()
             pinWakeLock = false
@@ -924,7 +932,8 @@ class LocationTrackingService : Service() {
             return
         }
         stopBoost()
-        cancelBoostEnd()
+        // Paused, the end alarm stays armed: the clock keeps running.
+        if (!cfg.boosting) cancelBoostEnd()
         if (!capturePaused) {
             startLocationUpdates(cfg)    // primary: smooth warm stream whenever not deep-Doze
             // pinWakeLock carries exactly the old `streaming` assignment, so wake-lock
@@ -1495,7 +1504,9 @@ class LocationTrackingService : Service() {
         watchdogJob = scope.launch {
             while (isActive) {
                 delay(WATCHDOG_CHECK_MS)
-                if (capturePaused) continue
+                // captureLive: a Boost running through a hand-off still needs its end and
+                // stall checks below.
+                if (!captureLive) continue
                 // Safety valve for a recording the user forgot to stop. It has to live
                 // here, not only in the config transform: that transform re-runs only
                 // when one of the prefs emits, so a ride left running overnight would
