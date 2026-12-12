@@ -22,7 +22,7 @@ import androidx.glance.color.ColorProvider as dayNight
  * or false pins the widget to Night or Day like the app. Dynamic colour is not
  * used, same as the app.
  */
-class WidgetColors(dark: Boolean?) {
+class WidgetColors(private val dark: Boolean?) {
     private fun pick(token: (AtlasColors) -> Color): ColorProvider = when (dark) {
         null -> dayNight(day = token(DayAtlas), night = token(NightAtlas))
         true -> ColorProvider(token(NightAtlas))
