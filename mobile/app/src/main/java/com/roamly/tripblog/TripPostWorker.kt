@@ -9,12 +9,15 @@ import androidx.work.CoroutineWorker
 import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.roamly.data.api.RoamlyApi
 import com.roamly.notify.AppNotices
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.MultipartBody
 import okhttp3.RequestBody.Companion.asRequestBody
@@ -211,12 +214,32 @@ class TripPostWorker @AssistedInject constructor(
             WorkManager.getInstance(context).cancelUniqueWork(UNIQUE)
         }
 
-        fun schedule(context: Context) {
+        // APPEND_OR_REPLACE: a post queued while a drain runs gets its own pass
+        // afterwards instead of being missed by the running one.
+        fun schedule(context: Context) = enqueue(context, ExistingWorkPolicy.APPEND_OR_REPLACE)
+
+        /**
+         * Send now, for a post the user just tapped Post (or Retry) on.
+         *
+         * [schedule] appends behind whatever is queued, and a drain that is
+         * waiting out a retry's backoff (30 s doubling up to hours, after bad
+         * wifi) would hold a fresh post back for that long. One drain sends every
+         * post in the outbox, so a waiting one is replaced by a run that starts
+         * now; a running one is still appended to, never cut off mid-upload.
+         */
+        suspend fun sendNow(context: Context) {
+            val running = withContext(Dispatchers.IO) {
+                runCatching { WorkManager.getInstance(context).getWorkInfosForUniqueWork(UNIQUE).get() }
+                    .getOrDefault(emptyList())
+                    .any { it.state == WorkInfo.State.RUNNING }
+            }
+            enqueue(context, if (running) ExistingWorkPolicy.APPEND_OR_REPLACE else ExistingWorkPolicy.REPLACE)
+        }
+
+        private fun enqueue(context: Context, policy: ExistingWorkPolicy) {
             WorkManager.getInstance(context).enqueueUniqueWork(
                 UNIQUE,
-                // APPEND_OR_REPLACE: a post queued while a drain runs gets its
-                // own pass afterwards instead of being missed by the running one.
-                ExistingWorkPolicy.APPEND_OR_REPLACE,
+                policy,
                 OneTimeWorkRequestBuilder<TripPostWorker>()
                     .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
                     .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)

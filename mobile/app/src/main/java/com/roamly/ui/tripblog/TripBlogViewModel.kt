@@ -138,7 +138,7 @@ class TripBlogViewModel @Inject constructor(
     fun retryPost(clientId: String, withoutFailedMedia: Boolean = false) {
         viewModelScope.launch {
             withContext(Dispatchers.IO) { TripPostOutbox.retry(context, clientId, withoutFailedMedia) }
-            TripPostWorker.schedule(context)
+            TripPostWorker.sendNow(context)
             refreshOutbox()
         }
     }
@@ -301,7 +301,7 @@ class TripBlogViewModel @Inject constructor(
                 _composer.update { it.copy(busy = false, error = msg) }
                 return@launch
             }
-            TripPostWorker.schedule(context)
+            TripPostWorker.sendNow(context)
             _composer.value = ComposerState()
             val outbox = readOutbox()
             _state.update { it.copy(outbox = outbox) }
