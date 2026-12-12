@@ -55,6 +55,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -80,7 +82,7 @@ import com.roamly.ui.kit.IconAction
 import com.roamly.ui.kit.MEMBER_TRACK_COLORS
 import com.roamly.ui.kit.MapViewHost
 import com.roamly.ui.kit.Panel
-import com.roamly.ui.kit.PushedScreen
+import com.roamly.ui.kit.TopBar
 import com.roamly.ui.kit.SegmentedSwitch
 import com.roamly.ui.kit.StatBlock
 import com.roamly.ui.kit.avatarMarker
@@ -137,22 +139,37 @@ fun TripBlogScreen(viewModel: TripBlogViewModel, onBack: () -> Unit, onCompose: 
         return null
     }
 
-    Box(Modifier.fillMaxSize()) {
-        PushedScreen(
-            title = state.status?.blog?.name ?: "Trip blog",
-            onBack = onBack,
-            actions = { IconAction(Icons.Rounded.Refresh, "Refresh", viewModel::reload) },
-        ) {
-            if (state.blogId != null) {
-                SegmentedSwitch(listOf("Feed", "Map"), page, { page = it }, Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp))
+    val onMap = state.blogId != null && page == 1
+    // Where the floating bar, switch and status card end, so the map frames its pins below them.
+    var overlayBottom by remember { mutableIntStateOf(0) }
+
+    Box(Modifier.fillMaxSize().background(c.bg)) {
+        // The Map tab fills the screen; the Feed tab's bar, switch and status card float over it
+        // in the same places they sit on the Feed tab.
+        if (onMap) {
+            TripMap(state.status, Modifier.fillMaxSize(), topPx = overlayBottom) { postId ->
+                page = 0
+                scope.launch { indexOfPost(postId)?.let { listState.animateScrollToItem(it) } }
+            }
+        }
+        Column(Modifier.fillMaxSize()) {
+            Column(Modifier.onGloballyPositioned { overlayBottom = it.size.height }) {
+                Column(if (onMap) Modifier.background(Brush.verticalGradient(listOf(c.bg.copy(alpha = 0.88f), c.bg.copy(alpha = 0f)))) else Modifier) {
+                    TopBar(
+                        title = state.status?.blog?.name ?: "Trip blog",
+                        onBack = onBack,
+                        actions = { IconAction(Icons.Rounded.Refresh, "Refresh", viewModel::reload) },
+                    )
+                    if (state.blogId != null) {
+                        SegmentedSwitch(listOf("Feed", "Map"), page, { page = it }, Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp), glass = onMap)
+                    }
+                }
+                if (onMap) state.status?.let { Box(Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp)) { Header(it) } }
             }
             when {
                 state.blogId == null && !state.loading ->
                     EmptyState(Icons.Rounded.Public, "No trip blog yet", body = state.error ?: "Create one on the web under Adventures.")
-                page == 1 -> TripMap(state.status, Modifier.fillMaxSize().padding(12.dp).clip(SquircleShape(SquircleRadius.panel))) { postId ->
-                    page = 0
-                    scope.launch { indexOfPost(postId)?.let { listState.animateScrollToItem(it) } }
-                }
+                onMap -> {}
                 else -> LazyColumn(
                     state = listState, modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 110.dp),
@@ -466,12 +483,12 @@ private fun CommentRow(cm: TripCommentDto, onDelete: () -> Unit) {
 
 /** Post pins plus each traveller's fuzzed circle. Tapping a pin opens its post. */
 @Composable
-fun TripMap(status: TripStatus?, modifier: Modifier = Modifier, onPin: (Int) -> Unit) {
+fun TripMap(status: TripStatus?, modifier: Modifier = Modifier, topPx: Int = 0, onPin: (Int) -> Unit) {
     val c = Atlas.colors
     val context = LocalContext.current
     val accent = c.accent.toArgb()
     val mapView = rememberAtlasMapView(interactive = true)
-    LaunchedEffect(status) {
+    LaunchedEffect(status, topPx) {
         val s = status ?: return@LaunchedEffect
         mapView.overlays.clear()
         mapView.controller.setZoom(3.0)
@@ -500,11 +517,12 @@ fun TripMap(status: TripStatus?, modifier: Modifier = Modifier, onPin: (Int) -> 
             })
         }
         mapView.invalidate()
-        mapView.fitTo(fit, 64)
+        // Pins are framed in the part of the map below whatever floats over its top.
+        mapView.fitTo(fit, 64, topPx = topPx)
     }
     Box(modifier) {
         MapViewHost(mapView, Modifier.fillMaxSize())
         Text("Locations are approximate", style = MaterialTheme.typography.labelMedium, color = c.textMuted,
-            modifier = Modifier.align(Alignment.BottomStart).padding(12.dp).clip(SquircleShape(50)).background(c.glass).padding(horizontal = 12.dp, vertical = 6.dp))
+            modifier = Modifier.align(Alignment.BottomStart).navigationBarsPadding().padding(16.dp).clip(SquircleShape(50)).background(c.glass).padding(horizontal = 12.dp, vertical = 6.dp))
     }
 }

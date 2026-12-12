@@ -111,12 +111,23 @@ fun MapView.addGlowLine(points: List<GeoPoint>, color: Color, width: Float = 7f,
 }
 
 /** Frame [points] once the view has a size. */
-fun MapView.fitTo(points: List<GeoPoint>, paddingPx: Int = 64) {
+fun MapView.fitTo(points: List<GeoPoint>, paddingPx: Int = 64, topPx: Int = 0) {
     if (points.isEmpty()) return
     val run = {
         runCatching {
-            if (points.size == 1) { controller.setZoom(14.0); controller.setCenter(points[0]) }
-            else zoomToBoundingBox(BoundingBox.fromGeoPoints(points), false, paddingPx)
+            // [topPx] is covered by something floating over the map: frame the points in
+            // the part below it, by stretching the box north by that share of the view.
+            val free = (height - topPx).coerceAtLeast(height / 4).coerceAtLeast(1)
+            val share = if (topPx > 0) topPx.toDouble() / free else 0.0
+            if (points.size == 1) {
+                controller.setZoom(14.0)
+                controller.setCenter(points[0])
+                if (topPx > 0) scrollBy(0, -topPx / 2)
+            } else {
+                val b = BoundingBox.fromGeoPoints(points)
+                val north = (b.latNorth + (b.latNorth - b.latSouth) * share).coerceAtMost(MapView.getTileSystem().maxLatitude)
+                zoomToBoundingBox(BoundingBox(north, b.lonEast, b.latSouth, b.lonWest), false, paddingPx)
+            }
         }
         invalidate()
     }
