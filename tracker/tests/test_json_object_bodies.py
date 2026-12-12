@@ -27,7 +27,7 @@ def test_json_object_refuses_non_objects():
     '/api/geocode/relabel/',
 ])
 def test_a_list_body_is_a_400(client, django_user_model, url):
-    u = django_user_model.create_user('jsonbody', password='pw-123456')
+    u = django_user_model.objects.create_user('jsonbody', password='pw-123456')
     client.force_login(u)
     r = client.post(url, data='[1, 2]', content_type='application/json')
     assert r.status_code < 500, (url, r.status_code)
