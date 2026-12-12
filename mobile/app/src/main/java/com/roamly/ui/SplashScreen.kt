@@ -179,7 +179,7 @@ fun SplashScreen(onFinished: () -> Unit) {
     val out = if (p == null) 1f else 1f - window(ms, p.total - 260, 260)
 
     Box(
-        Modifier.fillMaxSize().background(Color.Black).graphicsLayer { alpha = out },
+        Modifier.fillMaxSize().graphicsLayer { alpha = out }.background(Color.Black),
         contentAlignment = Alignment.Center,
     ) {
         if (p != null) {
