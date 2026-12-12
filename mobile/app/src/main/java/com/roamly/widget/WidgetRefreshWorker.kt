@@ -164,6 +164,7 @@ class WidgetRefreshWorker @AssistedInject constructor(
 object WidgetUpdates {
     private const val PERIODIC = "widget_refresh_periodic"
     private const val NOW = "widget_refresh_now"
+    private const val TAG_NOW = "widget_refresh_one_shot"
     const val PERIOD_MIN = 30L
     /** Opening the app refreshes the widgets when they are older than this. */
     private const val STALE_MS = 10 * 60_000L
@@ -187,6 +188,7 @@ object WidgetUpdates {
                 WidgetRefreshWorker.KEY_MAPS_ONLY to mapsOnly,
                 WidgetRefreshWorker.KEY_WIDGET_ID to (appWidgetId ?: AppWidgetManager.INVALID_APPWIDGET_ID),
             ))
+            .addTag(TAG_NOW)
             .apply { if (!mapsOnly) setConstraints(network) }
             .build()
         // A settings change replaces whatever is queued so the new choice is drawn; a full refresh never drops a pending one.
@@ -206,6 +208,11 @@ object WidgetUpdates {
 
     fun cancel(context: Context) {
         WorkManager.getInstance(context).cancelUniqueWork(PERIODIC)
+    }
+
+    /** Stop any one-shot refresh queued or running (sign-out). The periodic one stays: it finds no session and paints "signed out". */
+    fun cancelPending(context: Context) {
+        WorkManager.getInstance(context).cancelAllWorkByTag(TAG_NOW)
     }
 }
 
@@ -251,6 +258,8 @@ object RoamlyWidgets {
 
     /** Sign-out: drop every rendered map and cached figure, then repaint into the signed-out state. */
     suspend fun clearForSignOut(context: Context) {
+        // A refresh already running could write the old account's figures back after the wipe.
+        WidgetUpdates.cancelPending(context)
         WidgetStore.clearAll(context)
         repaintAll(context)
     }
