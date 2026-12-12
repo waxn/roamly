@@ -46,6 +46,8 @@ data class SettingsUiState(
     val boostUntilMs: Long = 0L,
     /** An activity is being recorded; it outranks Boost while it runs. */
     val activityRecording: Boolean = false,
+    /** Tracking is paused from the notification; Boost records nothing until Resume. */
+    val trackingPaused: Boolean = false,
     val cellLoggingEnabled: Boolean = false,
     val simpleModeEnabled: Boolean = false,
     val mapLayout: com.roamly.data.prefs.MapLayout = com.roamly.data.prefs.MapLayout.CLASSIC,
@@ -102,6 +104,7 @@ class SettingsViewModel @Inject constructor(
         collect(prefs.adaptiveIntervalEnabled) { v -> _state.update { it.copy(adaptiveIntervalEnabled = v) } }
         collect(prefs.slowWhenStill) { v -> _state.update { it.copy(slowWhenStill = v) } }
         collect(prefs.boostUntilMs) { v -> _state.update { it.copy(boostUntilMs = v) } }
+        collect(prefs.trackingPaused) { v -> _state.update { it.copy(trackingPaused = v) } }
         collect(prefs.activitySession) { v -> _state.update { it.copy(activityRecording = v != null && !v.paused) } }
         collect(prefs.cellLoggingEnabled) { v -> _state.update { it.copy(cellLoggingEnabled = v) } }
         collect(prefs.simpleModeEnabled)       { v -> _state.update { it.copy(simpleModeEnabled = v) } }

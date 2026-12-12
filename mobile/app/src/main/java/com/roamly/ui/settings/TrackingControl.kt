@@ -93,6 +93,7 @@ internal fun Context.batteryExemptionIntents(): List<Intent> = listOf(
  * explicit degraded escape hatch). Also the API-key prompt the ViewModel
  * raises when there's no key yet, and the stop confirmation.
  */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun TrackingHeroCard(viewModel: SettingsViewModel, state: SettingsUiState, modifier: Modifier = Modifier) {
     val context = LocalContext.current
@@ -342,7 +343,9 @@ private fun BoostRow(state: SettingsUiState, onStart: () -> Unit, onEnd: () -> U
             )
             Text(
                 when {
+                    !active && state.trackingPaused -> "Resume tracking to use it"
                     !active -> "A point every second, for a set time"
+                    state.trackingPaused -> "Paused with tracking · ${Boost.remainingLabel(until, now) ?: "until you end it"}"
                     state.activityRecording -> "Paused while an activity records"
                     else -> Boost.remainingLabel(until, now)?.let { left ->
                         "$left · ends ${timeFmt.format(Date(until))}"
@@ -355,7 +358,8 @@ private fun BoostRow(state: SettingsUiState, onStart: () -> Unit, onEnd: () -> U
         if (active) {
             AtlasButton("End", onEnd, kind = ButtonKind.Ghost, compact = true, feel = Feel.None)
         } else {
-            AtlasButton("Boost", onStart, kind = ButtonKind.Secondary, compact = true, icon = Icons.Rounded.Bolt)
+            AtlasButton("Boost", onStart, kind = ButtonKind.Secondary, compact = true, icon = Icons.Rounded.Bolt,
+                enabled = !state.trackingPaused)
         }
     }
 }
