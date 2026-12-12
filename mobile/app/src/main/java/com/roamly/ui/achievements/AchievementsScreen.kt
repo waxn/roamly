@@ -60,8 +60,8 @@ import java.util.Locale
 // Same metals as the web page's tier pips. They tint tags and icons as text, so
 // the light theme gets darker cuts of each (the dark-theme ones wash out on sand),
 // and "Locked" is the theme's own faint ink.
-private val TIER_METALS_DARK = listOf(Color(0xFFB08D57), Color(0xFFA9B2BA), Color(0xFFD4A93A), Color(0xFF8FD3DC))
-private val TIER_METALS_LIGHT = listOf(Color(0xFF8A6A3A), Color(0xFF66707A), Color(0xFF94731C), Color(0xFF2F7F89))
+internal val TIER_METALS_DARK = listOf(Color(0xFFB08D57), Color(0xFFA9B2BA), Color(0xFFD4A93A), Color(0xFF8FD3DC))
+internal val TIER_METALS_LIGHT = listOf(Color(0xFF8A6A3A), Color(0xFF66707A), Color(0xFF94731C), Color(0xFF2F7F89))
 
 @Composable
 private fun tierColors(): List<Color> {

@@ -69,7 +69,8 @@ data class AtlasColors(
     val ramp: List<Color> get() = listOf(accent, cyan, lime, violet, rose, amber, sky)
 }
 
-private val NightAtlas = AtlasColors(
+/** Internal rather than private: the home-screen widgets (widget/) build their palette from it. */
+internal val NightAtlas = AtlasColors(
     isDark = true,
     bg = Color(0xFF121416),
     surface = Color(0xFF1A1D1F),
@@ -99,7 +100,7 @@ private val NightAtlas = AtlasColors(
     shadow = Color(0xFF000000),
 )
 
-private val DayAtlas = AtlasColors(
+internal val DayAtlas = AtlasColors(
     isDark = false,
     bg = Color(0xFFF2F0EC),
     surface = Color(0xFFFBFAF8),

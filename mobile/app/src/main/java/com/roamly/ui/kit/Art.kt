@@ -212,8 +212,9 @@ fun TrackSketch(
     }
 }
 
-/** Same night tint the live maps put on OSM tiles (see MapEngine's NIGHT_MATRIX). */
-private val NIGHT_TILE_MATRIX = floatArrayOf(
+/** Same night tint the live maps put on OSM tiles (see MapEngine's NIGHT_MATRIX).
+ *  Also used by the map widget (widget/WidgetMapRenderer). */
+internal val NIGHT_TILE_MATRIX = floatArrayOf(
     -0.26f, -0.50f, -0.10f, 0f, 236f,
     -0.27f, -0.53f, -0.10f, 0f, 242f,
     -0.28f, -0.55f, -0.11f, 0f, 255f,
