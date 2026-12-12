@@ -386,6 +386,18 @@ class MapViewModel @Inject constructor(
         viewModelScope.launch { loadStats() }
     }
 
+    /** Open on a home-screen map widget's period (the widget was tapped). */
+    fun showWidgetPeriod(period: com.roamly.widget.WidgetPeriod) {
+        val today = LocalDate.now()
+        when (period) {
+            com.roamly.widget.WidgetPeriod.TODAY -> setCustomDateRange(DateRange(today, today))
+            com.roamly.widget.WidgetPeriod.WEEK -> setTimePeriod(TimePeriod.D7)
+            com.roamly.widget.WidgetPeriod.MONTH -> setTimePeriod(TimePeriod.D30)
+            com.roamly.widget.WidgetPeriod.YEAR -> setCustomDateRange(DateRange(today.withDayOfYear(1), today))
+            com.roamly.widget.WidgetPeriod.ALL -> setTimePeriod(TimePeriod.ALL)
+        }
+    }
+
     fun setCustomDateRange(range: DateRange) {
         stepOrigin = null
         applyCustomRange(range)

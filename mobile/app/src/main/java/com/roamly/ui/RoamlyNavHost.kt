@@ -246,6 +246,23 @@ fun RoamlyNavHost() {
         navController.toTab(Tab.Map.route)
     }
 
+    // A home-screen widget was tapped: open what it shows, once signed in. The map
+    // widget hands over its period so the app's map opens on the same stretch of time.
+    val widgetLaunch by com.roamly.widget.WidgetLaunch.requested.collectAsState()
+    LaunchedEffect(widgetLaunch, isLoggedIn, currentRoute) {
+        val req = widgetLaunch ?: return@LaunchedEffect
+        if (isLoggedIn != true || currentRoute == null || currentRoute == Routes.LOGIN) return@LaunchedEffect
+        com.roamly.widget.WidgetLaunch.consume()
+        when (req.dest) {
+            com.roamly.widget.WidgetDest.STATS -> if (currentRoute != Routes.STATS) navController.navigate(Routes.STATS)
+            com.roamly.widget.WidgetDest.ACHIEVEMENTS -> if (currentRoute != Routes.ACHIEVEMENTS) navController.navigate(Routes.ACHIEVEMENTS)
+            com.roamly.widget.WidgetDest.MAP -> {
+                req.period?.let { mapViewModel.showWidgetPeriod(it) }
+                if (currentRoute != Tab.Map.route) navController.toTab(Tab.Map.route)
+            }
+        }
+    }
+
     // A boarding pass shared into Roamly opens the scanner on it, once signed in.
     val sharedUri by IncomingShare.uri.collectAsState()
     LaunchedEffect(sharedUri, isLoggedIn, currentRoute) {

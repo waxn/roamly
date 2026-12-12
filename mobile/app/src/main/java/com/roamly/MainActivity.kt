@@ -124,6 +124,8 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun handleIntent(intent: Intent?) {
+        // A home-screen widget was tapped: RoamlyNavHost opens its screen.
+        com.roamly.widget.WidgetLaunch.offer(intent)
         if (intent?.getBooleanExtra(EXTRA_CONFIRM_STOP, false) == true) {
             confirmStop.value = true
         }
