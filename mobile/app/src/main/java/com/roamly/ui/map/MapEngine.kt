@@ -99,6 +99,7 @@ internal class MapHolder(
     val fog: FogOverlay,
     val inferred: InferredOverlay,
     val places: PlacesOverlay,
+    val me: MeOverlay,
 ) {
     // The MapView outlives the screen (it is kept on the activity-scoped
     // MapViewModel), so its decoded tiles stay in memory beside the tracking

@@ -64,6 +64,7 @@ import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Layers
+import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.material.icons.rounded.Place
 import androidx.compose.material.icons.rounded.Refresh
@@ -207,6 +208,7 @@ fun MapScreen(
             val heatmap = HeatmapOverlay()
             val points = PointsOverlay()
             val places = PlacesOverlay(density).apply { isEnabled = false }
+            val me = MeOverlay(density)
             val mv = MapView(appContext).apply {
                 setDestroyMode(false)
                 setMultiTouchControls(true)
@@ -221,8 +223,9 @@ fun MapScreen(
                 overlays.add(heatmap)
                 overlays.add(points)
                 overlays.add(places)
+                overlays.add(me)
             }
-            MapHolder(mv, heatmap, points, fog, inferred, places).also { viewModel.mapHolder = it }
+            MapHolder(mv, heatmap, points, fog, inferred, places, me).also { viewModel.mapHolder = it }
         }
     }
     val mapView = holder.mapView
@@ -289,6 +292,49 @@ fun MapScreen(
         if (ok) runCatching {
             com.roamly.tracking.LocationSource.get(context).lastKnown { l -> if (l != null) viewModel.prewarmNearHere(l.latitude, l.longitude) }
         }
+    }
+    // The locate button: centre on where the phone is now and mark it.
+    var locating by remember { mutableStateOf(false) }
+    val startLocate = {
+        locating = true
+        nearHereError = null
+        val mark = { l: android.location.Location ->
+            holder.me.set(l.latitude, l.longitude, if (l.hasAccuracy()) l.accuracy else 0f)
+            mapView.invalidate()
+        }
+        val jump = { l: android.location.Location? ->
+            locating = false
+            if (l == null) { haptics.reject(); nearHereError = "Couldn't get your location — try again outdoors." }
+            else {
+                haptics.tick()
+                mark(l)
+                mapView.controller.animateTo(GeoPoint(l.latitude, l.longitude), maxOf(mapView.zoomLevelDouble, 15.0), 600L)
+            }
+        }
+        try {
+            val source = com.roamly.tracking.LocationSource.get(context)
+            // Jump to the last known spot at once, then sharpen the dot with a fresh fix
+            // (which can take a while indoors). With no last known spot, wait for the fresh one.
+            source.lastKnown { last ->
+                if (last != null) {
+                    jump(last)
+                    source.currentFix(com.roamly.tracking.FixAccuracy.HIGH) { cur -> if (cur != null) mark(cur) }
+                } else {
+                    source.currentFix(com.roamly.tracking.FixAccuracy.HIGH) { cur -> jump(cur) }
+                }
+            }
+        } catch (_: SecurityException) {
+            jump(null)
+        }
+    }
+    val locatePermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { p ->
+        if (p[Manifest.permission.ACCESS_FINE_LOCATION] == true || p[Manifest.permission.ACCESS_COARSE_LOCATION] == true) startLocate()
+    }
+    val locate = {
+        val fine = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        val coarse = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        if (fine || coarse) startLocate()
+        else locatePermission.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
     }
     val askBeenHere = {
         val fine = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
@@ -423,7 +469,12 @@ fun MapScreen(
             )
 
             // ── Bottom: been-here, above the sheet's peek (Record lives in the dock) ──
-            Box(Modifier.align(Alignment.BottomEnd).padding(end = 14.dp, bottom = dock + 12.dp)) {
+            Column(
+                Modifier.align(Alignment.BottomEnd).padding(end = 14.dp, bottom = dock + 12.dp),
+                horizontalAlignment = Alignment.End,
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                GlassButton(Icons.Rounded.MyLocation, "My location", busy = locating, enabled = !locating) { locate() }
                 BeenHereButton(checking = checkingHere, onClick = askBeenHere)
             }
         } else {
@@ -445,7 +496,8 @@ fun MapScreen(
                 }
                 GlassButton(Icons.Rounded.Tune, "Map preferences") { showOptions = true }
                 GlassButton(Icons.Rounded.Refresh, "Refresh map", busy = state.isRefreshing, enabled = !state.isRefreshing) { viewModel.refresh() }
-                GlassButton(Icons.Rounded.MyLocation, "Have I been here?", busy = checkingHere, enabled = !checkingHere) { askBeenHere() }
+                GlassButton(Icons.Rounded.History, "Have I been here?", busy = checkingHere, enabled = !checkingHere) { askBeenHere() }
+                GlassButton(Icons.Rounded.MyLocation, "My location", busy = locating, enabled = !locating) { locate() }
                 ZoomRail(
                     modifier = Modifier,
                     onIn = { haptics.tick(); mapView.controller.zoomIn() },
@@ -637,7 +689,7 @@ private fun BeenHereButton(checking: Boolean, onClick: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (checking) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = c.accent)
-        else Icon(Icons.Rounded.MyLocation, null, tint = c.accent, modifier = Modifier.size(18.dp))
+        else Icon(Icons.Rounded.History, null, tint = c.accent, modifier = Modifier.size(18.dp))
         Spacer(Modifier.width(8.dp))
         Text(if (checking) "Checking…" else "Been here?", style = MaterialTheme.typography.labelLarge, color = c.text)
     }

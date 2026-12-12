@@ -161,6 +161,35 @@ internal class InferredOverlay(density: Float) : Overlay() {
     }
 }
 
+// ---- You are here: the phone's own location, from the map's locate button ----
+
+internal class MeOverlay(private val density: Float) : Overlay() {
+    private var at: GeoPoint? = null
+    private var accuracyM = 0.0
+    private val halo = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL; color = Color.argb(40, 66, 133, 244) }
+    private val haloEdge = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 1f * density; color = Color.argb(110, 66, 133, 244) }
+    private val ring = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL; color = Color.WHITE
+        setShadowLayer(3f * density, 0f, 0.5f * density, Color.argb(90, 0, 0, 0))
+    }
+    private val dot = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL; color = Color.rgb(66, 133, 244) }
+    private val out = android.graphics.Point()
+    private val out2 = android.graphics.Point()
+
+    fun set(lat: Double, lng: Double, accuracy: Float) { at = GeoPoint(lat, lng); accuracyM = accuracy.toDouble() }
+
+    override fun draw(canvas: Canvas, mapView: MapView, shadow: Boolean) {
+        val p = at ?: return
+        if (shadow || !isEnabled) return
+        val r = if (accuracyM > 0) metersToPx(mapView, accuracyM, p.latitude, p.longitude, out, out2) else 0f
+        if (r <= 0f) mapView.projection.toPixels(p, out)
+        val x = out.x.toFloat(); val y = out.y.toFloat()
+        if (r > 10f * density) { canvas.drawCircle(x, y, r, halo); canvas.drawCircle(x, y, r, haloEdge) }
+        canvas.drawCircle(x, y, 8.5f * density, ring)
+        canvas.drawCircle(x, y, 6f * density, dot)
+    }
+}
+
 // ---- My places: each custom place's geofence, tinted with its colour ----
 
 internal class PlacesOverlay(private val density: Float) : Overlay() {
