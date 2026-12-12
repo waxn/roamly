@@ -67,7 +67,7 @@ services:
     # follows 1.0.x patch releases. ROAMLY_VERSION in .env pins an exact
     # release (e.g. 1.0.2) or moves to a newer line. Read docs/upgrading.md
     # before moving between lines.
-    image: waxn/roamly:${ROAMLY_VERSION:-1.0}
+    image: waxn/roamly:${ROAMLY_VERSION:-1.1}
     container_name: roamly_web
     # Lets the container reach a service on this machine (a local model server)
     # as http://host.docker.internal:<port>. localhost inside the container is

@@ -8,6 +8,8 @@ line, read [docs/upgrading.md](docs/upgrading.md).
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-11
+
 ### Changed
 
 - **Chronicle is the default layout.** Accounts that never picked a layout
