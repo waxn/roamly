@@ -478,8 +478,8 @@ fun MapScreen(
                 BeenHereButton(checking = checkingHere, onClick = askBeenHere)
             }
         } else {
-            // ── One-handed (beta): a thumb rail up one edge, and the range and
-            // search in a bar along the bottom. Everything they open is a bottom sheet.
+            // ── One-handed (beta): a thumb rail up one edge, and the range,
+            // been-here and search in a bar along the bottom. Everything they open is a bottom sheet.
             Column(
                 Modifier.align(if (layout.side) Alignment.BottomEnd else Alignment.BottomStart)
                     .padding(start = 14.dp, end = 14.dp, bottom = dock + 12.dp + 46.dp + 12.dp),
@@ -496,7 +496,6 @@ fun MapScreen(
                 }
                 GlassButton(Icons.Rounded.Tune, "Map preferences") { showOptions = true }
                 GlassButton(Icons.Rounded.Refresh, "Refresh map", busy = state.isRefreshing, enabled = !state.isRefreshing) { viewModel.refresh() }
-                GlassButton(Icons.Rounded.History, "Have I been here?", busy = checkingHere, enabled = !checkingHere) { askBeenHere() }
                 GlassButton(Icons.Rounded.MyLocation, "My location", busy = locating, enabled = !locating) { locate() }
                 ZoomRail(
                     modifier = Modifier,
@@ -509,10 +508,18 @@ fun MapScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                val search: @Composable () -> Unit = {
-                    if (!simpleMode) GlassButton(Icons.Rounded.Search, "Search or ask") { haptics.click(); onOpen(Routes.ASK) }
+                // Been-here and search sit beside the range, nearest the thumb, so the
+                // range pill is not stretched across the whole width.
+                // Mirrored with the side, so search is at the outer edge either way.
+                val buttons: @Composable () -> Unit = {
+                    val beenHere: @Composable () -> Unit = {
+                        GlassButton(Icons.Rounded.History, "Have I been here?", busy = checkingHere, enabled = !checkingHere) { askBeenHere() }
+                    }
+                    if (!layout.side && !simpleMode) GlassButton(Icons.Rounded.Search, "Search or ask") { haptics.click(); onOpen(Routes.ASK) }
+                    beenHere()
+                    if (layout.side && !simpleMode) GlassButton(Icons.Rounded.Search, "Search or ask") { haptics.click(); onOpen(Routes.ASK) }
                 }
-                if (!layout.side) search()
+                if (!layout.side) buttons()
                 RangePill(
                     modifier = Modifier.weight(1f),
                     label = state.periodLabel,
@@ -522,7 +529,7 @@ fun MapScreen(
                     onStep = { dir -> haptics.tick(); viewModel.stepRange(dir) },
                     onOpen = { showRange = true },
                 )
-                if (layout.side) search()
+                if (layout.side) buttons()
             }
         }
 
