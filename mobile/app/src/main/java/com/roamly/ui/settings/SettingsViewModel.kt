@@ -44,6 +44,7 @@ data class SettingsUiState(
     val slowWhenStill: Boolean = false,
     val cellLoggingEnabled: Boolean = false,
     val simpleModeEnabled: Boolean = false,
+    val mapLayout: com.roamly.data.prefs.MapLayout = com.roamly.data.prefs.MapLayout.CLASSIC,
     val batteryOptimizationDisabled: Boolean = false,
     val csvPath: String = "",
     // Sync status
@@ -98,6 +99,7 @@ class SettingsViewModel @Inject constructor(
         collect(prefs.slowWhenStill) { v -> _state.update { it.copy(slowWhenStill = v) } }
         collect(prefs.cellLoggingEnabled) { v -> _state.update { it.copy(cellLoggingEnabled = v) } }
         collect(prefs.simpleModeEnabled)       { v -> _state.update { it.copy(simpleModeEnabled = v) } }
+        collect(prefs.mapLayout)               { v -> _state.update { it.copy(mapLayout = v) } }
         collect(prefs.noteReminderEnabled)     { v -> _state.update { it.copy(noteReminderEnabled = v) } }
         collect(prefs.noteReminderMinute)      { v -> _state.update { it.copy(noteReminderMinute = v) } }
         collect(prefs.lastSyncTime)          { v -> _state.update { it.copy(lastSyncTime = v) } }
@@ -285,6 +287,13 @@ class SettingsViewModel @Inject constructor(
     /** Turning Simple Mode on also forces adaptive interval on (prefs.setSimpleModeEnabled
      *  does both in one edit) -- refresh both here so the two switches agree immediately
      *  rather than waiting for the adaptive-interval collector's next emission. */
+    /** The beta one-handed map: on picks the right-hand layout (a left / right choice comes later). */
+    fun setOneHandedMap(on: Boolean) {
+        val layout = if (on) com.roamly.data.prefs.MapLayout.ONE_HAND_RIGHT else com.roamly.data.prefs.MapLayout.CLASSIC
+        _state.update { it.copy(mapLayout = layout) }
+        viewModelScope.launch { prefs.setMapLayout(layout) }
+    }
+
     fun setSimpleModeEnabled(enabled: Boolean) {
         viewModelScope.launch {
             prefs.setSimpleModeEnabled(enabled)

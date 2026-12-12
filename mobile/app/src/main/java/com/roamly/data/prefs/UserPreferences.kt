@@ -120,6 +120,10 @@ class UserPreferences @Inject constructor(
         // the server, so a reinstall resets it, same tier as darkMode.
         private val KEY_SIMPLE_MODE             = booleanPreferencesKey("simple_mode_enabled")
 
+        // Main map layout (MapLayout.key): classic, or the beta one-handed layout.
+        // Per device, kept across sign-out like the theme.
+        private val KEY_MAP_LAYOUT              = stringPreferencesKey("map_layout")
+
         // The Roamly hardware tracker this phone is bonded with over Bluetooth.
         // Per phone (a bond is a pairing between two radios), so deliberately
         // kept across sign-out, like the device cookie. Its presence is what
@@ -240,6 +244,14 @@ class UserPreferences @Inject constructor(
     // ── Simple Mode ────────────────────────────────────────────────────────
 
     val simpleModeEnabled: Flow<Boolean> = context.dataStore.data.map { it[KEY_SIMPLE_MODE] ?: false }
+
+    // ── Map layout (beta one-handed map) ───────────────────────────────────
+
+    val mapLayout: Flow<MapLayout> = context.dataStore.data.map { MapLayout.from(it[KEY_MAP_LAYOUT]) }
+
+    suspend fun setMapLayout(layout: MapLayout) {
+        context.dataStore.edit { it[KEY_MAP_LAYOUT] = layout.key }
+    }
 
     // ── Hardware tracker (Bluetooth) ───────────────────────────────────────
 

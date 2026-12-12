@@ -1,5 +1,6 @@
 package com.roamly.ui.map
 
+import com.roamly.data.prefs.MapLayout
 import com.roamly.ui.kit.Units
 import android.Manifest
 import android.content.pm.PackageManager
@@ -161,6 +162,8 @@ fun MapScreen(
     recording: Boolean = false,
     /** Simple Mode: no Record, no Search, and a sheet with only the way to You. */
     simpleMode: Boolean = false,
+    /** Classic, or the beta one-handed layout: every control at the bottom and along one edge. */
+    layout: MapLayout = MapLayout.CLASSIC,
     /** Pushes a route (see `Routes`). */
     onOpen: (String) -> Unit = {},
 ) {
@@ -357,7 +360,7 @@ fun MapScreen(
         )
 
         // ── Top: search, refresh, preferences; then the range and the day note ──
-        Column(
+        if (!layout.oneHand) Column(
             Modifier.align(Alignment.TopStart).fillMaxWidth().statusBarsPadding().padding(start = 14.dp, top = 10.dp, end = 14.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -396,7 +399,7 @@ fun MapScreen(
         }
         AnimatedVisibility(
             state.isLoadingMore,
-            Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 118.dp),
+            Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = if (layout.oneHand) 12.dp else 118.dp),
             enter = fadeIn() + slideInVertically { -it }, exit = fadeOut() + slideOutVertically { -it },
         ) {
             GlassChip {
@@ -406,26 +409,74 @@ fun MapScreen(
             }
         }
         state.error?.let { msg ->
-            Box(Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 164.dp, start = 16.dp, end = 16.dp)) {
+            Box(Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = if (layout.oneHand) 58.dp else 164.dp, start = 16.dp, end = 16.dp)) {
                 GlassChip { Dot(c.danger); Spacer(Modifier.width(8.dp)); Text(msg, style = MaterialTheme.typography.bodySmall, color = c.text) }
             }
         }
 
-        // ── Right edge: zoom ────────────────────────────────────────────
-        ZoomRail(
-            modifier = Modifier.align(Alignment.CenterEnd).padding(end = 14.dp),
-            onIn = { haptics.tick(); mapView.controller.zoomIn() },
-            onOut = { haptics.tick(); mapView.controller.zoomOut() },
-        )
+        if (!layout.oneHand) {
+            // ── Right edge: zoom ────────────────────────────────────────────
+            ZoomRail(
+                modifier = Modifier.align(Alignment.CenterEnd).padding(end = 14.dp),
+                onIn = { haptics.tick(); mapView.controller.zoomIn() },
+                onOut = { haptics.tick(); mapView.controller.zoomOut() },
+            )
 
-        // ── Bottom: been-here, above the sheet's peek (Record lives in the dock) ──
-        Box(Modifier.align(Alignment.BottomEnd).padding(end = 14.dp, bottom = dock + 12.dp)) {
-            BeenHereButton(checking = checkingHere, onClick = askBeenHere)
+            // ── Bottom: been-here, above the sheet's peek (Record lives in the dock) ──
+            Box(Modifier.align(Alignment.BottomEnd).padding(end = 14.dp, bottom = dock + 12.dp)) {
+                BeenHereButton(checking = checkingHere, onClick = askBeenHere)
+            }
+        } else {
+            // ── One-handed (beta): a thumb rail up one edge, and the range and
+            // search in a bar along the bottom. Everything they open is a bottom sheet.
+            Column(
+                Modifier.align(if (layout.side) Alignment.BottomEnd else Alignment.BottomStart)
+                    .padding(start = 14.dp, end = 14.dp, bottom = dock + 12.dp + 46.dp + 12.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                // Least used at the top, zoom nearest the thumb.
+                if (notesState != null && !notesState.hidden) {
+                    GlassButton(Icons.Rounded.EditNote, "What I did today") {
+                        notesViewModel?.refreshToday()
+                        focusNoteComposer = false
+                        showNotes = true
+                    }
+                }
+                GlassButton(Icons.Rounded.Tune, "Map preferences") { showOptions = true }
+                GlassButton(Icons.Rounded.Refresh, "Refresh map", busy = state.isRefreshing, enabled = !state.isRefreshing) { viewModel.refresh() }
+                GlassButton(Icons.Rounded.MyLocation, "Have I been here?", busy = checkingHere, enabled = !checkingHere) { askBeenHere() }
+                ZoomRail(
+                    modifier = Modifier,
+                    onIn = { haptics.tick(); mapView.controller.zoomIn() },
+                    onOut = { haptics.tick(); mapView.controller.zoomOut() },
+                )
+            }
+            Row(
+                Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(start = 14.dp, end = 14.dp, bottom = dock + 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                val search: @Composable () -> Unit = {
+                    if (!simpleMode) GlassButton(Icons.Rounded.Search, "Search or ask") { haptics.click(); onOpen(Routes.ASK) }
+                }
+                if (!layout.side) search()
+                RangePill(
+                    modifier = Modifier.weight(1f),
+                    label = state.periodLabel,
+                    custom = state.timePeriod == TimePeriod.CUSTOM,
+                    canBack = state.canStepBack,
+                    canForward = state.canStepForward,
+                    onStep = { dir -> haptics.tick(); viewModel.stepRange(dir) },
+                    onOpen = { showRange = true },
+                )
+                if (layout.side) search()
+            }
         }
 
         nearHereError?.let { msg ->
             LaunchedEffect(msg) { kotlinx.coroutines.delay(3500); nearHereError = null }
-            Box(Modifier.align(Alignment.BottomCenter).padding(bottom = dock + 130.dp, start = 16.dp, end = 16.dp)) {
+            Box(Modifier.align(Alignment.BottomCenter).padding(bottom = dock + if (layout.oneHand) 70.dp else 130.dp, start = 16.dp, end = if (layout.oneHand) 76.dp else 16.dp)) {
                 GlassChip { Dot(c.danger); Spacer(Modifier.width(8.dp)); Text(msg, style = MaterialTheme.typography.bodySmall, color = c.text) }
             }
         }

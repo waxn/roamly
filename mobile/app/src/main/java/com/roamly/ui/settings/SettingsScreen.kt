@@ -44,6 +44,7 @@ import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.TouchApp
 import androidx.compose.material.icons.rounded.Vibration
+import androidx.compose.material.icons.rounded.PanTool
 import androidx.compose.material.icons.rounded.ViewAgenda
 import androidx.compose.material.icons.rounded.Waves
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -260,6 +261,10 @@ fun SettingsScreen(
                 RowDivider()
                 ToggleRow("Simple Mode", state.simpleModeEnabled, viewModel::setSimpleModeEnabled,
                     subtitle = "Just the map and You — for someone who only needs Family Circle", icon = Icons.Rounded.ViewAgenda, iconTint = c.accent)
+                RowDivider()
+                ToggleRow("One-handed map (beta)", state.mapLayout.oneHand, viewModel::setOneHandedMap,
+                    subtitle = "Moves the map's controls to the bottom and the right edge, in reach of your thumb",
+                    icon = Icons.Rounded.PanTool, iconTint = c.accent)
             }
 
             // ── Daily note ───────────────────────────────────────────────

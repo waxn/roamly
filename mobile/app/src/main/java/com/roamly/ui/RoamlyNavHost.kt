@@ -168,6 +168,7 @@ fun RoamlyNavHost() {
     val quickNotesViewModel = hiltViewModel<QuickNotesViewModel>(activityOwner)
     val isLoggedIn by authViewModel.isLoggedIn.collectAsState()
     val simpleMode by authViewModel.simpleModeEnabled.collectAsState()
+    val mapLayout by authViewModel.mapLayout.collectAsState()
     // Simple Mode: a non-technical family member gets the map and You and nothing else.
     val tabs = if (simpleMode) listOf(Tab.Map, Tab.You) else Tab.entries.toList()
     val trackerPaired by authViewModel.trackerPaired.collectAsState()
@@ -292,6 +293,7 @@ fun RoamlyNavHost() {
                         notesViewModel = quickNotesViewModel,
                         recording = recording,
                         simpleMode = simpleMode,
+                        layout = mapLayout,
                         onOpen = open,
                     )
                 }

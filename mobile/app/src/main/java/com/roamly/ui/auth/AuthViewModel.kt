@@ -73,6 +73,10 @@ class AuthViewModel @Inject constructor(
     val simpleModeEnabled: StateFlow<Boolean> = prefs.simpleModeEnabled
         .stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
+    /** The main map's layout (classic or the beta one-handed one), for RoamlyNavHost. */
+    val mapLayout: StateFlow<com.roamly.data.prefs.MapLayout> = prefs.mapLayout
+        .stateIn(viewModelScope, SharingStarted.Eagerly, com.roamly.data.prefs.MapLayout.CLASSIC)
+
     /** The featured trip blog: shows the Trip tab. Cached in prefs, refreshed
      *  from the server once signed in ([refreshFeaturedTrip]). */
     val featuredTripId: StateFlow<Int?> = prefs.featuredTripId
