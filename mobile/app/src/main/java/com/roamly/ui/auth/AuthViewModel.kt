@@ -111,6 +111,14 @@ class AuthViewModel @Inject constructor(
         viewModelScope.launch { tripBlogs.refreshFeatured() }
     }
 
+    /** Keep the opening animation's visited places current, in the background (IntroStore). */
+    fun refreshIntro() {
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            val owner = "${prefs.serverUrl.first().orEmpty()}|${prefs.username.first().orEmpty()}"
+            com.roamly.data.intro.IntroStore.refresh(appContext, api, owner)
+        }
+    }
+
     /** A hardware tracker is bonded over Bluetooth: shows the Tracker tab. */
     val trackerPaired: StateFlow<Boolean> = prefs.trackerBleAddress
         .map { it != null }

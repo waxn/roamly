@@ -358,6 +358,8 @@ class SettingsViewModel @Inject constructor(
             // this the next account to sign in on this device sees the previous
             // one's figures until its first refresh lands.
             statsCache.clear()
+            // The opening animation's outlines say where this account has been.
+            com.roamly.data.intro.IntroStore.clear(context)
             pendingActivities.clear()
             prefs.clear()
             onLoggedOut()

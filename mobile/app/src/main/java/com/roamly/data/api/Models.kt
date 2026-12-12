@@ -1548,3 +1548,18 @@ data class AchYears(
     @SerializedName("ytd_km") val ytdKm: Double = 0.0,
     @SerializedName("last_ytd_km") val lastYtdKm: Double = 0.0,
 )
+
+/** /api/achievements/intro/: visited places' outlines for the opening animation. */
+data class IntroOutlinesResponse(
+    val status: String = "",
+    @SerializedName("computed_at") val computedAt: String? = null,
+    val places: List<IntroPlaceDto> = emptyList(),
+)
+
+data class IntroPlaceDto(
+    val name: String = "",
+    /** country | state | region */
+    val kind: String = "",
+    /** The outline as `[[lon, lat], …]`. */
+    val ring: List<List<Double>> = emptyList(),
+)

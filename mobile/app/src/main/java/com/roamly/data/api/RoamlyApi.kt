@@ -512,6 +512,10 @@ interface RoamlyApi {
     @GET("api/achievements/app/")
     suspend fun getAchievementsApp(): Response<AchievementsResponse>
 
+    /** Visited places' outlines for the opening animation (IntroStore). Servers from before it answer 404. */
+    @GET("api/achievements/intro/")
+    suspend fun getIntroOutlines(): Response<IntroOutlinesResponse>
+
     // --- Family Circle (mutual location sharing + place enter/exit alerts) ---
 
     @GET("api/family/circles/")

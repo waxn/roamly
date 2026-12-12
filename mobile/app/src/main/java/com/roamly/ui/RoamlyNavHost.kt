@@ -214,6 +214,7 @@ fun RoamlyNavHost() {
             quickNotesViewModel.ensureReminderScheduled()
             updateViewModel.checkOnLaunch()
             authViewModel.refreshFeaturedTrip()
+            authViewModel.refreshIntro()
             authViewModel.registerPush()
             authViewModel.refreshUnits()
         }
