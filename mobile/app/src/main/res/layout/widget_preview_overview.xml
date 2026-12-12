@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Widget picker preview of the Overview widget (sample figures). -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/widget_preview_ground"
+    android:clipToOutline="true"
+    android:orientation="vertical">
+    <ImageView android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"
+        android:scaleType="centerCrop" android:src="@drawable/widget_preview_map_art"
+        android:importantForAccessibility="no" />
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="horizontal" android:paddingHorizontal="14dp" android:paddingTop="10dp">
+        <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
+            <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="bottom">
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:text="84.2" android:textColor="@color/widget_text" android:textSize="18sp" android:textStyle="bold" />
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:layout_marginStart="2dp" android:text="km" android:textColor="@color/widget_muted" android:textSize="11sp" />
+            </LinearLayout>
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:text="This week" android:textColor="@color/widget_muted" android:textSize="11sp" />
+        </LinearLayout>
+        <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
+            <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="bottom">
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:text="12" android:textColor="@color/widget_text" android:textSize="18sp" android:textStyle="bold" />
+            </LinearLayout>
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:text="Countries" android:textColor="@color/widget_muted" android:textSize="11sp" />
+        </LinearLayout>
+        <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
+            <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="bottom">
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:text="143" android:textColor="@color/widget_text" android:textSize="18sp" android:textStyle="bold" />
+            </LinearLayout>
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:text="Cities" android:textColor="@color/widget_muted" android:textSize="11sp" />
+        </LinearLayout>
+    </LinearLayout>
+    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:paddingHorizontal="14dp" android:paddingTop="8dp"
+        android:text="Level 12  Wayfarer" android:textColor="@color/widget_text" android:textSize="12sp" android:textStyle="bold" />
+    <ProgressBar style="@android:style/Widget.ProgressBar.Horizontal"
+        android:layout_width="match_parent" android:layout_height="4dp"
+        android:layout_marginHorizontal="14dp" android:layout_marginTop="4dp" android:layout_marginBottom="12dp"
+        android:max="100" android:progress="64"
+        android:progressTint="@color/widget_accent" android:progressBackgroundTint="@color/widget_high" />
+</LinearLayout>

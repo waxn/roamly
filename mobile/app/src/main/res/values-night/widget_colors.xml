@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="widget_ground">#FF121416</color>
+    <color name="widget_high">#FF232729</color>
+    <color name="widget_highest">#FF2D3235</color>
+    <color name="widget_text">#FFE9E7E2</color>
+    <color name="widget_muted">#FFA39F97</color>
+    <color name="widget_faint">#FF6E6B65</color>
+    <color name="widget_accent">#FFD4B48C</color>
+    <color name="widget_success">#FF7DB596</color>
+</resources>

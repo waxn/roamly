@@ -3,4 +3,12 @@
     <string name="app_name">Roamly</string>
     <string name="channel_tracking_name">Location Tracking</string>
     <string name="channel_tracking_description">Shown while Roamly is tracking your location</string>
+    <string name="widget_stats_label">Stats</string>
+    <string name="widget_achievements_label">Achievements</string>
+    <string name="widget_map_label">Map</string>
+    <string name="widget_overview_label">Overview</string>
+    <string name="widget_stats_description">This week\'s distance, day by day, with the month, year and places</string>
+    <string name="widget_achievements_description">Your level, newest badge and the one you\'re closest to</string>
+    <string name="widget_map_description">Where you\'ve been today, this week, this month, this year or ever</string>
+    <string name="widget_overview_description">Map, distance, places and level in one</string>
 </resources>

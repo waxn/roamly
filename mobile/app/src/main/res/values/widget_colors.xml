@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Widget picker previews and the loading frame only: the live widgets take their
+     colours from ui/theme (DayAtlas/NightAtlas) in code. Day here, Night in values-night. -->
+<resources>
+    <color name="widget_ground">#FFF2F0EC</color>
+    <color name="widget_high">#FFE8E5DF</color>
+    <color name="widget_highest">#FFDAD6CE</color>
+    <color name="widget_text">#FF23211E</color>
+    <color name="widget_muted">#FF65615A</color>
+    <color name="widget_faint">#FF9A958C</color>
+    <color name="widget_accent">#FF8F6A40</color>
+    <color name="widget_success">#FF3F7F5E</color>
+</resources>

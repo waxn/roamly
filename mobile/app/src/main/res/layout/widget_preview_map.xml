@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Widget picker preview of the Map widget. -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/widget_preview_ground"
+    android:clipToOutline="true">
+    <ImageView android:layout_width="match_parent" android:layout_height="match_parent"
+        android:scaleType="centerCrop" android:src="@drawable/widget_preview_map_art"
+        android:importantForAccessibility="no" />
+    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:layout_gravity="bottom|start" android:layout_margin="10dp"
+        android:background="@drawable/widget_preview_chip"
+        android:paddingHorizontal="11dp" android:paddingVertical="6dp"
+        android:text="7 days  ·  84 km" android:textColor="#FFE9E7E2" android:textSize="12sp" android:textStyle="bold" />
+</FrameLayout>

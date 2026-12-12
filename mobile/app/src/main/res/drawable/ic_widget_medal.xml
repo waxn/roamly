@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Achievement medal for the widgets; tinted per tier in code (the ribbon keeps its lower alpha). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:fillAlpha="0.55"
+        android:pathData="M7,2h4l2.2,6.2h-4.1z M17,2h-4l-2.2,6.2h4.1z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M12,8.5a6.75,6.75 0,1 1,0 13.5a6.75,6.75 0,1 1,0 -13.5z" />
+</vector>

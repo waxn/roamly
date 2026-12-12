@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A stand-in map for the widget picker: dark ground, a few streets, a sand route. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="300dp"
+    android:height="200dp"
+    android:viewportWidth="300"
+    android:viewportHeight="200">
+    <path android:fillColor="#FF1E2224" android:pathData="M0,0h300v200h-300z" />
+    <path android:fillColor="#FF1B2A2E" android:pathData="M0,150 C60,140 90,170 150,165 C210,160 250,185 300,175 V200 H0 Z" />
+    <path android:strokeColor="#FF343A3D" android:strokeWidth="5" android:pathData="M-10,60 L310,40" />
+    <path android:strokeColor="#FF343A3D" android:strokeWidth="3" android:pathData="M70,-10 L95,210 M190,-10 L170,210 M-10,120 L310,105 M240,-10 L265,140" />
+    <path android:strokeColor="#FF2C3134" android:strokeWidth="2" android:pathData="M30,-10 L45,210 M130,-10 L135,210 M-10,20 L310,10 M-10,90 L310,75 M-10,140 L310,130" />
+    <path android:strokeColor="#40D4B48C" android:strokeWidth="11" android:strokeLineCap="round" android:strokeLineJoin="round"
+        android:pathData="M42,128 L88,112 L96,70 L150,58 L176,64 L186,98 L232,92 L248,58" />
+    <path android:strokeColor="#FFD4B48C" android:strokeWidth="3.2" android:strokeLineCap="round" android:strokeLineJoin="round"
+        android:pathData="M42,128 L88,112 L96,70 L150,58 L176,64 L186,98 L232,92 L248,58" />
+    <path android:fillColor="#40D4B48C" android:pathData="M248,44a14,14 0,1 1,0 28a14,14 0,1 1,0 -28z" />
+    <path android:fillColor="#FFFFFFFF" android:pathData="M248,51a7,7 0,1 1,0 14a7,7 0,1 1,0 -14z" />
+    <path android:fillColor="#FFD4B48C" android:pathData="M248,53.5a4.5,4.5 0,1 1,0 9a4.5,4.5 0,1 1,0 -9z" />
+</vector>
