@@ -127,6 +127,8 @@ fun TopBar(
     onBack: (() -> Unit)?,
     modifier: Modifier = Modifier,
     subtitle: String? = null,
+    /** Side inset; a screen whose content uses a wider gutter passes it so the edges line up. */
+    inset: Dp = 12.dp,
     actions: @Composable RowScope.() -> Unit = {},
 ) {
     Row(
@@ -134,7 +136,7 @@ fun TopBar(
             .fillMaxWidth()
             .statusBarsPadding()
             .heightIn(min = 60.dp)
-            .padding(horizontal = 12.dp, vertical = 8.dp),
+            .padding(horizontal = inset, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (onBack != null) {
@@ -159,11 +161,12 @@ fun PushedScreen(
     title: String,
     onBack: (() -> Unit)?,
     subtitle: String? = null,
+    inset: Dp = 12.dp,
     actions: @Composable RowScope.() -> Unit = {},
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Column(Modifier.fillMaxSize().background(Atlas.colors.bg)) {
-        TopBar(title, onBack, subtitle = subtitle, actions = actions)
+        TopBar(title, onBack, subtitle = subtitle, inset = inset, actions = actions)
         content()
     }
 }

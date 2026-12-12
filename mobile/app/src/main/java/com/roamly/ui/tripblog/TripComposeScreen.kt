@@ -120,6 +120,8 @@ fun TripComposeScreen(viewModel: TripBlogViewModel, onDone: () -> Unit) {
     PushedScreen(
         title = "New post",
         onBack = onDone,
+        // Back and Post line up with the 20 dp content edges below.
+        inset = 20.dp,
         actions = {
             AtlasButton("Post", { viewModel.submit(onDone) }, compact = true, loading = c.busy,
                 enabled = c.text.isNotBlank() || c.media.isNotEmpty(), feel = Feel.Confirm)
