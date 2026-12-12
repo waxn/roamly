@@ -99,6 +99,8 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch {
             if (!prefs.sessionId.first().isNullOrBlank()) locationStore.syncIfDue()
         }
+        // Home-screen widgets catch up with what the app is about to show (no-op without one placed).
+        com.roamly.widget.WidgetUpdates.refreshIfStale(this)
         // Also force a *push* of any unsynced backlog. WorkManager can leave the upload
         // job asleep in exponential backoff (e.g. connectivity dropped mid-drive), which
         // a plain KEEP enqueue can't break — so opening the app would otherwise show

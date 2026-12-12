@@ -316,11 +316,18 @@ class SettingsViewModel @Inject constructor(
 
     /** null = follow the system; true/false = always dark/light. */
     fun setThemeOverride(dark: Boolean?) {
-        viewModelScope.launch { if (dark == null) prefs.clearDarkMode() else prefs.setDarkMode(dark) }
+        viewModelScope.launch {
+            if (dark == null) prefs.clearDarkMode() else prefs.setDarkMode(dark)
+            // Home-screen widgets follow the app's theme switch; redraw them (maps included).
+            com.roamly.widget.WidgetUpdates.refreshNow(context, mapsOnly = true)
+        }
     }
 
     fun setDarkMode(enabled: Boolean) {
-        viewModelScope.launch { prefs.setDarkMode(enabled) }
+        viewModelScope.launch {
+            prefs.setDarkMode(enabled)
+            com.roamly.widget.WidgetUpdates.refreshNow(context, mapsOnly = true)
+        }
     }
 
     /** Save the evening reminder and re-arm (or cancel) its alarm to match. */

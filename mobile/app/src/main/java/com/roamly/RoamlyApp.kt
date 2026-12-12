@@ -54,6 +54,11 @@ class RoamlyApp : Application(), Configuration.Provider, ImageLoaderFactory {
             // no recurring background work while the user has tracking turned off.
             val active = prefs.trackingEnabled.first() || prefs.autoStartTracking.first()
             if (active) UploadWorker.schedulePeriodic(this@RoamlyApp, prefs.syncOnMobileData.first())
+            // The one recurring job that does not follow tracking: home-screen widgets,
+            // refreshed every 30 min while at least one is placed (WidgetRefreshWorker).
+            if (com.roamly.widget.RoamlyWidgets.anyPlaced(this@RoamlyApp)) {
+                com.roamly.widget.WidgetUpdates.ensureScheduled(this@RoamlyApp)
+            }
             // The process also starts for workers, alarms and receivers, with no
             // screen showing; MainActivity.onResume covers the foreground launch.
             TrackingCoordinator.resumeTrackingIfNeeded(this@RoamlyApp, prefs, fromBackground = true)

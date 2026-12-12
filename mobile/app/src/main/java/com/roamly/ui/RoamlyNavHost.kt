@@ -217,6 +217,8 @@ fun RoamlyNavHost() {
             authViewModel.refreshIntro()
             authViewModel.registerPush()
             authViewModel.refreshUnits()
+            // Widgets placed while signed out (or under the last account) fill in now.
+            com.roamly.widget.WidgetUpdates.refreshIfStale(context)
         }
     }
 
