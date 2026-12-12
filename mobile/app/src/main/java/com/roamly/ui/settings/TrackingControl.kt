@@ -41,6 +41,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -57,8 +58,10 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.core.content.PermissionChecker
+import com.roamly.tracking.Boost
 import com.roamly.tracking.TrackingCoordinator
 import com.roamly.ui.kit.AtlasButton
+import com.roamly.ui.kit.AtlasChip
 import com.roamly.ui.kit.AtlasDialog
 import com.roamly.ui.kit.AtlasField
 import com.roamly.ui.kit.ButtonKind
@@ -74,6 +77,7 @@ import com.roamly.ui.theme.SquircleShape
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlinx.coroutines.delay
 
 /** Ask for the battery-optimisation exemption: the direct dialog, else the settings list. */
 internal fun Context.batteryExemptionIntents(): List<Intent> = listOf(
@@ -98,6 +102,7 @@ fun TrackingHeroCard(viewModel: SettingsViewModel, state: SettingsUiState, modif
     var pendingStart by remember { mutableStateOf(false) }
     var showStop by remember { mutableStateOf(false) }
     var manualKey by remember { mutableStateOf(false) }
+    var showBoost by remember { mutableStateOf(false) }
 
     fun toggle() { haptics.thud(); viewModel.toggleTracking() }
     fun gate() {
@@ -184,6 +189,10 @@ fun TrackingHeroCard(viewModel: SettingsViewModel, state: SettingsUiState, modif
                 enabled = !state.isSyncing, container = c.surfaceHighest, tint = c.accent, size = 38.dp, iconSize = 18.dp, feel = Feel.None,
             )
         }
+        if (on) {
+            Spacer(Modifier.height(10.dp))
+            BoostRow(state, onStart = { showBoost = true }, onEnd = { haptics.click(); viewModel.endBoost() })
+        }
         Spacer(Modifier.height(14.dp))
         AtlasButton(
             if (on) "Stop tracking" else "Start tracking",
@@ -235,6 +244,30 @@ fun TrackingHeroCard(viewModel: SettingsViewModel, state: SettingsUiState, modif
             },
         )
     }
+    if (showBoost) {
+        var minutes by remember { mutableStateOf<Int?>(30) }
+        AtlasDialog(
+            title = "Boost",
+            onDismiss = { showBoost = false },
+            confirmText = "Start Boost",
+            onConfirm = { showBoost = false; haptics.thud(); viewModel.startBoost(minutes) },
+            icon = Icons.Rounded.Bolt,
+            body = {
+                Column {
+                    Text("Records a point every second from satellites only, into your normal history, so the track is as detailed as an activity without recording one. It uses noticeably more battery while it runs.")
+                    Spacer(Modifier.height(14.dp))
+                    androidx.compose.foundation.layout.FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Boost.PRESET_MINUTES.forEach { m ->
+                            AtlasChip(Boost.presetLabel(m), selected = minutes == m, onClick = { minutes = m })
+                        }
+                    }
+                }
+            },
+        )
+    }
     if (showStop) {
         AtlasDialog(
             title = "Stop tracking?",
@@ -273,6 +306,57 @@ fun TrackingHeroCard(viewModel: SettingsViewModel, state: SettingsUiState, modif
             onDismiss = { manualKey = false },
             onSave = { viewModel.setApiKey(it); manualKey = false },
         )
+    }
+}
+
+/**
+ * Boost's line on the tracking card: start it, or see what is left and end it.
+ * Ticks once a second while a timed Boost runs, so the countdown is live.
+ */
+@Composable
+private fun BoostRow(state: SettingsUiState, onStart: () -> Unit, onEnd: () -> Unit) {
+    val c = Atlas.colors
+    // The phone's own 12/24-hour setting.
+    val timeFmt = android.text.format.DateFormat.getTimeFormat(LocalContext.current)
+    var now by remember { mutableStateOf(System.currentTimeMillis()) }
+    val until = state.boostUntilMs
+    val active = Boost.isActive(until, now)
+    LaunchedEffect(until) {
+        while (true) {
+            now = System.currentTimeMillis()
+            if (!Boost.isActive(until, now) || until == Boost.UNTIL_STOPPED) break
+            delay(1_000L)
+        }
+    }
+    Row(
+        Modifier.fillMaxWidth().clip(SquircleShape(14.dp)).background(c.surfaceHigh)
+            .padding(start = 10.dp, end = 10.dp, top = 8.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        IconTile(Icons.Rounded.Bolt, tint = if (active) c.warning else c.textMuted, size = 34.dp, iconSize = 18.dp)
+        Spacer(Modifier.width(10.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                if (active) "Boost is on" else "Boost",
+                style = MaterialTheme.typography.bodySmall, color = c.text,
+            )
+            Text(
+                when {
+                    !active -> "A point every second, for a set time"
+                    state.activityRecording -> "Paused while an activity records"
+                    else -> Boost.remainingLabel(until, now)?.let { left ->
+                        "$left · ends ${timeFmt.format(Date(until))}"
+                    } ?: "Until you end it"
+                },
+                style = MaterialTheme.typography.labelMedium,
+                color = if (active) c.warning else c.textMuted,
+            )
+        }
+        if (active) {
+            AtlasButton("End", onEnd, kind = ButtonKind.Ghost, compact = true, feel = Feel.None)
+        } else {
+            AtlasButton("Boost", onStart, kind = ButtonKind.Secondary, compact = true, icon = Icons.Rounded.Bolt)
+        }
     }
 }
 
