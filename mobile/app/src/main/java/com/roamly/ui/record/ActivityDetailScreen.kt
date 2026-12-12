@@ -36,6 +36,16 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
+import com.roamly.ui.kit.Feel
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.material.icons.rounded.CenterFocusStrong
+import androidx.compose.material.icons.rounded.OpenInFull
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -286,7 +296,7 @@ Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(hori
             state.error?.let { ErrorNote(it) }
             Box(Modifier.fillMaxWidth().height(300.dp).clip(SquircleShape(SquircleRadius.panel))) {
                 when {
-                    state.segments.isNotEmpty() -> ActivityMap(state.segments)
+                    state.segments.isNotEmpty() -> ActivityMap(state.segments, act?.title?.ifBlank { null } ?: kind)
                     state.loading -> Skeleton(Modifier.fillMaxSize(), SquircleShape(SquircleRadius.panel))
                     else -> Box(Modifier.fillMaxSize().background(c.surfaceHigh), contentAlignment = Alignment.Center) {
                         Text("No track to show", style = MaterialTheme.typography.bodyMedium, color = c.textMuted)
@@ -371,9 +381,10 @@ Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(hori
 }
 
 @Composable
-private fun ActivityMap(segments: List<List<GeoPoint>>) {
+private fun ActivityMap(segments: List<List<GeoPoint>>, title: String) {
     val mapView = rememberAtlasMapView(interactive = true)
     val color = Atlas.colors.accent
+    var full by remember { mutableStateOf(false) }
     LaunchedEffect(segments, color) {
         mapView.overlays.clear()
         segments.forEach { mapView.addGlowLine(it, color, width = 8f) }
@@ -381,9 +392,47 @@ private fun ActivityMap(segments: List<List<GeoPoint>>) {
     }
     Box(Modifier.fillMaxSize()) {
         MapViewHost(mapView, Modifier.fillMaxSize())
+        IconAction(Icons.Rounded.OpenInFull, "Full screen", { full = true }, Modifier.align(Alignment.TopEnd).padding(10.dp),
+            container = Atlas.colors.glass, iconSize = 18.dp)
         Column(Modifier.align(Alignment.BottomEnd).padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             IconAction(Icons.Rounded.Add, "Zoom in", { mapView.controller.zoomIn() }, container = Atlas.colors.glass)
             IconAction(Icons.Rounded.Remove, "Zoom out", { mapView.controller.zoomOut() }, container = Atlas.colors.glass)
+        }
+    }
+    if (full) {
+        Dialog(
+            onDismissRequest = { full = false },
+            properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
+        ) { ActivityFullMap(segments, title, onClose = { full = false }) }
+    }
+}
+
+/**
+ * The track filling the screen, panned and pinched freely like the main map.
+ * It has its own MapView: [MapViewHost] moves a view between parents, so
+ * sharing the inline one would leave the page's map blank after closing this.
+ */
+@Composable
+private fun ActivityFullMap(segments: List<List<GeoPoint>>, title: String, onClose: () -> Unit) {
+    val c = Atlas.colors
+    val mapView = rememberAtlasMapView(interactive = true)
+    LaunchedEffect(segments, c.accent) {
+        mapView.overlays.clear()
+        segments.forEach { mapView.addGlowLine(it, c.accent, width = 8f) }
+        mapView.fitTo(segments.flatten(), 96)
+    }
+    Box(Modifier.fillMaxSize().background(c.bg)) {
+        MapViewHost(mapView, Modifier.fillMaxSize())
+        Row(Modifier.fillMaxWidth().statusBarsPadding().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconAction(Icons.Rounded.Close, "Close", onClose, container = c.glass, bordered = true)
+            Spacer(Modifier.width(10.dp))
+            Text(title, style = MaterialTheme.typography.titleMedium, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.clip(SquircleShape(50)).background(c.glass).padding(horizontal = 14.dp, vertical = 9.dp))
+        }
+        Column(Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(end = 12.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            IconAction(Icons.Rounded.CenterFocusStrong, "Fit the track", { mapView.fitTo(segments.flatten(), 96) }, container = c.glass, bordered = true, feel = Feel.Tick)
+            IconAction(Icons.Rounded.Add, "Zoom in", { mapView.controller.zoomIn() }, container = c.glass, bordered = true, feel = Feel.Tick)
+            IconAction(Icons.Rounded.Remove, "Zoom out", { mapView.controller.zoomOut() }, container = c.glass, bordered = true, feel = Feel.Tick)
         }
     }
 }
