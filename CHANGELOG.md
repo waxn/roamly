@@ -14,6 +14,9 @@ line, read [docs/upgrading.md](docs/upgrading.md).
   screen: the badges plus the Explorer, Regulars, Speed & Distance, Extremes,
   Big Days and Seasons & Years figures, without the county and region
   outlines that make the full payload megabytes.
+- **`GET /api/achievements/intro/`** gives the Android app simplified outlines
+  of the countries, US states and regions you have visited, for its opening
+  animation.
 
 ## [1.1.0] - 2026-12-11
 

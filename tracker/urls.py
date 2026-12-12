@@ -2,6 +2,7 @@ from django.urls import path
 from . import views
 from . import achievement_map
 from . import achievement_stats
+from . import intro_outlines
 from . import trip_blog_views as tbv
 from . import ask_views
 from . import layout_views
@@ -111,6 +112,7 @@ urlpatterns = [
     path('api/visits/', views.visits_api, name='visits_api'),
     path('api/achievements/', views.achievements_api, name='achievements_api'),
     path('api/achievements/app/', views.achievements_app_api, name='achievements_app_api'),
+    path('api/achievements/intro/', intro_outlines.intro_outlines_api, name='achievements_intro'),
     path('api/achievements/rescan/', views.achievements_rescan_api, name='achievements_rescan'),
     path('api/achievements/rescan/status/', views.achievements_status_api, name='achievements_status'),
     path('api/achievements/rescan/stop/', views.achievements_stop_api, name='achievements_stop'),
