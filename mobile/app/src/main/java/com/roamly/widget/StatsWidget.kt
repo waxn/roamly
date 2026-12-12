@@ -127,8 +127,9 @@ private fun WeekBars(c: WidgetColors, s: StatsSnapshot, height: Dp, labels: Bool
     val max = s.week.filterNotNull().maxOrNull()?.takeIf { it > 0.05 } ?: 1.0
     Row(GlanceModifier.fillMaxWidth().height(height), verticalAlignment = Alignment.Bottom) {
         s.week.forEachIndexed { i, km ->
+            // Gaps as padding, not Spacers: a Glance container holds at most 10 children.
             Column(
-                GlanceModifier.defaultWeight().fillMaxHeight(),
+                GlanceModifier.defaultWeight().fillMaxHeight().padding(horizontal = 2.dp),
                 verticalAlignment = Alignment.Bottom,
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
@@ -151,7 +152,6 @@ private fun WeekBars(c: WidgetColors, s: StatsSnapshot, height: Dp, labels: Bool
                     )
                 }
             }
-            if (i < s.week.lastIndex) Spacer(GlanceModifier.width(4.dp))
         }
     }
 }

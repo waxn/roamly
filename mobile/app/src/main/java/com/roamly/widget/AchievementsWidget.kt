@@ -88,24 +88,25 @@ private fun AchievementsContent(c: WidgetColors, a: AchSnapshot, size: DpSize, c
         }
         if (wide) {
             Spacer(GlanceModifier.width(16.dp))
+            // Each block in its own Column: a Glance container holds at most 10 children.
             Column(GlanceModifier.defaultWeight().fillMaxHeight()) {
                 if (a.recentName != null) {
-                    Text("Latest", style = c.label(11), maxLines = 1)
-                    Spacer(GlanceModifier.height(2.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Medal(c.tier(a.recentTier), 16)
-                        Spacer(GlanceModifier.width(5.dp))
-                        Text(a.recentName, style = c.body(13), maxLines = 1)
+                    Column(GlanceModifier.fillMaxWidth().padding(bottom = 8.dp)) {
+                        Text("Latest", style = c.label(11), maxLines = 1)
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = GlanceModifier.padding(top = 2.dp)) {
+                            Medal(c.tier(a.recentTier), 16)
+                            Spacer(GlanceModifier.width(5.dp))
+                            Text(a.recentName, style = c.body(13), maxLines = 1)
+                        }
+                        Text(WIDGET_TIER_NAMES[a.recentTier.coerceIn(0, 4)], style = c.faint(11), maxLines = 1)
                     }
-                    Text(WIDGET_TIER_NAMES[a.recentTier.coerceIn(0, 4)], style = c.faint(11), maxLines = 1)
-                    Spacer(GlanceModifier.height(8.dp))
                 }
                 if (a.almostName != null) {
-                    Text("Almost there", style = c.label(11), maxLines = 1)
-                    Spacer(GlanceModifier.height(2.dp))
-                    Text(a.almostName, style = c.body(13), maxLines = 1)
-                    Spacer(GlanceModifier.height(4.dp))
-                    Bar(a.almostProgress, c.tier(a.almostNextTier), c.surfaceHigh)
+                    Column(GlanceModifier.fillMaxWidth()) {
+                        Text("Almost there", style = c.label(11), maxLines = 1)
+                        Text(a.almostName, style = c.body(13), maxLines = 1, modifier = GlanceModifier.padding(top = 2.dp, bottom = 4.dp))
+                        Bar(a.almostProgress, c.tier(a.almostNextTier), c.surfaceHigh)
+                    }
                 }
                 Spacer(GlanceModifier.defaultWeight())
                 Text("${a.unlocked} of ${a.total} badges", style = c.faint(11), maxLines = 1)
