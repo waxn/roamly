@@ -369,6 +369,10 @@ class SettingsViewModel @Inject constructor(
             com.roamly.data.intro.IntroStore.clear(context)
             pendingActivities.clear()
             prefs.clear()
+            // Home-screen widgets: drop the drawn maps (they show where this account
+            // has been) and repaint into the signed-out state. The figures they read
+            // are in DiskCache, which clearAll() above already wiped.
+            com.roamly.widget.RoamlyWidgets.clearForSignOut(context)
             onLoggedOut()
         }
     }
