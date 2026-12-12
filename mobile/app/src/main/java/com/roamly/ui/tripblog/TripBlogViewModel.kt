@@ -17,6 +17,7 @@ import com.roamly.tripblog.TripPostWorker
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
@@ -49,6 +50,9 @@ data class ComposerState(
     val locLabel: String? = null,
     val takenAt: String? = null,      // ISO with offset, from EXIF
     val takenLabel: String? = null,
+    /** The picked photo the location / time came from, so removing it takes them away too. */
+    val locFrom: Uri? = null,
+    val timeFrom: Uri? = null,
     val busy: Boolean = false,
     /** Why Post did not go through; the draft is kept so the user can fix it. */
     val error: String? = null,
@@ -230,31 +234,66 @@ class TripBlogViewModel @Inject constructor(
 
     fun addMedia(items: List<PickedMedia>) {
         _composer.update { it.copy(media = it.media + items) }
-        // The first photo with GPS/time fills the chips, as on the web.
-        viewModelScope.launch(Dispatchers.IO) {
-            if (_composer.value.lat != null && _composer.value.takenAt != null) return@launch
+        scanExif(items)
+    }
+
+    /** The background EXIF read; [submit] waits for it so a quick Post keeps the photo's location. */
+    private var exifJob: Job? = null
+
+    /**
+     * The first photo with GPS gives the post its location, and the first with
+     * a time its time, as on the web; a location or time the user set wins.
+     */
+    private fun scanExif(items: List<PickedMedia>) {
+        val prev = exifJob
+        exifJob = viewModelScope.launch(Dispatchers.IO) {
+            prev?.join()
             for (m in items.filter { it.kind == "image" }) {
+                val now = _composer.value
+                if (now.lat != null && now.takenAt != null) break
+                if (now.media.none { it.uri == m.uri }) continue
                 val ex = MediaExif.read(context, m.uri) ?: continue
                 _composer.update { c ->
+                    if (c.media.none { it.uri == m.uri }) return@update c
+                    val loc = c.lat == null && ex.lat != null && ex.lon != null
+                    val time = c.takenAt == null && ex.takenAt != null
                     c.copy(
-                        lat = c.lat ?: ex.lat, lon = c.lon ?: ex.lon,
-                        locLabel = c.locLabel ?: if (ex.lat != null) "Where the photo was taken" else null,
-                        takenAt = c.takenAt ?: ex.takenAt, takenLabel = c.takenLabel ?: ex.takenLabel,
+                        lat = if (loc) ex.lat else c.lat, lon = if (loc) ex.lon else c.lon,
+                        locLabel = if (loc) "Where the photo was taken" else c.locLabel,
+                        locFrom = if (loc) m.uri else c.locFrom,
+                        takenAt = if (time) ex.takenAt else c.takenAt,
+                        takenLabel = if (time) ex.takenLabel else c.takenLabel,
+                        timeFrom = if (time) m.uri else c.timeFrom,
                     )
                 }
-                if (_composer.value.lat != null) break
             }
         }
     }
 
-    fun removeMedia(m: PickedMedia) = _composer.update { it.copy(media = it.media - m) }
+    fun removeMedia(m: PickedMedia) {
+        var rescan = false
+        _composer.update { c ->
+            val loc = c.locFrom == m.uri
+            val time = c.timeFrom == m.uri
+            rescan = loc || time
+            c.copy(
+                media = c.media - m,
+                lat = if (loc) null else c.lat, lon = if (loc) null else c.lon,
+                locLabel = if (loc) null else c.locLabel, locFrom = if (loc) null else c.locFrom,
+                takenAt = if (time) null else c.takenAt, takenLabel = if (time) null else c.takenLabel,
+                timeFrom = if (time) null else c.timeFrom,
+            )
+        }
+        // The next photo with GPS or a time takes over.
+        if (rescan) scanExif(_composer.value.media)
+    }
 
-    fun clearLocation() = _composer.update { it.copy(lat = null, lon = null, locLabel = null) }
+    fun clearLocation() = _composer.update { it.copy(lat = null, lon = null, locLabel = null, locFrom = null) }
 
-    fun clearTime() = _composer.update { it.copy(takenAt = null, takenLabel = null) }
+    fun clearTime() = _composer.update { it.copy(takenAt = null, takenLabel = null, timeFrom = null) }
 
     fun setPicked(lat: Double, lon: Double) =
-        _composer.update { it.copy(lat = lat, lon = lon, locLabel = "Picked on the map") }
+        _composer.update { it.copy(lat = lat, lon = lon, locLabel = "Picked on the map", locFrom = null) }
 
     fun useMyLocation(onMissing: () -> Unit) {
         val id = _state.value.blogId ?: return
@@ -262,7 +301,7 @@ class TripBlogViewModel @Inject constructor(
             val loc: TripMyLocation? = repo.myLocation(id)
             if (loc == null) { onMissing(); return@launch }
             val ago = if (loc.ageS > 3600) " (${loc.ageS / 3600} h ago)" else ""
-            _composer.update { it.copy(lat = loc.lat, lon = loc.lon, locLabel = (loc.city.ifBlank { "Current location" }) + ago) }
+            _composer.update { it.copy(lat = loc.lat, lon = loc.lon, locLabel = (loc.city.ifBlank { "Current location" }) + ago, locFrom = null) }
         }
     }
 
@@ -276,15 +315,21 @@ class TripBlogViewModel @Inject constructor(
         return s.pins.lastOrNull()?.let { it.lat to it.lon }
     }
 
-    fun resetComposer() { _composer.value = ComposerState() }
+    fun resetComposer() {
+        exifJob?.cancel()
+        exifJob = null
+        _composer.value = ComposerState()
+    }
 
     /** Copy the media into the outbox and hand off to the worker. */
     fun submit(onQueued: () -> Unit) {
         val id = _state.value.blogId ?: return
-        val c = _composer.value
-        if (c.text.isBlank() && c.media.isEmpty()) return
+        if (_composer.value.text.isBlank() && _composer.value.media.isEmpty()) return
         _composer.update { it.copy(busy = true, error = null) }
         viewModelScope.launch {
+            // A Post tapped right after picking must not go out before the photo's location is read.
+            exifJob?.join()
+            val c = _composer.value
             val queued = runCatching {
                 withContext(Dispatchers.IO) {
                     TripPostOutbox.enqueue(context, id, c.text.trim(), c.lat, c.lon, c.takenAt,

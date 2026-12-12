@@ -21,19 +21,27 @@ data class ExifInfo(val lat: Double?, val lon: Double?, val takenAt: String?, va
  *
  * Android redacts GPS from shared media unless the app holds
  * ACCESS_MEDIA_LOCATION *and* asks for the original via setRequireOriginal —
- * which only works on MediaStore URIs, so anything else (the photo picker on
- * some versions, a file manager) falls back to the redacted stream and simply
- * yields no location. The time is usually still there.
+ * which only works on MediaStore URIs. Newer photo pickers instead hand GPS
+ * over on their own URI when the user allows it in the picker. Both streams
+ * are read and the one with GPS wins; with neither the photo simply yields no
+ * location. The time is usually still there.
  */
 object MediaExif {
     private val EXIF_TIME = DateTimeFormatter.ofPattern("yyyy:MM:dd HH:mm:ss")
     private val LABEL = DateTimeFormatter.ofPattern("MMM d, h:mm a")
 
     fun read(context: Context, uri: Uri): ExifInfo? {
-        val exif = open(context, uri) ?: return null
-        val ll = FloatArray(2)
-        val hasLL = runCatching { exif.getLatLong(ll) }.getOrDefault(false) &&
-            !(ll[0] == 0f && ll[1] == 0f)
+        // Every stream that opens is tried, and the first that carries GPS wins:
+        // the "original" one can open and still be redacted, while the picker's
+        // own URI carries GPS when the user allowed it in the picker.
+        var exif: ExifInterface? = null
+        var ll: FloatArray? = null
+        for (e in open(context, uri)) {
+            if (exif == null) exif = e
+            val p = latLong(e)
+            if (p != null) { exif = e; ll = p; break }
+        }
+        exif ?: return null
         val raw = exif.getAttribute(ExifInterface.TAG_DATETIME_ORIGINAL)
             ?: exif.getAttribute(ExifInterface.TAG_DATETIME)
         // "OffsetTimeOriginal" (ExifInterface.TAG_OFFSET_TIME_ORIGINAL), spelled out
@@ -51,26 +59,26 @@ object MediaExif {
                   else local.toString()
         }
         return ExifInfo(
-            lat = if (hasLL) ll[0].toDouble() else null,
-            lon = if (hasLL) ll[1].toDouble() else null,
+            lat = ll?.get(0)?.toDouble(),
+            lon = ll?.get(1)?.toDouble(),
             takenAt = iso, takenLabel = label,
         )
     }
 
-    private fun open(context: Context, uri: Uri): ExifInterface? {
-        val candidates = buildList {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                runCatching { add(MediaStore.setRequireOriginal(uri)) }
+    private fun latLong(e: ExifInterface): FloatArray? {
+        val ll = FloatArray(2)
+        val ok = runCatching { e.getLatLong(ll) }.getOrDefault(false)
+        return if (ok && !(ll[0] == 0f && ll[1] == 0f)) ll else null
+    }
+
+    /** The EXIF of each stream that opens: the unredacted original first, then the URI as given. */
+    private fun open(context: Context, uri: Uri): Sequence<ExifInterface> = sequence {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            runCatching { MediaStore.setRequireOriginal(uri) }.getOrNull()?.let { u ->
+                runCatching { context.contentResolver.openInputStream(u)?.use { ExifInterface(it) } }.getOrNull()?.let { yield(it) }
             }
-            add(uri)
         }
-        for (u in candidates) {
-            val e = runCatching {
-                context.contentResolver.openInputStream(u)?.use { ExifInterface(it) }
-            }.getOrNull()
-            if (e != null) return e
-        }
-        return null
+        runCatching { context.contentResolver.openInputStream(uri)?.use { ExifInterface(it) } }.getOrNull()?.let { yield(it) }
     }
 }
 
