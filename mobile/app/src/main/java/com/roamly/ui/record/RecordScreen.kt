@@ -446,6 +446,7 @@ private fun LiveTrackMap(segments: List<List<TrackPoint>>, modifier: Modifier = 
     val drawn = remember { ArrayList<Triple<Polyline, Polyline, IntArray>>() }
     fun newStretch(): Triple<Polyline, Polyline, IntArray> {
         fun mk(color: Int, width: Float) = Polyline(mapView).apply {
+            infoWindow = null // osmdroid's default one is an empty white bubble on tap
             outlinePaint.color = color; outlinePaint.strokeWidth = width
             outlinePaint.strokeCap = android.graphics.Paint.Cap.ROUND; outlinePaint.strokeJoin = android.graphics.Paint.Join.ROUND
             outlinePaint.isAntiAlias = true

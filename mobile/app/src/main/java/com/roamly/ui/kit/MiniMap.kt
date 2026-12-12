@@ -80,9 +80,14 @@ fun MapViewHost(mapView: MapView, modifier: Modifier = Modifier) {
     AndroidView(factory = { (mapView.parent as? android.view.ViewGroup)?.removeView(mapView); mapView }, modifier = modifier)
 }
 
-/** A glowing polyline: a wide translucent halo under a crisp core. */
+/**
+ * A glowing polyline: a wide translucent halo under a crisp core. Neither has an
+ * info window: osmdroid gives every Polyline a default one, and a tap on the line
+ * opened it as an empty white bubble.
+ */
 fun MapView.addGlowLine(points: List<GeoPoint>, color: Color, width: Float = 7f, geodesic: Boolean = false) {
     val halo = Polyline(this).apply {
+        infoWindow = null
         setPoints(points)
         outlinePaint.color = color.copy(alpha = 0.28f).toArgb()
         outlinePaint.strokeWidth = width * 2.6f
@@ -92,6 +97,7 @@ fun MapView.addGlowLine(points: List<GeoPoint>, color: Color, width: Float = 7f,
         isGeodesic = geodesic
     }
     val core = Polyline(this).apply {
+        infoWindow = null
         setPoints(points)
         outlinePaint.color = color.toArgb()
         outlinePaint.strokeWidth = width
