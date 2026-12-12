@@ -25,7 +25,8 @@ import java.util.concurrent.TimeUnit
 
 /**
  * Drains [TripPostOutbox]: create the post as a draft (idempotent on clientId),
- * upload each photo, send each video in 8 MB chunks, then publish.
+ * upload each photo (shrunk to what the server keeps by [PhotoPrep]), send each
+ * video in 8 MB chunks, then publish.
  *
  * Every step is recorded in the manifest as it lands, so a retry — after a
  * dropped connection, a killed process, a reboot — resumes rather than starts
@@ -139,7 +140,9 @@ class TripPostWorker @AssistedInject constructor(
     }
 
     private suspend fun sendPhoto(blogId: Int, postId: Int, item: TripPostOutbox.Item, f: File): Answer {
-        val part = MultipartBody.Part.createFormData("file", item.name, f.asRequestBody("image/*".toMediaTypeOrNull()))
+        // The server keeps 2048 px at most: send that, not the camera original.
+        val up = PhotoPrep.prepare(f)
+        val part = MultipartBody.Part.createFormData("file", item.name, up.asRequestBody("image/*".toMediaTypeOrNull()))
         return answer(api.uploadTripPhoto(blogId, postId, part, item.order.toString().toRequestBody()).code())
     }
 
