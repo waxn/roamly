@@ -151,6 +151,9 @@ dependencies {
     // Coroutines
     implementation(libs.coroutines.android)
 
+    // Home-screen widgets
+    implementation(libs.glance.appwidget)
+
     // Image loading (journal photos)
     implementation(libs.coil.compose)
 

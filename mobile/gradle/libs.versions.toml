@@ -38,6 +38,8 @@ firebaseBom = "34.19.0"
 # also works on de-Googled phones — the same reason LocationSource exists.
 camerax = "1.6.2"
 mlkitBarcode = "17.3.0"
+# Home-screen widgets (RemoteViews written as composables).
+glance = "1.2.0"
 
 [libraries]
 firebase-bom = { group = "com.google.firebase", name = "firebase-bom", version.ref = "firebaseBom" }
@@ -77,6 +79,7 @@ work-runtime-ktx = { group = "androidx.work", name = "work-runtime-ktx", version
 hilt-work = { group = "androidx.hilt", name = "hilt-work", version.ref = "hiltWork" }
 hilt-work-compiler = { group = "androidx.hilt", name = "hilt-compiler", version.ref = "hiltWork" }
 health-connect-client = { group = "androidx.health.connect", name = "connect-client", version.ref = "healthConnect" }
+glance-appwidget = { group = "androidx.glance", name = "glance-appwidget", version.ref = "glance" }
 coil-compose = { group = "io.coil-kt", name = "coil-compose", version.ref = "coil" }
 camera-core = { group = "androidx.camera", name = "camera-core", version.ref = "camerax" }
 camera-camera2 = { group = "androidx.camera", name = "camera-camera2", version.ref = "camerax" }
