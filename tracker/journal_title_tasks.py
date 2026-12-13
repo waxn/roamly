@@ -5,13 +5,14 @@ account with AI set up **and the Journals "AI title" toggle on** (that toggle is
 consent to send an entry to the account's own provider; it is the per-user opt-out),
 once it is ``WINDOW_START_HOUR`` or later, or before ``WINDOW_END_HOUR``, in that
 user's own zone, it titles the untitled days among the last ``LOOKBACK_DAYS`` that
-have something written (diary body or "what I did today" jot). The window straddles
+have something written (diary body or "what I did today" jot), and writes the daily
+note for days with a diary body but no note (``journal_assist.autofill``). The window straddles
 midnight so the day that just finished is titled once it is complete and, if the
 server was down, still caught before morning.
 
 Safety, all of it deliberate:
-  * never overwrites: only entries whose title is blank are candidates, and the write
-    is conditional on the title still being blank (``journal_assist.autofill``);
+  * never overwrites: only entries whose title or note is blank are candidates, and
+    each write is conditional on that field still being blank (``journal_assist.autofill``);
   * bounded: at most ``MAX_CALLS_PER_NIGHT`` provider calls per account per night,
     ``LOOKBACK_DAYS`` days back, newest first, and a short pause between calls;
   * idempotent: a titled day is never a candidate again, a day that came back
@@ -91,15 +92,19 @@ def _cache_set(key, value):
 
 
 def candidates(user, today):
-    """Untitled entries with something written in the last LOOKBACK_DAYS days, newest first."""
+    """Entries in the last LOOKBACK_DAYS days, newest first, that are untitled with
+    something written, or have a diary body but no daily note."""
     from .models import JournalEntry
     since = today - timedelta(days=LOOKBACK_DAYS - 1)
-    return (JournalEntry.objects.filter(user=user, date__gte=since, date__lte=today, title='')
-            .filter(~Q(body='') | ~Q(quick_note='')).order_by('-date'))
+    return (JournalEntry.objects.filter(user=user, date__gte=since, date__lte=today)
+            .filter((Q(title='') & (~Q(body='') | ~Q(quick_note='')))
+                    | (Q(quick_note='') & ~Q(body='')))
+            .order_by('-date'))
 
 
 def pregenerate_for(profile, force=False, pause=CALL_PAUSE_S):
-    """Title this account's untitled recent days. Returns how many titles were written.
+    """Title this account's untitled recent days and write the daily note where there
+    is a body but no note. Returns how many entries got something written.
 
     Outside the night window this does nothing unless ``force`` (tests). Raises
     nothing: failures are logged and counted, and the manual button remains.
@@ -145,7 +150,7 @@ def pregenerate_for(profile, force=False, pause=CALL_PAUSE_S):
                 _cache_set(fails_key, fails)
                 logger.exception('Night journal title for user %s (%s) crashed', profile.user_id, entry.date)
                 continue
-            if got.get('title'):
+            if got.get('title') or got.get('note'):
                 written += 1
             if pause:
                 time.sleep(pause)

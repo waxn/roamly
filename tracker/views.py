@@ -14711,7 +14711,9 @@ def journal_weather_api(request, date_str):
 @login_required
 @require_POST
 def journal_autofill_api(request, date_str):
-    """Fill a saved entry's blank title / mood with the user's AI provider."""
+    """Fill a saved entry's blank title / mood / daily note with the user's AI
+    provider. ``?note=0`` leaves the note alone: the editor sends it when the
+    note was touched in this sitting, so a note someone just cleared stays empty."""
     from . import ai_tasks, journal_assist
     d = _journal_parse_date(date_str)
     if d is None:
@@ -14724,7 +14726,7 @@ def journal_autofill_api(request, date_str):
                      identifier=f'u{request.user.id}', include_ip=False):
         return JsonResponse({'error': 'Too many requests. Try again later.'}, status=429)
     try:
-        return JsonResponse(journal_assist.autofill(profile, entry))
+        return JsonResponse(journal_assist.autofill(profile, entry, note=request.GET.get('note') != '0'))
     except (ai_tasks.AIProviderError, journal_assist.AutofillError) as e:
         return JsonResponse({'error': str(e)}, status=502)
 

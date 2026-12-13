@@ -543,7 +543,7 @@ html[data-layout="atlas"][data-motion="calm"] .lx-at-j * { transition-duration: 
                 </div>
             </header>
             <div id="lxj-s-list">
-                <label class="lx-at-j-setrow"><input type="checkbox" data-setting="auto_title" disabled><span><span class="t">AI title</span><span class="d">Titles a day you left untitled, when you close the entry.</span></span></label>
+                <label class="lx-at-j-setrow"><input type="checkbox" data-setting="auto_title" disabled><span><span class="t">AI title</span><span class="d">Titles an untitled day when you close the entry, and writes the quick note from what you wrote if you left it empty.</span></span></label>
                 <label class="lx-at-j-setrow"><input type="checkbox" data-setting="auto_mood" disabled><span><span class="t">AI mood emoji</span><span class="d">Picks an emoji for how the day felt, if you did not.</span></span></label>
                 <label class="lx-at-j-setrow"><input type="checkbox" data-setting="auto_weather" disabled><span><span class="t">Fetch the weather</span><span class="d">Fills a blank weather field from Open-Meteo, using the day's rough location.</span></span></label>
             </div>
@@ -619,6 +619,7 @@ html[data-layout="atlas"][data-motion="calm"] .lx-at-j * { transition-duration: 
     var viewYear, viewMonth, monthEntries = {};
     var currentDate = null, currentEntry = null, entryOpen = false, entryLoaded = false;
     var saveTimer = null, dirty = false, editedThisOpen = false;
+    var quickEditedThisOpen = false;   // the quick note was touched: the AI leaves it alone
     var currentMood = '', currentFav = false;
     var feedEntries = [], feedShown = 12, FEED_STEP = 12, titleBackfillDone = false;
     var filters = { fav: false, photos: false };
@@ -1028,6 +1029,7 @@ html[data-layout="atlas"][data-motion="calm"] .lx-at-j * { transition-duration: 
         renderMoods();
         $('lxj-e-title').value = '';
         $('lxj-e-body').value = (dateStr === todayStr() && miniReady) ? mini.value : '';
+        quickEditedThisOpen = false;
         $('lxj-e-quick').value = '';
         $('lxj-e-weather').value = '';
         $('lxj-e-photos').textContent = '';
@@ -1084,10 +1086,14 @@ html[data-layout="atlas"][data-motion="calm"] .lx-at-j * { transition-duration: 
     function closeEntry(fromPop) {
         var dateStr = currentDate;
         var edited = editedThisOpen;
+        // The AI writes the quick note only from the body, only into an empty note,
+        // and not when the note was touched this time (so clearing it sticks).
+        var bodyText = $('lxj-e-body').value.trim(), quickText = $('lxj-e-quick').value.trim();
+        var wantNote = !!(journalSettings && journalSettings.auto_title && bodyText && !quickText && !quickEditedThisOpen);
         var needsAi = journalSettings && journalSettings.ai_available &&
             ((journalSettings.auto_title && !$('lxj-e-title').value.trim()) ||
-             (journalSettings.auto_mood && !currentMood)) &&
-            ($('lxj-e-body').value.trim() || $('lxj-e-quick').value.trim());
+             (journalSettings.auto_mood && !currentMood) || wantNote) &&
+            (bodyText || quickText);
         var saved = flushSave();
         entryOpen = false;
         editedThisOpen = false;
@@ -1098,23 +1104,25 @@ html[data-layout="atlas"][data-motion="calm"] .lx-at-j * { transition-duration: 
         saved.then(function (ok) {
             if (dateStr !== todayStr()) loadMini();
             refreshLists();
-            if (ok && edited && needsAi) autofillEntry(dateStr);
+            if (ok && edited && needsAi) autofillEntry(dateStr, wantNote);
         });
     }
     // After the save has landed, never on the autosave: that fires every pause in typing.
-    function autofillEntry(dateStr) {
-        fetch('/api/journals/' + dateStr + '/autofill/', { method: 'POST', headers: { 'X-CSRFToken': CSRF } })
+    function autofillEntry(dateStr, wantNote) {
+        fetch('/api/journals/' + dateStr + '/autofill/' + (wantNote ? '' : '?note=0'), { method: 'POST', headers: { 'X-CSRFToken': CSRF } })
             .then(function (r) { return r.json().then(function (d) { return { ok: r.ok, d: d }; }); })
             .then(function (res) {
                 if (!res.ok) { toast(res.d.error || 'The AI title could not be generated.', 'error'); return; }
                 var d = res.d;
-                if (!d.title && !d.mood) return;
+                if (!d.title && !d.mood && !d.note) return;
                 refreshLists();
                 if (currentDate === dateStr && entryOpen) {
                     if (d.title && !$('lxj-e-title').value) $('lxj-e-title').value = d.title;
                     if (d.mood && !currentMood) { currentMood = d.mood; renderMoods(); }
+                    // Into the open editor too, or its next save would send the empty field back.
+                    if (d.note && !$('lxj-e-quick').value.trim()) { $('lxj-e-quick').value = d.note; sizeQuick(); }
                 }
-                toast(((d.mood || '') + ' ' + (d.title || 'Mood added')).trim());
+                toast(((d.mood || '') + ' ' + (d.title || (d.note ? 'Daily note written' : 'Mood added'))).trim());
             }).catch(function () { /* the fill is optional */ });
     }
 
@@ -1522,7 +1530,7 @@ html[data-layout="atlas"][data-motion="calm"] .lx-at-j * { transition-duration: 
     $('lxj-e-delete').addEventListener('click', deleteEntry);
     $('lxj-e-photoinput').addEventListener('change', function (e) { uploadPhotos(e.target); });
     ['lxj-e-title', 'lxj-e-weather'].forEach(function (id) { $(id).addEventListener('input', scheduleSave); });
-    $('lxj-e-quick').addEventListener('input', function () { sizeQuick(); scheduleSave(); });
+    $('lxj-e-quick').addEventListener('input', function () { quickEditedThisOpen = true; sizeQuick(); scheduleSave(); });
     $('lxj-e-body').addEventListener('input', function () {
         sizeBody(); updateWordCount(); scheduleSave();
         if (currentDate === todayStr() && miniReady) mini.value = $('lxj-e-body').value;

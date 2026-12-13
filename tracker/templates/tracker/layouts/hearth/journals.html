@@ -327,7 +327,7 @@ html[data-layout="hearth"] {
             <div class="lx-he-jr-setwrap" id="jr-setwrap">
                 <button type="button" class="lx-he-iconbtn" id="jr-setbtn" aria-label="Journal settings" title="Journal settings" aria-haspopup="true" aria-expanded="false" aria-controls="jr-pop"><span data-ico="settings"></span></button>
                 <div class="lx-he-jr-pop" id="jr-pop" role="group" aria-label="Journal settings" hidden>
-                    <label class="lx-he-jr-pop-row"><input type="checkbox" data-setting="auto_title"><span>AI title<small>Titles a day you left untitled, when you leave the entry</small></span></label>
+                    <label class="lx-he-jr-pop-row"><input type="checkbox" data-setting="auto_title"><span>AI title<small>Titles an untitled day when you leave the entry, and writes the quick note from what you wrote if you left it empty</small></span></label>
                     <label class="lx-he-jr-pop-row"><input type="checkbox" data-setting="auto_mood"><span>AI mood emoji<small>Picks an emoji for how the day felt, if you didn’t</small></span></label>
                     <label class="lx-he-jr-pop-row"><input type="checkbox" data-setting="auto_weather"><span>Fetch the weather<small>Fills a blank weather field from Open-Meteo, using the day’s rough location</small></span></label>
                     <div class="lx-he-jr-pop-note" id="jr-pop-note" hidden></div>
@@ -522,6 +522,7 @@ html[data-layout="hearth"] {
     /* ── State ── */
     var viewYear, viewMonth, monthEntries = {};
     var currentDate = null, loaded = false, dirty = false, editedThisOpen = false;
+    var quickEditedThisOpen = false;   // the quick note was touched: the AI leaves it alone
     var currentMood = '', currentFav = false, openSeq = 0;
     var saveTimer = null, refreshTimer = null;
     var feedEntries = [], feedShown = 12, FEED_STEP = 12, titleBackfillDone = false;
@@ -779,34 +780,41 @@ html[data-layout="hearth"] {
     searchClear.addEventListener('click', function () { clearSearch(); searchInput.focus(); });
 
     /* ── Editor: open / leave ── */
+    // The AI writes the quick note only from the body, only into an empty note,
+    // and not when the note was touched this time (so clearing it sticks).
+    function noteWanted() {
+        return !!(journalSettings && journalSettings.auto_title && fBody.value.trim() && !fQuick.value.trim() && !quickEditedThisOpen);
+    }
     function aiNeeded() {
         return !!(journalSettings && journalSettings.ai_available &&
-            ((journalSettings.auto_title && !fTitle.value.trim()) || (journalSettings.auto_mood && !currentMood)) &&
+            ((journalSettings.auto_title && !fTitle.value.trim()) || (journalSettings.auto_mood && !currentMood) || noteWanted()) &&
             (fBody.value.trim() || fQuick.value.trim()));
     }
     // Save what is pending, then (once the save landed, never on the autosave) let
     // the AI fill a blank title/mood. Used when the writer moves to another day.
     function commitCurrent() {
         if (!currentDate || !loaded) return Promise.resolve(true);
-        var ds = currentDate, edited = editedThisOpen, needsAi = aiNeeded();
+        var ds = currentDate, edited = editedThisOpen, needsAi = aiNeeded(), wantNote = noteWanted();
         editedThisOpen = false;
         return flushSave().then(function (ok) {
             if (edited) refreshLists();
-            if (ok && edited && needsAi) autofillEntry(ds);
+            if (ok && edited && needsAi) autofillEntry(ds, wantNote);
             return ok;
         });
     }
-    function autofillEntry(ds) {
-        jpost('/api/journals/' + ds + '/autofill/').then(function (r) { return r.json().then(function (d) { return { ok: r.ok, d: d }; }); }).then(function (x) {
+    function autofillEntry(ds, wantNote) {
+        jpost('/api/journals/' + ds + '/autofill/' + (wantNote ? '' : '?note=0')).then(function (r) { return r.json().then(function (d) { return { ok: r.ok, d: d }; }); }).then(function (x) {
             if (!x.ok) { toast(x.d.error || 'The AI title could not be generated.', 'error'); return; }
             var d = x.d;
-            if (!d.title && !d.mood) return;
+            if (!d.title && !d.mood && !d.note) return;
             refreshLists();
             if (currentDate === ds) {
                 if (d.title && !fTitle.value) fTitle.value = d.title;
                 if (d.mood && !currentMood) { currentMood = d.mood; renderMoods(); }
+                // Into the open editor too, or its next save would send the empty field back.
+                if (d.note && !fQuick.value.trim()) { fQuick.value = d.note; sizeBox(fQuick); }
             }
-            toast(((d.mood || '') + ' ' + (d.title || 'Mood added')).trim());
+            toast(((d.mood || '') + ' ' + (d.title || (d.note ? 'Daily note written' : 'Mood added'))).trim());
         }).catch(function () {});
     }
 
@@ -823,7 +831,7 @@ html[data-layout="hearth"] {
         $('jr-datebtn').textContent = fmtLong(ds);
         $('jr-weekday').textContent = fmtWeekday(ds);
         $('jr-dateinput').value = ds;
-        fTitle.value = ''; fBody.value = ''; fQuick.value = ''; fWeather.value = '';
+        fTitle.value = ''; fBody.value = ''; fQuick.value = ''; fWeather.value = ''; quickEditedThisOpen = false;
         currentMood = ''; renderMoods(); setFav(false); renderPhotos([]); setPill('');
         sizeBox(fBody); sizeBox(fQuick); updateWordCount();
         dayTrack = null; renderDaySummary();
@@ -881,7 +889,7 @@ html[data-layout="hearth"] {
     }
     fTitle.addEventListener('input', scheduleSave);
     fWeather.addEventListener('input', scheduleSave);
-    fQuick.addEventListener('input', function () { sizeBox(fQuick); scheduleSave(); });
+    fQuick.addEventListener('input', function () { quickEditedThisOpen = true; sizeBox(fQuick); scheduleSave(); });
     fBody.addEventListener('input', function () { sizeBox(fBody); updateWordCount(); scheduleSave(); });
 
     /* ── Autosave ── */

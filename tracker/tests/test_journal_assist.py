@@ -159,6 +159,87 @@ def test_autofill_bad_reply_and_no_provider(client, ai_user, user, monkeypatch):
     assert client.post('/api/journals/2026-10-01/autofill/').status_code == 400
 
 
+# ── AI daily note ───────────────────────────────────────────────────────────
+
+def test_autofill_writes_the_note_from_the_body(client, ai_user, monkeypatch):
+    _reply(monkeypatch, '{"title": "Lobster rolls with Mia", "note": "\\"Fought the printer;\\n lobster rolls with Mia.\\"", "emoji": "🦞"}')
+    e = JournalEntry.objects.create(user=ai_user, date=date(2026, 10, 1), body='Printer, then lobster rolls with Mia.')
+    client.force_login(ai_user)
+    r = client.post('/api/journals/2026-10-01/autofill/').json()
+    assert r['note'] == 'Fought the printer; lobster rolls with Mia'
+    e.refresh_from_db()
+    assert e.quick_note == 'Fought the printer; lobster rolls with Mia'
+
+
+def test_note_only_day_gets_a_title_but_keeps_its_note(ai_user, monkeypatch):
+    _reply(monkeypatch, '{"title": "Soup", "note": "Robot note", "emoji": "😀"}')
+    e = JournalEntry.objects.create(user=ai_user, date=date(2026, 10, 1), quick_note='Soup at the harbour')
+    got = journal_assist.autofill(ai_user.profile, e)
+    assert got.get('title') == 'Soup' and 'note' not in got
+    e.refresh_from_db()
+    assert e.quick_note == 'Soup at the harbour'
+
+
+def test_titled_day_still_gets_a_note_and_keeps_its_title(ai_user, monkeypatch):
+    calls = []
+    _reply(monkeypatch, '{"title": "AI", "note": "Harbour walk", "emoji": "😀"}', calls)
+    UserProfile.objects.filter(user=ai_user).update(journal_auto_mood=False)
+    ai_user.profile.refresh_from_db()
+    e = JournalEntry.objects.create(user=ai_user, date=date(2026, 10, 1), body='Walked the harbour.', title='Mine')
+    assert journal_assist.autofill(ai_user.profile, e) == {'note': 'Harbour walk'}
+    e.refresh_from_db()
+    assert e.title == 'Mine' and len(calls) == 1
+
+
+def test_note_needs_the_title_toggle(ai_user, monkeypatch):
+    calls = []
+    _reply(monkeypatch, '{"title": "T", "note": "N", "emoji": "😀"}', calls)
+    UserProfile.objects.filter(user=ai_user).update(journal_auto_title=False, journal_auto_mood=False)
+    ai_user.profile.refresh_from_db()
+    e = JournalEntry.objects.create(user=ai_user, date=date(2026, 10, 1), body='A day')
+    assert journal_assist.autofill(ai_user.profile, e) == {}
+    assert calls == []
+
+
+def test_note_typed_during_the_call_survives(ai_user, monkeypatch):
+    e = JournalEntry.objects.create(user=ai_user, date=date(2026, 10, 1), body='x', title='T')
+
+    def fake(profile, messages, tools=None):
+        JournalEntry.objects.filter(pk=e.pk).update(quick_note='Typed meanwhile')
+        return {'choices': [{'message': {'content': '{"note": "AI note", "emoji": "😀"}'}}]}
+    monkeypatch.setattr(ai_tasks, '_provider_chat', fake)
+    assert 'note' not in journal_assist.autofill(ai_user.profile, e)
+    e.refresh_from_db()
+    assert e.quick_note == 'Typed meanwhile'
+
+
+def test_api_can_leave_a_cleared_note_alone(client, ai_user, monkeypatch):
+    _reply(monkeypatch, '{"title": "T", "note": "AI note", "emoji": "😀"}')
+    e = JournalEntry.objects.create(user=ai_user, date=date(2026, 10, 1), body='A day')
+    client.force_login(ai_user)
+    r = client.post('/api/journals/2026-10-01/autofill/?note=0').json()
+    assert 'note' not in r and r['title'] == 'T'
+    e.refresh_from_db()
+    assert e.quick_note == ''
+
+
+def test_backfill_titles_without_writing_notes(ai_user, monkeypatch):
+    _reply(monkeypatch, '{"title": "T", "note": "AI note", "emoji": "😀"}')
+    e = JournalEntry.objects.create(user=ai_user, date=date(2026, 10, 1), body='A day')
+    titled, _ = journal_assist.title_untitled(ai_user.profile)
+    assert titled == {'2026-10-01': 'T'}
+    e.refresh_from_db()
+    assert e.quick_note == ''
+
+
+def test_clean_note_is_one_short_line():
+    assert journal_assist._clean_note('  "Walked.\n\nSoup."  ') == 'Walked. Soup'
+    long = ' '.join(['harbour'] * 40)
+    out = journal_assist._clean_note(long)
+    assert len(out) <= journal_assist.MAX_NOTE_CHARS and out.endswith('harbour')
+    assert journal_assist._clean_note(None) == ''
+
+
 def test_autofill_is_owner_scoped(client, ai_user, django_user_model, monkeypatch):
     _reply(monkeypatch, '{"title": "T", "emoji": "😀"}')
     other = django_user_model.objects.create_user('other', password='pw-123456')

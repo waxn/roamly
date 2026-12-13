@@ -539,7 +539,7 @@
             <div class="j-cog-pop">
                 <div class="j-cog-card">
                     <div class="j-cog-title">Journal settings</div>
-                    <label class="j-cog-row"><input type="checkbox" data-setting="auto_title"><span>AI title<small>Titles a day you left untitled, when you close the entry</small></span></label>
+                    <label class="j-cog-row"><input type="checkbox" data-setting="auto_title"><span>AI title<small>Titles an untitled day when you close the entry, and writes the quick note from what you wrote if you left it empty</small></span></label>
                     <label class="j-cog-row"><input type="checkbox" data-setting="auto_mood"><span>AI mood emoji<small>Picks an emoji for how the day felt, if you didn't</small></span></label>
                     <label class="j-cog-row"><input type="checkbox" data-setting="auto_weather"><span>Fetch the weather<small>Fills a blank weather field from Open-Meteo, using the day's rough location</small></span></label>
                     <div class="j-cog-note" id="j-cog-note" hidden></div>
@@ -703,6 +703,7 @@ let jmap = null, jmapLoaded = false, jDrawSeq = 0;
 let saveTimer = null;
 let dirty = false;                     // unsaved edits in the open entry
 let editedThisOpen = false;            // anything typed since the entry opened
+let quickEditedThisOpen = false;       // the quick note was touched: the AI leaves it alone
 
 const theme = localStorage.getItem('roamly_theme') || 'dark';
 const basemap = theme === 'light'
@@ -1061,6 +1062,7 @@ function openEntry(dateStr) {
     renderMoodRow('');
     document.getElementById('j-title').value = '';
     document.getElementById('j-body').value = (dateStr === todayStr() && miniReady) ? mini.value : '';
+    quickEditedThisOpen = false;
     document.getElementById('j-quick').value = '';
     sizeQuick();
     document.getElementById('j-weather').value = '';
@@ -1108,10 +1110,15 @@ function refreshLists() { loadMonth(); loadRecent(); loadStats(); }
 function closeEntry() {
     const dateStr = currentDate;
     const edited = editedThisOpen;
+    // The AI writes the quick note only from the body, only into an empty note,
+    // and not when the note was touched this time (so clearing it sticks).
+    const bodyText = document.getElementById('j-body').value.trim();
+    const quickText = document.getElementById('j-quick').value.trim();
+    const wantNote = !!(journalSettings && journalSettings.auto_title && bodyText && !quickText && !quickEditedThisOpen);
     const needsAi = journalSettings && journalSettings.ai_available &&
         ((journalSettings.auto_title && !document.getElementById('j-title').value.trim()) ||
-         (journalSettings.auto_mood && !currentMood)) &&
-        (document.getElementById('j-body').value.trim() || (document.getElementById('j-quick') && document.getElementById('j-quick').value.trim()));
+         (journalSettings.auto_mood && !currentMood) || wantNote) &&
+        (bodyText || quickText);
     const saved = flushSave();
     document.getElementById('j-modal-overlay').classList.remove('open');
     document.body.style.overflow = '';
@@ -1120,26 +1127,29 @@ function closeEntry() {
     saved.then(ok => {
         if (dateStr !== todayStr()) loadMini();
         refreshLists();
-        if (ok && edited && needsAi) autofillEntry(dateStr);
+        if (ok && edited && needsAi) autofillEntry(dateStr, wantNote);
     });
 }
 
 // After the save has landed, never on the autosave: that fires every pause in typing.
-function autofillEntry(dateStr) {
-    fetch(`/api/journals/${dateStr}/autofill/`, {method:'POST', headers:{'X-CSRFToken':csrfToken}})
+function autofillEntry(dateStr, wantNote) {
+    fetch(`/api/journals/${dateStr}/autofill/${wantNote ? '' : '?note=0'}`, {method:'POST', headers:{'X-CSRFToken':csrfToken}})
         .then(r=>r.json().then(d=>({ok:r.ok, d})))
         .then(({ok, d})=>{
             if (!ok) {
                 if (window.roamlyToast) window.roamlyToast(d.error || 'The AI title could not be generated.', {type:'error'});
                 return;
             }
-            if (!d.title && !d.mood) return;
+            if (!d.title && !d.mood && !d.note) return;
             refreshLists();
             if (currentDate === dateStr && document.getElementById('j-modal-overlay').classList.contains('open')) {
                 if (d.title && !document.getElementById('j-title').value) document.getElementById('j-title').value = d.title;
                 if (d.mood && !currentMood) { currentMood = d.mood; renderMoodRow(currentMood); }
+                // Into the open editor too, or its next save would send the empty field back.
+                const q = document.getElementById('j-quick');
+                if (d.note && !q.value.trim()) { q.value = d.note; sizeQuick(); }
             }
-            if (window.roamlyToast) window.roamlyToast(`${d.mood || ''} ${d.title || 'Mood added'}`.trim());
+            if (window.roamlyToast) window.roamlyToast(`${d.mood || ''} ${d.title || (d.note ? 'Daily note written' : 'Mood added')}`.trim());
         }).catch(()=>{});
 }
 
@@ -1488,7 +1498,7 @@ function sizeQuick() {
     q.style.height = 'auto';
     q.style.height = q.scrollHeight + 'px';
 }
-document.getElementById('j-quick').addEventListener('input', ()=>{ sizeQuick(); scheduleSave(); });
+document.getElementById('j-quick').addEventListener('input', ()=>{ quickEditedThisOpen = true; sizeQuick(); scheduleSave(); });
 document.getElementById('j-body').addEventListener('input', ()=>{ updateWordCount(); scheduleSave(); if (currentDate === todayStr() && miniReady) mini.value = document.getElementById('j-body').value; });
 document.addEventListener('keydown', e=>{ if(e.key==='Escape' && document.getElementById('j-modal-overlay').classList.contains('open')) closeEntry(); });
 

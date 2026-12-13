@@ -732,7 +732,7 @@ html[data-layout="chronicle"][data-motion="calm"] .lx-ch-j *::after { transition
                         </div>
                         <div class="lx-ch-j-pop-sec">
                             <div class="lx-ch-j-pop-title">Journal settings</div>
-                            <label class="lx-ch-j-opt"><input type="checkbox" data-setting="auto_title"><span>AI title<small>Titles an untitled day when you move on from it, and overnight for the last few days</small></span></label>
+                            <label class="lx-ch-j-opt"><input type="checkbox" data-setting="auto_title"><span>AI title<small>Titles an untitled day and, if you left its quick note empty, writes one from your entry. Runs when you move on from a day, and overnight for the last few days</small></span></label>
                             <label class="lx-ch-j-opt"><input type="checkbox" data-setting="auto_mood"><span>AI mood emoji<small>Picks an emoji for how the day felt, if you didn&rsquo;t</small></span></label>
                             <label class="lx-ch-j-opt"><input type="checkbox" data-setting="auto_weather"><span>Fetch the weather<small>Fills a blank weather field from Open-Meteo, using the day&rsquo;s rough location</small></span></label>
                             <div class="lx-ch-j-pop-note" id="lx-ch-j-popnote" hidden></div>
@@ -989,6 +989,7 @@ html[data-layout="chronicle"][data-motion="calm"] .lx-ch-j *::after { transition
         let currentDate = null;
         let loaded = false;               // the open day's entry has arrived: only then may anything be saved
         let dirty = false, editedThisOpen = false;
+        let quickEditedThisOpen = false;   // the quick note was touched: the AI leaves it alone
         let saveTimer = 0, inflight = null, daySeq = 0;
         let currentMood = '', currentFav = false, currentPhotos = 0;
         let journalSettings = null;
@@ -1687,9 +1688,14 @@ html[data-layout="chronicle"][data-motion="calm"] .lx-ch-j *::after { transition
             if (!searchState) { renderIndex(); markSelected(false); }
         }
 
+        // The AI writes the quick note only from the body, only into an empty note,
+        // and not when the note was touched this time (so clearing it sticks).
+        function noteWanted() {
+            return !!(journalSettings && journalSettings.auto_title && bodyEl.value.trim() && !quickEl.value.trim() && !quickEditedThisOpen);
+        }
         function needsAi() {
             return !!(journalSettings && journalSettings.ai_available
-                && ((journalSettings.auto_title && !titleEl.value.trim()) || (journalSettings.auto_mood && !currentMood))
+                && ((journalSettings.auto_title && !titleEl.value.trim()) || (journalSettings.auto_mood && !currentMood) || noteWanted())
                 && (bodyEl.value.trim() || quickEl.value.trim()));
         }
 
@@ -1698,7 +1704,7 @@ html[data-layout="chronicle"][data-motion="calm"] .lx-ch-j *::after { transition
         // false when the user chose to stay because the day would not save.
         async function leaveDay() {
             if (!currentDate) return true;
-            const date = currentDate, edited = editedThisOpen, ai = needsAi();
+            const date = currentDate, edited = editedThisOpen, ai = needsAi(), wantNote = noteWanted();
             const ok = await flushSave();
             if (!ok) {
                 const leave = window.roamlyConfirm
@@ -1709,29 +1715,34 @@ html[data-layout="chronicle"][data-motion="calm"] .lx-ch-j *::after { transition
             }
             editedThisOpen = false;
             if (edited) { loadStats(); }
-            if (ok && edited && ai) autofillEntry(date);
+            if (ok && edited && ai) autofillEntry(date, wantNote);
             return true;
         }
 
         // After the save has landed, never from the autosave (that fires on every pause).
-        function autofillEntry(date) {
-            fetch('/api/journals/' + date + '/autofill/', { method: 'POST', headers: { 'X-CSRFToken': csrfToken } })
+        function autofillEntry(date, wantNote) {
+            fetch('/api/journals/' + date + '/autofill/' + (wantNote ? '' : '?note=0'), { method: 'POST', headers: { 'X-CSRFToken': csrfToken } })
                 .then(r => r.json().catch(() => ({})).then(d => ({ ok: r.ok, d: d })))
                 .then(res => {
                     if (!res.ok) { toast(res.d.error || 'The AI title could not be generated.', 'error'); return; }
                     const d = res.d;
-                    if (!d.title && !d.mood) return;
+                    if (!d.title && !d.mood && !d.note) return;
                     const e = feedEntries.find(x => x.date === date);
                     if (e) {
                         if (d.title && !e.title) e.title = d.title;
                         if (d.mood && !e.mood) e.mood = d.mood;
+                        if (d.note && !(e.quick_note || '').trim()) e.quick_note = d.note;
                     }
                     if (!searchState) { renderIndex(); markSelected(false); }
                     if (currentDate === date && loaded && !dirty) {
                         if (d.title && !titleEl.value) titleEl.value = d.title;
                         if (d.mood && !currentMood) { currentMood = d.mood; renderMoods(); }
                     }
-                    toast(((d.mood || '') + ' ' + (d.title || 'Mood added')).trim());
+                    // Into the open editor too, even mid-edit, or its next save would send the empty field back.
+                    if (d.note && currentDate === date && loaded && !quickEl.value.trim()) {
+                        quickEl.value = d.note; sizeText(quickEl); updateFresh();
+                    }
+                    toast(((d.mood || '') + ' ' + (d.title || (d.note ? 'Daily note written' : 'Mood added'))).trim());
                 }).catch(() => {});
         }
 
@@ -1802,6 +1813,7 @@ html[data-layout="chronicle"][data-motion="calm"] .lx-ch-j *::after { transition
 
         function resetForm() {
             titleEl.value = ''; bodyEl.value = ''; quickEl.value = ''; weatherEl.value = '';
+            quickEditedThisOpen = false;
             currentMood = ''; renderMoods(); setFav(false);
             $('lx-ch-j-photos').innerHTML = '';
             $('lx-ch-j-wordcount').textContent = '';
@@ -1857,7 +1869,7 @@ html[data-layout="chronicle"][data-motion="calm"] .lx-ch-j *::after { transition
 
         titleEl.addEventListener('input', () => { updateFresh(); scheduleSave(); });
         weatherEl.addEventListener('input', () => { updateFresh(); scheduleSave(); });
-        quickEl.addEventListener('input', () => { sizeText(quickEl); updateFresh(); scheduleSave(); });
+        quickEl.addEventListener('input', () => { quickEditedThisOpen = true; sizeText(quickEl); updateFresh(); scheduleSave(); });
         bodyEl.addEventListener('input', () => { sizeText(bodyEl); updateWordCount(); updateFresh(); scheduleSave(); });
 
         // ── Move to another day ───────────────────────────────────────

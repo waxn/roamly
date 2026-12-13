@@ -75,10 +75,26 @@ def test_titles_yesterday_and_today(user, provider):
 
 
 def test_never_overwrites_a_title(user, provider):
-    e = _entry(user, _today() - timedelta(days=1), title='My own title')
+    e = _entry(user, _today() - timedelta(days=1), title='My own title', quick_note='Harbour, soup')
     assert jt.pregenerate_for(_profile(user), force=True, pause=0) == 0
     e.refresh_from_db()
     assert e.title == 'My own title' and provider.calls == []
+
+
+def test_writes_the_note_for_a_titled_day_with_a_body(user, provider):
+    provider.reply = json.dumps({'title': 'Robot title', 'note': 'Walked to the harbour; soup'})
+    e = _entry(user, _today() - timedelta(days=1), title='My own title')
+    assert jt.pregenerate_for(_profile(user), force=True, pause=0) == 1
+    e.refresh_from_db()
+    assert e.title == 'My own title' and e.quick_note == 'Walked to the harbour; soup'
+
+
+def test_a_note_only_day_keeps_just_its_note(user, provider):
+    provider.reply = json.dumps({'title': 'Soup', 'note': 'Robot note'})
+    e = _entry(user, _today() - timedelta(days=1), body='', quick_note='Soup at the harbour')
+    jt.pregenerate_for(_profile(user), force=True, pause=0)
+    e.refresh_from_db()
+    assert e.quick_note == 'Soup at the harbour'
 
 
 def test_title_typed_during_the_provider_call_survives(user, monkeypatch):

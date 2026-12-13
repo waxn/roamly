@@ -8,6 +8,17 @@ line, read [docs/upgrading.md](docs/upgrading.md).
 
 ## [Unreleased]
 
+### Added
+
+- **The AI writes your daily note.** With Journals' "AI title" setting on, a
+  day where you wrote an entry but left the quick note empty gets a one-line
+  note written from the entry ("Fought the printer all morning; lobster rolls
+  at the harbour with Mia"). It shows on the map like any note. A note you
+  wrote yourself is never touched, a day with only a note keeps just that
+  note, and the AI fills the note once, after which it is yours to edit or
+  remove. It runs when you leave the entry and overnight for the last three
+  days. Older days aren't filled in.
+
 ### Changed
 
 - **Sharper AI journal titles.** The AI title now names what set the day
