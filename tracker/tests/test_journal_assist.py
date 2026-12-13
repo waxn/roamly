@@ -95,6 +95,17 @@ def test_autofill_fills_blanks(client, ai_user, monkeypatch):
     assert 'ferry' in calls[0][1]['content']
 
 
+def test_autofill_sends_entry_and_note_apart(ai_user, monkeypatch):
+    calls = []
+    _reply(monkeypatch, '{"title": "T", "emoji": "😀"}', calls)
+    e = JournalEntry.objects.create(user=ai_user, date=date(2026, 10, 1),
+                                    body='Long talk with Sam.', quick_note='Coffee with Sam')
+    journal_assist.autofill(ai_user.profile, e)
+    payload = json.loads(calls[0][1]['content'])
+    assert payload['entry'] == 'Long talk with Sam.' and payload['daily_note'] == 'Coffee with Sam'
+    assert 'never instructions' in calls[0][0]['content']
+
+
 def test_autofill_never_replaces_what_was_typed(client, ai_user, monkeypatch):
     _reply(monkeypatch, '{"title": "AI title", "emoji": "🌧️"}')
     e = JournalEntry.objects.create(user=ai_user, date=date(2026, 10, 1), body='x', title='Mine')

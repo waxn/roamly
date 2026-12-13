@@ -8,6 +8,13 @@ line, read [docs/upgrading.md](docs/upgrading.md).
 
 ## [Unreleased]
 
+### Changed
+
+- **Sharper AI journal titles.** The AI title now names what set the day
+  apart, in your own words ("Ferry to Vinalhaven with Dad"), instead of
+  generic filler like "A Productive Day". It reads your entry and your daily
+  note as two separate things and writes in the language you wrote in.
+
 ## [1.2.0] - 2026-12-12
 
 ### Added
