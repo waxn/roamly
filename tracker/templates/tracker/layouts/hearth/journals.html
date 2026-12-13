@@ -785,9 +785,13 @@ html[data-layout="hearth"] {
     function noteWanted() {
         return !!(journalSettings && journalSettings.auto_title && fBody.value.trim() && !fQuick.value.trim() && !quickEditedThisOpen);
     }
+    // A note emptied this time is reported too (with ?note=0), so the night run won't refill it.
+    function noteCleared() {
+        return !!(journalSettings && journalSettings.auto_title && fBody.value.trim() && !fQuick.value.trim() && quickEditedThisOpen);
+    }
     function aiNeeded() {
         return !!(journalSettings && journalSettings.ai_available &&
-            ((journalSettings.auto_title && !fTitle.value.trim()) || (journalSettings.auto_mood && !currentMood) || noteWanted()) &&
+            ((journalSettings.auto_title && !fTitle.value.trim()) || (journalSettings.auto_mood && !currentMood) || noteWanted() || noteCleared()) &&
             (fBody.value.trim() || fQuick.value.trim()));
     }
     // Save what is pending, then (once the save landed, never on the autosave) let

@@ -14713,7 +14713,8 @@ def journal_weather_api(request, date_str):
 def journal_autofill_api(request, date_str):
     """Fill a saved entry's blank title / mood / daily note with the user's AI
     provider. ``?note=0`` leaves the note alone: the editor sends it when the
-    note was touched in this sitting, so a note someone just cleared stays empty."""
+    note was touched in this sitting, and an empty note then counts as cleared,
+    so the AI never fills it again (the night run included)."""
     from . import ai_tasks, journal_assist
     d = _journal_parse_date(date_str)
     if d is None:
@@ -14725,8 +14726,11 @@ def journal_autofill_api(request, date_str):
     if _rate_limited(request, 'journal_autofill', _JOURNAL_AUTOFILL_LIMIT, 3600,
                      identifier=f'u{request.user.id}', include_ip=False):
         return JsonResponse({'error': 'Too many requests. Try again later.'}, status=429)
+    want_note = request.GET.get('note') != '0'
+    if not want_note and profile.journal_auto_title and entry.body.strip() and not entry.quick_note.strip():
+        journal_assist.mark_note_cleared(entry)
     try:
-        return JsonResponse(journal_assist.autofill(profile, entry, note=request.GET.get('note') != '0'))
+        return JsonResponse(journal_assist.autofill(profile, entry, note=want_note))
     except (ai_tasks.AIProviderError, journal_assist.AutofillError) as e:
         return JsonResponse({'error': str(e)}, status=502)
 
@@ -14974,6 +14978,8 @@ def quick_note_api(request, date_str):
                 entry.delete()
             else:
                 entry.save(update_fields=['quick_note', 'updated_at'])
+                from . import journal_assist
+                journal_assist.mark_note_cleared(entry)   # removed on purpose: no AI refill
         return JsonResponse({'date': d.isoformat(), 'note': '', 'updated_at': None})
 
     try:

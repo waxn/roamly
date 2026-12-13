@@ -1693,9 +1693,13 @@ html[data-layout="chronicle"][data-motion="calm"] .lx-ch-j *::after { transition
         function noteWanted() {
             return !!(journalSettings && journalSettings.auto_title && bodyEl.value.trim() && !quickEl.value.trim() && !quickEditedThisOpen);
         }
+        // A note emptied this time is reported too (with ?note=0), so the night run won't refill it.
+        function noteCleared() {
+            return !!(journalSettings && journalSettings.auto_title && bodyEl.value.trim() && !quickEl.value.trim() && quickEditedThisOpen);
+        }
         function needsAi() {
             return !!(journalSettings && journalSettings.ai_available
-                && ((journalSettings.auto_title && !titleEl.value.trim()) || (journalSettings.auto_mood && !currentMood) || noteWanted())
+                && ((journalSettings.auto_title && !titleEl.value.trim()) || (journalSettings.auto_mood && !currentMood) || noteWanted() || noteCleared())
                 && (bodyEl.value.trim() || quickEl.value.trim()));
         }
 

@@ -1090,9 +1090,11 @@ html[data-layout="atlas"][data-motion="calm"] .lx-at-j * { transition-duration: 
         // and not when the note was touched this time (so clearing it sticks).
         var bodyText = $('lxj-e-body').value.trim(), quickText = $('lxj-e-quick').value.trim();
         var wantNote = !!(journalSettings && journalSettings.auto_title && bodyText && !quickText && !quickEditedThisOpen);
+        // A note emptied this time is reported too (with ?note=0), so the night run won't refill it.
+        var clearedNote = !!(journalSettings && journalSettings.auto_title && bodyText && !quickText && quickEditedThisOpen);
         var needsAi = journalSettings && journalSettings.ai_available &&
             ((journalSettings.auto_title && !$('lxj-e-title').value.trim()) ||
-             (journalSettings.auto_mood && !currentMood) || wantNote) &&
+             (journalSettings.auto_mood && !currentMood) || wantNote || clearedNote) &&
             (bodyText || quickText);
         var saved = flushSave();
         entryOpen = false;

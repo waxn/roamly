@@ -1115,9 +1115,11 @@ function closeEntry() {
     const bodyText = document.getElementById('j-body').value.trim();
     const quickText = document.getElementById('j-quick').value.trim();
     const wantNote = !!(journalSettings && journalSettings.auto_title && bodyText && !quickText && !quickEditedThisOpen);
+    // A note emptied this time is reported too (with ?note=0), so the night run won't refill it.
+    const clearedNote = !!(journalSettings && journalSettings.auto_title && bodyText && !quickText && quickEditedThisOpen);
     const needsAi = journalSettings && journalSettings.ai_available &&
         ((journalSettings.auto_title && !document.getElementById('j-title').value.trim()) ||
-         (journalSettings.auto_mood && !currentMood) || wantNote) &&
+         (journalSettings.auto_mood && !currentMood) || wantNote || clearedNote) &&
         (bodyText || quickText);
     const saved = flushSave();
     document.getElementById('j-modal-overlay').classList.remove('open');

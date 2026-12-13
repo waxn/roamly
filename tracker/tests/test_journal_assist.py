@@ -221,6 +221,9 @@ def test_api_can_leave_a_cleared_note_alone(client, ai_user, monkeypatch):
     assert 'note' not in r and r['title'] == 'T'
     e.refresh_from_db()
     assert e.quick_note == ''
+    assert journal_assist.autofill(ai_user.profile, e) == {}      # cleared stays cleared
+    e.refresh_from_db()
+    assert e.quick_note == ''
 
 
 def test_backfill_titles_without_writing_notes(ai_user, monkeypatch):

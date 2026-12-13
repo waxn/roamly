@@ -187,3 +187,27 @@ def test_sweep_only_visits_opted_in_accounts(user, django_user_model, provider, 
     monkeypatch.setattr(jt, 'pregenerate_for', lambda profile, **kw: seen.append(profile.user_id) or 0)
     jt._sweep()
     assert seen == [user.id]
+
+
+def test_a_note_removed_on_the_map_is_not_refilled(client, user, provider):
+    provider.reply = json.dumps({'title': 'Rain and soup', 'note': 'Robot note'})
+    e = _entry(user, _today() - timedelta(days=1), title='Mine', quick_note='AI wrote this')
+    client.force_login(user)
+    r = client.post(f'/api/notes/{e.date.isoformat()}/', data=json.dumps({'note': ''}),
+                    content_type='application/json')
+    assert r.status_code == 200
+    assert jt.pregenerate_for(_profile(user), force=True, pause=0) == 0
+    e.refresh_from_db()
+    assert e.quick_note == ''
+
+
+def test_a_note_cleared_in_the_editor_is_not_refilled(client, user, provider):
+    provider.reply = json.dumps({'title': 'Rain and soup', 'note': 'Robot note'})
+    e = _entry(user, _today() - timedelta(days=1), title='Mine')
+    client.force_login(user)
+    r = client.post(f'/api/journals/{e.date.isoformat()}/autofill/?note=0')
+    assert r.status_code == 200 and r.json() == {}
+    assert provider.calls == []                    # nothing else wanted: no credits spent
+    assert jt.pregenerate_for(_profile(user), force=True, pause=0) == 0
+    e.refresh_from_db()
+    assert e.quick_note == ''
