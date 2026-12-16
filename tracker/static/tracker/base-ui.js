@@ -1074,5 +1074,46 @@
                 if (e.persisted) document.querySelectorAll('button.rly-progress').forEach(b => progress(b, false));
             });
 
+            // ── Magnetic buttons ──
+            // A page's main action (the primary button in its header or
+            // toolbar, or anything with data-magnetic="0.35") leans toward
+            // the cursor while it is over it, up to 6px, and springs back on
+            // leave. Mouse and trackpad only; `translate` stacks with the
+            // .btn:active press.
+            const MAGNET = '[data-magnetic], .page-toolbar .btn-primary, .page-header .btn-primary';
+            const fine = matchMedia('(hover: hover) and (pointer: fine)');
+            let mag = null;  // { el, pull, tx, ty, cx, cy, raf }
+            function magTick() {
+                const m = mag;
+                if (!m) return;
+                m.cx += (m.tx - m.cx) * 0.28; m.cy += (m.ty - m.cy) * 0.28;
+                m.el.style.translate = m.cx.toFixed(2) + 'px ' + m.cy.toFixed(2) + 'px';
+                m.raf = Math.abs(m.tx - m.cx) > 0.05 || Math.abs(m.ty - m.cy) > 0.05 ? requestAnimationFrame(magTick) : 0;
+            }
+            function magRelease() {
+                const m = mag;
+                if (!m) return;
+                mag = null;
+                cancelAnimationFrame(m.raf);
+                m.el.style.translate = '';
+                m.el.animate([{ translate: m.cx + 'px ' + m.cy + 'px' }, { translate: '0 0' }],
+                             { duration: 450, easing: SPRING });
+            }
+            // One document listener: it sees entering, moving and leaving
+            // alike, with nothing to attach or clean up per button.
+            document.addEventListener('pointermove', function(e) {
+                if (e.pointerType !== 'mouse' || !fine.matches) return;
+                const el = e.target.closest && e.target.closest(MAGNET);
+                if (mag && mag.el !== el) magRelease();
+                if (!el || el.disabled || reduced()) return;
+                if (!mag) mag = { el: el, pull: parseFloat(el.getAttribute('data-magnetic')) || 0.3, tx: 0, ty: 0, cx: 0, cy: 0, raf: 0 };
+                const r = el.getBoundingClientRect(), MAX = 6;
+                const clamp = v => Math.max(-MAX, Math.min(MAX, v));
+                mag.tx = clamp((e.clientX - r.left - r.width / 2 + mag.cx) * mag.pull);
+                mag.ty = clamp((e.clientY - r.top - r.height / 2 + mag.cy) * mag.pull);
+                if (!mag.raf) mag.raf = requestAnimationFrame(magTick);
+            }, { passive: true });
+            document.documentElement.addEventListener('pointerleave', magRelease);
+
             window.RoamlyMotion = { reduced: reduced, hold: hold, progress: progress };
         })();
