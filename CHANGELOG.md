@@ -8,6 +8,24 @@ line, read [docs/upgrading.md](docs/upgrading.md).
 
 ## [Unreleased]
 
+### Added
+
+- **Micro-interactions across the web app.** Controls now show what they are
+  doing: menus and pickers grow out of the button that opened them; the pill-tab
+  highlight glides to the tab you pick; content settles in where a loading
+  skeleton was instead of popping; checkboxes squash and switch knobs stretch
+  as they flip; a working Save-style button turns into a progress bar; Settings
+  and Places search boxes widen while in use; a page's main button leans toward
+  the mouse; and trip-blog lightbox photos follow your finger and tilt with
+  swipe speed. Delete, revoke and other destructive confirms are now **held**
+  for a moment rather than clicked (Enter still confirms). Everything respects
+  the system's reduced-motion setting.
+
+### Fixed
+
+- A button passed to a request as its busy element no longer has its label
+  replaced by the error box when the request fails.
+
 ## [1.3.0] - 2026-12-16
 
 ### Added
