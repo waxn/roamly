@@ -130,7 +130,8 @@ object AppModule {
         @ApplicationContext context: Context,
         @AuthInterceptor authInterceptor: Interceptor,
         @BaseUrlInterceptor baseUrlInterceptor: Interceptor,
-        @SessionGuardInterceptor sessionGuardInterceptor: Interceptor
+        @SessionGuardInterceptor sessionGuardInterceptor: Interceptor,
+        gzipUploadInterceptor: com.roamly.data.net.GzipUploadInterceptor,
     ): OkHttpClient {
         // BASIC (request line + status only) — BODY serialized every full
         // response (e.g. large location/sync payloads) to a string on each call,
@@ -145,6 +146,7 @@ object AppModule {
             .addInterceptor(baseUrlInterceptor)       // rewrite URL first
             .addInterceptor(authInterceptor)          // then add auth header
             .addInterceptor(sessionGuardInterceptor)  // catch expired-session redirects
+            .addInterceptor(gzipUploadInterceptor)    // compress uploads for a server that takes gzip
             .addInterceptor(logging)
             .connectTimeout(30, TimeUnit.SECONDS)
             .readTimeout(30, TimeUnit.SECONDS)
