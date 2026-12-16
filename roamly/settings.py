@@ -74,6 +74,9 @@ MIDDLEWARE = [
     # the Host check and the HTTPS redirect can refuse it.
     'tracker.healthz_middleware.HealthzMiddleware',
     'django.middleware.security.SecurityMiddleware',
+    # Inflates gzip-compressed upload bodies from the Android app before any
+    # view (or CSRF) reads them. See GzipRequestMiddleware.
+    'tracker.middleware.GzipRequestMiddleware',
     'django.middleware.gzip.GZipMiddleware',
     'whitenoise.middleware.WhiteNoiseMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',

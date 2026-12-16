@@ -266,3 +266,69 @@ class HAReadOnlyMiddleware:
                     from .ha.views import read_only_response
                     return read_only_response(request, reason)
         return self.get_response(request)
+
+
+class GzipRequestMiddleware:
+    """Accept gzip-compressed request bodies (``Content-Encoding: gzip``).
+
+    The Android app compresses its batch uploads (points and cell samples) so
+    each upload keeps the phone's cellular radio busy for less time. Django
+    never decodes a request body itself, so this inflates it before any view
+    reads it and hands the view a plain body, as if it had arrived uncompressed.
+
+    Every ``/api/`` response carries ``X-Roamly-Request-Encoding: gzip`` so the
+    app knows this server takes compressed uploads. The app only compresses
+    after seeing it, which keeps an older server (whose views would read the
+    gzip bytes as broken JSON and answer 400) from ever receiving one.
+
+    A body that is not valid gzip answers 415, not 400: the app treats an HTTP
+    400 with a JSON error as the server rejecting the points themselves and
+    sets them aside, whereas 415 is retried. The inflated size is capped at
+    ``DATA_UPLOAD_MAX_MEMORY_SIZE``, the same cap Django puts on a plain body,
+    so a small compressed body cannot expand into an unbounded one (413).
+
+    Placed near the top of ``MIDDLEWARE``, before anything that can read the
+    body (CSRF reads ``request.POST`` on non-exempt views).
+    """
+
+    ADVERTISE_HEADER = 'X-Roamly-Request-Encoding'
+
+    def __init__(self, get_response):
+        self.get_response = get_response
+
+    def __call__(self, request):
+        encoding = request.META.get('HTTP_CONTENT_ENCODING', '').strip().lower()
+        if encoding == 'gzip':
+            refused = self._inflate(request)
+            if refused is not None:
+                return self._advertise(request, refused)
+        return self._advertise(request, self.get_response(request))
+
+    def _advertise(self, request, response):
+        if request.path.startswith('/api/'):
+            response[self.ADVERTISE_HEADER] = 'gzip'
+        return response
+
+    @staticmethod
+    def _inflate(request):
+        import io
+        import zlib
+        from django.conf import settings
+        from django.http import JsonResponse
+
+        limit = getattr(settings, 'DATA_UPLOAD_MAX_MEMORY_SIZE', None) or 10 * 1024 * 1024
+        raw = request.body
+        inflater = zlib.decompressobj(16 + zlib.MAX_WBITS)  # gzip header and trailer
+        try:
+            data = inflater.decompress(raw, limit + 1)
+        except zlib.error:
+            return JsonResponse({'error': 'Request body is not valid gzip'}, status=415)
+        if len(data) > limit or inflater.unconsumed_tail:
+            return JsonResponse({'error': 'Request body is too large once decompressed'}, status=413)
+        if not inflater.eof:
+            return JsonResponse({'error': 'Request body is truncated gzip'}, status=415)
+        request._body = data
+        request._stream = io.BytesIO(data)
+        request.META['CONTENT_LENGTH'] = str(len(data))
+        request.META.pop('HTTP_CONTENT_ENCODING', None)
+        return None

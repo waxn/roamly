@@ -8,6 +8,14 @@ line, read [docs/upgrading.md](docs/upgrading.md).
 
 ## [Unreleased]
 
+### Added
+
+- **Compressed uploads from the Android app.** The server now accepts
+  gzip-compressed upload bodies, so the app's batches of points and cell
+  readings go up smaller and keep the phone's mobile radio busy for less time.
+  Every API response says the server supports it, and the app only compresses
+  after seeing that, so older servers keep getting plain uploads.
+
 ## [1.3.0] - 2026-12-13
 
 ### Added
