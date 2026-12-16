@@ -42,6 +42,7 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.composed
 import kotlinx.coroutines.delay
+import android.os.SystemClock
 
 enum class PanelTone { Raised, Sunken, Glass, Accent, Outline }
 
@@ -165,22 +166,34 @@ fun Skeleton(modifier: Modifier = Modifier, shape: Shape = SquircleShape(Squircl
  * showing its skeleton right now; content marked [skeletonHandoff] that first
  * appears after that skeleton fades in and settles 8dp, [order] steps of 45 ms
  * apart, instead of popping in. Content that was already there (cached data,
- * no skeleton) appears as before.
+ * no skeleton), or that scrolls into view later, appears as before.
  */
 @Stable
 class SkeletonHandoff internal constructor() {
-    internal var shown = false
+    internal var showing = false
+    internal var endedAt = 0L
+
+    /**
+     * True while the skeleton is still up (content composing in the frame that
+     * replaces it) or for 1.2 s after it went. Items that scroll into view
+     * later don't replay the entrance.
+     */
+    internal fun justEnded(): Boolean =
+        showing || (endedAt != 0L && SystemClock.uptimeMillis() - endedAt < 1200)
 }
 
 @Composable
 fun rememberSkeletonHandoff(showingSkeleton: Boolean): SkeletonHandoff {
     val h = remember { SkeletonHandoff() }
-    SideEffect { if (showingSkeleton) h.shown = true }
+    SideEffect {
+        if (showingSkeleton) h.showing = true
+        else if (h.showing) { h.showing = false; h.endedAt = SystemClock.uptimeMillis() }
+    }
     return h
 }
 
 fun Modifier.skeletonHandoff(handoff: SkeletonHandoff, order: Int = 0): Modifier = composed {
-    val play = remember { handoff.shown }
+    val play = remember { handoff.justEnded() }
     if (!play) return@composed Modifier
     val p = remember { Animatable(0f) }
     LaunchedEffect(Unit) {
