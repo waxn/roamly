@@ -32,6 +32,14 @@ import javax.inject.Inject
 private const val TAG = "LocationTrackingService"
 private const val NOTIFICATION_ID = 1001
 private const val UPLOAD_SCHEDULE_MIN_INTERVAL_MS = 60_000L
+// Screen off, nobody is watching the live position, so uploads wait longer and each
+// one carries more points. Every upload wakes the cellular radio, which then stays in
+// its high-power state for several seconds after the last byte, so the number of
+// uploads (not their size) is what costs battery. Captured points are unaffected: they
+// sit in Room and go up in the next batch. The cost is that the server's live position
+// (and Family Circle geofence events, which only see the newest fix of a batch) lag by
+// up to this much while the screen is off. Turning the screen on uploads at the next point.
+private const val UPLOAD_SCREEN_OFF_INTERVAL_MS = 5 * 60_000L
 private const val UPLOAD_BATCH_TRIGGER_COUNT = 10
 // Backlog size that signals the uploader is wedged (in WorkManager backoff) rather
 // than just keeping pace — a count-based backstop to REPLACE the stuck job. A raw
@@ -1680,14 +1688,19 @@ class LocationTrackingService : Service() {
     /** Upload scheduling, formerly the tail of [savePoint]. */
     private suspend fun maybeScheduleUpload() {
         val now = System.currentTimeMillis()
-        val reachedTimeThreshold = now - lastUploadScheduleAt >= UPLOAD_SCHEDULE_MIN_INTERVAL_MS
+        val minGapMs = if (screenOn) UPLOAD_SCHEDULE_MIN_INTERVAL_MS else UPLOAD_SCREEN_OFF_INTERVAL_MS
+        val reachedTimeThreshold = now - lastUploadScheduleAt >= minGapMs
         val unsynced = db.pointDao().unsyncedCount()
         // The two point-count triggers assume one point per 10–30 s. Boost writes one a
         // second, so they would fire on every write: an enqueue per second, and a REPLACE
         // every minute that cancels the healthy upload already in flight. While boosting,
         // upload on the minute and leave the stuck check to the time-based signal alone.
+        // Screen-off they are off too: at a 10 s interval the batch trigger would fire every
+        // 100 s and undo the longer screen-off gap, and a normal screen-off batch (~30
+        // points at 10 s) would sit close to the stuck ceiling.
         val boosting = currentConfig?.boosting == true
-        val shouldSchedule = reachedTimeThreshold || (!boosting && unsynced >= UPLOAD_BATCH_TRIGGER_COUNT)
+        val countTriggers = !boosting && screenOn
+        val shouldSchedule = reachedTimeThreshold || (countTriggers && unsynced >= UPLOAD_BATCH_TRIGGER_COUNT)
         if (!shouldSchedule) return
         lastUploadScheduleAt = now
         // Detect a wedged uploader and break it with REPLACE; a KEEP enqueue is
@@ -1704,7 +1717,7 @@ class LocationTrackingService : Service() {
         val deliveryStale = unsynced > 0 &&
             (lastSyncAt == 0L || (!lastSyncOk && now - lastSyncAt >= UPLOAD_STUCK_AGE_MS))
         val backloggedStuck = reachedTimeThreshold &&
-            (deliveryStale || (!boosting && unsynced >= UPLOAD_STUCK_THRESHOLD))
+            (deliveryStale || (countTriggers && unsynced >= UPLOAD_STUCK_THRESHOLD))
         UploadWorker.scheduleNow(applicationContext, syncOnMobileData, replace = backloggedStuck)
     }
 
