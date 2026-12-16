@@ -36,9 +36,10 @@ private const val UPLOAD_SCHEDULE_MIN_INTERVAL_MS = 60_000L
 // one carries more points. Every upload wakes the cellular radio, which then stays in
 // its high-power state for several seconds after the last byte, so the number of
 // uploads (not their size) is what costs battery. Captured points are unaffected: they
-// sit in Room and go up in the next batch. The cost is that the server's live position
-// (and Family Circle geofence events, which only see the newest fix of a batch) lag by
-// up to this much while the screen is off. Turning the screen on uploads at the next point.
+// sit in Room and go up in the next batch. The cost is server-side: the live position
+// lags by up to this much while the screen is off, and Family Circle geofence checks,
+// which look only at the newest fix of each batch, both lag and miss a stop entered and
+// left within one window. Turning the screen on uploads at the next point.
 private const val UPLOAD_SCREEN_OFF_INTERVAL_MS = 5 * 60_000L
 private const val UPLOAD_BATCH_TRIGGER_COUNT = 10
 // Backlog size that signals the uploader is wedged (in WorkManager backoff) rather
