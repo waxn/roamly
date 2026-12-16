@@ -364,9 +364,53 @@
             else if (e.target.classList.contains('n')) step(1);
             else if (e.target === box || e.target.classList.contains('c')) close();
         });
-        let sx = null;
-        box.addEventListener('touchstart', (e) => { sx = e.touches[0].clientX; }, {passive: true});
-        box.addEventListener('touchend', (e) => { if (sx == null) return; const dx = e.changedTouches[0].clientX - sx; if (Math.abs(dx) > 50) step(dx < 0 ? 1 : -1); sx = null; });
+        // Swipe: the photo follows the finger (or mouse), tilts with how
+        // fast it is moving, and a flick or a long enough drag throws it off
+        // the side while the next one settles in from the other.
+        img.draggable = false;
+        const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+        const clamp = (v, m) => Math.max(-m, Math.min(m, v));
+        let drag = null;
+        img.addEventListener('pointerdown', (e) => {
+            if (imgs.length < 2 || (e.button && e.button > 0)) return;
+            img.getAnimations().forEach((a) => a.cancel());
+            drag = { id: e.pointerId, x0: e.clientX, x: e.clientX, t: performance.now(), v: 0, tilt: 0 };
+            try { img.setPointerCapture(e.pointerId); } catch (er) {}
+        });
+        img.addEventListener('pointermove', (e) => {
+            if (!drag || e.pointerId !== drag.id) return;
+            const now = performance.now(), dt = Math.max(1, now - drag.t);
+            drag.v = drag.v * 0.6 + ((e.clientX - drag.x) / dt) * 0.4;   // px/ms, smoothed
+            drag.x = e.clientX; drag.t = now;
+            drag.tilt = still ? 0 : clamp(drag.v * 7, 14);
+            img.style.translate = (drag.x - drag.x0) + 'px 0';
+            img.style.rotate = drag.tilt + 'deg';
+        });
+        const release = (e) => {
+            if (!drag || e.pointerId !== drag.id) return;
+            const d = drag; drag = null;
+            if (performance.now() - d.t > 90) d.v = 0;                     // stopped before letting go
+            const dx = d.x - d.x0, from = { translate: dx + 'px 0', rotate: d.tilt + 'deg' };
+            img.style.translate = ''; img.style.rotate = '';
+            const fling = Math.abs(dx) > 70 || (Math.abs(d.v) > 0.5 && Math.abs(dx) > 12);
+            if (!fling) {
+                if (!still) img.animate([from, { translate: '0 0', rotate: '0deg' }], { duration: 420, easing: 'cubic-bezier(0.34, 1.56, 0.64, 1)' });
+                return;
+            }
+            const dir = dx < 0 ? 1 : -1;
+            if (still) { step(dir); return; }
+            const out = img.animate([from, { translate: (-dir * innerWidth) + 'px 0', rotate: (d.tilt + -dir * 8) + 'deg', opacity: 0 }],
+                                    { duration: 220, easing: 'cubic-bezier(0.4, 0, 1, 1)', fill: 'forwards' });
+            out.onfinish = () => {
+                step(dir);
+                out.cancel();
+                img.animate([{ translate: (dir * 80) + 'px 0', rotate: (dir * 4) + 'deg', opacity: 0 },
+                             { translate: '0 0', rotate: '0deg', opacity: 1 }],
+                            { duration: 380, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' });
+            };
+        };
+        img.addEventListener('pointerup', release);
+        img.addEventListener('pointercancel', release);
         document.addEventListener('keydown', key);
         document.body.appendChild(box); show();
     }

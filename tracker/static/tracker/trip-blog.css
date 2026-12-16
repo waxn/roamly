@@ -227,7 +227,8 @@
 
 /* ── lightbox ───────────────────────────────────────────────────────────── */
 .tb-lb { position: fixed; inset: 0; z-index: 2000; background: rgba(0,0,0,.94); display: flex; align-items: center; justify-content: center; }
-.tb-lb img { max-width: 100vw; max-height: 100vh; object-fit: contain; user-select: none; }
+.tb-lb img { max-width: 100vw; max-height: 100vh; object-fit: contain; user-select: none; touch-action: pan-y pinch-zoom; cursor: grab; }
+.tb-lb img:active { cursor: grabbing; }
 .tb-lb button { position: absolute; border: 0; background: rgba(255,255,255,.08); color: #fff; width: 48px; height: 48px;
     cursor: pointer; font-size: 26px; display: flex; align-items: center; justify-content: center; border-radius: var(--r-2, 0); }
 .tb-lb button:hover { background: rgba(255,255,255,.18); }
