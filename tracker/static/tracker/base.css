@@ -1445,6 +1445,23 @@
         .rly-hold.rly-hold-nudge { animation: rly-nudge 0.34s ease-in-out; }
         @keyframes rly-nudge { 20% { translate: -4px 0; } 40% { translate: 4px 0; } 60% { translate: -3px 0; } 80% { translate: 2px 0; } }
 
+        /* Button to progress: a button that is working (disabled with a
+           "Saving…" label, aria-busy, or the submitter of a form that is
+           posting) keeps its width and turns into a progress bar: a sweep
+           while the end is unknown, a fill when the page reports a fraction
+           (RoamlyMotion.progress), and a full fill that fades when it ends. */
+        .rly-progress { position: relative; overflow: hidden; isolation: isolate; cursor: progress; }
+        .rly-btn-bar {
+            position: absolute; inset: 0; z-index: -1; pointer-events: none;
+            background: currentColor; opacity: 0.22; transform-origin: left center;
+            scale: var(--rly-p, 0) 1; transition: scale 0.3s var(--ease-out), opacity 0.3s;
+        }
+        .rly-progress:not([data-rly-p]) .rly-btn-bar {
+            width: 45%; scale: 1 1; animation: rly-sweep 1.1s cubic-bezier(0.45, 0, 0.55, 1) infinite;
+        }
+        @keyframes rly-sweep { from { translate: -100% 0; } to { translate: 225% 0; } }
+        .rly-progress-done .rly-btn-bar { animation: none !important; width: 100% !important; translate: none; scale: 1 1; opacity: 0; transition: opacity 0.35s 0.12s; }
+
         @media (prefers-reduced-motion: reduce) {
             @keyframes rlyPop { from { opacity: 0; } to { opacity: 1; } }
             input:is([type="checkbox"], [type="radio"]):active { scale: none; }
@@ -1452,4 +1469,5 @@
             html body .rly-switch.rly-switch:active::after { scale: none; }
             html body .rly-switch.rly-switch::after { transition: background-color 0.15s; }
             .rly-hold.rly-held, .rly-hold.rly-hold-nudge { animation: none; }
+            .rly-progress:not([data-rly-p]) .rly-btn-bar { width: 100%; translate: none; animation: skeleton-pulse 1.6s ease-in-out infinite; }
         }

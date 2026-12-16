@@ -375,7 +375,10 @@
 
                 function fail(err) {
                     const msg = o.errorMessage ? `${o.errorMessage}: ${err.message}` : err.message;
-                    if (busyEl) showBusyError(busyEl, msg, o.retry);
+                    // A button passed as `busy` just stops working; the error
+                    // box would otherwise replace the button's own contents.
+                    if (busyEl && busyEl.tagName === 'BUTTON') busyEl.removeAttribute('aria-busy');
+                    else if (busyEl) showBusyError(busyEl, msg, o.retry);
                     if (o.toast !== false && window.roamlyToast) {
                         window.roamlyToast(msg, {type: 'error'});
                     }

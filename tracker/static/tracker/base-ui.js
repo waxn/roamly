@@ -1001,5 +1001,78 @@
                 return { cancel: function() { stop(); done = true; } };
             }
 
-            window.RoamlyMotion = { reduced: reduced, hold: hold };
+            // ── Button to progress ──
+            // Pages already say a button is working: they disable it and set
+            // a "Saving…" label, or set aria-busy. Either one turns it into a
+            // progress bar until it is re-enabled. progress(btn, f) drives it
+            // by hand: null = unknown length, 0..1 = fill, false = finished.
+            const WORKING = /(\u2026|\.\.\.)\s*$/;
+            function working(el) {
+                return el.getAttribute('aria-busy') === 'true' ||
+                       (el.disabled && WORKING.test(el.textContent));
+            }
+            function progress(btn, f) {
+                if (!btn || btn.tagName !== 'BUTTON') return;
+                let bar = btn.querySelector(':scope > .rly-btn-bar');
+                if (f === false) {
+                    if (!btn.classList.contains('rly-progress') || btn.classList.contains('rly-progress-done')) return;
+                    btn.classList.add('rly-progress-done');
+                    setTimeout(function() {
+                        if (btn.__rlyAuto && working(btn)) return;  // picked up again meanwhile
+                        btn.classList.remove('rly-progress', 'rly-progress-done');
+                        btn.removeAttribute('data-rly-p');
+                        btn.style.removeProperty('--rly-p');
+                        btn.style.minWidth = btn.__rlyMinW || '';
+                        const b = btn.querySelector(':scope > .rly-btn-bar');
+                        if (b) b.remove();
+                    }, 480);
+                    return;
+                }
+                if (!btn.classList.contains('rly-progress')) {
+                    btn.__rlyMinW = btn.style.minWidth;
+                    btn.style.minWidth = btn.offsetWidth + 'px';
+                    btn.classList.add('rly-progress');
+                }
+                btn.classList.remove('rly-progress-done');
+                if (!bar) {
+                    bar = document.createElement('span');
+                    bar.className = 'rly-btn-bar';
+                    bar.setAttribute('aria-hidden', 'true');
+                    btn.appendChild(bar);
+                }
+                if (typeof f === 'number') {
+                    btn.setAttribute('data-rly-p', '');
+                    btn.style.setProperty('--rly-p', Math.max(0, Math.min(1, f)));
+                } else {
+                    btn.removeAttribute('data-rly-p');
+                }
+            }
+            function syncBtn(el) {
+                if (!el || el.tagName !== 'BUTTON') return;
+                const on = working(el);
+                if (on && !el.classList.contains('rly-progress')) { el.__rlyAuto = true; progress(el, null); }
+                else if (on && !el.querySelector(':scope > .rly-btn-bar')) progress(el, null);  // label rewrite dropped the bar
+                else if (!on && el.__rlyAuto) { el.__rlyAuto = false; progress(el, false); }
+            }
+            new MutationObserver(function(records) {
+                records.forEach(function(r) {
+                    if (r.type === 'attributes') syncBtn(r.target);
+                    else if (r.target.tagName === 'BUTTON') syncBtn(r.target);
+                });
+            }).observe(document.documentElement, {
+                subtree: true, childList: true, attributes: true, attributeFilter: ['disabled', 'aria-busy'],
+            });
+            // A form that really posts (nobody prevented it) shows its
+            // submit button working until the next page arrives.
+            document.addEventListener('submit', function(e) {
+                const b = e.submitter;
+                if (e.defaultPrevented || !b || b.tagName !== 'BUTTON' || e.target.target === '_blank') return;
+                b.__rlyAuto = false;
+                progress(b, null);
+            });
+            addEventListener('pageshow', function(e) {
+                if (e.persisted) document.querySelectorAll('button.rly-progress').forEach(b => progress(b, false));
+            });
+
+            window.RoamlyMotion = { reduced: reduced, hold: hold, progress: progress };
         })();
