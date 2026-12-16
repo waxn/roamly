@@ -1426,10 +1426,30 @@
         html body .rly-switch.rly-switch:is(:checked, .on, [aria-checked="true"])::after { transform-origin: right center; }
         html body .rly-switch.rly-switch:not(:disabled):active::after { scale: 1.3 0.88; }
 
+        /* Hold to confirm: the danger button in roamlyConfirm(…, {danger})
+           fills left to right while held and fires when full. Letting go
+           early drains it; a plain click shakes it and says "Hold to …".
+           Keyboard Enter/Space still confirm at once. */
+        .rly-hold {
+            position: relative; overflow: hidden; isolation: isolate;
+            touch-action: manipulation; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+        }
+        .rly-hold::before {
+            content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+            background: rgba(0, 0, 0, 0.32); scale: 0 1; transform-origin: left center;
+            transition: scale 0.3s var(--ease-out);
+        }
+        .rly-hold.rly-holding::before { scale: 1 1; transition: scale var(--rly-hold-ms, 800ms) linear; }
+        .rly-hold.rly-held { animation: rly-held 0.28s var(--ease-out); }
+        @keyframes rly-held { 40% { scale: 1.06; } }
+        .rly-hold.rly-hold-nudge { animation: rly-nudge 0.34s ease-in-out; }
+        @keyframes rly-nudge { 20% { translate: -4px 0; } 40% { translate: 4px 0; } 60% { translate: -3px 0; } 80% { translate: 2px 0; } }
+
         @media (prefers-reduced-motion: reduce) {
             @keyframes rlyPop { from { opacity: 0; } to { opacity: 1; } }
             input:is([type="checkbox"], [type="radio"]):active { scale: none; }
             input.rly-squash { animation: none; }
             html body .rly-switch.rly-switch:active::after { scale: none; }
             html body .rly-switch.rly-switch::after { transition: background-color 0.15s; }
+            .rly-hold.rly-held, .rly-hold.rly-hold-nudge { animation: none; }
         }

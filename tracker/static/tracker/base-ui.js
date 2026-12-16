@@ -515,6 +515,15 @@
                         okBtn.className = 'rly-dialog-btn ' + (opts.danger ? 'rly-dialog-btn-danger' : 'rly-dialog-btn-primary');
                         okBtn.textContent = opts.confirmText || (opts.danger && dangerVerb(message)) || 'OK';
                         okBtn.onclick = function() { close(fields.length ? values() : true); };
+                        // A destructive confirm with nothing to type is held,
+                        // not clicked (RoamlyMotion.hold): an accidental tap
+                        // can't delete. Keyboard activation still confirms.
+                        if (opts.danger && !fields.length && opts.hold !== false && window.RoamlyMotion) {
+                            okBtn.onclick = null;
+                            window.RoamlyMotion.hold(okBtn, function() { close(true); }, {
+                                hint: 'Hold to ' + okBtn.textContent.charAt(0).toLowerCase() + okBtn.textContent.slice(1),
+                            });
+                        }
                         actionsEl.appendChild(cancelBtn);
                         actionsEl.appendChild(okBtn);
                         cancelBtn.onclick = function() { close(fields.length ? null : false); };
@@ -941,5 +950,56 @@
                 el.addEventListener('animationend', () => el.classList.remove('rly-squash'), { once: true });
             }, true);
 
-            window.RoamlyMotion = { reduced: reduced };
+            // ── Hold to confirm ──
+            // hold(btn, onConfirm, {ms, hint}): a pointer press has to stay
+            // down for `ms` while the fill runs. Releasing early drains it; a
+            // short click shakes the button and swaps its label for the hint.
+            // Keyboard clicks (detail 0: Enter, Space, .click()) confirm at
+            // once, so the dialog stays usable without a pointer.
+            function hold(btn, onConfirm, opts) {
+                opts = opts || {};
+                const ms = opts.ms || 800;
+                const label = btn.textContent;
+                let timer = null, done = false, hintTimer = null;
+                btn.classList.add('rly-hold');
+                btn.style.setProperty('--rly-hold-ms', ms + 'ms');
+                btn.setAttribute('aria-description', 'Press and hold to confirm');
+                function fire() {
+                    if (done) return;
+                    done = true; timer = null;
+                    btn.classList.remove('rly-holding');
+                    btn.classList.add('rly-held');
+                    try { if (navigator.vibrate) navigator.vibrate(12); } catch (e) {}
+                    onConfirm();
+                }
+                function stop() {
+                    if (!timer) return;
+                    clearTimeout(timer); timer = null;
+                    btn.classList.remove('rly-holding');
+                }
+                function nudge() {
+                    btn.textContent = opts.hint || 'Hold to confirm';
+                    btn.classList.remove('rly-hold-nudge');
+                    void btn.offsetWidth;
+                    btn.classList.add('rly-hold-nudge');
+                    clearTimeout(hintTimer);
+                    hintTimer = setTimeout(function() { if (!done) btn.textContent = label; }, 1800);
+                }
+                btn.addEventListener('pointerdown', function(e) {
+                    if (done || (e.pointerType === 'mouse' && e.button !== 0)) return;
+                    stop();
+                    btn.classList.add('rly-holding');
+                    timer = setTimeout(fire, ms);
+                });
+                ['pointerup', 'pointerleave', 'pointercancel'].forEach(t => btn.addEventListener(t, stop));
+                btn.addEventListener('contextmenu', e => e.preventDefault());
+                btn.addEventListener('click', function(e) {
+                    if (done) return;
+                    if (e.detail === 0) fire();
+                    else nudge();
+                });
+                return { cancel: function() { stop(); done = true; } };
+            }
+
+            window.RoamlyMotion = { reduced: reduced, hold: hold };
         })();
