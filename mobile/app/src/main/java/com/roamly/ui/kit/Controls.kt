@@ -8,6 +8,8 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -36,6 +38,7 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -233,20 +236,27 @@ fun SegmentedSwitch(
     }
 }
 
-/** A switch drawn in the app's own style, with a springy thumb and a toggle haptic. */
+/**
+ * A switch drawn in the app's own style, with a springy thumb and a toggle haptic.
+ * Toggle squash: while held, the thumb stretches toward the side it is about to
+ * travel to (right when off, left when on), then springs into place.
+ */
 @Composable
 fun AtlasSwitch(checked: Boolean, onCheckedChange: (Boolean) -> Unit, enabled: Boolean = true) {
     val c = Atlas.colors
     val haptics = rememberHaptics()
+    val source = remember { MutableInteractionSource() }
+    val pressed by source.collectIsPressedAsState()
     val track by animateColorAsState(if (checked) c.accent else c.surfaceHighest, label = "track")
     val x by animateDpAsState(if (checked) 20.dp else 0.dp, AtlasMotion.snappy(), label = "thumb")
     val thumbSize by animateDpAsState(if (checked) 22.dp else 18.dp, AtlasMotion.snappy(), label = "thumbSize")
+    val stretch by animateDpAsState(if (pressed && enabled) 7.dp else 0.dp, AtlasMotion.snappy(), label = "thumbStretch")
     Box(
         modifier = Modifier
             .size(width = 48.dp, height = 28.dp)
             .clip(SquircleShape(50))
             .background(if (enabled) track else track.copy(alpha = 0.4f))
-            .tappable(enabled = enabled, feel = Feel.None, pressedScale = 0.92f, role = Role.Switch) {
+            .tappable(enabled = enabled, feel = Feel.None, pressedScale = 0.96f, role = Role.Switch, interactionSource = source) {
                 haptics.toggle(!checked); onCheckedChange(!checked)
             }
             .padding(3.dp),
@@ -254,8 +264,8 @@ fun AtlasSwitch(checked: Boolean, onCheckedChange: (Boolean) -> Unit, enabled: B
     ) {
         Box(
             Modifier
-                .offset(x = x + (22.dp - thumbSize) / 2)
-                .size(thumbSize)
+                .offset(x = x + (22.dp - thumbSize) / 2 - if (checked) stretch else 0.dp)
+                .size(width = thumbSize + stretch, height = thumbSize)
                 .shadow(2.dp, SquircleShape(50))
                 .clip(SquircleShape(50))
                 .background(if (checked) c.onAccent.takeIf { !c.isDark } ?: Color.White else if (c.isDark) c.textMuted else Color.White)

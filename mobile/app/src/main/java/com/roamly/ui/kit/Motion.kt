@@ -50,10 +50,12 @@ fun Modifier.tappable(
     pressedScale: Float = 0.96f,
     role: Role? = Role.Button,
     onLongClick: (() -> Unit)? = null,
+    /** Pass one to read the pressed state outside (a switch knob stretching while held). */
+    interactionSource: MutableInteractionSource? = null,
     onClick: () -> Unit,
 ): Modifier = composed {
     val haptics = rememberHaptics()
-    val source = remember { MutableInteractionSource() }
+    val source = interactionSource ?: remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
     val scale by animateFloatAsState(
         targetValue = if (pressed && enabled) pressedScale else 1f,
