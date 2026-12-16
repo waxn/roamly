@@ -101,6 +101,11 @@ import org.osmdroid.views.overlay.Polygon
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.graphics.graphicsLayer
 
 private val EMOJI = listOf("❤️", "😂", "😮", "😢", "👏")
 private val DAY_FMT = DateTimeFormatter.ofPattern("EEE d MMM")
@@ -410,9 +415,30 @@ private fun Lightbox(images: List<TripMedia>, server: String, start: Int, onClos
     if (images.isEmpty()) return
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         val pager = rememberPagerState(initialPage = start.coerceIn(0, images.size - 1)) { images.size }
+        // Velocity tilt: photos lean with how fast they are being swiped (up
+        // to 12°) and swing back upright as the pager settles.
+        val tilt = remember { Animatable(0f) }
+        LaunchedEffect(pager) {
+            var last = pager.currentPage + pager.currentPageOffsetFraction
+            var lastNs = System.nanoTime()
+            var v = 0f
+            snapshotFlow { pager.currentPage + pager.currentPageOffsetFraction }.collect { pos ->
+                val now = System.nanoTime()
+                val dt = ((now - lastNs) / 1e9f).coerceAtLeast(1f / 240f)
+                v = v * 0.6f + ((pos - last) / dt) * 0.4f          // pages per second, smoothed
+                last = pos; lastNs = now
+                tilt.snapTo((-v * 5f).coerceIn(-12f, 12f))
+            }
+        }
+        LaunchedEffect(pager.isScrollInProgress) {
+            if (!pager.isScrollInProgress) tilt.animateTo(0f, spring(dampingRatio = 0.5f, stiffness = Spring.StiffnessLow))
+        }
         Box(Modifier.fillMaxSize().background(Color.Black)) {
             HorizontalPager(state = pager, modifier = Modifier.fillMaxSize()) { i ->
-                AsyncImage(model = mediaUrl(server, images[i].url), contentDescription = null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())
+                AsyncImage(
+                    model = mediaUrl(server, images[i].url), contentDescription = null, contentScale = ContentScale.Fit,
+                    modifier = Modifier.fillMaxSize().graphicsLayer { rotationZ = tilt.value },
+                )
             }
             IconAction(Icons.Rounded.Close, "Close", onClose, Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(12.dp),
                 container = Color.White.copy(alpha = 0.15f), tint = Color.White)
