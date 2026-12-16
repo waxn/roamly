@@ -1072,6 +1072,9 @@
                 if (e.defaultPrevented || !b || b.tagName !== 'BUTTON' || e.target.target === '_blank') return;
                 b.__rlyAuto = false;
                 progress(b, null);
+                // A post that answers with a download, or a navigation the
+                // user stops, never leaves the page: don't sweep forever.
+                setTimeout(function() { if (document.contains(b)) progress(b, false); }, 20000);
             });
             addEventListener('pageshow', function(e) {
                 if (e.persisted) document.querySelectorAll('button.rly-progress').forEach(b => progress(b, false));
