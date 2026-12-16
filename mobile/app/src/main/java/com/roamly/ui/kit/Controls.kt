@@ -1,13 +1,9 @@
 package com.roamly.ui.kit
 
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -32,7 +28,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -60,10 +55,34 @@ import androidx.compose.ui.unit.dp
 import com.roamly.ui.theme.Atlas
 import com.roamly.ui.theme.SquircleRadius
 import com.roamly.ui.theme.SquircleShape
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.State
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.semantics
+import kotlinx.coroutines.isActive
+import com.roamly.ui.theme.AtlasColors
 
 enum class ButtonKind { Primary, Secondary, Ghost, Danger, Glass }
 
-/** The app's button. Pill-shaped, springy, with a haptic and a loading state. */
+/**
+ * The app's button. Pill-shaped, springy, with a haptic and a loading state.
+ *
+ * Button to progress: while [loading], the label stays (so the width holds) and
+ * the button becomes a progress bar: a sweep when the length is unknown, or a
+ * fill to [progress] (0..1) when the caller knows it. When loading ends, the
+ * bar fills the button and fades out.
+ */
 @Composable
 fun AtlasButton(
     text: String,
@@ -75,22 +94,23 @@ fun AtlasButton(
     loading: Boolean = false,
     compact: Boolean = false,
     feel: Feel = Feel.Click,
+    progress: Float? = null,
 ) {
     val c = Atlas.colors
-    val (fill, content) = when (kind) {
-        ButtonKind.Primary -> c.text to c.bg
-        ButtonKind.Secondary -> c.surfaceHighest to c.text
-        ButtonKind.Ghost -> Color.Transparent to c.text
-        ButtonKind.Danger -> c.dangerSoft to c.danger
-        ButtonKind.Glass -> c.glass to c.text
-    }
+    val (fill, content) = buttonColors(kind, c)
     val active = enabled && !loading
     val shape = SquircleShape(SquircleRadius.control)
+    val bar = rememberProgressBar(loading, progress)
     Row(
         modifier = modifier
             .clip(shape)
             .background(if (enabled) fill else fill.copy(alpha = if (fill == Color.Transparent) 0f else 0.4f))
             .then(if (kind == ButtonKind.Glass) Modifier.border(1.dp, c.lineStrong, shape) else Modifier)
+            .drawBehind { bar.draw(this, content) }
+            .semantics {
+                if (loading) progressBarRangeInfo =
+                    if (progress != null) ProgressBarRangeInfo(progress.coerceIn(0f, 1f), 0f..1f) else ProgressBarRangeInfo.Indeterminate
+            }
             .tappable(enabled = active, feel = feel, onClick = onClick)
             .heightIn(min = if (compact) 38.dp else 52.dp)
             .padding(horizontal = if (compact) 16.dp else 22.dp),
@@ -98,26 +118,67 @@ fun AtlasButton(
         horizontalArrangement = Arrangement.Center,
     ) {
         val tint = if (enabled) content else content.copy(alpha = 0.45f)
-        AnimatedContent(loading, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "btn") { isLoading ->
-            if (isLoading) {
-                CircularProgressIndicator(Modifier.size(18.dp), color = tint, strokeWidth = 2.dp)
-            } else {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (icon != null) {
-                        Icon(icon, null, tint = tint, modifier = Modifier.size(if (compact) 16.dp else 19.dp))
-                        Spacer(Modifier.width(8.dp))
-                    }
-                    Text(
-                        text,
-                        style = if (compact) MaterialTheme.typography.labelLarge else MaterialTheme.typography.titleSmall,
-                        color = tint,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
+        if (icon != null) {
+            Icon(icon, null, tint = tint, modifier = Modifier.size(if (compact) 16.dp else 19.dp))
+            Spacer(Modifier.width(8.dp))
+        }
+        Text(
+            text,
+            style = if (compact) MaterialTheme.typography.labelLarge else MaterialTheme.typography.titleSmall,
+            color = tint,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+private fun buttonColors(kind: ButtonKind, c: AtlasColors): Pair<Color, Color> = with(c) {
+    when (kind) {
+        ButtonKind.Primary -> text to bg
+        ButtonKind.Secondary -> surfaceHighest to text
+        ButtonKind.Ghost -> Color.Transparent to text
+        ButtonKind.Danger -> dangerSoft to danger
+        ButtonKind.Glass -> glass to text
+    }
+}
+
+/** The progress bar a working button draws behind its label (see [AtlasButton]). */
+@Stable
+internal class ProgressBar(
+    private val sweep: () -> Float,
+    private val fillTo: State<Float>,
+    private val alpha: State<Float>,
+    private val known: () -> Boolean,
+    private val ending: () -> Boolean,
+) {
+    fun draw(scope: DrawScope, color: Color) = with(scope) {
+        val a = alpha.value
+        if (a <= 0.001f) return@with
+        val w = size.width
+        val (x, bw) = when {
+            ending() -> 0f to w
+            known() -> 0f to w * fillTo.value
+            else -> w * sweep() to w * 0.45f
+        }
+        drawRect(color.copy(alpha = 0.22f * a), topLeft = Offset(x, 0f), size = Size(bw, size.height))
+    }
+}
+
+@Composable
+internal fun rememberProgressBar(loading: Boolean, progress: Float?): ProgressBar {
+    // Runs only while loading: an idle button must not tick frames.
+    val sweep = remember { Animatable(-0.45f) }
+    LaunchedEffect(loading, progress == null) {
+        if (loading && progress == null) while (isActive) {
+            sweep.snapTo(-0.45f)
+            sweep.animateTo(1f, tween(1100, easing = FastOutSlowInEasing))
         }
     }
+    val fillTo = animateFloatAsState((progress ?: 0f).coerceIn(0f, 1f), tween(300), label = "btnFill")
+    val alpha = animateFloatAsState(if (loading) 1f else 0f, tween(if (loading) 150 else 450, delayMillis = if (loading) 0 else 120), label = "btnBar")
+    val known = rememberUpdatedState(progress != null)
+    val ending = rememberUpdatedState(!loading)
+    return remember { ProgressBar({ sweep.value }, fillTo, alpha, { known.value }, { ending.value }) }
 }
 
 /** A round icon button. [container] null = bare icon. */
