@@ -806,3 +806,66 @@
             window.addEventListener('offline', update);
             if (!navigator.onLine) update();
         })();
+
+        // ══════════════════════════════════════════════════════════════
+        // RoamlyMotion — micro-interactions on the shared components.
+        // CSS half is the "Micro-interactions" block at the end of base.css.
+        // Each piece hooks a signal pages already give (a class flip, a
+        // removed skeleton, a disabled button) so page scripts don't change.
+        // ══════════════════════════════════════════════════════════════
+        (function() {
+            if (window.RoamlyMotion) return;
+            const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+            const SPRING = 'cubic-bezier(0.34, 1.56, 0.64, 1)';
+            const box = el => ({ l: el.offsetLeft, t: el.offsetTop, w: el.offsetWidth, h: el.offsetHeight });
+
+            // ── Pill glide ──
+            // Capture phase runs before the page's own click handler, so the
+            // old active tab is measured before the page moves .active. A
+            // frame later the new one is measured and a copy of its fill
+            // slides between them. Anchor tabs navigate away: nothing to glide.
+            document.addEventListener('click', function(e) {
+                const btn = e.target.closest && e.target.closest('.pill-tabs .tab-btn');
+                if (!btn || btn.tagName === 'A' || reduced()) return;
+                const group = btn.parentElement;
+                const from = group.querySelector('.tab-btn.active');
+                if (!from || from === btn) return;
+                const a = box(from);
+                requestAnimationFrame(function() {
+                    const to = group.isConnected && group.querySelector('.tab-btn.active');
+                    if (!to || to === from || !to.isConnected) return;
+                    // Read the settled active style: the tab's own background
+                    // transition would otherwise hand back a mid-fade colour.
+                    const b = box(to), prev = to.style.transition;
+                    to.style.transition = 'none';
+                    const cs = getComputedStyle(to);
+                    const ghost = document.createElement('span');
+                    ghost.className = 'rly-pill-ghost';
+                    ghost.setAttribute('aria-hidden', 'true');
+                    ghost.style.background = cs.background;
+                    ghost.style.boxShadow = cs.boxShadow;
+                    ghost.style.borderRadius = cs.borderRadius;
+                    to.style.transition = prev;
+                    group.querySelectorAll('.rly-pill-ghost').forEach(g => g.remove());
+                    group.appendChild(ghost);
+                    to.classList.add('rly-glide-to');
+                    const anim = ghost.animate([
+                        { left: a.l + 'px', top: a.t + 'px', width: a.w + 'px', height: a.h + 'px' },
+                        { left: b.l + 'px', top: b.t + 'px', width: b.w + 'px', height: b.h + 'px' },
+                    ], { duration: 320, easing: 'cubic-bezier(0.3, 1.3, 0.5, 1)', fill: 'forwards' });
+                    // Hand back without the tab's own fade, or its fill would
+                    // blink out for a moment after the copy is gone.
+                    const done = () => {
+                        const keep = to.style.transition;
+                        to.style.transition = 'none';
+                        to.classList.remove('rly-glide-to');
+                        void to.offsetWidth;
+                        to.style.transition = keep;
+                        ghost.remove();
+                    };
+                    anim.onfinish = done; anim.oncancel = done;
+                });
+            }, true);
+
+            window.RoamlyMotion = { reduced: reduced };
+        })();

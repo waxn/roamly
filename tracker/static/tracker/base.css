@@ -1397,6 +1397,16 @@
             .nav-dropdown:hover > .nav-dropdown-menu { animation: rlyPop 0.18s var(--ease-out); }
         }
 
+        /* Pill glide: when a tab is picked, a copy of the active tab's fill
+           slides from the old tab to the new one. It copies whatever the
+           layer draws (fill, underline shadow, radius), so every components
+           set glides in its own style. The group is a stacking context so the
+           copy (z-index -1) sits above the group's background and under the
+           tab labels. */
+        .pill-tabs { position: relative; isolation: isolate; }
+        .rly-pill-ghost { position: absolute; z-index: -1; pointer-events: none; }
+        .pill-tabs .tab-btn.rly-glide-to { background: transparent !important; box-shadow: none !important; }
+
         @media (prefers-reduced-motion: reduce) {
             @keyframes rlyPop { from { opacity: 0; } to { opacity: 1; } }
         }
