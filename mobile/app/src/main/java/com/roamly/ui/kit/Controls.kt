@@ -2,7 +2,9 @@ package com.roamly.ui.kit
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
@@ -37,8 +39,11 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -206,11 +211,22 @@ fun SegmentedSwitch(
     ) {
         val count = options.size.coerceAtLeast(1)
         val segW = maxWidth / count
-        val x by animateDpAsState(segW * selected.coerceIn(0, count - 1), AtlasMotion.glide(), label = "seg")
+        // Pill glide: the indicator's leading edge runs ahead on a stiffer
+        // spring and the trailing edge follows on the glide spring, so the
+        // pill stretches toward the new segment in flight and settles back
+        // to one segment wide when it lands.
+        val sel = selected.coerceIn(0, count - 1)
+        var prev by remember { mutableIntStateOf(sel) }
+        val forward = sel >= prev
+        SideEffect { prev = sel }
+        val lead = spring<Dp>(dampingRatio = 0.78f, stiffness = Spring.StiffnessMedium)
+        val trail = AtlasMotion.glide<Dp>()
+        val left by animateDpAsState(segW * sel, if (forward) trail else lead, label = "segL")
+        val right by animateDpAsState(segW * (sel + 1), if (forward) lead else trail, label = "segR")
         Box(
             Modifier
-                .offset(x = x)
-                .width(segW)
+                .offset(x = left)
+                .width((right - left).coerceAtLeast(0.dp))
                 .fillMaxHeight()
                 .shadow(4.dp, shape, ambientColor = c.shadow, spotColor = c.shadow)
                 .clip(shape)
