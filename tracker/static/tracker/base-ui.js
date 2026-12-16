@@ -520,8 +520,11 @@
                         // can't delete. Keyboard activation still confirms.
                         if (opts.danger && !fields.length && opts.hold !== false && window.RoamlyMotion) {
                             okBtn.onclick = null;
+                            // A message with no known leading verb leaves the
+                            // label as "OK", which can't take "Hold to …".
+                            const verb = okBtn.textContent;
                             window.RoamlyMotion.hold(okBtn, function() { close(true); }, {
-                                hint: 'Hold to ' + okBtn.textContent.charAt(0).toLowerCase() + okBtn.textContent.slice(1),
+                                hint: verb === 'OK' ? 'Hold to confirm' : 'Hold to ' + verb.charAt(0).toLowerCase() + verb.slice(1),
                             });
                         }
                         actionsEl.appendChild(cancelBtn);
