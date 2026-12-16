@@ -867,5 +867,45 @@
                 });
             }, true);
 
+            // ── Skeleton handoff ──
+            // When a page swaps its .skeleton placeholders for real content,
+            // the new content fades in and settles a few pixels, staggered,
+            // instead of popping. Pages either replace the skeletons in one
+            // go (innerHTML) or clear then append: a container that just lost
+            // its skeletons stays "handing off" for a second, so appends
+            // that follow are caught too. Cards only fade (no translate on a
+            // .card, which would trap fixed-position popups inside it).
+            const hasSkel = n => n.nodeType === 1 &&
+                (n.classList.contains('skeleton') || !!n.querySelector('.skeleton'));
+            const handing = new WeakMap();
+            function settle(nodes, host, state) {
+                const quiet = reduced();
+                nodes.forEach(function(n) {
+                    const el = n.nodeType === 1 ? n : (n.nodeType === 3 && n.textContent.trim() ? host : null);
+                    if (!el || el.__rlyHandoff || hasSkel(el)) return;
+                    el.__rlyHandoff = true;
+                    const card = el.matches('.card, .card *') || !!el.querySelector('.card');
+                    const frames = quiet || card
+                        ? [{ opacity: 0 }, { opacity: 1 }]
+                        : [{ opacity: 0, translate: '0 6px' }, { opacity: 1, translate: '0 0' }];
+                    const a = el.animate(frames, {
+                        duration: quiet ? 160 : 340, delay: quiet ? 0 : Math.min(state.n++, 8) * 35,
+                        easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'backwards',
+                    });
+                    a.onfinish = a.oncancel = function() { el.__rlyHandoff = false; };
+                });
+            }
+            new MutationObserver(function(records) {
+                const now = performance.now();
+                records.forEach(function(r) {
+                    let lost = false;
+                    for (const n of r.removedNodes) if (hasSkel(n)) { lost = true; break; }
+                    if (lost) handing.set(r.target, { until: now + 1200, n: 0 });
+                    if (!r.addedNodes.length) return;
+                    const state = handing.get(r.target);
+                    if (state && state.until > now) settle(Array.from(r.addedNodes), r.target, state);
+                });
+            }).observe(document.documentElement, { childList: true, subtree: true });
+
             window.RoamlyMotion = { reduced: reduced };
         })();
