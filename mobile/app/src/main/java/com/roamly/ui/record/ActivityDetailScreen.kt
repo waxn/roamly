@@ -73,6 +73,8 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import org.osmdroid.util.GeoPoint
 import javax.inject.Inject
+import com.roamly.ui.kit.rememberSkeletonHandoff
+import com.roamly.ui.kit.skeletonHandoff
 
 data class ActivityDetailState(
     val activity: ActivityDto? = null,
@@ -294,9 +296,12 @@ fun ActivityDetailScreen(
         RefreshBox(onRefresh = {viewModel.reload(id)}, modifier = Modifier.fillMaxSize()) {
 Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             state.error?.let { ErrorNote(it) }
+            val handoff = rememberSkeletonHandoff(state.segments.isEmpty() && state.loading)
             Box(Modifier.fillMaxWidth().height(300.dp).clip(SquircleShape(SquircleRadius.panel))) {
                 when {
-                    state.segments.isNotEmpty() -> ActivityMap(state.segments, act?.title?.ifBlank { null } ?: kind)
+                    state.segments.isNotEmpty() -> Box(Modifier.fillMaxSize().skeletonHandoff(handoff)) {
+                        ActivityMap(state.segments, act?.title?.ifBlank { null } ?: kind)
+                    }
                     state.loading -> Skeleton(Modifier.fillMaxSize(), SquircleShape(SquircleRadius.panel))
                     else -> Box(Modifier.fillMaxSize().background(c.surfaceHigh), contentAlignment = Alignment.Center) {
                         Text("No track to show", style = MaterialTheme.typography.bodyMedium, color = c.textMuted)

@@ -34,6 +34,14 @@ import androidx.compose.ui.unit.dp
 import com.roamly.ui.theme.Atlas
 import com.roamly.ui.theme.SquircleRadius
 import com.roamly.ui.theme.SquircleShape
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.composed
+import kotlinx.coroutines.delay
 
 enum class PanelTone { Raised, Sunken, Glass, Accent, Outline }
 
@@ -150,4 +158,37 @@ fun Skeleton(modifier: Modifier = Modifier, shape: Shape = SquircleShape(Squircl
                 )
             )
     )
+}
+
+/**
+ * Skeleton handoff. A screen calls [rememberSkeletonHandoff] with whether it is
+ * showing its skeleton right now; content marked [skeletonHandoff] that first
+ * appears after that skeleton fades in and settles 8dp, [order] steps of 45 ms
+ * apart, instead of popping in. Content that was already there (cached data,
+ * no skeleton) appears as before.
+ */
+@Stable
+class SkeletonHandoff internal constructor() {
+    internal var shown = false
+}
+
+@Composable
+fun rememberSkeletonHandoff(showingSkeleton: Boolean): SkeletonHandoff {
+    val h = remember { SkeletonHandoff() }
+    SideEffect { if (showingSkeleton) h.shown = true }
+    return h
+}
+
+fun Modifier.skeletonHandoff(handoff: SkeletonHandoff, order: Int = 0): Modifier = composed {
+    val play = remember { handoff.shown }
+    if (!play) return@composed Modifier
+    val p = remember { Animatable(0f) }
+    LaunchedEffect(Unit) {
+        delay(order.coerceIn(0, 8) * 45L)
+        p.animateTo(1f, tween(380, easing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)))
+    }
+    Modifier.graphicsLayer {
+        alpha = p.value
+        translationY = (1f - p.value) * 8.dp.toPx()
+    }
 }

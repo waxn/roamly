@@ -74,6 +74,8 @@ import java.time.Month
 import java.time.format.TextStyle
 import java.util.Locale
 import kotlin.math.max
+import com.roamly.ui.kit.rememberSkeletonHandoff
+import com.roamly.ui.kit.skeletonHandoff
 
 /** Your numbers: the totals, this period against the last, the year by month, places ranked. */
 @Composable
@@ -84,6 +86,7 @@ fun StatsScreen(
 ) {
     val state by viewModel.uiState.collectAsState()
     PushedScreen(title = "Stats", onBack = onBack) {
+        val handoff = rememberSkeletonHandoff(state.isLoading && state.stats == null)
         if (state.isLoading && state.stats == null) {
             Column(Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Skeleton(Modifier.fillMaxWidth().height(180.dp), SquircleShape(SquircleRadius.panel))
@@ -95,6 +98,7 @@ fun StatsScreen(
         val countryMax = remember(state.topCountries) { state.topCountries.maxOfOrNull { it.locationCount } ?: 1 }
         RefreshBox(onRefresh = {viewModel.load()}, modifier = Modifier.fillMaxSize()) {
 LazyColumn(
+            modifier = Modifier.skeletonHandoff(handoff),
             contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 4.dp, bottom = dockAwareBottom()),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {

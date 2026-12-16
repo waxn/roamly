@@ -57,6 +57,8 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 import java.util.TimeZone
 import javax.inject.Inject
+import com.roamly.ui.kit.rememberSkeletonHandoff
+import com.roamly.ui.kit.skeletonHandoff
 
 data class HealthDataState(
     val daily: HealthDailyResponse? = null,
@@ -146,6 +148,7 @@ fun HealthDataSection(viewModel: HealthDataViewModel = hiltViewModel()) {
             RANGES.forEachIndexed { i, (_, label) -> AtlasChip(label, i == rangeIdx, { haptics.select(); rangeIdx = i }) }
         }
         val daily = state.daily
+        val handoff = rememberSkeletonHandoff(daily == null && state.loading)
         when {
             daily == null && state.loading -> Skeleton(Modifier.fillMaxWidth().height(220.dp), SquircleShape(SquircleRadius.panel))
             daily == null || daily.buckets.isEmpty() -> Panel(Modifier.fillMaxWidth()) {
@@ -156,7 +159,7 @@ fun HealthDataSection(viewModel: HealthDataViewModel = hiltViewModel()) {
             }
             else -> {
                 val t = daily.totals
-                Panel(Modifier.fillMaxWidth(), padding = PaddingValues(18.dp)) {
+                Panel(Modifier.fillMaxWidth().skeletonHandoff(handoff, 0), padding = PaddingValues(18.dp)) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         StatBlock("%,d".format(t.steps.toLong()), "steps", small = true)
                         StatBlock(String.format("%.1f", Units.dist(t.distanceM / 1000.0)), Units.distUnit, small = true)
@@ -167,6 +170,7 @@ fun HealthDataSection(viewModel: HealthDataViewModel = hiltViewModel()) {
                         style = MaterialTheme.typography.bodySmall, color = c.textMuted)
                 }
                 BarChart(
+                    modifier = Modifier.skeletonHandoff(handoff, 1),
                     buckets = daily.buckets, metric = metric, selected = selected,
                     // Dragging a finger along the chart reads out each bar as it passes…
                     onScrub = { i -> if (i != selected) { haptics.tick(); selected = i } },
@@ -194,11 +198,11 @@ private fun prettyDate(iso: String): String = runCatching {
 }.getOrDefault(iso)
 
 @Composable
-private fun BarChart(buckets: List<HealthBucket>, metric: Metric, selected: Int, onScrub: (Int) -> Unit, onSelect: (Int) -> Unit) {
+private fun BarChart(buckets: List<HealthBucket>, metric: Metric, selected: Int, onScrub: (Int) -> Unit, onSelect: (Int) -> Unit, modifier: Modifier = Modifier) {
     val c = Atlas.colors
     val values = remember(buckets, metric) { buckets.map { it.valueOf(metric) } }
     val max = (values.maxOrNull() ?: 0.0).coerceAtLeast(1e-6)
-    Panel(Modifier.fillMaxWidth(), padding = PaddingValues(start = 14.dp, end = 14.dp, top = 16.dp, bottom = 12.dp)) {
+    Panel(modifier.fillMaxWidth(), padding = PaddingValues(start = 14.dp, end = 14.dp, top = 16.dp, bottom = 12.dp)) {
         val sel = buckets.getOrNull(selected)
         Text(
             if (sel != null) "${prettyDate(sel.start)}${if (sel.end != sel.start) " – ${prettyDate(sel.end)}" else ""} · ${fmt(metric, sel.valueOf(metric))} ${unit(metric)}"

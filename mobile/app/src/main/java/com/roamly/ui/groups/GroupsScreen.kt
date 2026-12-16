@@ -64,6 +64,9 @@ import java.time.OffsetDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
+import com.roamly.ui.kit.rememberSkeletonHandoff
+import com.roamly.ui.kit.skeletonHandoff
+import androidx.compose.foundation.lazy.itemsIndexed
 
 /** The Adventures list: one card per trip, each with its own generated route art. */
 @Composable
@@ -75,6 +78,7 @@ fun GroupsScreen(
     val haptics = rememberHaptics()
     var pendingDelete by remember { mutableStateOf<TripResponse?>(null) }
 
+    val handoff = rememberSkeletonHandoff(state.isLoading && state.trips.isEmpty())
     Box(Modifier.fillMaxSize()) {
         when {
             state.isLoading && state.trips.isEmpty() -> Column(
@@ -90,8 +94,10 @@ LazyColumn(
                 contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 4.dp, bottom = dockAwareBottom(96.dp)),
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
-                items(state.trips.distinctBy { it.id }, key = { it.id }) { trip ->
-                    TripCard(trip, onClick = { onTripClick(trip.id) }, onLongClick = { pendingDelete = trip })
+                itemsIndexed(state.trips.distinctBy { it.id }, key = { _, t -> t.id }) { i, trip ->
+                    Box(Modifier.skeletonHandoff(handoff, i)) {
+                        TripCard(trip, onClick = { onTripClick(trip.id) }, onLongClick = { pendingDelete = trip })
+                    }
                 }
             }
 }
