@@ -72,6 +72,20 @@ import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import kotlinx.coroutines.isActive
 import com.roamly.ui.theme.AtlasColors
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.keyframes
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 enum class ButtonKind { Primary, Secondary, Ghost, Danger, Glass }
 
@@ -132,13 +146,101 @@ fun AtlasButton(
     }
 }
 
-private fun buttonColors(kind: ButtonKind, c: AtlasColors): Pair<Color, Color> = with(c) {
+internal fun buttonColors(kind: ButtonKind, c: AtlasColors): Pair<Color, Color> = with(c) {
     when (kind) {
         ButtonKind.Primary -> text to bg
         ButtonKind.Secondary -> surfaceHighest to text
         ButtonKind.Ghost -> Color.Transparent to text
         ButtonKind.Danger -> dangerSoft to danger
         ButtonKind.Glass -> glass to text
+    }
+}
+
+/**
+ * Hold to confirm: a button that fires only after it has been held for
+ * [holdMillis] while a fill runs across it. Letting go early drains the fill;
+ * a quick tap shakes the button and swaps its label for [hint] for a moment.
+ * TalkBack's activate action confirms at once, so it stays usable without a
+ * long press. Used for the confirm action of destructive [AtlasDialog]s.
+ */
+@Composable
+fun HoldToConfirmButton(
+    text: String,
+    onConfirm: () -> Unit,
+    modifier: Modifier = Modifier,
+    kind: ButtonKind = ButtonKind.Danger,
+    compact: Boolean = true,
+    holdMillis: Int = 800,
+    hint: String = "Hold to " + text.replaceFirstChar { it.lowercase() },
+) {
+    val c = Atlas.colors
+    val (fill, content) = buttonColors(kind, c)
+    val haptics = rememberHaptics()
+    val scope = rememberCoroutineScope()
+    val density = LocalDensity.current.density
+    val held = remember { Animatable(0f) }
+    val shake = remember { Animatable(0f) }
+    var showHint by remember { mutableStateOf(false) }
+    var done by remember { mutableStateOf(false) }
+    val confirm by rememberUpdatedState(onConfirm)
+    LaunchedEffect(showHint) { if (showHint) { delay(1800); showHint = false } }
+    fun fire() {
+        if (done) return
+        done = true
+        haptics.thud()
+        confirm()
+    }
+    val shape = SquircleShape(SquircleRadius.control)
+    Row(
+        modifier = modifier
+            .graphicsLayer { translationX = shake.value }
+            .clip(shape)
+            .background(fill)
+            .drawBehind { drawRect(content.copy(alpha = 0.28f), size = Size(size.width * held.value, size.height)) }
+            .pointerInput(Unit) {
+                awaitEachGesture {
+                    awaitFirstDown(requireUnconsumed = false)
+                    if (done) return@awaitEachGesture
+                    haptics.tick()
+                    val run = scope.launch {
+                        held.animateTo(1f, tween(((1f - held.value) * holdMillis).toInt().coerceAtLeast(1), easing = LinearEasing))
+                        fire()
+                    }
+                    val up = waitForUpOrCancellation()
+                    if (!done) {
+                        run.cancel()
+                        scope.launch { held.animateTo(0f, tween(250)) }
+                        if (up != null) {
+                            showHint = true
+                            scope.launch {
+                                shake.animateTo(0f, keyframes {
+                                    durationMillis = 340
+                                    -6f * density at 60
+                                    6f * density at 130
+                                    -4f * density at 200
+                                    2f * density at 270
+                                })
+                            }
+                        }
+                    }
+                }
+            }
+            .semantics(mergeDescendants = true) {
+                role = Role.Button
+                onClick(label = text) { fire(); true }
+            }
+            .heightIn(min = if (compact) 38.dp else 52.dp)
+            .padding(horizontal = if (compact) 16.dp else 22.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center,
+    ) {
+        Text(
+            if (showHint) hint else text,
+            style = if (compact) MaterialTheme.typography.labelLarge else MaterialTheme.typography.titleSmall,
+            color = content,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 

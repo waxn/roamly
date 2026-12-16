@@ -406,6 +406,8 @@ fun AtlasDialog(
     /** What the dismiss button does, when it isn't the same as tapping outside. */
     onDismissAction: (() -> Unit)? = null,
     destructive: Boolean = false,
+    /** A destructive confirm is held, not tapped ([HoldToConfirmButton]); false for a plain tap. */
+    holdToConfirm: Boolean = destructive,
     icon: ImageVector? = null,
     body: (@Composable () -> Unit)? = null,
 ) {
@@ -419,7 +421,9 @@ fun AtlasDialog(
         title = { Text(title, style = MaterialTheme.typography.titleLarge, color = c.text, textAlign = if (icon != null) TextAlign.Center else TextAlign.Start) },
         text = body?.let { b -> { Box { CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides c.textMuted) { b() } } } },
         confirmButton = {
-            if (confirmText != null && onConfirm != null) {
+            if (confirmText != null && onConfirm != null && destructive && holdToConfirm) {
+                HoldToConfirmButton(confirmText, onConfirm)
+            } else if (confirmText != null && onConfirm != null) {
                 AtlasButton(
                     confirmText, onConfirm,
                     kind = if (destructive) ButtonKind.Danger else ButtonKind.Primary,
