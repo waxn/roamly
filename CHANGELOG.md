@@ -8,6 +8,8 @@ line, read [docs/upgrading.md](docs/upgrading.md).
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-16
+
 ### Added
 
 - **Compressed uploads from the Android app.** The server now accepts
@@ -15,10 +17,6 @@ line, read [docs/upgrading.md](docs/upgrading.md).
   readings go up smaller and keep the phone's mobile radio busy for less time.
   Every API response says the server supports it, and the app only compresses
   after seeing that, so older servers keep getting plain uploads.
-
-## [1.3.0] - 2026-12-13
-
-### Added
 
 - **The AI writes your daily note.** With Journals' "AI title" setting on, a
   day where you wrote an entry but left the quick note empty gets a one-line
