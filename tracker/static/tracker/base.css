@@ -1462,6 +1462,13 @@
         @keyframes rly-sweep { from { translate: -100% 0; } to { translate: 225% 0; } }
         .rly-progress-done .rly-btn-bar { animation: none !important; width: 100% !important; translate: none; scale: 1 1; opacity: 0; transition: opacity 0.35s 0.12s; }
 
+        /* Search expand: a search box marked .rly-search-expand widens while
+           it has focus or a query (the page sets the rest and open sizes on
+           flex-basis/max-width), and its magnifier lights up and pops. */
+        .rly-search-expand { transition: flex-basis 0.35s var(--ease-out), max-width 0.35s var(--ease-out); }
+        .rly-search-expand svg { transition: color 0.2s, scale 0.3s var(--rly-spring); }
+        .rly-search-expand:focus-within svg { color: var(--primary); scale: 1.12; }
+
         @media (prefers-reduced-motion: reduce) {
             @keyframes rlyPop { from { opacity: 0; } to { opacity: 1; } }
             input:is([type="checkbox"], [type="radio"]):active { scale: none; }
@@ -1470,4 +1477,5 @@
             html body .rly-switch.rly-switch::after { transition: background-color 0.15s; }
             .rly-hold.rly-held, .rly-hold.rly-hold-nudge { animation: none; }
             .rly-progress:not([data-rly-p]) .rly-btn-bar { width: 100%; translate: none; animation: skeleton-pulse 1.6s ease-in-out infinite; }
+            .rly-search-expand, .rly-search-expand svg { transition: none; }
         }

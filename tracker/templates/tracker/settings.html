@@ -235,6 +235,10 @@
         }
         .settings-search { position: relative; flex: 0 1 20rem; min-width: 0; }
         @media (max-width: 559px) { .settings-search { flex-basis: 100%; } }
+        @media (min-width: 560px) {
+            .settings-search { flex-basis: 15rem; }
+            .settings-search:is(:focus-within, .has-query) { flex-basis: 26rem; }
+        }
         .settings-search-icon {
             position: absolute; left: 0.7rem; top: 50%; transform: translateY(-50%);
             width: 15px; height: 15px; color: var(--text-dim); pointer-events: none;
@@ -327,7 +331,7 @@
     <div class="settings-side">
         <div class="page-header settings-head">
             <h1>Settings</h1>
-            <div class="settings-search" role="search">
+            <div class="settings-search rly-search-expand" role="search">
                 <svg class="settings-search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.6-3.6"></path></svg>
                 <input type="search" id="settings-search" class="form-control" placeholder="Search settings" aria-label="Search settings" autocomplete="off" spellcheck="false" enterkeyhint="search">
                 <kbd class="settings-search-kbd" aria-hidden="true">/</kbd>

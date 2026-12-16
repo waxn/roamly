@@ -228,6 +228,7 @@
 .pl-days-table th, .pl-days-table td { padding: 0.45rem 0.6rem; font-size: 0.82rem; }
 
 .pl-search { position: relative; flex: 1 1 14rem; max-width: 22rem; margin: 0 0.5rem; }
+@media (min-width: 721px) { .pl-search:is(:focus-within, :has(input:not(:placeholder-shown))) { max-width: 32rem; } }
 @media (max-width: 720px) { .pl-search { order: 3; flex-basis: 100%; max-width: none; margin: 0; } }
 .pl-search svg {
     position: absolute; left: 0.75rem; top: 50%; transform: translateY(-50%);
@@ -248,7 +249,7 @@
 <div class="container places-wrap">
     <div class="page-toolbar">
         <h1>Places</h1>
-        <div class="pl-search" role="search">
+        <div class="pl-search rly-search-expand" role="search">
             <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
             <input type="search" id="places-search" class="form-control" placeholder="Search places" aria-label="Search places" autocomplete="off" spellcheck="false">
         </div>
