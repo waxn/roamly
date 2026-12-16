@@ -1407,6 +1407,29 @@
         .rly-pill-ghost { position: absolute; z-index: -1; pointer-events: none; }
         .pill-tabs .tab-btn.rly-glide-to { background: transparent !important; box-shadow: none !important; }
 
+        /* Toggle squash: a checkbox or radio squeezes while pressed and
+           springs back wider-then-taller when it flips (RoamlyMotion adds
+           .rly-squash on change). Switches (an appearance:none checkbox with
+           a ::after knob, .settings-toggle, [role=switch]) get .rly-switch
+           instead: the track stays still, the knob stretches toward where
+           it is going and overshoots on arrival. */
+        input:is([type="checkbox"], [type="radio"]) { transition: scale 0.2s var(--rly-spring); }
+        input:is([type="checkbox"], [type="radio"]):not(:disabled):active { scale: 0.82; }
+        input.rly-squash { animation: rly-squash 0.36s var(--ease-out); }
+        @keyframes rly-squash { 0% { scale: 0.82; } 40% { scale: 1.16 0.86; } 70% { scale: 0.95 1.05; } 100% { scale: 1; } }
+        input.rly-switch, input.rly-switch:active { scale: none; animation: none; }
+        html body .rly-switch.rly-switch::after {
+            transform-origin: left center;
+            transition: transform 0.3s var(--rly-spring), left 0.3s var(--rly-spring),
+                        scale 0.16s var(--ease-out), background-color 0.15s;
+        }
+        html body .rly-switch.rly-switch:is(:checked, .on, [aria-checked="true"])::after { transform-origin: right center; }
+        html body .rly-switch.rly-switch:not(:disabled):active::after { scale: 1.3 0.88; }
+
         @media (prefers-reduced-motion: reduce) {
             @keyframes rlyPop { from { opacity: 0; } to { opacity: 1; } }
+            input:is([type="checkbox"], [type="radio"]):active { scale: none; }
+            input.rly-squash { animation: none; }
+            html body .rly-switch.rly-switch:active::after { scale: none; }
+            html body .rly-switch.rly-switch::after { transition: background-color 0.15s; }
         }

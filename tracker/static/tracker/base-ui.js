@@ -907,5 +907,39 @@
                 });
             }).observe(document.documentElement, { childList: true, subtree: true });
 
+            // ── Toggle squash ──
+            // Switches are told apart from plain checkboxes by how they are
+            // drawn: appearance:none with a ::after knob. Marked on first
+            // touch so the press stretch applies from pointerdown.
+            const SWITCHY = '.settings-toggle, [role="switch"]';
+            function markSwitch(el) {
+                if (!el || el.__rlySw !== undefined) return;
+                let sw = el.matches(SWITCHY);
+                if (!sw && el.matches('input[type="checkbox"]')) {
+                    sw = getComputedStyle(el).appearance === 'none' &&
+                         getComputedStyle(el, '::after').content !== 'none';
+                }
+                el.__rlySw = sw;
+                if (sw) el.classList.add('rly-switch');
+            }
+            function toggleOf(t) {
+                if (!t || !t.closest) return null;
+                const direct = t.closest('input[type="checkbox"], input[type="radio"], ' + SWITCHY);
+                if (direct) return direct;
+                const label = t.closest('label');
+                return label && label.control && label.control.matches('input[type="checkbox"], input[type="radio"]') ? label.control : null;
+            }
+            document.addEventListener('pointerdown', e => markSwitch(toggleOf(e.target)), true);
+            document.addEventListener('change', function(e) {
+                const el = e.target;
+                if (!el.matches || !el.matches('input[type="checkbox"], input[type="radio"]')) return;
+                markSwitch(el);
+                if (el.__rlySw || reduced()) return;
+                el.classList.remove('rly-squash');
+                void el.offsetWidth;
+                el.classList.add('rly-squash');
+                el.addEventListener('animationend', () => el.classList.remove('rly-squash'), { once: true });
+            }, true);
+
             window.RoamlyMotion = { reduced: reduced };
         })();
