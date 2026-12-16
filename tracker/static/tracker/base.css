@@ -1154,9 +1154,13 @@
             border: 1px solid var(--border);
             border-radius: var(--radius-clay-sm);
             box-shadow: var(--clay-shadow);
-            animation: rlyPop 0.14s var(--ease-out);
+            /* Origin-aware: grows out of the trigger. placePopup() sets
+               --rly-origin to the trigger's centre on the popup's near edge
+               (top when it opens below, bottom when it flips above). */
+            transform-origin: var(--rly-origin, top left);
+            animation: rlyPop 0.18s var(--ease-out);
         }
-        @keyframes rlyPop { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+        @keyframes rlyPop { from { opacity: 0; scale: 0.94; } to { opacity: 1; scale: 1; } }
         .rly-select-menu {
             max-height: 264px;
             overflow-y: auto;
@@ -1373,3 +1377,26 @@
         /* Sits below the sticky navbar rather than over it, on pages that have one. */
         body:has(.navbar) .rly-banner { top: var(--nav-h); }
         .rly-banner.show { display: flex; }
+
+        /* ══ Micro-interactions ══════════════════════════════════════════
+           Small motion that says what a control is doing. JS half is
+           RoamlyMotion in base-ui.js. Everything moves with the individual
+           translate/scale/rotate properties, never `transform`, so it stacks
+           with .btn:active and the layers' own transforms instead of
+           replacing them, and nothing here touches a resting .card. */
+        :root { --rly-spring: cubic-bezier(0.34, 1.56, 0.64, 1); }
+
+        /* Origin-aware menus: the nav dropdowns and the notification panel
+           grow out of the corner that hangs off their trigger. A keyframe
+           animation (not a transition) so it plays when display flips. */
+        .nav-dropdown-menu { transform-origin: top left; }
+        .nav-dropdown-end .nav-dropdown-menu, .notif-panel { transform-origin: top right; }
+        .nav-dropdown.open .nav-dropdown-menu,
+        .notif-panel:not([hidden]) { animation: rlyPop 0.18s var(--ease-out); }
+        @media (hover: hover) and (pointer: fine) {
+            .nav-dropdown:hover > .nav-dropdown-menu { animation: rlyPop 0.18s var(--ease-out); }
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            @keyframes rlyPop { from { opacity: 0; } to { opacity: 1; } }
+        }

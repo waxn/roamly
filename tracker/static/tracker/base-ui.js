@@ -61,7 +61,12 @@
                 if (left < 8) left = 8;
                 pop.style.left = left + 'px';
                 const below = innerHeight - r.bottom;
-                pop.style.top = (below < ph + 8 && r.top > ph + 8 ? r.top - ph - 4 : r.bottom + 4) + 'px';
+                const above = below < ph + 8 && r.top > ph + 8;
+                pop.style.top = (above ? r.top - ph - 4 : r.bottom + 4) + 'px';
+                // Origin-aware entrance: scale out from the point under the
+                // trigger's centre, on whichever edge faces it.
+                const ox = Math.max(0, Math.min(pw, r.left + r.width / 2 - left));
+                pop.style.setProperty('--rly-origin', ox + 'px ' + (above ? '100%' : '0'));
             }
 
             // ── <select> ──
