@@ -64,6 +64,8 @@ import com.roamly.ui.theme.SquircleRadius
 import com.roamly.ui.theme.SquircleShape
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.ui.focus.onFocusChanged
 
 private val EXAMPLES = listOf("Lisbon", "May 2026", "airport", "last summer")
 
@@ -82,6 +84,10 @@ fun SearchScreen(
     val c = Atlas.colors
     val focus = LocalFocusManager.current
 
+    // Search expand: the field widens toward the screen edges while it has
+    // focus or a query.
+    var fieldFocused by remember { mutableStateOf(false) }
+    val inset by animateDpAsState(if (fieldFocused || state.query.isNotEmpty()) 10.dp else 20.dp, AtlasMotion.glide(), label = "searchInset")
     Column(Modifier.fillMaxSize()) {
         AtlasField(
             value = state.query,
@@ -96,7 +102,7 @@ fun SearchScreen(
             }) else null,
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
             keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }),
-            modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+            modifier = Modifier.onFocusChanged { fieldFocused = it.hasFocus }.padding(horizontal = inset, vertical = 8.dp),
         )
 
         when {

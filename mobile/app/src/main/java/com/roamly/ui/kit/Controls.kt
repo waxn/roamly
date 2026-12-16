@@ -86,6 +86,7 @@ import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 
 enum class ButtonKind { Primary, Secondary, Ghost, Danger, Glass }
 
@@ -473,6 +474,12 @@ fun AtlasField(
     visualTransformation: VisualTransformation = VisualTransformation.None,
 ) {
     val c = Atlas.colors
+    // A leading icon lights up in the accent and pops slightly while the
+    // field has focus (the search-expand cue, shared by every field).
+    val source = remember { MutableInteractionSource() }
+    val focused by source.collectIsFocusedAsState()
+    val iconTint by animateColorAsState(if (focused) c.accent else c.textMuted, label = "fieldIcon")
+    val iconScale by animateFloatAsState(if (focused) 1.12f else 1f, AtlasMotion.snappy(), label = "fieldIconScale")
     Column(modifier) {
         if (label != null) {
             Text(label, style = MaterialTheme.typography.labelMedium, color = c.textMuted, modifier = Modifier.padding(start = 4.dp, bottom = 6.dp))
@@ -482,7 +489,10 @@ fun AtlasField(
             onValueChange = onValueChange,
             modifier = Modifier.fillMaxWidth(),
             placeholder = placeholder?.let { { Text(it, color = c.textFaint) } },
-            leadingIcon = leading?.let { { Icon(it, null, tint = c.textMuted, modifier = Modifier.size(20.dp)) } },
+            leadingIcon = leading?.let {
+                { Icon(it, null, tint = iconTint, modifier = Modifier.size(20.dp).graphicsLayer { scaleX = iconScale; scaleY = iconScale }) }
+            },
+            interactionSource = source,
             trailingIcon = trailing,
             singleLine = singleLine,
             minLines = minLines,
