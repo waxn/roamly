@@ -8,6 +8,13 @@ line, read [docs/upgrading.md](docs/upgrading.md).
 
 ## [Unreleased]
 
+### Fixed
+
+- **Button highlights now slide everywhere, not just on tab pills.** Picking a
+  map style slides the highlight to it, and map layer buttons and transport
+  chips sweep their fill in from where you clicked (or drain it when turned
+  off) instead of switching instantly. It works on every page and layout.
+
 ## [1.4.0] - 2026-12-17
 
 ### Added

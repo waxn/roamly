@@ -831,51 +831,136 @@
             const SPRING = 'cubic-bezier(0.34, 1.56, 0.64, 1)';
             const box = el => ({ l: el.offsetLeft, t: el.offsetTop, w: el.offsetWidth, h: el.offsetHeight });
 
-            // ── Pill glide ──
-            // Capture phase runs before the page's own click handler, so the
-            // old active tab is measured before the page moves .active. A
-            // frame later the new one is measured and a copy of its fill
-            // slides between them. Anchor tabs navigate away: nothing to glide.
+            // ── Selection glide and toggle sweep ──
+            // Any button whose "on" state changes when clicked animates it,
+            // whatever page or layout it lives on:
+            //  · one-of-many groups (pill tabs, the map's basemap buttons, a
+            //    layout's segmented control): a copy of the new button's
+            //    active fill slides from the old one to it;
+            //  · on/off toggles (map layer buttons, chips): the active fill
+            //    sweeps in from where you clicked, or drains back into it.
+            // The capture phase runs before the page's own handler, so the
+            // "before" state is read first; a frame later the page has moved
+            // its classes and the "after" state is read. The copy takes the
+            // button's own computed fill, so every components set animates
+            // in its own look. Anchors navigate away and are skipped.
+            const ON_CLASSES = ['active', 'is-active', 'selected', 'on'];
+            function isOn(el) {
+                for (const c of ON_CLASSES) if (el.classList.contains(c)) return true;
+                return el.getAttribute('aria-pressed') === 'true' || el.getAttribute('aria-selected') === 'true';
+            }
+            // The settled look of el's current state: its own background
+            // transition would otherwise hand back a mid-fade colour.
+            function fillOf(el) {
+                const prev = el.style.transition;
+                el.style.transition = 'none';
+                const cs = getComputedStyle(el);
+                const f = { background: cs.background, bg: cs.backgroundColor, img: cs.backgroundImage,
+                            shadow: cs.boxShadow, radius: cs.borderRadius };
+                el.style.transition = prev;
+                return f;
+            }
+            const visible = f => (f.bg !== 'rgba(0, 0, 0, 0)' && f.bg !== 'transparent') || f.img !== 'none' || f.shadow !== 'none';
+            function rectIn(el, host) {
+                const r = el.getBoundingClientRect(), h = host.getBoundingClientRect();
+                return { l: r.left - h.left - host.clientLeft + host.scrollLeft, t: r.top - h.top - host.clientTop + host.scrollTop,
+                         w: r.width, h: r.height };
+            }
+            // Make host a positioned stacking context for the copy, only for
+            // the length of the animation, and hand back how to undo it.
+            function hostFor(host, clip) {
+                const keep = { position: host.style.position, isolation: host.style.isolation, overflow: host.style.overflow };
+                if (getComputedStyle(host).position === 'static') host.style.position = 'relative';
+                host.style.isolation = 'isolate';
+                if (clip) host.style.overflow = 'hidden';
+                return function() { Object.assign(host.style, keep); };
+            }
+            function ghostOf(f, host) {
+                host.querySelectorAll(':scope > .rly-pill-ghost').forEach(g => g.remove());
+                const g = document.createElement('span');
+                g.className = 'rly-pill-ghost';
+                g.setAttribute('aria-hidden', 'true');
+                g.style.background = f.background;
+                g.style.boxShadow = f.shadow;
+                g.style.borderRadius = f.radius;
+                host.appendChild(g);
+                return g;
+            }
+            // Drop the stand-in without the button's own fade, or its fill
+            // would blink out for a moment after the copy is gone.
+            function handBack(el) {
+                const keep = el.style.transition;
+                el.style.transition = 'none';
+                el.classList.remove('rly-glide-to');
+                void el.offsetWidth;
+                el.style.transition = keep;
+            }
+            function glide(group, a, to) {
+                const f = fillOf(to);
+                if (!visible(f)) return;
+                const undo = hostFor(group, false);
+                const b = rectIn(to, group);
+                const ghost = ghostOf(f, group);
+                to.classList.add('rly-glide-to');
+                const anim = ghost.animate([
+                    { left: a.l + 'px', top: a.t + 'px', width: a.w + 'px', height: a.h + 'px' },
+                    { left: b.l + 'px', top: b.t + 'px', width: b.w + 'px', height: b.h + 'px' },
+                ], { duration: 320, easing: 'cubic-bezier(0.3, 1.3, 0.5, 1)', fill: 'forwards' });
+                anim.onfinish = anim.oncancel = function() { handBack(to); ghost.remove(); undo(); };
+            }
+            function sweep(btn, on, x, before) {
+                const f = on ? fillOf(btn) : before;
+                if (!visible(f)) return;
+                const w = btn.offsetWidth;
+                x = Math.max(0, Math.min(w, x));
+                const undo = hostFor(btn, true);
+                const ghost = ghostOf(f, btn);
+                ghost.style.inset = '0';
+                // Sweeping on: the button keeps its old (off) fill underneath
+                // while the copy of the new one spreads over it.
+                const keepBg = btn.style.getPropertyValue('background'), keepBgP = btn.style.getPropertyPriority('background');
+                const keepSh = btn.style.getPropertyValue('box-shadow'), keepShP = btn.style.getPropertyPriority('box-shadow');
+                if (on) {
+                    btn.style.setProperty('background', before.background, 'important');
+                    btn.style.setProperty('box-shadow', before.shadow, 'important');
+                }
+                const shut = 'inset(0 ' + (w - x) + 'px 0 ' + x + 'px)', open = 'inset(0 0 0 0)';
+                const anim = ghost.animate([{ clipPath: on ? shut : open }, { clipPath: on ? open : shut }],
+                    { duration: on ? 300 : 240, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'forwards' });
+                anim.onfinish = anim.oncancel = function() {
+                    if (on) {
+                        const keep = btn.style.transition;
+                        btn.style.transition = 'none';
+                        btn.style.setProperty('background', keepBg, keepBgP);
+                        btn.style.setProperty('box-shadow', keepSh, keepShP);
+                        if (!keepBg) btn.style.removeProperty('background');
+                        if (!keepSh) btn.style.removeProperty('box-shadow');
+                        void btn.offsetWidth;
+                        btn.style.transition = keep;
+                    }
+                    ghost.remove(); undo();
+                };
+            }
             document.addEventListener('click', function(e) {
-                const btn = e.target.closest && e.target.closest('.pill-tabs .tab-btn');
-                if (!btn || btn.tagName === 'A' || reduced()) return;
+                const btn = e.target.closest && e.target.closest('button, [role="tab"], [role="button"]');
+                if (!btn || btn.tagName === 'A' || btn.disabled || reduced()) return;
+                if (btn.closest('.rly-dialog, .rly-select-menu, .rly-cal')) return;
                 const group = btn.parentElement;
-                const from = group.querySelector('.tab-btn.active');
-                if (!from || from === btn) return;
-                const a = box(from);
+                if (!group) return;
+                const wasOn = isOn(btn);
+                const others = Array.from(group.children).filter(c => c !== btn && isOn(c));
+                const from = !wasOn && others.length === 1 ? others[0] : null;
+                const a = from ? rectIn(from, group) : null;
+                const r = btn.getBoundingClientRect();
+                const x = e.detail === 0 ? r.width / 2 : e.clientX - r.left;
+                const before = fillOf(btn);
                 requestAnimationFrame(function() {
-                    const to = group.isConnected && group.querySelector('.tab-btn.active');
-                    if (!to || to === from || !to.isConnected) return;
-                    // Read the settled active style: the tab's own background
-                    // transition would otherwise hand back a mid-fade colour.
-                    const b = box(to), prev = to.style.transition;
-                    to.style.transition = 'none';
-                    const cs = getComputedStyle(to);
-                    const ghost = document.createElement('span');
-                    ghost.className = 'rly-pill-ghost';
-                    ghost.setAttribute('aria-hidden', 'true');
-                    ghost.style.background = cs.background;
-                    ghost.style.boxShadow = cs.boxShadow;
-                    ghost.style.borderRadius = cs.borderRadius;
-                    to.style.transition = prev;
-                    group.querySelectorAll('.rly-pill-ghost').forEach(g => g.remove());
-                    group.appendChild(ghost);
-                    to.classList.add('rly-glide-to');
-                    const anim = ghost.animate([
-                        { left: a.l + 'px', top: a.t + 'px', width: a.w + 'px', height: a.h + 'px' },
-                        { left: b.l + 'px', top: b.t + 'px', width: b.w + 'px', height: b.h + 'px' },
-                    ], { duration: 320, easing: 'cubic-bezier(0.3, 1.3, 0.5, 1)', fill: 'forwards' });
-                    // Hand back without the tab's own fade, or its fill would
-                    // blink out for a moment after the copy is gone.
-                    const done = () => {
-                        const keep = to.style.transition;
-                        to.style.transition = 'none';
-                        to.classList.remove('rly-glide-to');
-                        void to.offsetWidth;
-                        to.style.transition = keep;
-                        ghost.remove();
-                    };
-                    anim.onfinish = done; anim.oncancel = done;
+                    if (!btn.isConnected) return;
+                    const nowOn = isOn(btn);
+                    // A lone other "on" sibling that stayed on was an
+                    // independent toggle, not the old pick: sweep instead.
+                    if (from && nowOn && from.isConnected && !isOn(from)) glide(group, a, btn);
+                    else if (nowOn !== wasOn) sweep(btn, nowOn, x, before);
                 });
             }, true);
 
