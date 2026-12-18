@@ -866,6 +866,25 @@
                 return { l: r.left - h.left - host.clientLeft + host.scrollLeft, t: r.top - h.top - host.clientTop + host.scrollTop,
                          w: r.width, h: r.height };
             }
+            // One animation per host at a time. A second click while one runs
+            // ends the first at once (restoring everything it changed) before
+            // anything is measured, so "original" styles are never read from a
+            // half-finished animation and nothing is left stuck on.
+            const inflight = new WeakMap();
+            function endRun(host) { const end = inflight.get(host); if (end) end(); }
+            function track(host, anim, cleanup) {
+                let ran = false;
+                const end = function() {
+                    if (ran) return;
+                    ran = true;
+                    anim.onfinish = anim.oncancel = null;
+                    anim.cancel();
+                    cleanup();
+                    if (inflight.get(host) === end) inflight.delete(host);
+                };
+                anim.onfinish = anim.oncancel = end;
+                inflight.set(host, end);
+            }
             // Make host a positioned stacking context for the copy, only for
             // the length of the animation, and hand back how to undo it.
             function hostFor(host, clip) {
@@ -906,7 +925,7 @@
                     { left: a.l + 'px', top: a.t + 'px', width: a.w + 'px', height: a.h + 'px' },
                     { left: b.l + 'px', top: b.t + 'px', width: b.w + 'px', height: b.h + 'px' },
                 ], { duration: 320, easing: 'cubic-bezier(0.3, 1.3, 0.5, 1)', fill: 'forwards' });
-                anim.onfinish = anim.oncancel = function() { handBack(to); ghost.remove(); undo(); };
+                track(group, anim, function() { handBack(to); ghost.remove(); undo(); });
             }
             function sweep(btn, on, x, before) {
                 const f = on ? fillOf(btn) : before;
@@ -927,7 +946,7 @@
                 const shut = 'inset(0 ' + (w - x) + 'px 0 ' + x + 'px)', open = 'inset(0 0 0 0)';
                 const anim = ghost.animate([{ clipPath: on ? shut : open }, { clipPath: on ? open : shut }],
                     { duration: on ? 300 : 240, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'forwards' });
-                anim.onfinish = anim.oncancel = function() {
+                track(btn, anim, function() {
                     if (on) {
                         const keep = btn.style.transition;
                         btn.style.transition = 'none';
@@ -939,14 +958,18 @@
                         btn.style.transition = keep;
                     }
                     ghost.remove(); undo();
-                };
+                });
             }
             document.addEventListener('click', function(e) {
                 const btn = e.target.closest && e.target.closest('button, [role="tab"], [role="button"]');
                 if (!btn || btn.tagName === 'A' || btn.disabled || reduced()) return;
-                if (btn.closest('.rly-dialog, .rly-select-menu, .rly-cal')) return;
+                // Menu and popup triggers open something rather than pick it.
+                if (btn.hasAttribute('aria-expanded') || btn.hasAttribute('aria-haspopup')) return;
+                if (btn.closest('[data-no-glide], .rly-dialog, .rly-select-menu, .rly-cal')) return;
                 const group = btn.parentElement;
                 if (!group) return;
+                endRun(group);
+                Array.from(group.children).forEach(endRun);
                 const wasOn = isOn(btn);
                 const others = Array.from(group.children).filter(c => c !== btn && isOn(c));
                 const from = !wasOn && others.length === 1 ? others[0] : null;
