@@ -2990,6 +2990,16 @@ class TripBlog(models.Model):
     # Same shape as FamilyCircle.invite_token — join is by link only.
     invite_token = models.CharField(max_length=32, unique=True, null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
+    # The shared doc: one page every member edits (itinerary, bookings, packing
+    # list) and every viewer reads. Plain text in a small markdown subset,
+    # never HTML: trip-blog.js escapes it before adding any markup.
+    # doc_revision is the save guard: a save names the revision it started
+    # from and loses (409) if someone else saved in between.
+    doc = models.TextField(blank=True, default='')
+    doc_revision = models.PositiveIntegerField(default=0)
+    doc_updated_at = models.DateTimeField(null=True, blank=True)
+    doc_updated_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True,
+                                       related_name='+')
 
     class Meta:
         ordering = ['-start_date', '-id']
