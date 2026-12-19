@@ -6,6 +6,7 @@ from . import intro_outlines
 from . import trip_blog_views as tbv
 from . import ask_views
 from . import layout_views
+from . import admin_diag_views
 from . import layout_timeline
 from . import layout_home
 from . import layout_calendar
@@ -525,4 +526,11 @@ urlpatterns = [
     path('api/admin/access-logs/', views.admin_access_logs_api, name='admin_access_logs'),
     path('api/admin/action-logs/', views.admin_action_logs_api, name='admin_action_logs'),
     path('api/admin/log-config/', views.admin_log_config_api, name='admin_log_config'),
+    # Diagnostics tabs (tracker/admin_diag_views.py).
+    path('api/admin/bots/', admin_diag_views.admin_bots_api, name='admin_bots'),
+    path('api/admin/traffic/', admin_diag_views.admin_traffic_api, name='admin_traffic'),
+    path('api/admin/uploads/', admin_diag_views.admin_uploads_api, name='admin_uploads'),
+    path('api/admin/upload-batches/', admin_diag_views.admin_upload_batches_api, name='admin_upload_batches'),
+    path('api/admin/security/', admin_diag_views.admin_security_api, name='admin_security'),
+    path('api/admin/performance/', admin_diag_views.admin_performance_api, name='admin_performance'),
 ]

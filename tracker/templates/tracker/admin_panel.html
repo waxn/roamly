@@ -19,6 +19,11 @@
     <!-- Tab bar -->
     <div class="tab-bar" style="display:flex;gap:0.25rem;margin-bottom:1.5rem;flex-wrap:wrap;">
         <button class="btn btn-primary btn-sm tab-btn active" onclick="showTab('monitoring',this)">Monitoring</button>
+        <button class="btn btn-outline btn-sm tab-btn" onclick="showTab('bots',this)">Bots</button>
+        <button class="btn btn-outline btn-sm tab-btn" onclick="showTab('traffic',this)">Traffic sources</button>
+        <button class="btn btn-outline btn-sm tab-btn" onclick="showTab('uploads',this)">Uploads</button>
+        <button class="btn btn-outline btn-sm tab-btn" onclick="showTab('security',this)">Security</button>
+        <button class="btn btn-outline btn-sm tab-btn" onclick="showTab('performance',this)">Performance</button>
         <button class="btn btn-outline btn-sm tab-btn" onclick="showTab('access-log',this)">Access log</button>
         <button class="btn btn-outline btn-sm tab-btn" onclick="showTab('events',this)">Events</button>
         <button class="btn btn-outline btn-sm tab-btn" onclick="showTab('retention',this)">Retention</button>
@@ -120,6 +125,62 @@
         </div>
     </div>
 
+    <!-- ── Diagnostics tabs (tracker/admin_diag_views.py) ── -->
+    <div id="tab-bots" style="display:none;">
+        <div class="mon-range diag-range" style="display:flex;gap:0.35rem;margin-bottom:1rem;flex-wrap:wrap;">
+            <button class="btn btn-primary btn-sm" onclick="setDiagRange('bots','24h',this)">24 h</button>
+            <button class="btn btn-outline btn-sm" onclick="setDiagRange('bots','7d',this)">7 d</button>
+            <button class="btn btn-outline btn-sm" onclick="setDiagRange('bots','30d',this)">30 d</button>
+            <button class="btn btn-outline btn-sm" onclick="setDiagRange('bots','all',this)">All</button>
+        </div>
+        <p class="settings-section-desc diag-intro">Crawlers, link previewers, monitors and scanners, recognised by their User-Agent (which anyone can fake, so treat names as claims). Pages a CDN such as Cloudflare serves from its cache never reach Roamly and are not counted.</p>
+        <div id="diag-bots" aria-busy="true"><div class="mon-empty">Loading…</div></div>
+    </div>
+
+    <div id="tab-traffic" style="display:none;">
+        <div class="mon-range diag-range" style="display:flex;gap:0.35rem;margin-bottom:1rem;flex-wrap:wrap;">
+            <button class="btn btn-primary btn-sm" onclick="setDiagRange('traffic','24h',this)">24 h</button>
+            <button class="btn btn-outline btn-sm" onclick="setDiagRange('traffic','7d',this)">7 d</button>
+            <button class="btn btn-outline btn-sm" onclick="setDiagRange('traffic','30d',this)">30 d</button>
+            <button class="btn btn-outline btn-sm" onclick="setDiagRange('traffic','all',this)">All</button>
+        </div>
+        <p class="settings-section-desc diag-intro">Where people come from. Only the referring site's domain is stored, never the page or search terms. Counts pages a browser loaded; the app, bots and API calls are left out.</p>
+        <div id="diag-traffic" aria-busy="true"><div class="mon-empty">Loading…</div></div>
+    </div>
+
+    <div id="tab-uploads" style="display:none;">
+        <div class="mon-range diag-range" style="display:flex;gap:0.35rem;margin-bottom:1rem;flex-wrap:wrap;">
+            <button class="btn btn-primary btn-sm" onclick="setDiagRange('uploads','24h',this)">24 h</button>
+            <button class="btn btn-outline btn-sm" onclick="setDiagRange('uploads','7d',this)">7 d</button>
+            <button class="btn btn-outline btn-sm" onclick="setDiagRange('uploads','30d',this)">30 d</button>
+            <button class="btn btn-outline btn-sm" onclick="setDiagRange('uploads','all',this)">All</button>
+        </div>
+        <p class="settings-section-desc diag-intro">Every point upload from the app, the hardware tracker, OwnTracks / GPSLogger and cell scanning, including failed ones. <strong>Lag</strong> is how old the newest point was when it arrived: a large lag means the device was offline or held its backlog.</p>
+        <div id="diag-uploads" aria-busy="true"><div class="mon-empty">Loading…</div></div>
+    </div>
+
+    <div id="tab-security" style="display:none;">
+        <div class="mon-range diag-range" style="display:flex;gap:0.35rem;margin-bottom:1rem;flex-wrap:wrap;">
+            <button class="btn btn-primary btn-sm" onclick="setDiagRange('security','24h',this)">24 h</button>
+            <button class="btn btn-outline btn-sm" onclick="setDiagRange('security','7d',this)">7 d</button>
+            <button class="btn btn-outline btn-sm" onclick="setDiagRange('security','30d',this)">30 d</button>
+            <button class="btn btn-outline btn-sm" onclick="setDiagRange('security','all',this)">All</button>
+        </div>
+        <p class="settings-section-desc diag-intro">Signals worth a look: scanners probing for software Roamly does not run (<code>/wp-login.php</code>, <code>/.env</code>…), wrong API keys, failed logins and rate-limit hits. Click an IP to open its requests in the Access log.</p>
+        <div id="diag-security" aria-busy="true"><div class="mon-empty">Loading…</div></div>
+    </div>
+
+    <div id="tab-performance" style="display:none;">
+        <div class="mon-range diag-range" style="display:flex;gap:0.35rem;margin-bottom:1rem;flex-wrap:wrap;">
+            <button class="btn btn-primary btn-sm" onclick="setDiagRange('performance','24h',this)">24 h</button>
+            <button class="btn btn-outline btn-sm" onclick="setDiagRange('performance','7d',this)">7 d</button>
+            <button class="btn btn-outline btn-sm" onclick="setDiagRange('performance','30d',this)">30 d</button>
+            <button class="btn btn-outline btn-sm" onclick="setDiagRange('performance','all',this)">All</button>
+        </div>
+        <p class="settings-section-desc diag-intro">Response times per URL pattern (ids folded together), server errors, and what visitors and the app run. Built from the access log, so it covers its retention period.</p>
+        <div id="diag-performance" aria-busy="true"><div class="mon-empty">Loading…</div></div>
+    </div>
+
     <!-- ── Access Log tab ── -->
     <div id="tab-access-log" style="display:none;">
         <div class="card" style="transition:none;">
@@ -208,7 +269,7 @@
             </p>
             <div class="ret-field">
                 <label for="ret-access">Access log — keep for
-                    <span class="ret-hint">high-volume, one row per request</span>
+                    <span class="ret-hint">high-volume, one row per request; the upload log follows this setting too</span>
                 </label>
                 <div class="ret-input">
                     <input type="number" id="ret-access" class="form-control" min="0" max="3650" style="max-width:120px;">
@@ -1001,6 +1062,21 @@ sudo docker compose -f docker-compose.yml -f docker-compose.standby.yml up -d --
 .ev-badge { font-family:var(--font-mono); font-size:0.68rem; padding:1px 7px; border:1px solid var(--border); border-radius:calc(3px * var(--rk, 1)); }
 .ev-badge.err { color:var(--clay-coral); border-color:var(--clay-coral); }
 
+/* Diagnostics tabs */
+.diag-tbl { width:100%; border-collapse:collapse; font-size:0.78rem; }
+.diag-tbl th { padding:0.4rem 0.5rem; text-align:left; color:var(--text-muted); font-weight:500; border-bottom:1px solid var(--border); white-space:nowrap; }
+.diag-tbl td { padding:0.35rem 0.5rem; border-bottom:1px solid var(--border); vertical-align:top; }
+.diag-tbl .num { text-align:right; font-family:var(--font-mono); white-space:nowrap; }
+.diag-tbl .mono { font-family:var(--font-mono); font-size:0.72rem; }
+.diag-tbl .muted { color:var(--text-muted); }
+.diag-tbl .clip { max-width:280px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.diag-warn { color:var(--clay-amber); }
+.diag-bad { color:var(--clay-coral); }
+.diag-ok { color:var(--clay-mint); }
+.diag-ip { color:var(--primary); text-decoration:none; font-family:var(--font-mono); }
+.diag-ip:hover { text-decoration:underline; }
+.diag-sub { font-size:0.7rem; color:var(--text-muted); }
+
 /* Retention */
 .ret-field { margin-bottom:1rem; }
 .ret-field label { display:block; font-size:0.85rem; font-weight:600; margin-bottom:0.35rem; }
@@ -1067,7 +1143,8 @@ sudo docker compose -f docker-compose.yml -f docker-compose.standby.yml up -d --
 {% block extra_js %}
 <script>
 // ── Tab switching ──────────────────────────────────────────────────────────
-const TABS = ['monitoring','access-log','events','retention','users','custom-js','contact','captcha','basemaps','downloads','push-notifications','flight-data','web-search','ha'];
+const DIAG_TABS = ['bots','traffic','uploads','security','performance'];
+const TABS = ['monitoring','bots','traffic','uploads','security','performance','access-log','events','retention','users','custom-js','contact','captcha','basemaps','downloads','push-notifications','flight-data','web-search','ha'];
 const _loaded = {};
 function showTab(name, btn) {
     TABS.forEach(t => {
@@ -1081,6 +1158,7 @@ function showTab(name, btn) {
     const want = name === 'monitoring' ? location.pathname + location.search : '#' + name;
     if (location.hash !== (name === 'monitoring' ? '' : '#' + name)) history.replaceState(null, '', want);
     if (name === 'monitoring') { loadMonitoring(); if (countryMap) setTimeout(()=>countryMap.resize(), 0); }
+    else if (DIAG_TABS.includes(name)) { loadDiag(name); }
     else if (name === 'access-log' && !_loaded['access-log']) { _loaded['access-log']=1; loadAccess(1); }
     else if (name === 'events' && !_loaded['events']) { _loaded['events']=1; loadEvents(1); }
     else if (name === 'retention' && !_loaded['retention']) { _loaded['retention']=1; loadRetention(); }
@@ -2828,6 +2906,412 @@ function loadDownloads() {
     });
 }
 
+// ── Diagnostics tabs: Bots, Traffic, Uploads, Security, Performance ─────────
+// Each tab fetches /api/admin/<tab>/?range= (tracker/admin_diag_views.py) and
+// renders into #diag-<tab>. Charts reuse drawLineChart/attachChartHover.
+const diagRange = {}, diagHover = {}, diagCharts = {};
+function setDiagRange(tab, r, btn){
+    diagRange[tab] = r;
+    btn.parentElement.querySelectorAll('button').forEach(b=>{
+        b.classList.toggle('btn-primary', b===btn); b.classList.toggle('btn-outline', b!==btn);
+    });
+    loadDiag(tab);
+}
+async function loadDiag(tab){
+    const el = document.getElementById('diag-'+tab);
+    let d;
+    try { d = await roamlyFetch(`/api/admin/${tab}/?range=${encodeURIComponent(diagRange[tab]||'24h')}`, {toast:false}); }
+    catch (e) {
+        if (el.dataset.loaded) { roamlyToast("Couldn't refresh: "+e.message, {type:'error'}); return; }
+        monLoadError('diag-'+tab, 0, "Couldn't load: "+e.message, `loadDiag('${tab}')`); return;
+    }
+    el.dataset.loaded = '1';
+    el.removeAttribute('aria-busy');
+    diagCharts[tab] = [];
+    DIAG_RENDER[tab](d, el);
+    diagCharts[tab].forEach(fn => fn());
+}
+const dC = () => ({
+    primary: cssVar('--primary','#e8763d'), mint: cssVar('--clay-mint','#7f9b6f'),
+    sky: cssVar('--clay-sky','#5b8ba0'), coral: cssVar('--clay-coral','#c56a4d'),
+    amber: cssVar('--clay-amber','#c99a3a'), muted: cssVar('--text-muted','#999'),
+});
+function dTiles(items){
+    return '<div class="mon-tiles">' + items.map(([lbl, val, hint]) =>
+        `<div class="mon-tile"${hint?` title="${esc(hint)}"`:''}><div class="mon-tile-val">${val}</div><div class="mon-tile-lbl">${esc(lbl)}</div></div>`
+    ).join('') + '</div>';
+}
+function dCard(title, inner, desc){
+    return `<div class="card" style="transition:none;"><div class="card-header">${esc(title)}</div>`+
+        (desc ? `<p class="settings-section-desc">${desc}</p>` : '') + inner + '</div>';
+}
+function dChart(id, h){
+    return `<div class="mon-legend" id="${id}-legend"></div>`+
+        `<div class="chart-container" style="position:relative;height:${h||200}px;"><canvas id="${id}"></canvas>`+
+        `<div class="chart-hover-line" id="${id}-hline"></div><div class="chart-hover-dot" id="${id}-hdot"></div>`+
+        `<div class="chart-tooltip" id="${id}-tooltip"></div></div>`;
+}
+// Queue a chart to draw once its card is in the page (and again on resize).
+function dPlot(tab, id, d, defs){
+    diagCharts[tab].push(() => {
+        const c = document.getElementById(id);
+        if (!c) return;
+        const isHour = d.granularity === 'hour';
+        const labels = d.series.map(s => {
+            const dt = new Date(s.t);
+            return isHour ? dt.toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'})
+                          : dt.toLocaleDateString([], {month:'short', day:'numeric'});
+        });
+        document.getElementById(id+'-legend').innerHTML = defs.length > 1
+            ? defs.map(s => `<span><i style="background:${s.color}"></i>${esc(s.name)}</span>`).join('') : '';
+        diagHover[id] = drawLineChart(id, labels,
+            defs.map(s => ({name:s.name, values:d.series.map(x => x[s.key] || 0), color:s.color})),
+            {fill: defs.length === 1});
+        if (!c.dataset.hover) {
+            c.dataset.hover = '1';
+            attachChartHover(c, {tooltip:document.getElementById(id+'-tooltip'),
+                hline:document.getElementById(id+'-hline'), hdot:document.getElementById(id+'-hdot')},
+                () => diagHover[id]);
+        }
+    });
+}
+function dBars(items){
+    if (!items || !items.length) return '<div class="mon-empty">No data</div>';
+    const max = Math.max(...items.map(i => i.count), 1);
+    return items.map(i => {
+        const pct = Math.max(2, Math.round(i.count/max*100));
+        return `<div class="mon-bar"><span class="mon-bar-label" title="${esc(i.label)}">${esc(i.label)}</span>`+
+            `<span class="mon-bar-count">${fmtNum(i.count)}</span>`+
+            `<span class="mon-bar-track"><span class="mon-bar-fill" style="width:${pct}%;background:${i.color}"></span></span></div>`;
+    }).join('');
+}
+// cols: [[header, row => html, css classes ('num', 'mono', 'muted', 'clip')]]
+function dTable(cols, rows, empty){
+    const head = cols.map(([h, , cls]) => `<th${cls && cls.includes('num') ? ' style="text-align:right;"' : ''}>${esc(h)}</th>`).join('');
+    const body = (rows && rows.length) ? rows.map(r =>
+        '<tr class="al-row">' + cols.map(([, fn, cls]) => `<td class="${cls||''}">${fn(r)}</td>`).join('') + '</tr>'
+    ).join('') : `<tr><td colspan="${cols.length}" class="mon-empty">${esc(empty || 'Nothing in this range')}</td></tr>`;
+    return `<div style="overflow-x:auto;"><table class="diag-tbl"><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table></div>`;
+}
+function dDur(sec){
+    if (sec == null) return '—';
+    sec = Math.abs(sec);
+    if (sec < 90) return Math.round(sec) + ' s';
+    if (sec < 5400) return Math.round(sec/60) + ' min';
+    if (sec < 172800) return (sec/3600).toFixed(1) + ' h';
+    return (sec/86400).toFixed(1) + ' d';
+}
+function dAgo(iso){
+    if (!iso) return '—';
+    const s = (Date.now() - new Date(iso).getTime())/1000;
+    return s < 60 ? 'just now' : dDur(s) + ' ago';
+}
+function dBytes(n){
+    if (n == null) return '—';
+    if (n < 1024) return n + ' B';
+    if (n < 1048576) return (n/1024).toFixed(1) + ' KB';
+    if (n < 1073741824) return (n/1048576).toFixed(1) + ' MB';
+    return (n/1073741824).toFixed(2) + ' GB';
+}
+const dPct = v => v == null ? '—' : v + '%';
+const dWhen = iso => `<span title="${esc(iso ? fmtTime(iso) : '')}">${dAgo(iso)}</span>`;
+const dIp = ip => ip ? `<a href="#access-log" class="diag-ip" data-ip="${esc(ip)}">${esc(ip)}</a>` : '—';
+const dBadge = t => `<span class="ev-badge">${esc(t)}</span>`;
+const dPath = p => `<span title="${esc(p)}">${esc(p)}</span>`;
+function dStatus(code){
+    if (code == null) return '—';
+    const cls = code >= 500 ? 'diag-bad' : code >= 400 ? 'diag-warn' : 'diag-ok';
+    return `<span class="${cls}">${code}</span>`;
+}
+// An IP anywhere in these tabs opens its requests in the Access log tab.
+document.addEventListener('click', e => {
+    const a = e.target.closest('.diag-ip');
+    if (!a) return;
+    e.preventDefault();
+    document.getElementById('al-ip').value = a.dataset.ip;
+    document.getElementById('al-path').value = '';
+    document.getElementById('al-user').value = '';
+    document.getElementById('al-hours').value = '';
+    _loaded['access-log'] = 1;
+    showTab('access-log', document.querySelector(`.tab-btn[onclick*="showTab('access-log'"]`));
+    loadAccess(1);
+});
+
+const BOT_CAT_LABEL = {search:'Search engine', ai:'AI', seo:'SEO', social:'Link preview', monitor:'Monitor',
+                       scanner:'Scanner', other:'Other'};
+const REF_CAT_LABEL = {direct:'Direct / unknown', search:'Search engines', social:'Social', ai:'AI assistants',
+                       community:'Communities & dev sites', app:'Apps (email, chat)', other:'Other sites'};
+const UPLOAD_ROUTE = {push:'Single point', batch:'Batch', hw:'Hardware tracker', cells:'Cell samples'};
+
+const DIAG_RENDER = {
+bots(d, el){
+    const c = dC();
+    const catColor = {search:c.sky, ai:c.primary, seo:c.amber, social:c.mint, monitor:c.muted, scanner:c.coral, other:c.muted};
+    el.innerHTML =
+        dTiles([
+            ['Bot requests', fmtNum(d.bot_requests)],
+            ['Share of traffic', dPct(d.bot_share), 'Bots as a share of every classified request'],
+            ['Different bots', fmtNum(d.distinct_bots)],
+            ['AI crawler requests', fmtNum(d.ai_requests)],
+            ['robots.txt fetches', fmtNum(d.robots_fetches)],
+            ...(d.unclassified ? [['Unclassified', fmtNum(d.unclassified), 'Logged before classification was added']] : []),
+        ]) +
+        dCard('Bots vs people', dChart('bots-chart')) +
+        '<div class="mon-cols">' +
+            dCard('By kind', dBars((d.categories||[]).map(x => ({label: BOT_CAT_LABEL[x.bot_category] || x.bot_category, count:x.count, color:catColor[x.bot_category]||c.muted})))) +
+            dCard('Scripts & tools', dTable([
+                ['Tool', r => esc(r.client_name)],
+                ['Requests', r => fmtNum(r.count), 'num'],
+                ['IPs', r => fmtNum(r.ips), 'num'],
+                ['Last', r => dWhen(r.last_seen), 'muted'],
+            ], d.scripts), 'curl, python-requests, headless browsers: automated, but not calling themselves a bot.') +
+        '</div>' +
+        dCard('Which bots', dTable([
+            ['Bot', r => `<strong>${esc(r.client_name)}</strong>`],
+            ['Kind', r => dBadge(BOT_CAT_LABEL[r.bot_category] || r.bot_category)],
+            ['Requests', r => fmtNum(r.count), 'num'],
+            ['IPs', r => fmtNum(r.ips), 'num'],
+            ['4xx/5xx', r => fmtNum(r.errors), 'num'],
+            ['Last seen', r => dWhen(r.last_seen), 'muted'],
+            ['Most fetched', r => (r.top_paths||[]).map(p => `<div class="mono clip" title="${esc(p.path)}">${esc(p.path)} <span class="diag-sub">×${fmtNum(p.count)}</span></div>`).join('')],
+        ], d.top_bots, 'No bots in this range')) +
+        dCard('robots.txt & sitemap fetches', dTable([
+            ['Time', r => dWhen(r.timestamp), 'muted'],
+            ['File', r => esc(r.path), 'mono'],
+            ['Client', r => esc(r.client_name || r.client_kind || 'unclassified')],
+            ['IP', r => dIp(r.ip_address)],
+            ['User-Agent', r => dPath(r.user_agent), 'muted clip mono'],
+        ], d.robots)) +
+        dCard('Latest bot requests', dTable([
+            ['Time', r => dWhen(r.timestamp), 'muted'],
+            ['Bot', r => esc(r.client_name)],
+            ['Path', r => dPath(r.path), 'mono clip'],
+            ['Status', r => dStatus(r.status_code), 'num'],
+            ['IP', r => dIp(r.ip_address)],
+        ], d.recent));
+    dPlot('bots', 'bots-chart', d, [
+        {key:'bots', name:'Bots', color:c.coral},
+        {key:'people', name:'Browsers', color:c.mint},
+        {key:'other', name:'App & scripts', color:c.sky},
+    ]);
+},
+
+traffic(d, el){
+    const c = dC();
+    const catColor = {direct:c.muted, search:c.sky, social:c.mint, ai:c.primary, community:c.amber, app:c.sky, other:c.coral};
+    el.innerHTML =
+        dTiles([
+            ['Page views', fmtNum(d.page_views)],
+            ['Visitors', fmtNum(d.visitors), 'Distinct IP addresses'],
+            ['From other sites', fmtNum(d.external_visits)],
+            ['Share from other sites', dPct(d.external_share)],
+            ['Referring sites', fmtNum(d.referring_sites)],
+        ]) +
+        dCard('Page views', dChart('traffic-chart')) +
+        '<div class="mon-cols">' +
+            dCard('Where visits come from', dBars((d.categories||[]).map(x => ({label: REF_CAT_LABEL[x.category] || x.category, count:x.count, color:catColor[x.category]||c.muted})))) +
+            dCard('Referring sites', dBars((d.top_referrers||[]).map(x => ({label:`${x.domain} · ${x.category}`, count:x.count, color:catColor[x.category]||c.muted})))) +
+            dCard('Landing pages', dBars((d.landing_pages||[]).map(x => ({label:x.path, count:x.count, color:c.primary}))), 'Where people arriving from another site or a campaign land.') +
+            dCard('Most viewed pages', dBars((d.top_pages||[]).map(x => ({label:x.path, count:x.count, color:c.sky})))) +
+            dCard('Campaigns (utm_source)', dBars((d.utm_sources||[]).map(x => ({label:x.utm_source, count:x.count, color:c.amber})))) +
+        '</div>' +
+        dCard('Latest arrivals from other sites', dTable([
+            ['Time', r => dWhen(r.timestamp), 'muted'],
+            ['From', r => esc(r.referrer_domain) + (r.utm_source ? ` <span class="diag-sub">utm ${esc(r.utm_source)}</span>` : '')],
+            ['Landed on', r => dPath(r.path), 'mono clip'],
+            ['IP', r => dIp(r.ip_address)],
+        ], d.recent));
+    dPlot('traffic', 'traffic-chart', d, [
+        {key:'views', name:'Page views', color:c.primary},
+        {key:'external', name:'From other sites', color:c.sky},
+    ]);
+},
+
+uploads(d, el){
+    const c = dC();
+    const staleCls = iso => {
+        if (!iso) return 'diag-bad';
+        const h = (Date.now() - new Date(iso).getTime())/3600000;
+        return h > 24 ? 'diag-bad' : h > 6 ? 'diag-warn' : '';
+    };
+    el.innerHTML =
+        dTiles([
+            ['Uploads', fmtNum(d.batches)],
+            ['Points stored', fmtNum(d.stored)],
+            ['Duplicates', fmtNum(d.duplicates), 'Points the server already had: a resend after a lost reply'],
+            ['Rejected', fmtNum(d.rejected), 'Points no retry can store (impossible coordinates or time)'],
+            ['Failed uploads', `<span class="${d.failed ? 'diag-bad' : ''}">${fmtNum(d.failed)}</span>`, 'HTTP 4xx/5xx'],
+            ['Median lag', dDur(d.median_lag_s), 'How old the newest point was when it arrived'],
+            ['Avg batch', d.avg_size == null ? '—' : fmtNum(d.avg_size) + ' pts'],
+            ['Avg time', d.avg_ms == null ? '—' : fmtNum(d.avg_ms) + ' ms'],
+            ['Data received', dBytes(d.bytes)],
+        ]) +
+        dCard('Points stored', dChart('upl-points', 180)) +
+        dCard('Uploads & failures', dChart('upl-batches', 160)) +
+        dCard('Devices', dTable([
+            ['User', r => esc(r.username || '—')],
+            ['Device', r => dPath(r.devices || '—'), 'mono clip'],
+            ['Via', r => esc(UPLOAD_ROUTE[r.endpoint] || r.endpoint) + (r.client ? `<div class="diag-sub">${esc(r.client)}${r.version ? ' '+esc(r.version) : ''}</div>` : '')],
+            ['Last upload', r => dWhen(r.last_upload), 'muted'],
+            ['Last success', r => `<span class="${staleCls(r.last_ok)}">${r.last_ok ? dAgo(r.last_ok) : 'never'}</span>`],
+            ['Uploads', r => fmtNum(r.batches), 'num'],
+            ['Points', r => fmtNum(r.points), 'num'],
+            ['Dupes', r => fmtNum(r.dupes), 'num'],
+            ['Rejected', r => fmtNum(r.rejects), 'num'],
+            ['Failed', r => r.failed ? `<span class="diag-bad">${fmtNum(r.failed)}</span>` : '0', 'num'],
+            ['Avg size', r => fmtNum(r.avg_size), 'num'],
+            ['Max lag', r => dDur(r.max_lag_s), 'num'],
+        ], d.devices, 'No uploads in this range'), 'One row per account, device and upload route. Last success turns amber after 6 h and red after a day.') +
+        '<div class="mon-cols">' +
+            dCard('By route', dBars((d.by_endpoint||[]).map(x => ({label:UPLOAD_ROUTE[x.endpoint]||x.endpoint, count:x.batches, color:c.primary})))) +
+            dCard('Status codes', dBars(Object.entries(d.statuses||{}).map(([k, n]) => ({label:k === 'null' ? 'none' : k, count:n, color: +k >= 500 ? c.coral : +k >= 400 ? c.amber : c.mint})))) +
+            dCard('App versions uploading', dBars((d.app_versions||[]).map(x => ({label:`${x.app_version} · ${x.users} user${x.users === 1 ? '' : 's'}`, count:x.batches, color:c.sky}))), 'Sent by app builds newer than 1.52.0.') +
+        '</div>' +
+        dCard('Upload log',
+            `<div class="mon-filters">`+
+            `<input type="text" id="ub-user" aria-label="Filter by user" class="form-control" placeholder="User contains…">`+
+            `<input type="text" id="ub-device" aria-label="Filter by device" class="form-control" placeholder="Device contains…">`+
+            `<select id="ub-endpoint" aria-label="Route" class="form-control rly-native"><option value="">Every route</option>`+
+            Object.entries(UPLOAD_ROUTE).map(([k, v]) => `<option value="${k}">${esc(v)}</option>`).join('') + `</select>`+
+            `<label style="display:flex;align-items:center;gap:0.35rem;font-size:0.8rem;"><input type="checkbox" id="ub-failed"> Problems only</label>`+
+            `<button class="btn btn-primary btn-sm" onclick="loadUploadBatches(1)">Filter</button></div>`+
+            `<div id="ub-list" style="margin-top:0.75rem;"><div class="mon-empty">Loading…</div></div><div class="mon-pager" id="ub-pager"></div>`);
+    dPlot('uploads', 'upl-points', d, [{key:'points', name:'Points stored', color:c.primary}]);
+    dPlot('uploads', 'upl-batches', d, [
+        {key:'batches', name:'Uploads', color:c.sky},
+        {key:'failed', name:'Failed', color:c.coral},
+    ]);
+    loadUploadBatches(1);
+},
+
+security(d, el){
+    const c = dC();
+    el.innerHTML =
+        dTiles([
+            ['Probes', fmtNum(d.probes), 'Requests for paths only vulnerability scanners ask for'],
+            ['Wrong API keys', fmtNum(d.bad_keys), '401s on /api/'],
+            ['Failed logins', fmtNum(d.login_fails)],
+            ['Rate-limited', fmtNum(d.rate_limited), '429 responses'],
+            ['Forbidden', fmtNum(d.forbidden), '403 responses'],
+            ['Scanner bots', fmtNum(d.scanners)],
+            ['Suspicious IPs', fmtNum(d.offender_ips)],
+        ]) +
+        dCard('Over time', dChart('sec-chart')) +
+        dCard('Most suspicious IPs', dTable([
+            ['IP', r => dIp(r.ip)],
+            ['Country', r => r.country ? `<span title="${esc(r.country_name)}">${esc(r.country)}</span>` : '—'],
+            ['Score', r => `<strong>${fmtNum(r.score)}</strong>`, 'num'],
+            ['Probes', r => fmtNum(r.probes), 'num'],
+            ['Failed logins', r => fmtNum(r.login_fails), 'num'],
+            ['Wrong keys', r => fmtNum(r.bad_keys), 'num'],
+            ['429', r => fmtNum(r.rate_limited), 'num'],
+            ['403', r => fmtNum(r.forbidden), 'num'],
+            ['Last seen', r => dWhen(r.last_seen), 'muted'],
+            ['Client', r => `<span title="${esc(r.ua)}">${esc(r.name || r.ua || '—')}</span>`, 'clip muted'],
+        ], d.offenders, 'Nothing suspicious in this range'),
+            'Score = 3 × probes + 3 × failed logins + 2 × rate-limit hits + wrong keys + 403s.') +
+        '<div class="mon-cols">' +
+            dCard('Most probed paths', dBars((d.probed_paths||[]).map(x => ({label:x.path, count:x.count, color:c.coral})))) +
+        '</div>' +
+        dCard('Latest probes', dTable([
+            ['Time', r => dWhen(r.timestamp), 'muted'],
+            ['IP', r => dIp(r.ip_address)],
+            ['Path', r => dPath(r.path), 'mono clip'],
+            ['Status', r => dStatus(r.status_code), 'num'],
+            ['Client', r => esc(r.client_name || '—'), 'muted'],
+        ], d.recent_probes)) +
+        dCard('Latest failed logins', dTable([
+            ['Time', r => dWhen(r.timestamp), 'muted'],
+            ['IP', r => dIp(r.ip_address)],
+            ['Detail', r => esc((r.description || '').split('\n')[0].slice(0, 140)), 'muted'],
+        ], d.recent_login_fails));
+    dPlot('security', 'sec-chart', d, [
+        {key:'probes', name:'Probes', color:c.coral},
+        {key:'login_fails', name:'Failed logins', color:c.amber},
+        {key:'bad_keys', name:'Wrong API keys', color:c.sky},
+        {key:'rate_limited', name:'Rate-limited', color:c.primary},
+    ]);
+},
+
+performance(d, el){
+    const c = dC();
+    const routeCols = [
+        ['Route', r => dPath('/' + r.route), 'mono clip'],
+        ['Method', r => esc(r.method), 'mono'],
+        ['Requests', r => fmtNum(r.n), 'num'],
+        ['Avg', r => fmtNum(r.avg_ms) + ' ms', 'num'],
+        ['p50', r => fmtNum(r.p50) + ' ms', 'num'],
+        ['p95', r => `<span class="${r.p95 > 2000 ? 'diag-bad' : r.p95 > 500 ? 'diag-warn' : ''}">${fmtNum(r.p95)} ms</span>`, 'num'],
+        ['Max', r => fmtNum(r.max_ms) + ' ms', 'num'],
+        ['5xx', r => r.errors ? `<span class="diag-bad">${fmtNum(r.errors)}</span>` : '0', 'num'],
+        ['Error rate', r => dPct(r.error_rate), 'num'],
+    ];
+    el.innerHTML =
+        dTiles([
+            ['Requests', fmtNum(d.requests)],
+            ['Avg response', fmtNum(d.avg_ms) + ' ms'],
+            ['Server errors', `<span class="${d.server_errors ? 'diag-bad' : ''}">${fmtNum(d.server_errors)}</span>`],
+        ]) +
+        dCard('Average response time', dChart('perf-chart', 180)) +
+        dCard('Slowest routes (p95)', dTable(routeCols, d.slow_routes, 'Not enough requests yet'), 'Routes with at least 5 requests in the range. p95 is the time 95% of requests beat.') +
+        dCard('Routes with server errors', dTable(routeCols, d.error_routes, 'No server errors in this range')) +
+        '<div class="mon-cols">' +
+            dCard('Clients', dBars((d.clients||[]).map(x => ({label:x.label, count:x.count, color:c.primary})))) +
+            dCard('Browsers', dBars((d.browsers||[]).map(x => ({label:x.label, count:x.count, color:c.sky})))) +
+            dCard('Operating systems', dBars((d.oses||[]).map(x => ({label:x.label, count:x.count, color:c.mint})))) +
+        '</div>' +
+        dCard('Android app versions', dTable([
+            ['Version', r => esc(r.app_version), 'mono'],
+            ['Users', r => fmtNum(r.users), 'num'],
+            ['Requests', r => fmtNum(r.requests), 'num'],
+            ['Last seen', r => dWhen(r.last_seen), 'muted'],
+        ], d.app_versions, 'No app build is reporting a version yet (needs an app newer than 1.52.0)')) +
+        dCard('Slowest single requests', dTable([
+            ['Time', r => dWhen(r.timestamp), 'muted'],
+            ['Method', r => esc(r.method), 'mono'],
+            ['Path', r => dPath(r.path), 'mono clip'],
+            ['Status', r => dStatus(r.status_code), 'num'],
+            ['Time taken', r => fmtNum(r.response_ms) + ' ms', 'num'],
+            ['Client', r => esc(r.client_name || 'browser'), 'muted'],
+        ], d.slowest_requests));
+    dPlot('performance', 'perf-chart', d, [{key:'avg_ms', name:'Avg ms', color:c.primary}]);
+},
+};
+
+let ubPage = 1;
+async function loadUploadBatches(page){
+    ubPage = page || 1;
+    const list = document.getElementById('ub-list');
+    if (!list) return;
+    const p = new URLSearchParams({page: ubPage, per_page: 50});
+    const v = id => ((document.getElementById(id) || {}).value || '').trim();
+    if (v('ub-user')) p.set('user', v('ub-user'));
+    if (v('ub-device')) p.set('device', v('ub-device'));
+    if (v('ub-endpoint')) p.set('endpoint', v('ub-endpoint'));
+    if (document.getElementById('ub-failed').checked) p.set('failed', '1');
+    let d;
+    try { d = await roamlyFetch('/api/admin/upload-batches/?' + p.toString(), {toast:false}); }
+    catch (e) { monLoadError('ub-list', 0, "Couldn't load uploads: "+e.message, `loadUploadBatches(${ubPage})`); return; }
+    list.innerHTML = dTable([
+        ['Time', r => dWhen(r.timestamp), 'muted'],
+        ['User', r => esc(r.user || '—')],
+        ['Device', r => dPath(r.devices || '—'), 'mono clip'],
+        ['Route', r => esc(UPLOAD_ROUTE[r.endpoint] || r.endpoint)],
+        ['Sent', r => fmtNum(r.submitted), 'num'],
+        ['Stored', r => fmtNum(r.stored), 'num'],
+        ['Dupes', r => fmtNum(r.duplicates), 'num'],
+        ['Rejected', r => r.rejected ? `<span class="diag-warn">${fmtNum(r.rejected)}</span>` : '0', 'num'],
+        ['Points from', r => r.oldest ? `<span title="${esc(fmtTime(r.oldest) + ' → ' + fmtTime(r.newest))}">${esc(fmtTime(r.oldest))}</span>` : '—', 'muted'],
+        ['Lag', r => dDur(r.lag_s), 'num'],
+        ['Status', r => dStatus(r.status), 'num'],
+        ['ms', r => fmtNum(r.ms), 'num'],
+        ['Size', r => dBytes(r.bytes) + (r.gzip ? ' <span class="diag-sub">gz</span>' : ''), 'num'],
+        ['Client', r => esc(r.client || '—') + (r.app_version ? ` <span class="diag-sub">${esc(r.app_version)}</span>` : ''), 'muted'],
+        ['IP', r => dIp(r.ip)],
+    ], d.rows, 'No matching uploads');
+    renderPager('ub-pager', ubPage, d.total, d.per_page, 'loadUploadBatches');
+}
+
 // ── CSRF ───────────────────────────────────────────────────────────────────
 function getCookie(name) {
     const v = document.cookie.match('(^|;) ?' + name + '=([^;]*)(;|$)');
@@ -2837,6 +3321,8 @@ function getCookie(name) {
 // Redraw charts on resize / theme change while Monitoring is visible.
 let _redrawT=null;
 function _maybeRedraw(){
+    const diagTab = DIAG_TABS.find(t => document.getElementById('tab-'+t).style.display !== 'none');
+    if (diagTab) { clearTimeout(_redrawT); _redrawT = setTimeout(() => (diagCharts[diagTab]||[]).forEach(fn => fn()), 120); return; }
     if (document.getElementById('tab-monitoring').style.display==='none') return;
     if (countryMap) countryMap.resize();
     if (!monData) return;
