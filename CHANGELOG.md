@@ -21,8 +21,27 @@ line, read [docs/upgrading.md](docs/upgrading.md).
 - **Three layouts to try (beta).** A toggle in the corner of the trip page
   switches between the doc pinned above the map, three columns (doc, posts,
   map), and Posts / Trip doc tabs. Your pick is remembered in this browser.
+- **Admin diagnostics.** Five new Admin panel tabs:
+  - **Bots**: which crawlers, AI bots, link previewers, monitors and
+    scanners visit, when, how often and what they fetch (robots.txt and the
+    sitemap are now logged).
+  - **Traffic sources**: the sites that send visitors (domain only),
+    campaigns and landing pages.
+  - **Uploads**: every point upload from the app, tracker, OwnTracks or
+    GPSLogger, with points stored, duplicates, rejections, failures and how
+    late they arrived, plus each device's last successful upload.
+  - **Security**: vulnerability probes, wrong API keys, failed logins and
+    rate-limit hits, with a ranked list of suspicious IPs.
+  - **Performance**: p50/p95 response times per route, server errors,
+    browsers, operating systems and app versions.
 
 ### Changed
+
+- The privacy pages describe the referrer domain, campaign tag, app version
+  and the new upload log (`LEGAL_VERSION` 2026-12-19). The upload log follows
+  the access-log retention setting and is deleted with the account.
+- Requests logged before this release show as "unclassified" in the new
+  tabs; they are not rewritten.
 
 - Backups now include each trip blog's doc (backup format 31). Older backups
   still restore.
