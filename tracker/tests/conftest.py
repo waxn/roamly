@@ -16,3 +16,17 @@ def _reset_active_timezone():
     """
     yield
     timezone.deactivate()
+
+
+@pytest.fixture(autouse=True)
+def _no_background_log_writes(monkeypatch):
+    """Drop the request logger's queued rows instead of writing them.
+
+    The real writer inserts AccessLog / ActionLog / UploadBatch rows from its
+    own thread and connection, outside the test's transaction, so a request
+    from one test could commit a row into a later test's tables whenever the
+    queue happened to flush (test_bots_tab_counts_bots_and_robots saw two
+    strangers). A test that wants those rows patches ``enqueue_access`` and
+    friends itself, which still works: they are replaced whole.
+    """
+    monkeypatch.setattr('tracker.log_writer._enqueue', lambda kind, kwargs: None)
