@@ -99,34 +99,49 @@
     let guestName = store.get('roamly_trip_name') || CFG.guest_name || '';
 
     // ── header ──────────────────────────────────────────────────────────────
+    // A profile header: banner, the travellers' faces, name, bio (subtitle),
+    // where they are now, and the counters.
+    const AVATARS_SHOWN = 6;
     function renderHeader() {
         const s = status, b = s.blog;
-        const now = $('tb-now'), who = $('tb-who');
+        const head = $('tb-head');
         if (b.cover) $('tb-cover').style.backgroundImage = `url('${b.cover}')`;
+        head.classList.toggle('has-cover', !!b.cover);
         $('tb-name').textContent = b.name;
-        let label, big, headed = null;
+        const bio = $('tb-subtitle');
+        bio.textContent = b.subtitle || '';
+        bio.hidden = !b.subtitle;
+
+        const mem = s.members || [];
+        const faces = mem.slice(0, AVATARS_SHOWN).map((m) => m.avatar
+            ? `<span class="tb-av lg" title="${esc(m.name)}"><img src="${esc(m.avatar)}" alt="${esc(m.name)}"></span>`
+            : `<span class="tb-av lg" title="${esc(m.name)}" style="background:${colorFor(m.id)}">${esc(initial(m.name))}</span>`);
+        if (mem.length > AVATARS_SHOWN) faces.push(`<span class="tb-av lg more">+${mem.length - AVATARS_SHOWN}</span>`);
+        $('tb-avs').innerHTML = faces.join('');
+
+        let label, place = '', headed = null;
         if (s.stats.upcoming) {
-            label = 'Starts ' + dayLabel(b.start_date); big = b.name;
+            label = 'Starts'; place = dayLabel(b.start_date);
         } else if (!b.live) {
-            label = `Trip ended ${dayLabel(b.end_date)}`; big = b.name;
+            label = 'Trip ended'; place = dayLabel(b.end_date);
         } else if (s.home) {
-            label = 'Staying in'; big = s.home.city + (s.home.country ? `, ${s.home.country}` : '');
+            label = 'Staying in'; place = s.home.city + (s.home.country ? `, ${s.home.country}` : '');
         } else if (s.people.length) {
             // "Now in" only for a current position: with everyone's last fix
             // stale it claimed a town left weeks ago, so say when instead.
             const fresh = s.people.filter((p) => !p.stale)[0];
             const p = fresh || s.people[0];
-            label = fresh ? 'Now in' : `Last seen ${ago(p.seen)} in`; big = p.city || b.name;
+            label = fresh ? 'Now in' : `Last seen ${ago(p.seen)} in`; place = p.city || '';
             if (!fresh) headed = p;
         } else {
-            label = dayLabel(b.start_date) + (b.end_date ? ' – ' + dayLabel(b.end_date) : ''); big = b.name;
+            label = dayLabel(b.start_date) + (b.end_date ? ' – ' + dayLabel(b.end_date) : '');
         }
-        now.innerHTML = `<span class="tb-now-label">${esc(label)}</span>${esc(big)}`;
+        $('tb-now').innerHTML = `${ICON_PIN}<span>${esc(label)}</span>${place ? ` <b>${esc(place)}</b>` : ''}`;
         const lines = [];
         if (s.together) lines.push(`<span class="tb-dot"></span>${esc(s.together)}`);
         const stale = s.people.filter((p) => p.stale && p !== headed);
         stale.forEach((p) => lines.push(`${esc(p.name)} · last seen ${esc(p.city || 'somewhere')} ${esc(ago(p.seen))}`));
-        who.innerHTML = lines.join('<br>');
+        $('tb-who').innerHTML = lines.join('<br>');
         const st = s.stats;
         const tiles = [];
         if (!st.upcoming) tiles.push([st.day, b.live ? 'Day' : 'Days']);
@@ -138,6 +153,42 @@
         $('tb-stats').innerHTML = tiles.map(([v, l]) => `<div class="tb-stat"><b>${esc(v)}</b><span>${esc(l)}</span></div>`).join('');
         document.title = `${b.name} — Roamly`;
     }
+
+    // ── layout (beta) ───────────────────────────────────────────────────────
+    // Three arrangements of the same regions, chosen with the corner toggle:
+    // pinned (doc above the map beside the feed), cols (doc | feed | map) and
+    // tabs (Posts / Trip doc tabs under the header, map beside them). Only
+    // classes change; trip-blog.css does the placing.
+    const LAYOUTS = ['pinned', 'cols', 'tabs'];
+    const LAYOUT_KEY = 'roamly_trip_layout';
+    const root = $('tb');
+    function setLayout(l, save) {
+        if (!LAYOUTS.includes(l)) l = 'pinned';
+        LAYOUTS.forEach((x) => root.classList.toggle('tb-l-' + x, x === l));
+        document.querySelectorAll('#tb-layout [data-layout]').forEach((btn) => {
+            const on = btn.dataset.layout === l;
+            btn.classList.toggle('on', on);
+            btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+        });
+        if (save) store.set(LAYOUT_KEY, l);
+    }
+    function setTab(t) {
+        if (t === 'doc' && $('tb-doc').hidden) t = 'posts';
+        root.dataset.tab = t;
+        document.querySelectorAll('#tb-ptabs [data-tab]').forEach((btn) => {
+            btn.classList.toggle('on', btn.dataset.tab === t);
+            btn.setAttribute('aria-selected', btn.dataset.tab === t ? 'true' : 'false');
+        });
+    }
+    $('tb-layout').addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-layout]');
+        if (btn) setLayout(btn.dataset.layout, true);
+    });
+    $('tb-ptabs').addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-tab]');
+        if (btn) setTab(btn.dataset.tab);
+    });
+    setLayout(store.get(LAYOUT_KEY), false);
 
     // ── map ─────────────────────────────────────────────────────────────────
     let map = null, mapReady = false, personMarkers = [], didFit = false;
@@ -167,6 +218,9 @@
             attributionControl: {compact: true}, dragRotate: false, cooperativeGestures: window.innerWidth < 960});
         map.touchZoomRotate.disableRotation();
         map.addControl(new maplibregl.NavigationControl({showCompass: false}), 'bottom-right');
+        // The box changes size with the layout, the tab and the doc above it;
+        // one observer covers all of them.
+        if ('ResizeObserver' in window) new ResizeObserver(() => map.resize()).observe($('tb-mapbox'));
         map.on('load', async () => {
             mapReady = true;
             try {
@@ -329,6 +383,7 @@
     }
     async function jumpToPost(id) {
         id = Number(id);
+        if (root.dataset.tab !== 'posts') setTab('posts');
         for (let i = 0; i < 40 && !$('post-' + id); i++) {
             if (!nextBefore) break;
             await loadFeed(false);
@@ -515,6 +570,94 @@
         } catch (e) {
             if (e.status === 403 && !MEMBER) location.reload();
         }
+    }
+
+    // ── shared doc ──────────────────────────────────────────────────────────
+    // One page the travellers keep together (plan, bookings, packing list)
+    // and every viewer reads. Stored as plain text; drawn here from a small
+    // markdown subset, escaped first (linkify) and only then given markup.
+    const doc = {text: '', revision: 0, updatedAt: null, updatedBy: null, loaded: false,
+        editing: false, editBase: 0};
+    const CHECK_RE = /^(\s*[-*]\s+\[)([ xX])(\].*)$/;
+    function mdInline(s) {
+        return linkify(s).replace(/\*\*([^*<>]+?)\*\*/g, '<strong>$1</strong>');
+    }
+    function docHtml(text) {
+        let html = '', list = null, para = [];
+        const flush = () => { if (para.length) { html += `<p>${para.map(mdInline).join('<br>')}</p>`; para = []; } };
+        const close = () => { if (list) { html += `</${list}>`; list = null; } };
+        const open = (t) => { if (list !== t) { close(); html += `<${t}>`; list = t; } };
+        text.split('\n').forEach((raw, i) => {
+            const l = raw.replace(/\s+$/, '');
+            let m;
+            if (!l.trim()) { flush(); close(); return; }
+            if ((m = l.match(/^(#{1,3})\s+(.*)$/))) {
+                flush(); close();
+                const n = m[1].length + 2;
+                html += `<h${n}>${mdInline(m[2])}</h${n}>`;
+                return;
+            }
+            if (/^\s*([-*_])(\s*\1){2,}\s*$/.test(l)) { flush(); close(); html += '<hr>'; return; }
+            if ((m = l.match(/^\s*[-*]\s+\[([ xX])\]\s*(.*)$/))) {
+                flush(); open('ul');
+                const on = m[1] !== ' ';
+                html += `<li class="tb-check${on ? ' done' : ''}"><label><input type="checkbox" data-line="${i}"${on ? ' checked' : ''}${MEMBER ? '' : ' disabled'}><span>${mdInline(m[2])}</span></label></li>`;
+                return;
+            }
+            if ((m = l.match(/^\s*[-*]\s+(.*)$/))) { flush(); open('ul'); html += `<li>${mdInline(m[1])}</li>`; return; }
+            if ((m = l.match(/^\s*\d+[.)]\s+(.*)$/))) { flush(); open('ol'); html += `<li>${mdInline(m[1])}</li>`; return; }
+            close(); para.push(l);
+        });
+        flush(); close();
+        return html;
+    }
+    function renderDocMeta() {
+        $('tb-doc-meta').textContent = doc.updatedAt
+            ? `${doc.updatedBy ? doc.updatedBy + ' · ' : ''}edited ${ago(doc.updatedAt)}` : '';
+    }
+    function renderDoc() {
+        const box = $('tb-doc');
+        const empty = !doc.text.trim();
+        // A viewer gets no doc panel until the travellers have written one.
+        box.hidden = !MEMBER && empty;
+        $('tb-ptabs').querySelector('[data-tab="doc"]').hidden = box.hidden;
+        if (box.hidden && root.dataset.tab === 'doc') setTab('posts');
+        renderDocMeta();
+        const body = $('tb-doc-body');
+        body.innerHTML = empty
+            ? `<div class="tb-doc-empty">Nothing here yet. Use it for the plan, bookings, addresses or a packing list: everyone on the trip can edit it, and everyone you share the blog with can read it.</div>`
+            : docHtml(doc.text);
+        body.hidden = doc.editing;
+        if ($('tb-doc-edit')) $('tb-doc-edit').hidden = doc.editing;
+    }
+    function takeDoc(d) {
+        doc.text = d.doc || '';
+        doc.revision = d.revision || 0;
+        doc.updatedAt = d.updated_at || null;
+        doc.updatedBy = d.updated_by || null;
+        doc.loaded = true;
+    }
+    async function loadDoc() {
+        try {
+            const d = await api('/doc/' + (doc.loaded ? `?since=${doc.revision}` : ''));
+            if (d.unchanged) { renderDocMeta(); return; }
+            takeDoc(d);
+            // Someone saved while this person is typing: say so now rather
+            // than at Save. Their text in the editor is left alone.
+            if (doc.editing && doc.revision !== doc.editBase) showDocConflict();
+            renderDoc();
+        } catch (e) {
+            if (!doc.loaded) $('tb-doc-body').innerHTML = `<div class="tb-doc-empty">${esc(e.message)}</div>`;
+        }
+    }
+    function showDocConflict() {
+        const c = $('tb-doc-conflict');
+        if (!c) return;
+        c.innerHTML = `<b>${esc(doc.updatedBy || 'Someone')} saved the doc ${esc(ago(doc.updatedAt))}</b>, after you started editing. Your text below is untouched.
+            <div class="tb-row"><button type="button" class="btn btn-primary btn-sm tb-btn" data-dc="mine">Save mine over theirs</button>
+            <button type="button" class="btn btn-outline btn-sm tb-btn" data-dc="theirs">Load theirs</button>
+            <button type="button" class="btn btn-outline btn-sm tb-btn" data-dc="copy">Copy mine</button></div>`;
+        c.hidden = false;
     }
 
     // ═══════════════════════ member-only below ═════════════════════════════
@@ -789,6 +932,90 @@
         });
     }
 
+    // ── shared doc: editing ─────────────────────────────────────────────────
+    // A save names the revision the editor opened at (editBase), so a save
+    // after someone else's answers 409 instead of overwriting it.
+    function startDocEdit() {
+        doc.editing = true;
+        doc.editBase = doc.revision;
+        $('tb-doc-text').value = doc.text;
+        $('tb-doc-conflict').hidden = true;
+        $('tb-doc-editor').hidden = false;
+        $('tb-doc').classList.add('editing');
+        if (root.classList.contains('tb-l-tabs')) setTab('doc');
+        renderDoc();
+        $('tb-doc-text').focus();
+    }
+    function stopDocEdit() {
+        doc.editing = false;
+        $('tb-doc-editor').hidden = true;
+        $('tb-doc').classList.remove('editing');
+        renderDoc();
+    }
+    async function saveDoc() {
+        const text = $('tb-doc-text').value;
+        if (text === doc.text && doc.editBase === doc.revision) { stopDocEdit(); return; }
+        const btn = $('tb-doc-save');
+        btn.disabled = true;
+        try {
+            takeDoc(await api('/doc/', {method: 'POST', body: {doc: text, base_revision: doc.editBase}}));
+            stopDocEdit();
+            toast('Doc saved');
+        } catch (e) {
+            if (e.status === 409 && e.data && 'doc' in e.data) { takeDoc(e.data); renderDocMeta(); showDocConflict(); }
+            else toast(e.message, 'error');
+        } finally { btn.disabled = false; }
+    }
+    async function toggleCheck(cb) {
+        const lines = doc.text.split('\n');
+        const i = Number(cb.dataset.line);
+        const m = (lines[i] || '').match(CHECK_RE);
+        if (!m) { renderDoc(); return; }
+        lines[i] = m[1] + (cb.checked ? 'x' : ' ') + m[3];
+        cb.disabled = true;
+        try {
+            takeDoc(await api('/doc/', {method: 'POST', body: {doc: lines.join('\n'), base_revision: doc.revision}}));
+        } catch (e) {
+            if (e.status === 409 && e.data && 'doc' in e.data) { takeDoc(e.data); toast('The doc just changed. Check the box again.', 'error'); }
+            else toast(e.message, 'error');
+        }
+        renderDoc();
+    }
+    function initDoc() {
+        $('tb-doc-edit').addEventListener('click', startDocEdit);
+        $('tb-doc-save').addEventListener('click', saveDoc);
+        $('tb-doc-cancel').addEventListener('click', async () => {
+            if ($('tb-doc-text').value !== doc.text
+                && !(await confirmIt('Throw away your changes to the doc?', true))) return;
+            stopDocEdit();
+        });
+        $('tb-doc-text').addEventListener('keydown', (e) => {
+            if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); saveDoc(); }
+        });
+        $('tb-doc-body').addEventListener('change', (e) => {
+            const cb = e.target.closest('input[data-line]');
+            if (cb) toggleCheck(cb);
+        });
+        $('tb-doc-conflict').addEventListener('click', async (e) => {
+            const b = e.target.closest('[data-dc]');
+            if (!b) return;
+            const ta = $('tb-doc-text');
+            if (b.dataset.dc === 'mine') {
+                doc.editBase = doc.revision;
+                $('tb-doc-conflict').hidden = true;
+                saveDoc();
+            } else if (b.dataset.dc === 'theirs') {
+                if (!(await confirmIt('Replace your edits with their version?', true))) return;
+                ta.value = doc.text;
+                doc.editBase = doc.revision;
+                $('tb-doc-conflict').hidden = true;
+            } else {
+                try { await navigator.clipboard.writeText(ta.value); toast('Your text is copied'); }
+                catch (_) { ta.select(); toast('Press Ctrl+C to copy your text'); }
+            }
+        });
+    }
+
     // ── manage drawer ───────────────────────────────────────────────────────
     let drawerTab = 'share';
     function openDrawer(tab) {
@@ -811,7 +1038,7 @@
         showTab();
     }
     function showTab() {
-        document.querySelectorAll('.tb-tabs button').forEach((b) => b.classList.toggle('on', b.dataset.tab === drawerTab));
+        document.querySelectorAll('.tb-drawer .tb-tabs button').forEach((b) => b.classList.toggle('on', b.dataset.tab === drawerTab));
         const body = $('tb-dr-b'); body.innerHTML = '<div class="tb-loading">Loading…</div>';
         ({share: tabShare, viewers: tabViewers, people: tabPeople, trip: tabTrip})[drawerTab](body);
     }
@@ -956,14 +1183,16 @@
     initMap();
     if (MEMBER) {
         initComposer();
+        initDoc();
         $('tb-manage').addEventListener('click', () => openDrawer());
         $('tb-preview').addEventListener('click', preview);
     }
     loadStatus();
+    loadDoc();
     loadFeed(true).then(() => {
         const m = location.hash.match(/^#post-(\d+)$/);
         if (m) jumpToPost(m[1]);
     });
-    setInterval(() => { if (!document.hidden) loadStatus(); }, 60000);
-    document.addEventListener('visibilitychange', () => { if (!document.hidden) loadStatus(); });
+    setInterval(() => { if (!document.hidden) { loadStatus(); loadDoc(); } }, 60000);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) { loadStatus(); loadDoc(); } });
 })();
