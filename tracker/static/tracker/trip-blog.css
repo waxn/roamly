@@ -75,6 +75,8 @@
 .tb .tb-ptabs { border-top: 1px solid var(--border); border-bottom: 0; padding: 0 12px; overflow: visible; }
 .tb .tb-ptabs button { flex: 0 0 auto; padding: 13px 16px; }
 .tb:not(.tb-l-tabs) .tb-ptabs { display: none; }
+/* With no doc to switch to, a lone Posts tab says nothing. */
+.tb.tb-nodoc .tb-ptabs { display: none; }
 
 /* ── shared doc ─────────────────────────────────────────────────────────── */
 .tb-docbox { display: flex; flex-direction: column; min-height: 0; border: 1px solid var(--border); background: var(--bg-card);
