@@ -112,6 +112,8 @@ class UserPreferences @Inject constructor(
         // fixed bounds -- see LocationTrackingService.
         private val KEY_ADAPTIVE_INTERVAL       = booleanPreferencesKey("adaptive_interval_enabled")
         private val KEY_CELL_LOGGING            = booleanPreferencesKey("cell_logging_enabled")
+        // Battery logging (tracking/BatteryLog): a snapshot per upload run, for Diagnostics → Battery.
+        private val KEY_BATTERY_LOGGING         = booleanPreferencesKey("battery_logging_enabled")
         // Drop to one point a minute after a few minutes parked; see LocationTrackingService.
         private val KEY_SLOW_WHEN_STILL         = booleanPreferencesKey("slow_when_still")
         // Boost: 1 Hz capture until this epoch-ms (0 = off, com.roamly.tracking.Boost.UNTIL_STOPPED = no end).
@@ -241,6 +243,8 @@ class UserPreferences @Inject constructor(
      *  it is an extra data stream most people have no use for, and the multi-SIM
      *  half of it wants a permission tracking does not otherwise need. */
     val cellLoggingEnabled: Flow<Boolean> = context.dataStore.data.map { it[KEY_CELL_LOGGING] ?: false }
+    /** Record battery and settings snapshots for the web Diagnostics → Battery tab. Off by default. */
+    val batteryLoggingEnabled: Flow<Boolean> = context.dataStore.data.map { it[KEY_BATTERY_LOGGING] ?: false }
     /** Record once a minute after ~5 minutes parked, back to the normal interval on moving. */
     val slowWhenStill: Flow<Boolean> = context.dataStore.data.map { it[KEY_SLOW_WHEN_STILL] ?: false }
     /** When Boost ends, as epoch ms: 0 = off, [com.roamly.tracking.Boost.UNTIL_STOPPED] = until the user ends it.
@@ -480,6 +484,10 @@ class UserPreferences @Inject constructor(
 
     suspend fun setCellLoggingEnabled(enabled: Boolean) {
         context.dataStore.edit { it[KEY_CELL_LOGGING] = enabled }
+    }
+
+    suspend fun setBatteryLoggingEnabled(enabled: Boolean) {
+        context.dataStore.edit { it[KEY_BATTERY_LOGGING] = enabled }
     }
 
     /** Turning Simple Mode on also forces adaptive interval on at its fixed

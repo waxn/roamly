@@ -232,6 +232,9 @@ fun DiagnosticsScreen(viewModel: SettingsViewModel, onBack: () -> Unit) {
                 Line("Location source", locationSource)
                 Line("Cell logging", if (state.cellLoggingEnabled) cellSource else "Off")
                 if (cellUploadError.isNotBlank()) Line("Cell upload", cellUploadError, c.danger)
+                Line("Battery logging", if (state.batteryLoggingEnabled) "On" else "Off")
+                val batteryUploadError = remember { com.roamly.tracking.BatteryLog.lastUploadError(context) }
+                if (batteryUploadError.isNotBlank()) Line("Battery upload", batteryUploadError, c.danger)
                 Line("Accuracy filter", "${state.maxAccuracyM} m")
                 Line("Last upload", if (state.lastSyncTime == 0L) "Never" else relativeTime(state.lastSyncTime))
                 Line("Pending upload", if (state.cachedPointCount == 0) "None" else "${state.cachedPointCount.fmt()} points", last = true)

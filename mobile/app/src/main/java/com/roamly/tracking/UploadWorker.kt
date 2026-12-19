@@ -47,6 +47,11 @@ class UploadWorker @AssistedInject constructor(
             return Result.success()
         }
 
+        // Battery logging (off unless switched on): a snapshot before this run's
+        // uploads wake the radio. Its own try, so it can never affect the points.
+        runCatching { BatteryLog.sampleIfDue(applicationContext, prefs, deviceId) }
+            .onFailure { Log.w(TAG, "Battery snapshot failed", it) }
+
         var uploaded = 0
         var authFailed = false
         var pointsOutcome: Result? = null
@@ -90,6 +95,10 @@ class UploadWorker @AssistedInject constructor(
             // points; a wrong URL answers 404 to everything.
             runCatching { uploadCellSamples(deviceId, serverConfirmed = pointsOutcome == null && uploaded > 0) }
                 .onFailure { Log.w(TAG, "Cell upload failed", it) }
+            // Battery snapshots ride the same wake-up too, and the same rule: never
+            // the points' problem.
+            runCatching { BatteryLog.upload(applicationContext, api) }
+                .onFailure { Log.w(TAG, "Battery upload failed", it) }
         }
 
         // A revoked key or expired session stops every upload: say so where it can't

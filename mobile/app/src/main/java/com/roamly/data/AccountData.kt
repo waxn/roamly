@@ -46,6 +46,7 @@ class AccountData @Inject constructor(
         prefs.clearActivity()
         db.pointDao().deleteAll()
         db.cellDao().deleteAll()
+        runCatching { com.roamly.tracking.BatteryLog.clear(context) }
         db.activityPointDao().deleteAll()
         TripPostOutbox.clear(context)
         drafts.clearAll()

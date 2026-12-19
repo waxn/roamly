@@ -98,6 +98,11 @@ interface RoamlyApi {
     @POST("api/cells/push/")
     suspend fun pushCellSamples(@Body body: CellPushRequest): Response<CellPushResponse>
 
+    /** Battery logging snapshots (tracking/BatteryLog). The body is the JSON the
+     *  phone buffered, sent as-is; the answer is only read for its status. */
+    @POST("api/battery/push/")
+    suspend fun pushBatterySamples(@Body body: okhttp3.RequestBody): Response<ResponseBody>
+
     // --- Locations ---
 
     @GET("api/locations/")

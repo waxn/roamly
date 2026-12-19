@@ -189,6 +189,12 @@ fun SettingsScreen(
                     AtlasButton("Allow Phone permission for both SIMs", { showPhoneRationale = true },
                         Modifier.padding(start = 66.dp, bottom = 10.dp), kind = ButtonKind.Ghost, compact = true)
                 }
+                RowDivider()
+                ToggleRow(
+                    "Log battery use", state.batteryLoggingEnabled, viewModel::setBatteryLoggingEnabled,
+                    subtitle = "Drain, Roamly's own GPS and radio use, and these settings, every 5 min — see the website's Diagnostics → Battery",
+                    icon = Icons.Rounded.BatteryChargingFull, iconTint = c.cyan,
+                )
             }
 
             // ── Sync ─────────────────────────────────────────────────────
