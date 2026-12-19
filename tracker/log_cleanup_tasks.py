@@ -98,15 +98,17 @@ def _rollup_days(today):
 
     last = DailyLogRollup.objects.order_by('-date').values_list('date', flat=True).first()
     if last is None:
-        # First ever run: seed from the earliest access-log row (fall back to the
-        # earliest action-log row), else nothing to roll up yet.
-        earliest = (
-            AccessLog.objects.order_by('timestamp').values_list('timestamp', flat=True).first()
-            or ActionLog.objects.order_by('timestamp').values_list('timestamp', flat=True).first()
-            or UploadBatch.objects.order_by('timestamp').values_list('timestamp', flat=True).first()
-        )
-        if earliest is None:
+        # First ever run: seed from the earliest row in any of the logs, else
+        # nothing to roll up yet. The oldest of the three, not the first table
+        # that has a row: an access log started today must not skip older uploads.
+        firsts = [
+            m.objects.order_by('timestamp').values_list('timestamp', flat=True).first()
+            for m in (AccessLog, ActionLog, UploadBatch)
+        ]
+        firsts = [t for t in firsts if t is not None]
+        if not firsts:
             return
+        earliest = min(firsts)
         start = timezone.localtime(earliest).date()
     else:
         start = last + timedelta(days=1)
