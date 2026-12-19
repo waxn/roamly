@@ -441,14 +441,17 @@ def test_backup_round_trip(client, blog, owner, django_user_model, tmp_path):
     TripPostMedia.objects.create(post=post, media_type='image', image=full, thumbnail=thumb, width=w, height=h)
     TripComment.objects.create(post=post, guest_name='Grandma', text='Lovely')
     TripShareLink.objects.create(blog=blog, created_by=owner, label='secret')
+    TripBlog.objects.filter(pk=blog.pk).update(doc='## Bookings\n- [ ] Ryokan', doc_revision=4,
+                                               doc_updated_by=owner, doc_updated_at=timezone.now())
     out = tmp_path / 'b.zip'
     build_backup_zip(owner, str(out))
 
     import zipfile
     with zipfile.ZipFile(out) as zf:
         doc = json.loads(zf.read('backup.json'))
-        assert doc['meta']['version'] == 30
+        assert doc['meta']['version'] == 31
         tbd = doc['trip_blogs'][0]
+        assert tbd['doc'] == '## Bookings\n- [ ] Ryokan' and 'doc_updated_by' not in tbd
         assert tbd['posts'][0]['text'] == 'Kyoto!' and 'share_links' not in tbd
         assert any(n.startswith('media/tripblog/photos/') for n in zf.namelist())
 
@@ -464,6 +467,7 @@ def test_backup_round_trip(client, blog, owner, django_user_model, tmp_path):
     b2 = TripBlog.objects.get(creator=owner)
     p2 = b2.posts.get()
     assert p2.text == 'Kyoto!' and p2.comments.get().guest_name == 'Grandma'
+    assert b2.doc == '## Bookings\n- [ ] Ryokan' and b2.doc_revision == 1 and b2.doc_updated_by is None
     m2 = p2.media.get()
     assert os.path.exists(m2.image.path)
     assert TripBlogMember.objects.get(blog=b2, user=owner).is_accepted

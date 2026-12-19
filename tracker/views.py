@@ -9230,7 +9230,7 @@ def _write_backup_json(user, f, progress=None):
     loc_total += hidden_qs.count()
 
     report('Collecting devices')
-    meta = {'version': 30, 'exported_at': timezone.now().isoformat(), 'username': user.username}
+    meta = {'version': 31, 'exported_at': timezone.now().isoformat(), 'username': user.username}
     devices = [{'device_id': d.device_id, 'name': d.name}
                for d in Device.objects.filter(user=user)]
     # The single backup builder: the scheduled S3 backup calls this too, so the
@@ -10960,7 +10960,18 @@ def restore_backup(request):
                         counts['trip_blogs'] += 1
                         blog.cover_image = _restored_media(TripBlog, 'cover_image', tbd.get('cover_image'))
                         blog.cover_thumbnail = _restored_media(TripBlog, 'cover_thumbnail', tbd.get('cover_thumbnail'))
-                        blog.save(update_fields=['cover_image', 'cover_thumbnail'])
+                        restored = ['cover_image', 'cover_thumbnail']
+                        # v31: the shared doc. It comes back as a fresh
+                        # revision saved by nobody (the restore never acts
+                        # for another account).
+                        doc = tbd.get('doc')
+                        if isinstance(doc, str) and doc:
+                            blog.doc = doc[:50000]
+                            blog.doc_revision = 1
+                            blog.doc_updated_at = (_parse_timestamp(tbd['doc_updated_at'])
+                                                   if tbd.get('doc_updated_at') else None) or timezone.now()
+                            restored += ['doc', 'doc_revision', 'doc_updated_at']
+                        blog.save(update_fields=restored)
                         own = next((m for m in tbd.get('members', [])
                                     if isinstance(m, dict) and is_self(m.get('username'))), None)
                         TripBlogMember.objects.get_or_create(blog=blog, user=user, defaults={

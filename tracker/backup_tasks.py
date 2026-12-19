@@ -475,6 +475,9 @@ def _build_trip_blogs_data(user):
             'end_date': b.end_date.isoformat() if b.end_date else None,
             'cover_image': _f(b.cover_image), 'cover_thumbnail': _f(b.cover_thumbnail),
             'created_at': b.created_at,
+            # v31: the shared doc. Who saved it last is left out, like every
+            # other author field a restore could not attribute anyway.
+            'doc': b.doc, 'doc_updated_at': b.doc_updated_at,
             'members': [{'username': m.user.username, 'role': m.role, 'accepted_at': m.accepted_at,
                          'share_location': m.share_location, 'featured': m.featured}
                         for m in b.members.all()],
