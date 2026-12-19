@@ -168,3 +168,12 @@ def test_privacy_is_numbered_in_legal_form(client, settings, edition):
     assert 'class="legal-doc"' in page
     assert '<span class="cn">1.1</span>' in page
     assert 'Schedule 1' in page and 'Schedule 2' in page
+
+
+@pytest.mark.parametrize('use_hosted', [False, True])
+def test_privacy_describes_referrers_and_the_upload_log(client, settings, use_hosted):
+    settings.ROAMLY_HOSTED = use_hosted
+    privacy = _page(client, '/privacy/')
+    assert 'never its address or search terms' in privacy or 'never the page address or search terms' in privacy
+    assert 'upload log' in privacy
+    assert 'utm_source' in privacy

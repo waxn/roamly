@@ -92,12 +92,17 @@
     <div class="cl"><span class="cn">3.7</span><strong>Technical and security logs:</strong>
         <ol>
             <li><em>access log</em>: for each request, your IP address, the page or endpoint, method, result,
-            response time, user agent, time and your account if signed in (map-tile and static-file requests are
-            excluded);</li>
+            response time, user agent, time and your account if signed in, the domain of the website that linked
+            you to the page (the domain only, never the page address or search terms), any <code>utm_source</code>
+            campaign tag, the version of the Roamly app making the request, and whether the user agent names a known
+            crawler or tool (map-tile and static-file requests are excluded);</li>
+            <li><em>upload log</em>: for each location upload from your phone or tracker, your account, the device
+            name, how many points were sent, stored, already present or refused, the time span of those points, the
+            result, size, app version and IP address;</li>
             <li><em>event log</em>: sign-ins, failed sign-ins, sign-ups, sign-outs, account and data deletions, key
             creation, administrator actions and server errors, with your IP address and, where relevant, username;</li>
-            <li><em>daily totals</em>: counts of requests, unique visitors, sign-ins and errors, containing no IP
-            addresses or usernames;</li>
+            <li><em>daily totals</em>: counts of requests, unique visitors, sign-ins, errors, bot requests and
+            uploaded points, containing no IP addresses or usernames;</li>
             <li>the country of each IP address, looked up offline; and</li>
             <li>a short-lived memory cache holding rate-limit counters, one-time email codes (15 minutes) and copies
             of computed results.</li>
@@ -311,6 +316,8 @@
             <tr><td>Access log (IP address, user agent, pages)</td>
                 <td>{% if access_log_days %}{{ access_log_days }} days, then deleted automatically{% else %}No automatic deletion is set on this Service right now{% endif %}.
                     <strong>This log is not deleted when you delete your account.</strong> Your account is detached from the rows, but the IP addresses remain until the period ends</td></tr>
+            <tr><td>Upload log (device uploads; with IP address)</td>
+                <td>The same period as the access log, and deleted when you delete your account</td></tr>
             <tr><td>Event log (sign-ins, failed sign-ins, sign-ups, deletions, errors; with IP address and username)</td>
                 <td>{% if event_log_days %}{{ event_log_days }} days, then deleted automatically{% else %}No automatic deletion is set on this Service right now, so it can be kept indefinitely{% endif %}.
                     <strong>Not deleted when you delete your account</strong>, although it is detached from your account</td></tr>

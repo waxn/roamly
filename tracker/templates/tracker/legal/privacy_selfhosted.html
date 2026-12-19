@@ -63,7 +63,12 @@
     <div class="cl"><span class="cn">2.8</span><strong>Logs.</strong> The Software keeps:
         <ol>
             <li>an <em>access log</em> of each request (IP address, page, method, result, response time, user agent,
-            time and account);</li>
+            time and account; the domain of the website that linked to the page, never its address or search terms;
+            any <code>utm_source</code> campaign tag; the version of the Roamly app making the request; and whether
+            the user agent names a known crawler or tool);</li>
+            <li>an <em>upload log</em> of each location upload from a device (account, device name, how many points
+            were sent, stored, already present or refused, the time span of those points, result, size, app version
+            and IP address);</li>
             <li>an <em>event log</em> of sign-ins, failed sign-ins, sign-ups, deletions, key creation, administrator
             actions and errors (with IP address and, where relevant, username); and</li>
             <li><em>daily totals</em>, which contain no IP addresses or usernames.</li>
@@ -170,7 +175,7 @@
     are held in a recoverable trash for 30 days.</div>
     <div class="cl"><span class="cn">5.2</span>The access log is kept for: {% if access_log_days %}{{ access_log_days }} days, then deleted automatically{% else %}no automatic deletion is set{% endif %}.
     <strong>It is not removed when an account is deleted</strong>: the account is detached, but IP addresses remain
-    until the period ends.</div>
+    until the period ends. The upload log is kept for the same period, and is deleted with the account.</div>
     <div class="cl"><span class="cn">5.3</span>The event log is kept for: {% if event_log_days %}{{ event_log_days }} days, then deleted automatically{% else %}no automatic deletion is set, so it can be kept indefinitely{% endif %}.
     <strong>It is not removed when an account is deleted.</strong></div>
     <div class="cl"><span class="cn">5.4</span>Daily totals (which contain no personal data) are kept indefinitely. Server backups, and copies held by
