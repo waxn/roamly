@@ -56,10 +56,20 @@ object AppModule {
     @Provides
     @Singleton
     @AuthInterceptor
-    fun provideAuthInterceptor(prefs: UserPreferences): Interceptor {
+    fun provideAuthInterceptor(
+        prefs: UserPreferences,
+        @ApplicationContext context: Context,
+    ): Interceptor {
+        // The installed versionName, so the server's admin panel can show which
+        // app versions are uploading. Read once; it cannot change while running.
+        val version = runCatching {
+            context.packageManager.getPackageInfo(context.packageName, 0).versionName
+        }.getOrNull().orEmpty()
         return Interceptor { chain ->
             if (chain.request().tag(DirectRequest::class.java) != null) {
-                return@Interceptor chain.proceed(chain.request().newBuilder().header("X-Roamly-Client", "app").build())
+                val direct = chain.request().newBuilder().header("X-Roamly-Client", "app")
+                if (version.isNotBlank()) direct.header("X-Roamly-Version", version)
+                return@Interceptor chain.proceed(direct.build())
             }
             val sid = runBlocking { prefs.sessionId.first() }
             val key = runBlocking { prefs.apiKey.first() }
@@ -72,6 +82,7 @@ object AppModule {
                 // for the app, so bodiless POSTs no longer depend on an API key
                 // having been minted yet.
                 header("X-Roamly-Client", "app")
+                if (version.isNotBlank()) header("X-Roamly-Version", version)
             }.build()
             chain.proceed(req)
         }
