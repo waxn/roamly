@@ -8,6 +8,17 @@ line, read [docs/upgrading.md](docs/upgrading.md).
 
 ## [Unreleased]
 
+### Added
+
+- **Battery tab on the Diagnostics page.** Turn on **Settings → GPS → Log
+  battery use** in the Android app (off by default) and the web Diagnostics
+  page shows how fast the phone drains at each combination of tracking
+  settings, with screen on and screen off apart, and what Roamly itself
+  used: GPS time, mobile radio, CPU, time it kept the phone awake, data, and
+  Android's own power estimate where the phone has one. Charts of level,
+  drain, Roamly's usage and current draw mark each settings change; every raw
+  sample exports as CSV or JSON. Needs the next Android release.
+
 ## [1.5.0] - 2026-12-19
 
 ### Added
