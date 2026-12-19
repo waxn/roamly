@@ -26,6 +26,8 @@ _Read when: Terms, privacy policy, notices, signup consent, `ROAMLY_HOSTED`, LIC
 
 **Known gaps** (flagged, not fixed): provenance and licenses of `static/tracker/data/world-countries.json` and `us-states.json` are not recorded in the repo; the Android app shows no in-app link to the privacy policy (Health Connect's rationale screen should point at it); the official APK's Firebase project belongs to the maintainer; no DMCA agent is registered; accounts that predate the hosted checkbox never accepted the current terms.
 
+Battery logging (2026-12-19, same `LEGAL_VERSION` date): both privacy pages describe the opt-in battery snapshots (clause 2.4 self-hosted, 3.3 list hosted), kept until account deletion and shown only to the owner. Tested by `test_privacy_describes_battery_logging`.
+
 Admin diagnostics (2026-12-19, `LEGAL_VERSION` bumped): both privacy pages list the access log's referrer **domain** (never the page or search terms), `utm_source`, app version and bot classification, the new **upload log** (same retention as the access log, deleted with the account) and the extra daily totals. Tested by `test_privacy_describes_referrers_and_the_upload_log`.
 
 Water data (coastlines, lakes, ferry routes, for boat detection) is one more Overpass download: it sends the same visited-area bounding boxes as roads and subway, so the Overpass row and the OSM attribution now name it. Last audit of the schedule against the code (2026-12-01) added road snapping/routing (Mapbox or a user's OSRM), geoBoundaries and the MapLibre font server; `LEGAL_VERSION` was bumped to match.

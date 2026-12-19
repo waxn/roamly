@@ -177,3 +177,10 @@ def test_privacy_describes_referrers_and_the_upload_log(client, settings, use_ho
     assert 'never its address or search terms' in privacy or 'never the page address or search terms' in privacy
     assert 'upload log' in privacy
     assert 'utm_source' in privacy
+
+
+@pytest.mark.parametrize('use_hosted', [False, True])
+def test_privacy_describes_battery_logging(client, settings, use_hosted):
+    settings.ROAMLY_HOSTED = use_hosted
+    privacy = _page(client, '/privacy/')
+    assert 'log battery use' in privacy and 'battery snapshots' in privacy
