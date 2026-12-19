@@ -620,6 +620,7 @@
         const empty = !doc.text.trim();
         // A viewer gets no doc panel until the travellers have written one.
         box.hidden = !MEMBER && empty;
+        root.classList.toggle('tb-nodoc', box.hidden);
         $('tb-ptabs').querySelector('[data-tab="doc"]').hidden = box.hidden;
         if (box.hidden && root.dataset.tab === 'doc') setTab('posts');
         renderDocMeta();

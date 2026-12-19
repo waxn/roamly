@@ -141,11 +141,12 @@
     /* Pinned: feed | a sticky column with the doc over the map. */
     .tb-l-pinned .tb-split { grid-template-columns: minmax(0, 6fr) minmax(0, 5fr); grid-template-areas: "feed side"; align-items: start; }
     .tb-l-pinned .tb-feedcol { grid-area: feed; }
-    .tb-l-pinned .tb-side { grid-area: side; position: sticky; top: var(--tb-sticky-top); height: var(--tb-sticky-h); }
+    /* overflow: a viewer's subscribe box under a short map must not run off the screen. */
+    .tb-l-pinned .tb-side { grid-area: side; position: sticky; top: var(--tb-sticky-top); height: var(--tb-sticky-h); overflow-y: auto; }
     .tb-l-pinned .tb-docbox { flex: 0 1 auto; max-height: 42%; }
     .tb-l-pinned .tb-docbox.editing { max-height: 72%; }
     .tb-l-pinned .tb-mapcol { flex: 1 1 auto; min-height: 260px; display: flex; flex-direction: column; }
-    .tb-l-pinned .tb-mapbox, .tb-l-pinned .tb-mapbox.tall { flex: 1 1 auto; height: auto; min-height: 220px; }
+    .tb-l-pinned .tb-mapbox, .tb-l-pinned .tb-mapbox.tall { flex: 1 1 auto; height: auto; min-height: 180px; }
 
     /* Columns below 1280 px: the doc over the feed, the map sticky beside both. */
     .tb-l-cols .tb-split { grid-template-columns: minmax(0, 6fr) minmax(0, 5fr); grid-template-areas: "doc map" "feed map"; align-items: start; }
@@ -153,6 +154,8 @@
     .tb-l-cols .tb-docbox.editing { max-height: none; }
     .tb-l-cols .tb-feedcol { grid-area: feed; }
     .tb-l-cols .tb-mapcol { grid-area: map; position: sticky; top: var(--tb-sticky-top); }
+    /* A viewer before anyone wrote the doc: no empty doc column. */
+    .tb-l-cols.tb-nodoc .tb-split { grid-template-areas: "feed map"; }
 
     /* Tabs: posts or the doc on the left, the map sticky on the right. */
     .tb-l-tabs .tb-split { grid-template-columns: minmax(0, 6fr) minmax(0, 5fr); grid-template-areas: "main map"; align-items: start; }
@@ -165,6 +168,7 @@
 @media (min-width: 1280px) {
     /* Columns: doc | feed | map, the doc and map both sticky. */
     .tb-l-cols .tb-split { grid-template-columns: minmax(0, 4fr) minmax(0, 5fr) minmax(0, 4fr); grid-template-areas: "doc feed map"; }
+    .tb-l-cols.tb-nodoc .tb-split { grid-template-columns: minmax(0, 6fr) minmax(0, 5fr); grid-template-areas: "feed map"; }
     .tb-l-cols .tb-docbox { position: sticky; top: var(--tb-sticky-top); max-height: var(--tb-sticky-h); }
 }
 
