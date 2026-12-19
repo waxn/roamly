@@ -48,7 +48,7 @@ If anything fails before step 4, `control {undrain}` puts the standby back to `a
 
 **The standby's tunnel must route the public name.** After the CNAME flip, requests reach the standby's tunnel with `Host: example.com`, and cloudflared only serves the hostnames in its ingress. The dashboard won't add a hostname whose DNS record exists, so the guide uses a locally managed tunnel (`config.yml` ingress for both `example.com` and `backup.example.com`, with `route dns` only for the backup name).
 
-**Not replicated:** `CellSample` and `HealthSample`. Both are large and appended on every phone sync, so a whole-table copy every cycle would swamp a small VPS, and the standby's cell-signal and health pages are empty. On failback only Location and Device come back (the only rows `/api/push/*` writes). Labels, flags, transport mode, POI and the visit flag are left for the primary to redo, then geocoding and visit detection are kicked.
+**Not replicated:** `CellSample`, `HealthSample` and `BatterySample`. All are appended on every phone sync, so a whole-table copy every cycle would swamp a small VPS, and the standby's cell-signal, health and Diagnostics → Battery pages are empty. On failback only Location and Device come back (the only rows `/api/push/*` writes). Labels, flags, transport mode, POI and the visit flag are left for the primary to redo, then geocoding and visit detection are kicked.
 
 **Hosts.** Each node must list the addresses it is reached by in `ALLOWED_HOSTS`: its Tailscale IP, its own tunnel hostname, and on the standby the public name too (plus `CSRF_TRUSTED_ORIGINS`). The guide says so. Peer URLs are admin-set and deliberately bypass `validate_outbound_url`, which would refuse Tailscale's `100.64.0.0/10`. No redirects are followed.
 

@@ -66,6 +66,9 @@ EXCLUDED_MODELS = {
     # The backup server is for the map and stats; cell-signal and health pages
     # are empty there (docs/claude/ha.md).
     'tracker.cellsample', 'tracker.healthsample',
+    # Battery logging snapshots: appended by every upload run, same reasoning;
+    # the standby's Diagnostics → Battery tab is empty.
+    'tracker.batterysample',
 }
 
 LOCATION_BATCH = 50000
