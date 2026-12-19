@@ -8,6 +8,15 @@ line, read [docs/upgrading.md](docs/upgrading.md).
 
 ## [Unreleased]
 
+## [1.6.1] - 2026-12-19
+
+### Fixed
+
+- The admin panel's daily history now starts at the oldest logged request,
+  event or upload on a new instance, instead of skipping uploads made before
+  the first logged request. This also unblocks the 1.5.0 and 1.6.0 releases,
+  whose images were never published because this test failed.
+
 ## [1.6.0] - 2026-12-19
 
 ### Added
