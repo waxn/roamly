@@ -8,6 +8,8 @@ line, read [docs/upgrading.md](docs/upgrading.md).
 
 ## [Unreleased]
 
+## [1.6.0] - 2026-12-19
+
 ### Added
 
 - **Battery tab on the Diagnostics page.** Turn on **Settings → GPS → Log
