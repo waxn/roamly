@@ -8,6 +8,7 @@
         <button class="diag-tab" id="tab-review" onclick="switchTab('review')">Quality review</button>
         <button class="diag-tab" id="tab-subway" onclick="switchTab('subway')">Subway gaps</button>
         <button class="diag-tab" id="tab-trash" onclick="switchTab('trash')">Trash</button>
+        <button class="diag-tab" id="tab-battery" onclick="switchTab('battery')">Battery</button>
     </div>
 
     <!-- ── Coverage & Stats pane ─────────────────────────────────────────── -->
@@ -146,6 +147,41 @@
                 <div id="trash-list" class="review-list"></div>
             </div>
         </div>
+    </div>
+
+    <!-- ── Battery pane ─────────────────────────────────────────────────── -->
+    <div id="pane-battery" style="display:none;">
+        <div class="page-toolbar" style="margin-bottom:1rem;">
+            <div>
+                <h1>Battery</h1>
+                <p class="page-lead" style="margin-bottom:0;">
+                    How fast the phone drains at each combination of tracking settings, and what Roamly itself used.
+                    Recorded by the app's <strong>Log battery use</strong> switch.
+                </p>
+            </div>
+            <div class="toolbar-actions" style="flex-wrap:wrap;">
+                <select aria-label="Device" id="batt-device" class="form-control" style="width:auto;">
+                    <option value="">All devices</option>
+                </select>
+                <select aria-label="Time range" id="batt-range" class="form-control" style="width:auto;">
+                    <option value="24">Last 24h</option>
+                    <option value="72">Last 3 days</option>
+                    <option value="168" selected>Last week</option>
+                    <option value="720">Last 30 days</option>
+                    <option value="all">All time</option>
+                    <option value="custom">Custom range…</option>
+                </select>
+                <span id="batt-custom" style="display:none;gap:0.5rem;align-items:center;">
+                    <input type="date" id="batt-start" aria-label="Start date" class="form-control" style="width:auto;">
+                    <span style="color:var(--text-muted);">→</span>
+                    <input type="date" id="batt-end" aria-label="End date" class="form-control" style="width:auto;">
+                    <button class="btn btn-primary btn-sm" onclick="loadBattery()">Run</button>
+                </span>
+                <button class="btn btn-outline btn-sm" onclick="exportBattery('csv')">Export CSV</button>
+                <button class="btn btn-outline btn-sm" onclick="exportBattery('json')">Export JSON</button>
+            </div>
+        </div>
+        <div id="batt-results"></div>
     </div>
 
 </div>
@@ -291,6 +327,40 @@
 .sg-fill-note { font-size:0.8rem; }
 .sg-fill-sub { font-size:0.72rem; color:var(--text-muted); }
 
+/* ── battery ───────────────────────────────────────────────────────────── */
+.batt-empty { padding:1.5rem 1.75rem; max-width:720px; }
+.batt-empty h3 { margin:0 0 0.5rem; }
+.batt-empty p { color:var(--text-muted); line-height:1.55; margin:0 0 0.6rem; }
+.batt-hero { display:grid; grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:1rem 1.25rem; padding:0.25rem 0 0.5rem; }
+.batt-metric-sub { color:var(--text-muted); font-size:0.72rem; margin-top:0.1rem; }
+.batt-section-label { font-size:0.7rem; font-weight:700; text-transform:uppercase; letter-spacing:0.06em;
+    color:var(--text-muted); margin:0.9rem 0 0.35rem; }
+.batt-svg { width:100%; display:block; cursor:crosshair; }
+.batt-table-wrap { overflow-x:auto; }
+.batt-table { width:100%; border-collapse:collapse; font-size:0.82rem; }
+.batt-table th { text-align:left; font-size:0.68rem; font-weight:700; text-transform:uppercase; letter-spacing:0.03em;
+    color:var(--text-muted); padding:0.4rem 0.6rem; border-bottom:1px solid var(--border-strong); vertical-align:bottom;
+    line-height:1.25; min-width:4.5rem; font-family:var(--font-body); }
+.batt-table th.num { text-align:right; }
+.batt-table td { padding:0.45rem 0.6rem; border-bottom:1px solid var(--border); vertical-align:top; white-space:nowrap; }
+.batt-table td.num { text-align:right; font-variant-numeric:tabular-nums; font-weight:600; }
+.batt-table td .diag-sub { font-size:0.72rem; font-weight:500; }
+.batt-best { color:var(--success); }
+.batt-worst { color:var(--danger); }
+.batt-more { background:none; border:1px solid var(--border-strong); color:var(--text-muted); font-size:0.7rem;
+    padding:0.1rem 0.45rem; cursor:pointer; border-radius:var(--r-auto, 0); }
+.batt-more:hover { color:var(--text); border-color:var(--accent); }
+.batt-detail { display:none; }
+.batt-detail.open { display:table-row; }
+.batt-detail td { white-space:normal; background:var(--bg); }
+.batt-detail-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(260px,1fr)); gap:1rem 1.5rem; font-size:0.8rem; line-height:1.5; }
+.batt-change { font-size:0.82rem; text-align:right; }
+.batt-raw { margin-top:0.75rem; }
+.batt-raw summary { cursor:pointer; font-size:0.82rem; font-weight:600; color:var(--text-muted); }
+.batt-raw .diag-row { font-size:0.75rem; }
+.batt-raw .diag-label { word-break:break-all; }
+.batt-notes { line-height:1.55; margin:0.5rem 0 2rem; max-width:900px; }
+
 </style>
 {% endblock %}
 
@@ -364,13 +434,16 @@ function switchTab(tab) {
     document.getElementById('pane-review').style.display = tab === 'review' ? '' : 'none';
     document.getElementById('pane-subway').style.display = tab === 'subway' ? '' : 'none';
     document.getElementById('pane-trash').style.display = tab === 'trash' ? '' : 'none';
+    document.getElementById('pane-battery').style.display = tab === 'battery' ? '' : 'none';
     document.getElementById('tab-stats').classList.toggle('active', tab === 'stats');
     document.getElementById('tab-review').classList.toggle('active', tab === 'review');
     document.getElementById('tab-subway').classList.toggle('active', tab === 'subway');
     document.getElementById('tab-trash').classList.toggle('active', tab === 'trash');
+    document.getElementById('tab-battery').classList.toggle('active', tab === 'battery');
     if (tab === 'review') initReviewMap();
     if (tab === 'subway') initSubway();
     if (tab === 'trash') initTrash();
+    if (tab === 'battery') initBattery();
 }
 
 // ── range controls ───────────────────────────────────────────────────────────
@@ -1300,9 +1373,420 @@ async function deleteSubwayFill(id) {
         }).catch(() => roamlyAlert('Could not delete that fill.'));
 }
 
+// ── Battery ─────────────────────────────────────────────────────────────────
+// Samples come from the Android app's "Log battery use" switch (Settings → GPS).
+// battery_analysis.py turns them into drain rates; this only draws them.
+let battData = null;
+let battInit = false;
+const BATT_KEY_LABELS = {
+    interval_s: 'Interval', priority: 'GPS priority', max_accuracy_m: 'Accuracy filter',
+    min_distance_m: 'Min distance', adaptive_interval: 'Adaptive interval', slow_when_still: 'Slow when still',
+    suppress_drift: 'Drift suppression', cell_logging: 'Cell logging', sync_on_mobile_data: 'Sync on mobile data',
+    boost: 'Boost', recording: 'Recording', tracking_enabled: 'Tracking on', tracking_active: 'Service running',
+    tracking_paused: 'Paused', simple_mode: 'Simple mode', tracker_paired: 'HW tracker paired',
+    auto_start: 'Start on boot', location_source: 'Location source', battery_logging: 'Battery logging',
+    health_sync: 'Health sync',
+};
+function battKey(k) { return BATT_KEY_LABELS[k] || k.replace(/_/g, ' '); }
+function battVal(k, v) {
+    if (v === true) return 'on';
+    if (v === false) return 'off';
+    if (v === null || v === undefined || v === '') return '—';
+    if (k === 'interval_s') return v + ' s';
+    if (k === 'max_accuracy_m' || k === 'min_distance_m') return v + ' m';
+    return String(v);
+}
+function bNum(v, unit, nd) {
+    if (v === null || v === undefined) return '—';
+    const n = typeof nd === 'number' ? Number(v).toFixed(nd) : v;
+    return `${n}${unit ? ' ' + unit : ''}`;
+}
+
+function initBattery() {
+    if (battInit) return;
+    battInit = true;
+    document.getElementById('batt-range').addEventListener('change', () => {
+        const custom = document.getElementById('batt-range').value === 'custom';
+        document.getElementById('batt-custom').style.display = custom ? 'inline-flex' : 'none';
+        if (!custom) loadBattery();
+    });
+    document.getElementById('batt-device').addEventListener('change', loadBattery);
+    loadBattery();
+}
+function battParams() {
+    const p = new URLSearchParams();
+    const dev = document.getElementById('batt-device').value;
+    const range = document.getElementById('batt-range').value;
+    if (dev) p.set('device_id', dev);
+    if (range === 'all') p.set('all', '1');
+    else if (range === 'custom') {
+        const s = document.getElementById('batt-start').value, e = document.getElementById('batt-end').value;
+        if (s && e) { p.set('start_date', s); p.set('end_date', e); } else p.set('hours', '168');
+    } else p.set('hours', range);
+    return p;
+}
+function exportBattery(fmt) {
+    const p = battParams();
+    if (fmt === 'json') p.set('format', 'json');
+    window.location.href = '/api/battery/export/?' + p.toString();
+}
+function loadBattery() {
+    const box = document.getElementById('batt-results');
+    box.innerHTML = `<div class="card" style="text-align:center;color:var(--text-muted);padding:2rem;"><span class="spinner"></span> Loading…</div>`;
+    fetch('/api/battery/?' + battParams().toString())
+        .then(r => { if (!r.ok) throw new Error(r.status); return r.json(); })
+        .then(d => { battData = d; fillBattDevices(d.devices); renderBattery(d); })
+        .catch(() => { box.innerHTML = `<div class="card" style="text-align:center;color:var(--danger);padding:2rem;">Could not load battery data.</div>`; });
+}
+function fillBattDevices(devices) {
+    const sel = document.getElementById('batt-device');
+    const cur = sel.value;
+    const want = [''].concat((devices || []).map(d => d.device_id));
+    const have = Array.from(sel.options).map(o => o.value);
+    if (want.join('|') === have.join('|')) return;
+    sel.innerHTML = '<option value="">All devices</option>' +
+        (devices || []).map(d => `<option value="${esc(d.device_id)}">${esc(d.name)}</option>`).join('');
+    sel.value = want.includes(cur) ? cur : '';
+}
+
+function renderBattery(d) {
+    const box = document.getElementById('batt-results');
+    if (!d.samples) {
+        box.innerHTML = `<div class="card batt-empty">
+            <h3>No battery data in this range</h3>
+            <p>In the Android app, turn on <strong>Settings → GPS → Log battery use</strong>. While tracking runs,
+            the app writes down the battery state, what Roamly itself used (CPU, GPS, mobile radio, wake time)
+            and your tracking settings about every five minutes, during uploads it makes anyway, and sends
+            them with the next upload.</p>
+            <p class="diag-sub">Nothing is recorded while the switch is off, and turning it on changes nothing about how tracking works.</p>
+        </div>`;
+        return;
+    }
+    const o = d.overall;
+    let html = '';
+
+    // Headline numbers
+    const appShare = o.app_share != null ? `${Math.round(o.app_share * 100)}% of the drain` : 'estimate unavailable on this phone';
+    html += `<div class="card diag-card" style="margin-bottom:1rem;">
+        <div class="card-header"><span>On battery</span>
+            <span class="diag-sub">${bNum(o.hours, 'h')} unplugged across ${o.intervals} intervals · ${d.samples} samples</span></div>
+        <div class="batt-hero">
+            ${battMetric(bNum(o.pct_per_h, '%/h'), 'Phone drain', o.mah_per_h != null ? bNum(o.mah_per_h, 'mAh/h') : '')}
+            ${battMetric(bNum(o.screen_off_pct_per_h, '%/h'), 'Screen off', o.screen_off_mah_per_h != null ? bNum(o.screen_off_mah_per_h, 'mAh/h') + ' · ' + bNum(o.screen_off_hours, 'h') : bNum(o.screen_off_hours, 'h'))}
+            ${battMetric(bNum(o.screen_on_pct_per_h, '%/h'), 'Screen on', o.screen_on_mah_per_h != null ? bNum(o.screen_on_mah_per_h, 'mAh/h') + ' · ' + bNum(o.screen_on_hours, 'h') : bNum(o.screen_on_hours, 'h'))}
+            ${battMetric(o.screen_off_share != null ? Math.round(o.screen_off_share * 100) + '%' : '—', 'Time screen off', '')}
+        </div>
+        <div class="batt-section-label">Roamly itself</div>
+        <div class="batt-hero">
+            ${battMetric(bNum(o.app_mah_per_h, 'mAh/h'), 'Roamly estimate', appShare)}
+            ${battMetric(bNum(o.app_gps_min_per_h, 'min/h'), 'GPS on', 'time Roamly held the GPS')}
+            ${battMetric(bNum(o.app_radio_min_per_h, 'min/h'), 'Mobile radio', 'active for Roamly')}
+            ${battMetric(bNum(o.app_cpu_s_per_h, 's/h'), 'CPU', '')}
+            ${battMetric(bNum(o.app_wakelock_min_per_h, 'min/h'), 'Kept awake', 'partial wakelocks')}
+            ${battMetric(bNum(o.app_kb_per_h, 'KB/h'), 'Data', o.app_mobile_kb_per_h != null ? bNum(o.app_mobile_kb_per_h, 'KB/h') + ' mobile' : '')}
+        </div>
+    </div>`;
+
+    // Charts
+    html += `<div class="card diag-card" style="margin-bottom:1rem;">
+        <div class="card-header"><span>Battery level</span>
+            <span class="diag-legend"><span><i style="background:var(--accent)"></i>level</span>
+            <span><i style="background:var(--success);opacity:.35"></i>charging</span>
+            <span><i style="background:var(--warning)"></i>screen on</span>
+            <span><i style="background:var(--text-muted)"></i>settings changed</span></span></div>
+        ${battLevelChart(d)}
+    </div>`;
+    html += `<div class="card diag-card" style="margin-bottom:1rem;">
+        <div class="card-header"><span>Drain between samples</span>
+            <span class="diag-legend"><span><i style="background:var(--accent)"></i>phone</span>
+            <span><i style="background:var(--link)"></i>Roamly estimate</span></span></div>
+        ${battRateChart(d)}
+    </div>`;
+    html += `<div class="card diag-card" style="margin-bottom:1rem;">
+        <div class="card-header"><span>What Roamly used</span>
+            <span class="diag-legend"><span><i style="background:var(--success)"></i>GPS min/h</span>
+            <span><i style="background:var(--warning)"></i>CPU s/h</span>
+            <span><i style="background:var(--clay-lavender)"></i>radio min/h ×10</span></span></div>
+        ${battAppChart(d)}
+    </div>`;
+    html += `<div class="card diag-card" style="margin-bottom:1rem;">
+        <div class="card-header"><span>Current draw and temperature</span>
+            <span class="diag-legend"><span><i style="background:var(--danger)"></i>mA</span>
+            <span><i style="background:var(--warning)"></i>°C</span></span></div>
+        ${battCurrentChart(d)}
+    </div>`;
+
+    html += renderBattGroups(d);
+    html += renderBattChanges(d);
+    html += renderBattLatest(d);
+    html += renderBattNotes(d);
+    box.innerHTML = html;
+    wireBattCharts();
+}
+function battMetric(n, l, sub) {
+    return `<div class="diag-metric"><div class="n">${n}</div><div class="l">${esc(l)}</div>${sub ? `<div class="batt-metric-sub">${esc(sub)}</div>` : ''}</div>`;
+}
+
+// ── charts: one time axis shared by all four ────────────────────────────────
+const BW = 1000, BH = 100;
+function battSpan(d) {
+    const ts = d.series.map(s => new Date(s.t).getTime());
+    const t0 = Math.min(...ts), t1 = Math.max(...ts);
+    return { t0, t1: t1 > t0 ? t1 : t0 + 60000 };
+}
+function bx(span, t) { return ((new Date(t).getTime() - span.t0) / (span.t1 - span.t0)) * BW; }
+function battAxis(span) {
+    const spanH = (span.t1 - span.t0) / 3600000;
+    let axis = '';
+    for (let i = 0; i < 5; i++) axis += `<span>${fmtAxis(span.t0 + (span.t1 - span.t0) * i / 4, spanH)}</span>`;
+    return `<div class="diag-axis">${axis}</div>`;
+}
+function battGrid(vals, yOf, fmt) {
+    let grid = '', labels = '';
+    for (const v of vals) {
+        const y = yOf(v);
+        grid += `<line x1="0" y1="${y.toFixed(1)}" x2="${BW}" y2="${y.toFixed(1)}" stroke="var(--text-muted)" stroke-width="0.5" stroke-opacity="0.35" stroke-dasharray="4 4" vector-effect="non-scaling-stroke"/>`;
+        labels += `<span class="diag-gridlabel" style="top:${(y / BH * 100).toFixed(1)}%">${fmt(v)}</span>`;
+    }
+    return { grid, labels };
+}
+function battPath(points, yOf, span, gapMs) {
+    // Break the line where samples are far apart, so a night without data is not drawn as a straight slope.
+    let d = '', prev = null;
+    for (const p of points) {
+        if (p.v === null || p.v === undefined) { prev = null; continue; }
+        const t = new Date(p.t).getTime();
+        const cmd = (prev === null || (gapMs && t - prev > gapMs)) ? 'M' : 'L';
+        d += `${cmd}${bx(span, p.t).toFixed(1)},${yOf(p.v).toFixed(1)} `;
+        prev = t;
+    }
+    return d;
+}
+function battWrap(id, inner, labels, span, height, note) {
+    return `<div class="diag-chart">
+        <svg id="${id}" class="batt-svg" viewBox="0 0 ${BW} ${BH}" preserveAspectRatio="none" style="height:${height}px;">${inner}
+            <line class="batt-cursor" x1="0" y1="0" x2="0" y2="${BH}" stroke="var(--text-muted)" stroke-width="1" vector-effect="non-scaling-stroke" style="visibility:hidden;"/></svg>
+        <div class="diag-gridlabels">${labels}</div>
+    </div>${battAxis(span)}${note ? `<div class="diag-sub" style="margin-top:0.35rem;">${note}</div>` : ''}`;
+}
+function battLevelChart(d) {
+    const span = battSpan(d), s = d.series;
+    const yOf = v => BH - (v / 100) * BH * 0.94;
+    let bands = '';
+    for (let i = 0; i < s.length; i++) {
+        const x0 = bx(span, s[i].t), x1 = i + 1 < s.length ? bx(span, s[i + 1].t) : x0 + 2;
+        if (s[i].charging) bands += `<rect x="${x0.toFixed(1)}" y="0" width="${Math.max(1, x1 - x0).toFixed(1)}" height="${BH}" fill="var(--success)" fill-opacity="0.16"/>`;
+        if (s[i].screen_on) bands += `<rect x="${x0.toFixed(1)}" y="${BH - 3}" width="${Math.max(1, x1 - x0).toFixed(1)}" height="3" fill="var(--warning)" fill-opacity="0.85"/>`;
+    }
+    let marks = '';
+    for (const c of d.changes || []) {
+        const x = bx(span, c.t).toFixed(1);
+        marks += `<line x1="${x}" y1="0" x2="${x}" y2="${BH}" stroke="var(--text-muted)" stroke-width="1" stroke-dasharray="3 3" vector-effect="non-scaling-stroke"/>`;
+    }
+    const g = battGrid([100, 50, 20], yOf, v => v + '%');
+    const line = `<path d="${battPath(s.map(p => ({ t: p.t, v: p.level })), yOf, span, 3 * 3600000)}" fill="none" stroke="var(--accent)" stroke-width="2" vector-effect="non-scaling-stroke"/>`;
+    return battWrap('batt-level-svg', bands + g.grid + marks + line, g.labels, span, 170,
+        'Hover for the reading. Dashed lines mark a settings change; the yellow strip shows when the screen was on.');
+}
+function battRateChart(d) {
+    const span = battSpan(d), r = d.rates || [];
+    const useMah = r.some(x => x.mah_per_h != null);
+    const key = useMah ? 'mah_per_h' : 'pct_per_h';
+    const vals = r.map(x => x[key]).filter(v => v != null);
+    if (!vals.length) return `<div class="diag-sub" style="padding:1rem 0;">No unplugged stretch long enough to measure yet.</div>`;
+    const sorted = vals.slice().sort((a, b) => a - b);
+    const max = Math.max(sorted[Math.floor(sorted.length * 0.98)] || 0, 1e-6) * 1.1;   // ignore the odd spike
+    const yOf = v => BH - Math.min(v, max) / max * BH * 0.94;
+    let bars = '';
+    for (const x of r) {
+        if (x[key] == null) continue;
+        const x0 = bx(span, x.start), x1 = bx(span, x.end), y = yOf(x[key]);
+        bars += `<rect x="${x0.toFixed(1)}" y="${y.toFixed(1)}" width="${Math.max(1, x1 - x0 - 0.5).toFixed(1)}" height="${(BH - y).toFixed(1)}" fill="var(--accent)" fill-opacity="${x.screen_off >= 0.95 ? 0.75 : 0.4}"/>`;
+        if (useMah && x.app_mah_per_h != null) {
+            const ya = yOf(x.app_mah_per_h);
+            bars += `<rect x="${x0.toFixed(1)}" y="${ya.toFixed(1)}" width="${Math.max(1, x1 - x0 - 0.5).toFixed(1)}" height="${(BH - ya).toFixed(1)}" fill="var(--link)" fill-opacity="0.85"/>`;
+        }
+    }
+    const unit = useMah ? ' mAh/h' : ' %/h';
+    const g = battGrid([max / 1.1, max / 2.2], yOf, v => (v >= 10 ? Math.round(v) : v.toFixed(1)) + unit);
+    return battWrap('batt-rate-svg', g.grid + bars, g.labels, span, 150,
+        `${useMah ? 'From the battery’s charge counter.' : 'From the battery percentage (this phone has no charge counter).'} Darker bars were screen off the whole time. Only stretches on battery count.`);
+}
+function battAppChart(d) {
+    const span = battSpan(d), r = d.rates || [];
+    const pts = k => r.map(x => ({ t: x.start, v: x[k] }));
+    const radio = r.map(x => ({ t: x.start, v: x.radio_min_per_h != null ? x.radio_min_per_h * 10 : null }));
+    const all = r.flatMap(x => [x.gps_min_per_h, x.cpu_s_per_h, x.radio_min_per_h != null ? x.radio_min_per_h * 10 : null]).filter(v => v != null);
+    if (!all.length) return `<div class="diag-sub" style="padding:1rem 0;">This phone did not report Roamly’s own usage (Android’s per-app stats are missing or were reset).</div>`;
+    const sorted = all.slice().sort((a, b) => a - b);
+    const max = Math.max(sorted[Math.floor(sorted.length * 0.98)] || 0, 1) * 1.1;
+    const yOf = v => BH - Math.min(v, max) / max * BH * 0.94;
+    const line = (p, c) => `<path d="${battPath(p, yOf, span, 3 * 3600000)}" fill="none" stroke="${c}" stroke-width="1.6" vector-effect="non-scaling-stroke"/>`;
+    const g = battGrid([max / 1.1, max / 2.2], yOf, v => v >= 10 ? Math.round(v) : v.toFixed(1));
+    return battWrap('batt-app-svg', g.grid + line(pts('gps_min_per_h'), 'var(--success)') + line(pts('cpu_s_per_h'), 'var(--warning)') + line(radio, 'var(--clay-lavender)'),
+        g.labels, span, 140, 'Per hour, between consecutive samples. 60 min/h of GPS means Roamly held the GPS the whole time.');
+}
+function battCurrentChart(d) {
+    const span = battSpan(d), s = d.series;
+    const cur = s.filter(p => p.current_ma != null && !p.charging).map(p => p.current_ma);
+    const temps = s.map(p => p.temperature_c).filter(v => v != null);
+    if (!cur.length && !temps.length) return `<div class="diag-sub" style="padding:1rem 0;">This phone does not report current or temperature.</div>`;
+    const sorted = cur.slice().sort((a, b) => a - b);
+    const maxC = Math.max(sorted[Math.floor(sorted.length * 0.98)] || 0, 10) * 1.1;
+    const yC = v => BH - Math.min(v, maxC) / maxC * BH * 0.94;
+    const maxT = Math.max(...temps, 40), minT = Math.min(...temps, 20);
+    const yT = v => BH - ((v - minT) / Math.max(1, maxT - minT)) * BH * 0.8 - 4;
+    const g = battGrid([maxC / 1.1, maxC / 2.2], yC, v => Math.round(v) + ' mA');
+    const curPts = s.map(p => ({ t: p.t, v: p.charging ? null : p.current_ma }));
+    const tPts = s.map(p => ({ t: p.t, v: p.temperature_c }));
+    const inner = g.grid +
+        `<path d="${battPath(curPts, yC, span, 3 * 3600000)}" fill="none" stroke="var(--danger)" stroke-width="1.4" vector-effect="non-scaling-stroke"/>` +
+        `<path d="${battPath(tPts, yT, span, 3 * 3600000)}" fill="none" stroke="var(--warning)" stroke-width="1.4" stroke-opacity="0.8" vector-effect="non-scaling-stroke"/>`;
+    return battWrap('batt-cur-svg', inner, g.labels, span, 130,
+        'Current is read at the moment of the sample, while the phone is awake to upload, so it runs high. The charge-counter rate above is the steadier measure.');
+}
+function wireBattCharts() {
+    const d = battData;
+    if (!d || !d.series.length) return;
+    const span = battSpan(d);
+    const times = d.series.map(s => new Date(s.t).getTime());
+    for (const svg of document.querySelectorAll('.batt-svg')) {
+        const cursor = svg.querySelector('.batt-cursor');
+        svg.addEventListener('mousemove', (e) => {
+            const r = svg.getBoundingClientRect();
+            const t = span.t0 + (span.t1 - span.t0) * Math.max(0, Math.min(1, (e.clientX - r.left) / r.width));
+            let i = 0, best = Infinity;
+            for (let k = 0; k < times.length; k++) { const dd = Math.abs(times[k] - t); if (dd < best) { best = dd; i = k; } }
+            const s = d.series[i];
+            const x = bx(span, s.t);
+            cursor.setAttribute('x1', x); cursor.setAttribute('x2', x); cursor.style.visibility = 'visible';
+            const iv = (d.rates || []).find(q => new Date(q.start).getTime() <= t && new Date(q.end).getTime() >= t);
+            let tip = `<strong>${esc(new Date(s.t).toLocaleString())}</strong><br>` +
+                `${s.level != null ? s.level + '%' : '—'}${s.charging ? ' · charging' : ''}${s.screen_on ? ' · screen on' : s.screen_on === false ? ' · screen off' : ''}${s.power_save ? ' · battery saver' : ''}`;
+            if (s.current_ma != null) tip += `<br>${s.current_ma} mA`;
+            if (s.temperature_c != null) tip += ` · ${s.temperature_c} °C`;
+            if (s.charge_mah != null) tip += `<br>${s.charge_mah} mAh left`;
+            if (iv) {
+                tip += `<br><span class="diag-sub">Until next sample:</span> ` +
+                    [iv.mah_per_h != null ? iv.mah_per_h + ' mAh/h' : null, iv.pct_per_h != null ? iv.pct_per_h + ' %/h' : null,
+                     iv.app_mah_per_h != null ? 'Roamly ' + iv.app_mah_per_h + ' mAh/h' : null,
+                     iv.gps_min_per_h != null ? 'GPS ' + iv.gps_min_per_h + ' min/h' : null,
+                     iv.cpu_s_per_h != null ? 'CPU ' + iv.cpu_s_per_h + ' s/h' : null].filter(Boolean).join(' · ');
+            }
+            if (d.series.length > 1 && new Set(d.series.map(q => q.device_id)).size > 1) tip += `<br><span class="diag-sub">${esc(s.device_id)}</span>`;
+            showTip(tip, e.clientX, e.clientY);
+        });
+        svg.addEventListener('mouseleave', () => { hideTip(); cursor.style.visibility = 'hidden'; });
+    }
+}
+
+// ── tables ──────────────────────────────────────────────────────────────────
+function renderBattGroups(d) {
+    const groups = d.groups || [];
+    if (!groups.length) return '';
+    const vary = d.varying_keys || [];
+    const shown = vary.length ? vary : Object.keys(groups[0].settings || {}).slice(0, 4);
+    const drains = groups.filter(g => g.hours >= 0.5).map(g => g.mah_per_h != null ? g.mah_per_h : g.pct_per_h).filter(v => v != null);
+    const lo = Math.min(...drains), hi = Math.max(...drains);
+    const cls = v => (drains.length < 2 || v == null || lo === hi) ? '' : v === lo ? 'batt-best' : v === hi ? 'batt-worst' : '';
+    const head = shown.map(k => `<th>${esc(battKey(k))}</th>`).join('');
+    const rows = groups.map((g, i) => {
+        const drainV = g.mah_per_h != null ? g.mah_per_h : g.pct_per_h;
+        const all = Object.keys(g.settings || {}).sort().map(k => `${esc(battKey(k))}: ${esc(battVal(k, g.settings[k]))}`).join('<br>');
+        return `<tr class="batt-grow" title="">
+            ${shown.map(k => `<td>${esc(battVal(k, g.settings[k]))}</td>`).join('')}
+            <td class="num">${bNum(g.hours, 'h')}</td>
+            <td class="num ${g.hours >= 0.5 ? cls(drainV) : ''}">${bNum(g.pct_per_h, '%/h')}${g.mah_per_h != null ? `<div class="diag-sub">${g.mah_per_h} mAh/h</div>` : ''}</td>
+            <td class="num">${bNum(g.screen_off_pct_per_h, '%/h')}${g.screen_off_mah_per_h != null ? `<div class="diag-sub">${g.screen_off_mah_per_h} mAh/h</div>` : ''}</td>
+            <td class="num">${bNum(g.screen_on_pct_per_h, '%/h')}</td>
+            <td class="num">${bNum(g.app_mah_per_h, 'mAh/h')}${g.app_share != null ? `<div class="diag-sub">${Math.round(g.app_share * 100)}%</div>` : ''}</td>
+            <td class="num">${bNum(g.app_gps_min_per_h, 'min/h')}</td>
+            <td class="num">${bNum(g.app_radio_min_per_h, 'min/h')}</td>
+            <td class="num">${bNum(g.app_cpu_s_per_h, 's/h')}</td>
+            <td class="num">${bNum(g.app_wakelock_min_per_h, 'min/h')}</td>
+            <td class="num">${bNum(g.app_kb_per_h, 'KB/h')}</td>
+            <td><button class="batt-more" onclick="this.closest('tr').nextElementSibling.classList.toggle('open')">all</button></td>
+        </tr><tr class="batt-detail"><td colspan="${shown.length + 11}">
+            <div class="batt-detail-grid"><div><strong>Settings</strong><br>${all}</div>
+            <div><strong>Seen</strong><br>${esc(fmtTime(g.first))} → ${esc(fmtTime(g.last))}<br>${g.intervals} intervals,
+            ${g.screen_off_share != null ? Math.round(g.screen_off_share * 100) + '% screen off' : 'screen state unknown'}</div>
+            <div><strong>Capture per hour</strong><br>${Object.entries(g.capture_per_h || {}).map(([k, v]) => `${esc(k.replace(/_/g, ' '))}: ${v}`).join('<br>') || '—'}</div></div>
+        </td></tr>`;
+    }).join('');
+    return `<div class="card diag-card" style="margin-bottom:1rem;">
+        <div class="card-header"><span>By settings</span>
+            <span class="diag-sub">${vary.length ? 'Columns are the settings that differ between rows' : 'One combination of settings so far: change one in the app to compare'}</span></div>
+        <div class="batt-table-wrap"><table class="batt-table">
+            <thead><tr>${head}<th class="num">Time</th><th class="num">Phone drain</th><th class="num">Screen off</th><th class="num">Screen on</th>
+            <th class="num">Roamly est.</th><th class="num">GPS</th><th class="num">Radio</th><th class="num">CPU</th><th class="num">Awake</th><th class="num">Data</th><th></th></tr></thead>
+            <tbody>${rows}</tbody></table></div>
+        <div class="diag-sub" style="margin-top:0.5rem;">Green is the lowest drain, red the highest (combinations with at least half an hour).
+        Screen-off rates compare settings best: the screen and other apps dominate the rest.</div>
+    </div>`;
+}
+function renderBattChanges(d) {
+    const ch = (d.changes || []).slice(-25).reverse();
+    if (!ch.length) return '';
+    const rows = ch.map(c => `<div class="diag-row"><span class="diag-label">${esc(fmtTime(c.t))}</span><span class="batt-change">` +
+        Object.entries(c.changed).map(([k, v]) => `${esc(battKey(k))} <span class="diag-sub">${esc(battVal(k, v[0]))} →</span> ${esc(battVal(k, v[1]))}`).join(' · ') +
+        `</span></div>`).join('');
+    return `<div class="card diag-card" style="margin-bottom:1rem;"><div class="card-header"><span>Settings changes</span>
+        <span class="diag-sub">${(d.changes || []).length} in this range${(d.changes || []).length > 25 ? ', newest 25 shown' : ''}</span></div>${rows}</div>`;
+}
+function renderBattLatest(d) {
+    const s = d.latest;
+    if (!s) return '';
+    const dev = s.device || {};
+    const app = s.app || {};
+    const health = app.health || {};
+    const kv = obj => Object.keys(obj || {}).sort().map(k => {
+        const v = obj[k];
+        return row(esc(k), esc(Array.isArray(v) ? v.join(' / ') : (typeof v === 'object' && v !== null ? JSON.stringify(v) : String(v))));
+    }).join('');
+    const battRows = [
+        row('Level', bNum(s.level, '%')), row('Status', esc(s.status || '—') + (s.plugged ? ' · ' + esc(s.plugged) : '')),
+        row('Current now', battRawCurrent(s.current_now)), row('Current average', battRawCurrent(s.current_avg)),
+        row('Charge counter', s.charge_counter_uah != null ? Math.round(s.charge_counter_uah / 1000) + ' mAh' : '—'),
+        row('Temperature', bNum(s.temperature_c, '°C')), row('Voltage', bNum(s.voltage_mv, 'mV')),
+        row('Screen', s.screen_on == null ? '—' : s.screen_on ? 'on' : 'off'), row('Battery saver', s.power_save == null ? '—' : s.power_save ? 'on' : 'off'),
+        row('Doze', s.device_idle == null ? '—' : s.device_idle ? 'idle' : 'awake'), row('App version', esc(s.app_version || '—')),
+    ].join('');
+    return `<div class="card diag-card" style="margin-bottom:1rem;">
+        <div class="card-header"><span>Newest sample</span><span class="diag-sub">${esc(fmtTime(s.timestamp))} · ${esc(s.device_id)}</span></div>
+        <div class="batt-detail-grid">
+            <div>${battRows}</div>
+            <div><div class="batt-section-label">Phone</div>${kv(dev)}<div class="batt-section-label">Settings</div>${kv(s.settings)}</div>
+        </div>
+        <details class="batt-raw"><summary>Roamly's own counters (cumulative, as Android reports them)</summary>
+            <div class="batt-detail-grid"><div>${kv(Object.fromEntries(Object.entries(app).filter(([k]) => k !== 'health' && k !== 'capture')))}
+            <div class="batt-section-label">Capture counters</div>${kv(app.capture)}</div>
+            <div><div class="batt-section-label">Measurements</div>${kv(health.m)}
+            <div class="batt-section-label">Timers (count / ms)</div>${kv(health.t)}
+            <div class="batt-section-label">Timer groups (count / ms / entries)</div>${kv(health.tm)}${kv(health.mm)}</div></div>
+        </details>
+    </div>`;
+}
+function battRawCurrent(v) {
+    if (v === null || v === undefined) return '—';
+    const ma = Math.abs(v) >= 10000 ? Math.abs(v) / 1000 : Math.abs(v);
+    return `${Math.round(ma)} mA <span class="diag-sub">raw ${v}</span>`;
+}
+function renderBattNotes(d) {
+    const sk = d.skipped || {};
+    const why = { charging: 'charging', charged: 'charged in between', gap: 'more than 2 h apart', settings_changed: 'settings changed in between', order: 'out of order' };
+    const parts = Object.entries(sk).map(([k, n]) => `${n} ${why[k] || k}`);
+    return `<div class="diag-sub batt-notes">
+        ${parts.length ? `Left out of the rates: ${parts.join(', ')}.` : ''}
+        ${d.truncated ? ' Only the newest 20,000 samples are read: pick a shorter range for older data.' : ''}
+        Phone drain covers everything on the phone. The Roamly figures come from Android's own per-app accounting
+        (the same source as the system battery screen); "Roamly est." needs the phone's power profile and is blank on phones that do not provide one.
+        Export gives every raw sample to work with yourself.
+    </div>`;
+}
+
 (function () {
     const tab = new URLSearchParams(location.search).get('tab');
-    if (tab === 'review' || tab === 'trash' || tab === 'subway') switchTab(tab);
+    if (tab === 'review' || tab === 'trash' || tab === 'subway' || tab === 'battery') switchTab(tab);
 })();
 </script>
 {% endblock %}
