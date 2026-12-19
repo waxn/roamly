@@ -7,6 +7,7 @@ from . import trip_blog_views as tbv
 from . import ask_views
 from . import layout_views
 from . import admin_diag_views
+from . import battery_views
 from . import layout_timeline
 from . import layout_home
 from . import layout_calendar
@@ -362,6 +363,10 @@ urlpatterns = [
     # All literal — no <str:...> capture to shadow, unlike the health and
     # journals blocks above, so ordering here carries no trap.
     path('api/cells/push/', views.cell_samples_push, name='cell_samples_push'),
+    # Battery logging (opt-in on the phone; Diagnostics → Battery).
+    path('api/battery/push/', battery_views.battery_push, name='battery_push'),
+    path('api/battery/', battery_views.battery_api, name='battery_api'),
+    path('api/battery/export/', battery_views.battery_export, name='battery_export'),
     path('api/cells/towers/', views.cell_towers_api, name='cell_towers_api'),
     path('api/cells/coverage/', views.cell_coverage_api, name='cell_coverage_api'),
     path('api/cells/insights/', views.cell_insights_api, name='cell_insights_api'),

@@ -1,0 +1,145 @@
+"""battery_analysis: drain intervals, resets, charging and grouping by settings."""
+from datetime import datetime, timedelta, timezone
+
+import pytest
+
+from tracker import battery_analysis as ba
+
+T0 = datetime(2026, 12, 19, 8, 0, tzinfo=timezone.utc)
+SLOW = {'interval_s': 30, 'priority': 'auto', 'cell_logging': False}
+FAST = {'interval_s': 5, 'priority': 'high', 'cell_logging': False}
+
+
+def sample(minutes, level, cc_mah, *, settings=SLOW, status='discharging', plugged='',
+           screen_on=False, on_batt_ms=None, screen_off_ms=None, cpu_ms=0, gps_ms=0,
+           radio_ms=0, wl_ms=0, power_mams=0, proc_start=1000, proc_cpu=0, elapsed=None,
+           tx=0, rx=0, saved=0, device='phone'):
+    ms = minutes * 60000
+    return {
+        'device_id': device, 'timestamp': T0 + timedelta(minutes=minutes),
+        'level': level, 'status': status, 'plugged': plugged,
+        'charge_counter_uah': cc_mah * 1000 if cc_mah is not None else None,
+        'current_now': -250000, 'current_avg': None, 'screen_on': screen_on,
+        'temperature_c': 30.0, 'settings': settings,
+        'app': {
+            'process_start_ms': proc_start, 'process_cpu_ms': proc_cpu,
+            'elapsed_ms': elapsed if elapsed is not None else 10**8 + ms,
+            'uid_tx_bytes': tx, 'uid_rx_bytes': rx,
+            'capture': {'saved': saved},
+            'health': {
+                'm': {
+                    'MEASUREMENT_REALTIME_BATTERY_MS': on_batt_ms if on_batt_ms is not None else 10**7 + ms,
+                    'MEASUREMENT_REALTIME_SCREEN_OFF_BATTERY_MS': screen_off_ms if screen_off_ms is not None else 10**7 + ms,
+                    'MEASUREMENT_USER_CPU_TIME_MS': cpu_ms,
+                    'MEASUREMENT_SYSTEM_CPU_TIME_MS': 0,
+                    'MEASUREMENT_CPU_POWER_MAMS': power_mams,
+                },
+                't': {'TIMER_GPS_SENSOR': [1, gps_ms], 'TIMER_MOBILE_RADIO_ACTIVE': [1, radio_ms]},
+                'tm': {'TIMERS_WAKELOCKS_PARTIAL': [3, wl_ms, 2]},
+            },
+        },
+    }
+
+
+def test_one_hour_screen_off_at_one_setting():
+    a = sample(0, 80, 3000)
+    b = sample(60, 78, 2900, cpu_ms=36000, gps_ms=6 * 60000, radio_ms=60000, wl_ms=12 * 60000,
+               power_mams=3_600_000 * 4, tx=512 * 1024, rx=512 * 1024, saved=120)
+    r = ba.analyse([b, a])   # order does not matter
+    o = r['overall']
+    assert r['intervals'] == 1
+    assert o['pct_per_h'] == 2.0
+    assert o['mah_per_h'] == 100.0
+    assert o['screen_off_share'] == 1.0 and o['screen_off_pct_per_h'] == 2.0
+    assert o['app_cpu_s_per_h'] == 36.0
+    assert o['app_gps_min_per_h'] == 6.0
+    assert o['app_radio_min_per_h'] == 1.0
+    assert o['app_wakelock_min_per_h'] == 12.0
+    assert o['app_kb_per_h'] == 1024.0
+    assert o['app_mah_per_h'] == 4.0
+    assert o['app_share'] == 0.04
+    assert o['capture_per_h'] == {'saved': 120.0}
+    assert len(r['groups']) == 1 and r['groups'][0]['settings'] == SLOW
+
+
+def test_charging_and_gaps_are_left_out():
+    rows = [
+        sample(0, 50, 2000),
+        sample(30, 55, 2100, status='charging', plugged='usb'),
+        sample(60, 60, 2200),
+        sample(60 + 3 * 60, 58, 2150),     # 3 hours later: too long to vouch for
+    ]
+    r = ba.analyse(rows)
+    assert r['intervals'] == 0
+    assert r['skipped'] == {'charging': 2, 'gap': 1}
+
+
+def test_level_rise_or_short_on_battery_clock_means_it_charged():
+    r = ba.analyse([sample(0, 50, 2000), sample(30, 52, 2050)])
+    assert r['skipped'] == {'charged': 1}
+    # Unplugged at both ends, but Android's on-battery clock barely moved.
+    r = ba.analyse([sample(0, 50, 2000, on_batt_ms=10**7), sample(30, 50, 1990, on_batt_ms=10**7 + 60000)])
+    assert r['skipped'] == {'charged': 1}
+
+
+def test_counter_reset_is_unknown_not_negative():
+    a = sample(0, 80, 3000, cpu_ms=500000, gps_ms=900000, proc_start=1000, proc_cpu=9000)
+    b = sample(30, 79, 2950, cpu_ms=100, gps_ms=50, proc_start=1000, proc_cpu=12000,
+               on_batt_ms=10**7 + 30 * 60000)
+    iv, _ = ba.build_interval(a, b)
+    assert iv['gps_ms'] is None              # health reset: GPS unknown
+    assert iv['cpu_ms'] == 3000              # but the process CPU clock carried on
+    # A new process: its CPU clock restarted too.
+    c = sample(30, 79, 2950, cpu_ms=100, proc_start=5000, proc_cpu=10)
+    iv, _ = ba.build_interval(a, c)
+    assert iv['cpu_ms'] is None
+
+
+def test_groups_by_settings_and_names_what_changed():
+    rows = [
+        sample(0, 90, 4000), sample(60, 88, 3900),                     # slow: 2 %/h
+        sample(120, 88, 3900, settings=FAST),                           # change happens in here
+        sample(180, 84, 3700, settings=FAST),                           # fast: 4 %/h
+    ]
+    r = ba.analyse(rows)
+    assert r['skipped'].get('settings_changed') == 1
+    by = {g['settings']['interval_s']: g for g in r['groups']}
+    assert by[30]['pct_per_h'] == 2.0 and by[5]['pct_per_h'] == 4.0
+    assert by[5]['mah_per_h'] == 200.0
+    assert r['varying_keys'] == ['interval_s', 'priority']
+    assert r['changes'][0]['changed'] == {'interval_s': [30, 5], 'priority': ['auto', 'high']}
+
+
+def test_screen_on_and_off_are_split():
+    rows = [
+        sample(0, 90, 4000, screen_on=True, screen_off_ms=10**7),
+        sample(60, 80, 3500, screen_on=True, screen_off_ms=10**7),          # screen on all hour
+        sample(120, 79, 3450, screen_on=False, screen_off_ms=10**7 + 60 * 60000),  # off all hour
+    ]
+    o = ba.analyse(rows)['overall']
+    assert o['screen_on_pct_per_h'] == 10.0 and o['screen_on_mah_per_h'] == 500.0
+    assert o['screen_off_pct_per_h'] == 1.0 and o['screen_off_mah_per_h'] == 50.0
+    assert o['screen_off_share'] == 0.5
+
+
+def test_devices_are_paired_separately():
+    rows = [sample(0, 80, 3000, device='a'), sample(10, 70, 2000, device='b'),
+            sample(60, 79, 2950, device='a'), sample(70, 69, 1950, device='b')]
+    r = ba.analyse(rows)
+    assert r['intervals'] == 2
+    assert r['overall']['pct_per_h'] == 1.0
+
+
+@pytest.mark.parametrize('raw,ma', [(-250000, 250.0), (250000, 250.0), (-480, 480.0), (None, None)])
+def test_current_units(raw, ma):
+    assert ba.current_ma(raw) == ma
+
+
+def test_flatten_for_csv():
+    flat = ba.flatten(sample(0, 80, 3000, gps_ms=42))
+    assert flat['timestamp'].startswith('2026-12-19T08:00')
+    assert flat['settings.interval_s'] == 30
+    assert flat['health.TIMER_GPS_SENSOR_ms'] == 42
+    assert flat['health.TIMERS_WAKELOCKS_PARTIAL_count'] == 3
+    assert flat['capture.saved'] == 0
+    assert flat['app.process_start_ms'] == 1000

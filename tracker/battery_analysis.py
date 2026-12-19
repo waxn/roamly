@@ -1,0 +1,378 @@
+"""Turn raw BatterySample rows into drain rates per settings combination.
+
+Pure Python (no ORM, no Django imports) so it tests without a database. Input
+is a list of dicts with the BatterySample column names (``.values()`` output);
+everything the phone counts is cumulative, so the interesting numbers are the
+differences between consecutive samples of one device.
+
+An *interval* is a pair of consecutive samples. It counts toward the rates only
+when the phone was on battery for all of it: neither end charging, the level
+did not rise, and (where the phone reports it) Android's on-battery clock
+advanced by about as much as the wall clock. Android resets its per-app
+counters when it resets battery stats (usually on unplugging after a full
+charge) and the process CPU clock restarts with the process, so a counter that
+went backwards is treated as unknown for that interval rather than negative.
+
+App counter names are Android's own ``android.os.health.UidHealthStats``
+constants, sent by the phone under ``app.health``:
+``m`` measurements, ``t`` timers ([count, ms]), ``tm`` timer maps summed
+([count, ms, entries]), ``mm`` measurement maps summed.
+"""
+import json
+
+MAX_GAP_S = 2 * 3600          # longer than this between samples: can't vouch for it
+SCREEN_OFF_FRACTION = 0.95    # an interval this screen-off counts as "screen off"
+
+# UidHealthStats names used for the headline figures.
+CPU_KEYS = ('MEASUREMENT_USER_CPU_TIME_MS', 'MEASUREMENT_SYSTEM_CPU_TIME_MS')
+ON_BATTERY = 'MEASUREMENT_REALTIME_BATTERY_MS'
+SCREEN_OFF = 'MEASUREMENT_REALTIME_SCREEN_OFF_BATTERY_MS'
+GPS_TIMER = 'TIMER_GPS_SENSOR'
+RADIO_TIMER = 'TIMER_MOBILE_RADIO_ACTIVE'
+WAKELOCKS = 'TIMERS_WAKELOCKS_PARTIAL'
+NET_BYTE_KEYS = ('MEASUREMENT_MOBILE_RX_BYTES', 'MEASUREMENT_MOBILE_TX_BYTES',
+                 'MEASUREMENT_WIFI_RX_BYTES', 'MEASUREMENT_WIFI_TX_BYTES')
+MOBILE_BYTE_KEYS = ('MEASUREMENT_MOBILE_RX_BYTES', 'MEASUREMENT_MOBILE_TX_BYTES')
+POWER_SUFFIX = '_POWER_MAMS'   # milliamp-milliseconds; 0 on phones without a power profile
+
+# The app's own (CaptureStats) counters worth a per-hour rate on the page.
+CAPTURE_RATES = ('saved', 'dwell', 'cycle_skipped', 'cycle_no_fix', 'cycle_miss', 'cell_scanned', 'cell_recorded', 'boost_saved')
+
+
+def current_ma(raw):
+    """Phones report current in µA, a few in mA, with either sign. Anything a
+    running phone could plausibly draw in mA is under 10,000; as µA that would
+    be under 10 mA, which a phone awake enough to sample never is."""
+    if raw is None:
+        return None
+    v = abs(raw)
+    return round(v / 1000.0 if v >= 10000 else float(v), 1)
+
+
+def is_charging(s):
+    return (s.get('status') in ('charging', 'full')) or bool(s.get('plugged'))
+
+
+def _health(s):
+    app = s.get('app') or {}
+    h = app.get('health') or {}
+    return h if isinstance(h, dict) else {}
+
+
+def _measure(s, name):
+    v = (_health(s).get('m') or {}).get(name)
+    return v if isinstance(v, (int, float)) else None
+
+
+def _timer_ms(s, name, group='t'):
+    v = (_health(s).get(group) or {}).get(name)
+    if isinstance(v, (list, tuple)) and len(v) >= 2 and isinstance(v[1], (int, float)):
+        return v[1]
+    return None
+
+
+def _delta(a, b):
+    """b - a for a counter, or None when either is missing or it went backwards (reset)."""
+    if a is None or b is None or b < a:
+        return None
+    return b - a
+
+
+def _sum_delta(a_vals, b_vals):
+    """Sum of the parts' deltas. One part going backwards means a reset, so the
+    whole sum is unknown rather than an undercount."""
+    total, seen = 0, False
+    for x, y in zip(a_vals, b_vals):
+        if x is not None and y is not None and y < x:
+            return None
+        d = _delta(x, y)
+        if d is not None:
+            total += d
+            seen = True
+    return total if seen else None
+
+
+def _app_value(s, key):
+    v = (s.get('app') or {}).get(key)
+    return v if isinstance(v, (int, float)) else None
+
+
+def signature(settings):
+    return json.dumps(settings or {}, sort_keys=True, separators=(',', ':'))
+
+
+def build_interval(a, b):
+    """Metrics for one pair of consecutive samples, or (None, reason) if it can't count."""
+    dt = (b['timestamp'] - a['timestamp']).total_seconds()
+    if dt <= 0:
+        return None, 'order'
+    if dt > MAX_GAP_S:
+        return None, 'gap'
+    if is_charging(a) or is_charging(b):
+        return None, 'charging'
+    la, lb = a.get('level'), b.get('level')
+    if la is not None and lb is not None and lb > la + 0.5:
+        return None, 'charged'
+    on_batt = _delta(_measure(a, ON_BATTERY), _measure(b, ON_BATTERY))
+    health_ok = on_batt is not None
+    if health_ok and on_batt < 0.9 * dt * 1000:
+        return None, 'charged'
+
+    hours = dt / 3600.0
+    iv = {
+        'start': a['timestamp'], 'end': b['timestamp'], 'hours': hours,
+        'signature': signature(a.get('settings')),
+        'settings': a.get('settings') or {},
+        'same_settings': signature(a.get('settings')) == signature(b.get('settings')),
+        'drain_pct': (la - lb) if la is not None and lb is not None else None,
+        'drain_mah': None, 'screen_off': None,
+        'cpu_ms': None, 'gps_ms': None, 'radio_ms': None, 'wakelock_ms': None,
+        'net_bytes': None, 'mobile_bytes': None, 'app_mah': None,
+        'capture': {},
+    }
+    ca, cb = a.get('charge_counter_uah'), b.get('charge_counter_uah')
+    if ca and cb and ca > 0 and cb > 0 and cb <= ca:
+        iv['drain_mah'] = (ca - cb) / 1000.0
+
+    if health_ok:
+        off = _delta(_measure(a, SCREEN_OFF), _measure(b, SCREEN_OFF))
+        if off is not None and on_batt > 0:
+            iv['screen_off'] = min(1.0, off / on_batt)
+        iv['cpu_ms'] = _sum_delta([_measure(a, k) for k in CPU_KEYS], [_measure(b, k) for k in CPU_KEYS])
+        iv['gps_ms'] = _delta(_timer_ms(a, GPS_TIMER), _timer_ms(b, GPS_TIMER))
+        iv['radio_ms'] = _delta(_timer_ms(a, RADIO_TIMER), _timer_ms(b, RADIO_TIMER))
+        iv['wakelock_ms'] = _delta(_timer_ms(a, WAKELOCKS, 'tm'), _timer_ms(b, WAKELOCKS, 'tm'))
+        iv['mobile_bytes'] = _sum_delta([_measure(a, k) for k in MOBILE_BYTE_KEYS],
+                                        [_measure(b, k) for k in MOBILE_BYTE_KEYS])
+        power_keys = sorted(k for k in ((_health(b).get('m') or {})) if k.endswith(POWER_SUFFIX))
+        mams = _sum_delta([_measure(a, k) for k in power_keys], [_measure(b, k) for k in power_keys])
+        if mams:
+            iv['app_mah'] = mams / 3_600_000.0
+    if iv['screen_off'] is None and a.get('screen_on') is not None and a.get('screen_on') == b.get('screen_on'):
+        # Same state at both ends: a fair guess, and the only one without health stats.
+        iv['screen_off'] = 0.0 if a['screen_on'] else 1.0
+
+    # Process CPU clock: valid only within one process.
+    if iv['cpu_ms'] is None and _app_value(a, 'process_start_ms') == _app_value(b, 'process_start_ms'):
+        iv['cpu_ms'] = _delta(_app_value(a, 'process_cpu_ms'), _app_value(b, 'process_cpu_ms'))
+    # Per-uid traffic counters run from boot: valid while the boot clock kept going.
+    ea, eb = _app_value(a, 'elapsed_ms'), _app_value(b, 'elapsed_ms')
+    if ea is not None and eb is not None and eb > ea:
+        iv['net_bytes'] = _sum_delta([_app_value(a, 'uid_tx_bytes'), _app_value(a, 'uid_rx_bytes')],
+                                     [_app_value(b, 'uid_tx_bytes'), _app_value(b, 'uid_rx_bytes')])
+    if iv['net_bytes'] is None and health_ok:
+        iv['net_bytes'] = _sum_delta([_measure(a, k) for k in NET_BYTE_KEYS], [_measure(b, k) for k in NET_BYTE_KEYS])
+
+    cap_a = (a.get('app') or {}).get('capture') or {}
+    cap_b = (b.get('app') or {}).get('capture') or {}
+    for key in CAPTURE_RATES:
+        d = _delta(cap_a.get(key), cap_b.get(key))
+        if d is not None:
+            iv['capture'][key] = d
+    return iv, None
+
+
+class _Acc:
+    """Sums for one group; every metric keeps its own hours, since a phone can
+    report the charge counter but not GPS time, or the other way round."""
+
+    METRICS = ('drain_pct', 'drain_mah', 'cpu_ms', 'gps_ms', 'radio_ms', 'wakelock_ms',
+               'net_bytes', 'mobile_bytes', 'app_mah')
+
+    def __init__(self):
+        self.hours = 0.0
+        self.n = 0
+        self.sums = {m: 0.0 for m in self.METRICS}
+        self.hrs = {m: 0.0 for m in self.METRICS}
+        self.off_hours = 0.0
+        self.off_sums = {'drain_pct': 0.0, 'drain_mah': 0.0}
+        self.off_hrs = {'drain_pct': 0.0, 'drain_mah': 0.0}
+        self.on_hours = 0.0
+        self.on_sums = {'drain_pct': 0.0, 'drain_mah': 0.0}
+        self.on_hrs = {'drain_pct': 0.0, 'drain_mah': 0.0}
+        self.screen_off_hours = 0.0
+        self.screen_known_hours = 0.0
+        self.capture = {}
+        self.capture_hours = 0.0
+
+    def add(self, iv):
+        h = iv['hours']
+        self.hours += h
+        self.n += 1
+        for m in self.METRICS:
+            if iv[m] is not None:
+                self.sums[m] += iv[m]
+                self.hrs[m] += h
+        so = iv['screen_off']
+        if so is not None:
+            self.screen_known_hours += h
+            self.screen_off_hours += so * h
+            if so >= SCREEN_OFF_FRACTION:
+                bucket, sums, hrs = 'off', self.off_sums, self.off_hrs
+                self.off_hours += h
+            elif so <= 1 - SCREEN_OFF_FRACTION:
+                bucket, sums, hrs = 'on', self.on_sums, self.on_hrs
+                self.on_hours += h
+            else:
+                bucket = None
+            if bucket:
+                for m in ('drain_pct', 'drain_mah'):
+                    if iv[m] is not None:
+                        sums[m] += iv[m]
+                        hrs[m] += h
+        if iv['capture']:
+            self.capture_hours += h
+            for k, v in iv['capture'].items():
+                self.capture[k] = self.capture.get(k, 0) + v
+
+    @staticmethod
+    def _rate(total, hours, scale=1.0, nd=2):
+        return round(total * scale / hours, nd) if hours > 0.05 else None
+
+    def result(self):
+        r = self._rate
+        app_mah_h = r(self.sums['app_mah'], self.hrs['app_mah'], nd=3)
+        drain_mah_h = r(self.sums['drain_mah'], self.hrs['drain_mah'], nd=1)
+        return {
+            'intervals': self.n,
+            'hours': round(self.hours, 2),
+            'pct_per_h': r(self.sums['drain_pct'], self.hrs['drain_pct']),
+            'mah_per_h': drain_mah_h,
+            'screen_off_share': round(self.screen_off_hours / self.screen_known_hours, 3)
+                                 if self.screen_known_hours > 0 else None,
+            'screen_off_hours': round(self.off_hours, 2),
+            'screen_off_pct_per_h': r(self.off_sums['drain_pct'], self.off_hrs['drain_pct']),
+            'screen_off_mah_per_h': r(self.off_sums['drain_mah'], self.off_hrs['drain_mah'], nd=1),
+            'screen_on_hours': round(self.on_hours, 2),
+            'screen_on_pct_per_h': r(self.on_sums['drain_pct'], self.on_hrs['drain_pct']),
+            'screen_on_mah_per_h': r(self.on_sums['drain_mah'], self.on_hrs['drain_mah'], nd=1),
+            'app_cpu_s_per_h': r(self.sums['cpu_ms'], self.hrs['cpu_ms'], 1 / 1000.0, 1),
+            'app_gps_min_per_h': r(self.sums['gps_ms'], self.hrs['gps_ms'], 1 / 60000.0, 1),
+            'app_radio_min_per_h': r(self.sums['radio_ms'], self.hrs['radio_ms'], 1 / 60000.0, 2),
+            'app_wakelock_min_per_h': r(self.sums['wakelock_ms'], self.hrs['wakelock_ms'], 1 / 60000.0, 1),
+            'app_kb_per_h': r(self.sums['net_bytes'], self.hrs['net_bytes'], 1 / 1024.0, 1),
+            'app_mobile_kb_per_h': r(self.sums['mobile_bytes'], self.hrs['mobile_bytes'], 1 / 1024.0, 1),
+            'app_mah_per_h': app_mah_h,
+            'app_share': round(app_mah_h / drain_mah_h, 3) if app_mah_h and drain_mah_h else None,
+            'capture_per_h': {k: r(v, self.capture_hours, nd=1) for k, v in sorted(self.capture.items())},
+        }
+
+
+def _settings_diff(before, after):
+    keys = sorted(set(before) | set(after))
+    return {k: [before.get(k), after.get(k)] for k in keys if before.get(k) != after.get(k)}
+
+
+def analyse(samples):
+    """Everything the Battery tab draws, from one device's (or several devices')
+    samples. ``samples`` need not be sorted; each device is paired separately."""
+    by_device = {}
+    for s in samples:
+        by_device.setdefault(s.get('device_id') or '', []).append(s)
+
+    intervals, skipped, changes = [], {}, []
+    for dev, rows in by_device.items():
+        rows.sort(key=lambda s: s['timestamp'])
+        for a, b in zip(rows, rows[1:]):
+            iv, why = build_interval(a, b)
+            if iv is None:
+                skipped[why] = skipped.get(why, 0) + 1
+            else:
+                iv['device_id'] = dev
+                intervals.append(iv)
+            sa, sb = a.get('settings') or {}, b.get('settings') or {}
+            if signature(sa) != signature(sb):
+                changes.append({'t': b['timestamp'], 'device_id': dev, 'changed': _settings_diff(sa, sb)})
+
+    overall, groups = _Acc(), {}
+    for iv in intervals:
+        overall.add(iv)
+        if not iv['same_settings']:
+            skipped['settings_changed'] = skipped.get('settings_changed', 0) + 1
+            continue
+        g = groups.get(iv['signature'])
+        if g is None:
+            g = groups[iv['signature']] = {'settings': iv['settings'], 'acc': _Acc(),
+                                           'first': iv['start'], 'last': iv['end']}
+        g['acc'].add(iv)
+        g['first'] = min(g['first'], iv['start'])
+        g['last'] = max(g['last'], iv['end'])
+
+    group_list = []
+    for g in groups.values():
+        row = g['acc'].result()
+        row.update({'settings': g['settings'], 'first': g['first'], 'last': g['last']})
+        group_list.append(row)
+    group_list.sort(key=lambda r: -r['hours'])
+
+    all_keys = sorted({k for g in group_list for k in g['settings']})
+    varying = [k for k in all_keys
+               if len({json.dumps(g['settings'].get(k), sort_keys=True) for g in group_list}) > 1]
+
+    series = []
+    for s in sorted(samples, key=lambda s: s['timestamp']):
+        series.append({
+            't': s['timestamp'], 'device_id': s.get('device_id') or '',
+            'level': s.get('level'), 'charging': is_charging(s),
+            'screen_on': s.get('screen_on'), 'power_save': s.get('power_save'),
+            'current_ma': current_ma(s.get('current_avg') if s.get('current_avg') else s.get('current_now')),
+            'current_now_ma': current_ma(s.get('current_now')),
+            'temperature_c': s.get('temperature_c'),
+            'charge_mah': round(s['charge_counter_uah'] / 1000.0, 1) if s.get('charge_counter_uah') else None,
+        })
+
+    rate_series = []
+    for iv in sorted(intervals, key=lambda i: i['start']):
+        h = iv['hours']
+        rate_series.append({
+            'start': iv['start'], 'end': iv['end'], 'device_id': iv['device_id'],
+            'pct_per_h': round(iv['drain_pct'] / h, 2) if iv['drain_pct'] is not None else None,
+            'mah_per_h': round(iv['drain_mah'] / h, 1) if iv['drain_mah'] is not None else None,
+            'app_mah_per_h': round(iv['app_mah'] / h, 3) if iv['app_mah'] is not None else None,
+            'gps_min_per_h': round(iv['gps_ms'] / h / 60000.0, 1) if iv['gps_ms'] is not None else None,
+            'cpu_s_per_h': round(iv['cpu_ms'] / h / 1000.0, 1) if iv['cpu_ms'] is not None else None,
+            'radio_min_per_h': round(iv['radio_ms'] / h / 60000.0, 2) if iv['radio_ms'] is not None else None,
+            'screen_off': round(iv['screen_off'], 2) if iv['screen_off'] is not None else None,
+        })
+
+    return {
+        'samples': len(samples),
+        'intervals': len(intervals),
+        'skipped': skipped,
+        'overall': overall.result(),
+        'groups': group_list,
+        'varying_keys': varying,
+        'changes': changes,
+        'series': series,
+        'rates': rate_series,
+    }
+
+
+def flatten(sample):
+    """One sample as a flat dict for CSV: columns, then device.*, settings.*,
+    app.* and app.health.* keys with dots. Timer pairs become _count / _ms."""
+    out = {}
+    for k, v in sample.items():
+        if k in ('device', 'app', 'settings'):
+            continue
+        out[k] = v.isoformat() if hasattr(v, 'isoformat') else v
+    for k, v in (sample.get('device') or {}).items():
+        out[f'device.{k}'] = v
+    for k, v in (sample.get('settings') or {}).items():
+        out[f'settings.{k}'] = v if not isinstance(v, (dict, list)) else json.dumps(v)
+    app = sample.get('app') or {}
+    for k, v in app.items():
+        if k == 'health' and isinstance(v, dict):
+            for group, entries in v.items():
+                for name, val in (entries or {}).items():
+                    if isinstance(val, (list, tuple)):
+                        out[f'health.{name}_count'] = val[0] if len(val) > 0 else None
+                        out[f'health.{name}_ms'] = val[1] if len(val) > 1 else None
+                    else:
+                        out[f'health.{name}'] = val
+        elif k == 'capture' and isinstance(v, dict):
+            for name, val in v.items():
+                out[f'capture.{name}'] = val
+        else:
+            out[f'app.{k}'] = v if not isinstance(v, (dict, list)) else json.dumps(v)
+    return out

@@ -2836,6 +2836,53 @@ class CellSample(models.Model):
         return f"{self.rat} {self.mcc}-{self.mnc}/{self.tac}/{self.cid} @ {self.timestamp}"
 
 
+class BatterySample(models.Model):
+    """One battery snapshot from the Android app (Settings → GPS → "Log battery
+    use", off by default), taken during an upload run the phone was making anyway.
+
+    The phone-wide columns (level, charge counter, current) say how fast the
+    battery drained; ``app`` holds Roamly's own cumulative counters (CPU, GPS,
+    wakelock and radio time from Android's per-app health stats, network bytes)
+    and ``settings`` the tracking settings in effect, so consecutive samples can
+    be turned into "this many mAh an hour at these settings". Counters are
+    stored raw and cumulative; ``battery_analysis`` takes the deltas.
+    """
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='battery_samples')
+    # Plain CharField like CellSample: whatever the phone reported.
+    device_id = models.CharField(max_length=100, blank=True, default='')
+    # Phone-minted idempotency key; the phone re-sends a batch it got no answer for.
+    client_id = models.CharField(max_length=40)
+    timestamp = models.DateTimeField()
+    level = models.FloatField(null=True, blank=True)                 # percent
+    status = models.CharField(max_length=16, blank=True, default='')  # charging/discharging/full/not_charging
+    plugged = models.CharField(max_length=10, blank=True, default='')  # ac/usb/wireless/dock, blank on battery
+    temperature_c = models.FloatField(null=True, blank=True)
+    voltage_mv = models.IntegerField(null=True, blank=True)
+    # As the phone reports them: units and sign vary by manufacturer (µA on
+    # most, mA on some), so they are kept raw and normalised when read.
+    current_now = models.BigIntegerField(null=True, blank=True)
+    current_avg = models.BigIntegerField(null=True, blank=True)
+    charge_counter_uah = models.BigIntegerField(null=True, blank=True)
+    energy_nwh = models.BigIntegerField(null=True, blank=True)
+    screen_on = models.BooleanField(null=True, blank=True)
+    power_save = models.BooleanField(null=True, blank=True)
+    device_idle = models.BooleanField(null=True, blank=True)
+    app_version = models.CharField(max_length=20, blank=True, default='')
+    device = models.JSONField(default=dict, blank=True)    # model, Android version, standby bucket, exemption
+    app = models.JSONField(default=dict, blank=True)       # Roamly's own cumulative counters
+    settings = models.JSONField(default=dict, blank=True)  # tracking settings at sample time
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        unique_together = ['user', 'client_id']
+        indexes = [
+            models.Index(fields=['user', 'device_id', 'timestamp'], name='tracker_bat_user_dev_ts_idx'),
+        ]
+
+    def __str__(self):
+        return f"{self.device_id} {self.level}% @ {self.timestamp}"
+
+
 class HardwareTracker(models.Model):
     """A paired Roamly hardware tracker (the ESP32 + GPS device in /trackerhw).
 
