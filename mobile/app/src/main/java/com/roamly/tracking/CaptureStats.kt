@@ -59,6 +59,9 @@ object CaptureStats {
         // and added here in batches rather than as a preferences write per fix.
         BOOST_SAVED("boost_saved", "Boost: points saved"),
         BOOST_REJECTED("boost_rejected", "Boost: fixes rejected (accuracy or physics)"),
+        // Only counted while battery logging is on, so Diagnostics → Battery can
+        // put a rate on uploads, whose cadence is set in code rather than in settings.
+        UPLOAD_RUNS("upload_runs", "Upload runs (while battery logging)"),
     }
 
     private const val PREFS = "roamly_capture_stats"

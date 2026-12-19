@@ -36,7 +36,8 @@ MOBILE_BYTE_KEYS = ('MEASUREMENT_MOBILE_RX_BYTES', 'MEASUREMENT_MOBILE_TX_BYTES'
 POWER_SUFFIX = '_POWER_MAMS'   # milliamp-milliseconds; 0 on phones without a power profile
 
 # The app's own (CaptureStats) counters worth a per-hour rate on the page.
-CAPTURE_RATES = ('saved', 'dwell', 'cycle_skipped', 'cycle_no_fix', 'cycle_miss', 'cell_scanned', 'cell_recorded', 'boost_saved')
+CAPTURE_RATES = ('saved', 'dwell', 'cycle_skipped', 'cycle_no_fix', 'cycle_miss', 'cell_scanned', 'cell_recorded',
+                 'boost_saved', 'upload_runs')
 
 
 def current_ma(raw):

@@ -49,8 +49,10 @@ class UploadWorker @AssistedInject constructor(
 
         // Battery logging (off unless switched on): a snapshot before this run's
         // uploads wake the radio. Its own try, so it can never affect the points.
-        runCatching { BatteryLog.sampleIfDue(applicationContext, prefs, deviceId) }
-            .onFailure { Log.w(TAG, "Battery snapshot failed", it) }
+        runCatching {
+            if (prefs.batteryLoggingEnabled.first()) CaptureStats.bump(CaptureStats.Counter.UPLOAD_RUNS)
+            BatteryLog.sampleIfDue(applicationContext, prefs, deviceId)
+        }.onFailure { Log.w(TAG, "Battery snapshot failed", it) }
 
         var uploaded = 0
         var authFailed = false

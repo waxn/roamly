@@ -1705,8 +1705,10 @@ function renderBattGroups(d) {
             <td class="num">${bNum(g.app_cpu_s_per_h, 's/h')}</td>
             <td class="num">${bNum(g.app_wakelock_min_per_h, 'min/h')}</td>
             <td class="num">${bNum(g.app_kb_per_h, 'KB/h')}</td>
+            <td class="num">${bNum((g.capture_per_h || {}).upload_runs, '/h')}</td>
+            <td class="num">${bNum((g.capture_per_h || {}).cell_scanned, '/h')}</td>
             <td><button class="batt-more" onclick="this.closest('tr').nextElementSibling.classList.toggle('open')">all</button></td>
-        </tr><tr class="batt-detail"><td colspan="${shown.length + 11}">
+        </tr><tr class="batt-detail"><td colspan="${shown.length + 13}">
             <div class="batt-detail-grid"><div><strong>Settings</strong><br>${all}</div>
             <div><strong>Seen</strong><br>${esc(fmtTime(g.first))} → ${esc(fmtTime(g.last))}<br>${g.intervals} intervals,
             ${g.screen_off_share != null ? Math.round(g.screen_off_share * 100) + '% screen off' : 'screen state unknown'}</div>
@@ -1718,7 +1720,7 @@ function renderBattGroups(d) {
             <span class="diag-sub">${vary.length ? 'Columns are the settings that differ between rows' : 'One combination of settings so far: change one in the app to compare'}</span></div>
         <div class="batt-table-wrap"><table class="batt-table">
             <thead><tr>${head}<th class="num">Time</th><th class="num">Phone drain</th><th class="num">Screen off</th><th class="num">Screen on</th>
-            <th class="num">Roamly est.</th><th class="num">GPS</th><th class="num">Radio</th><th class="num">CPU</th><th class="num">Awake</th><th class="num">Data</th><th></th></tr></thead>
+            <th class="num">Roamly est.</th><th class="num">GPS</th><th class="num">Radio</th><th class="num">CPU</th><th class="num">Awake</th><th class="num">Data</th><th class="num">Uploads</th><th class="num">Cell scans</th><th></th></tr></thead>
             <tbody>${rows}</tbody></table></div>
         <div class="diag-sub" style="margin-top:0.5rem;">Green is the lowest drain, red the highest (combinations with at least half an hour).
         Screen-off rates compare settings best: the screen and other apps dominate the rest.</div>
