@@ -8,6 +8,8 @@ line, read [docs/upgrading.md](docs/upgrading.md).
 
 ## [Unreleased]
 
+## [1.5.0] - 2026-12-19
+
 ### Added
 
 - **Trip doc.** Every trip blog now has one shared page for the plan,
