@@ -8,6 +8,8 @@ line, read [docs/upgrading.md](docs/upgrading.md).
 
 ## [Unreleased]
 
+## [1.4.1] - 2026-12-18
+
 ### Fixed
 
 - **Button highlights now slide everywhere, not just on tab pills.** Picking a
