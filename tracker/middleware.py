@@ -37,10 +37,22 @@ class RequestLoggingMiddleware:
         if any(path.startswith(p) for p in _LOG_SKIP_PREFIXES):
             return self.get_response(request)
 
+        # Size as sent: GzipRequestMiddleware (earlier in the chain) has already
+        # inflated a gzip body and rewritten CONTENT_LENGTH, so it leaves the
+        # wire size behind for us.
+        wire = getattr(request, '_gzip_wire_bytes', None)
+        body_meta = (wire, 'gzip') if wire is not None else (request.META.get('CONTENT_LENGTH'), '')
         t0 = time.monotonic()
         response = self.get_response(request)
         elapsed_ms = int((time.monotonic() - t0) * 1000)
 
+        now = timezone.now()
+        endpoint = _UPLOAD_ENDPOINTS.get(path)
+        if endpoint:
+            try:
+                _log_upload(request, endpoint, response.status_code, elapsed_ms, now, body_meta)
+            except Exception:
+                pass
         try:
             from .log_writer import enqueue_access
             enqueue_access(
@@ -51,12 +63,65 @@ class RequestLoggingMiddleware:
                 user_agent=request.META.get('HTTP_USER_AGENT', '')[:500],
                 status_code=response.status_code,
                 response_ms=elapsed_ms,
-                timestamp=timezone.now(),
+                timestamp=now,
                 **_safe_classify(request, path),
             )
         except Exception:
             pass
         return response
+
+
+# Point upload endpoints, each logged as an UploadBatch as well.
+_UPLOAD_ENDPOINTS = {
+    '/api/push/': 'push',
+    '/api/push/batch/': 'batch',
+    '/api/hw/upload/': 'hw',
+    '/api/cells/push/': 'cells',
+}
+
+
+def _log_upload(request, endpoint, status, elapsed_ms, now, body_meta):
+    """Queue the UploadBatch row for one upload request.
+
+    The view leaves its counts on ``request._upload_stats`` (views._note_upload);
+    an early exit (bad key, bad JSON, a 503) leaves none, and is logged with the
+    status alone so failed uploads show up next to the good ones.
+    """
+    from . import client_classify as cc
+    from .log_writer import enqueue_upload
+    stats = dict(getattr(request, '_upload_stats', None) or {})
+    if not stats and endpoint == 'push' and status == 400:
+        stats = {'submitted': 1, 'rejected': 1}   # the one point could never be stored
+    user_id = stats.pop('user_id', None)
+    if user_id is None and request.user.is_authenticated:
+        user_id = request.user.id
+    length, encoding = body_meta
+    try:
+        size = int(length) if length else None
+    except (TypeError, ValueError):
+        size = None
+    meta = request.META
+    _, name, _ = cc.classify_client(meta.get('HTTP_USER_AGENT', ''), meta.get('HTTP_X_ROAMLY_CLIENT', ''),
+                                    request.path_info)
+    enqueue_upload(
+        user_id=user_id,
+        endpoint=endpoint,
+        devices=(stats.get('devices') or '')[:200],
+        submitted=stats.get('submitted') or 0,
+        stored=stats.get('stored'),
+        duplicates=stats.get('duplicates'),
+        rejected=stats.get('rejected') or 0,
+        oldest_point=stats.get('oldest'),
+        newest_point=stats.get('newest'),
+        status_code=status,
+        response_ms=elapsed_ms,
+        bytes=size if size is not None and 0 <= size < 2 ** 31 else None,
+        gzip='gzip' in (encoding or '').lower(),
+        client_name=(name or 'Browser')[:60],
+        app_version=meta.get('HTTP_X_ROAMLY_VERSION', '').strip()[:20],
+        ip_address=_get_client_ip(request),
+        timestamp=now,
+    )
 
 
 def _safe_classify(request, path):
@@ -364,6 +429,8 @@ class GzipRequestMiddleware:
             return JsonResponse({'error': 'Request body is truncated gzip'}, status=415)
         request._body = data
         request._stream = io.BytesIO(data)
+        # What came over the wire, for the upload log (UploadBatch.bytes/gzip).
+        request._gzip_wire_bytes = len(raw)
         request.META['CONTENT_LENGTH'] = str(len(data))
         request.META.pop('HTTP_CONTENT_ENCODING', None)
         return None

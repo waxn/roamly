@@ -54,6 +54,7 @@ EXCLUDED_MODELS = {
     'tracker.location',             # its own channel below
     'tracker.hanodeconfig', 'tracker.mapdirtypoint', 'tracker.backupconfig',
     'tracker.accesslog', 'tracker.actionlog', 'tracker.dailylogrollup', 'tracker.sitestat',
+    'tracker.uploadbatch',
     'tracker.summaryemaillog',
     'tracker.visitjob', 'tracker.geocodingjob', 'tracker.poidownloadjob', 'tracker.poimatchjob',
     'tracker.transportjob', 'tracker.roaddownloadjob', 'tracker.raildownloadjob',

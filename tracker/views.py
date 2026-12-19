@@ -3439,6 +3439,59 @@ def _parse_push_timestamp(value):
         raise ValueError('unreadable timestamp') from e
 
 
+def _note_upload(request, **stats):
+    """Leave an upload's counts for RequestLoggingMiddleware, which writes the
+    UploadBatch row with the status, timing and size only it knows.
+
+    Keys: user_id, devices, submitted, stored, duplicates, rejected, oldest,
+    newest. Never raises: the upload log must not fail an upload.
+    """
+    try:
+        request._upload_stats = stats
+    except Exception:
+        pass
+
+
+def _already_stored(points):
+    """How many of ``points`` (unsaved Location objects) the database already
+    holds, counting repeats within the list, or None if the check failed.
+
+    Asked before the insert because ``bulk_create(ignore_conflicts=True)``
+    returns every object whether it was written or not. One indexed query per
+    device; the read-back matches hw_upload's (rounded to 7 places, as stored).
+    """
+    try:
+        stamps = defaultdict(set)
+        for p in points:
+            stamps[p.device_id].add(p.timestamp)
+        present = set()
+        for dev_id, ts_set in stamps.items():
+            present.update(
+                (dev_id, ts, round(lat, 7), round(lon, 7))
+                for ts, lat, lon in Location.objects.filter(device_id=dev_id, timestamp__in=ts_set)
+                .values_list('timestamp', 'latitude', 'longitude')
+            )
+        seen = set()
+        dupes = 0
+        for p in points:
+            key = (p.device_id, p.timestamp, round(p.latitude, 7), round(p.longitude, 7))
+            if key in present or key in seen:
+                dupes += 1
+            seen.add(key)
+        return dupes
+    except Exception:
+        logger.exception('upload log: duplicate check failed')
+        return None
+
+
+def _upload_span(points):
+    """(oldest, newest) timestamp of a list of Location-like objects."""
+    if not points:
+        return None, None
+    stamps = [p.timestamp for p in points]
+    return min(stamps), max(stamps)
+
+
 @csrf_exempt
 @require_http_methods(["POST", "GET"])
 def push_location(request):
@@ -3561,6 +3614,9 @@ def push_location(request):
         ensure_family_geofence_check(user.id, [(str(device_id), latitude, longitude, timestamp)])
 
     _bust_user_cache(user.id)
+    _note_upload(request, user_id=user.id, devices=str(device_id), submitted=1,
+                 stored=1 if created else 0, duplicates=0 if created else 1,
+                 oldest=timestamp, newest=timestamp)
     loc_id = location.id if location else None
     return JsonResponse({"status": "ok", "location_id": loc_id, "device": str(device_id)})
 
@@ -3639,16 +3695,23 @@ def push_location_batch(request):
         to_create.append(loc_obj)
 
     accepted = 0
+    oldest, newest = _upload_span(to_create)
+    dupes = _already_stored(to_create) if to_create else 0
+    stats = {'user_id': user.id, 'devices': ','.join(devices), 'submitted': len(points_data),
+             'oldest': oldest, 'newest': newest}
     if to_create:
         try:
             created = Location.objects.bulk_create(to_create, ignore_conflicts=True)
             accepted = len(created)
+            stats.update(stored=None if dupes is None else len(to_create) - dupes, duplicates=dupes)
         except Exception:
             logger.exception('push_location_batch: bulk insert failed, saving point by point')
             stored, bad, failed = _save_points_one_by_one(to_create)
             accepted = stored
             rejected += bad
+            stats.update(stored=stored, rejected=rejected)
             if failed:
+                _note_upload(request, **stats)
                 # Answering 200 would make the phone drop points that were never
                 # written. Duplicates make the retry of the stored ones harmless.
                 _bust_user_cache(user.id)
@@ -3666,6 +3729,9 @@ def push_location_batch(request):
         ensure_family_geofence_check(user.id, newest_per_device.values())
         _bust_user_cache(user.id)
 
+    stats.setdefault('stored', 0)
+    stats['rejected'] = rejected
+    _note_upload(request, **stats)
     return JsonResponse({"status": "ok", "accepted": accepted, "submitted": len(to_create),
                          "rejected": rejected})
 
@@ -20492,6 +20558,12 @@ def cell_samples_push(request):
         logger.warning("Cell push from %s: %d submitted, %d accepted, skipped %s",
                        user.username, submitted, accepted, dict(skips))
 
+    oldest, newest = _upload_span(to_create)
+    _note_upload(request, user_id=user.id,
+                 devices=','.join(sorted({c.device_id for c in to_create if c.device_id}))[:200],
+                 submitted=submitted, stored=accepted, duplicates=max(0, len(to_create) - accepted),
+                 rejected=submitted - len(to_create), oldest=oldest, newest=newest)
+
     if wholesale_failure:
         return JsonResponse(
             {'error': 'Could not store any samples', 'submitted': submitted},
@@ -22208,6 +22280,7 @@ def hw_upload(request):
             loc.location = Point(fields['longitude'], fields['latitude'], srid=4326)
         to_create.append(loc)
 
+    hw_dupes = _already_stored(to_create) if to_create else 0
     if to_create:
         try:
             Location.objects.bulk_create(to_create, ignore_conflicts=True)
@@ -22254,6 +22327,10 @@ def hw_upload(request):
     tracker.points_uploaded = (tracker.points_uploaded or 0) + len(confirmed)
     tracker.save(update_fields=['last_status', 'firmware', 'last_upload_at',
                                 'points_uploaded', 'last_seen_at'])
+    oldest, newest = _upload_span(to_create)
+    _note_upload(request, user_id=tracker.user_id, devices=device.device_id, submitted=len(points),
+                 stored=None if hw_dupes is None else max(0, len(confirmed) - hw_dupes),
+                 duplicates=hw_dupes, rejected=len(rejected), oldest=oldest, newest=newest)
     return JsonResponse({
         'status': 'ok',
         'batch_id': data.get('batch_id'),

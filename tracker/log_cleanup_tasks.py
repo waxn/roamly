@@ -3,8 +3,8 @@
 Sweeps hourly and:
   1. Rolls up per-day activity into DailyLogRollup (kept forever) *before* any
      pruning, so the admin panel's long-range graphs survive row deletion.
-  2. Prunes AccessLog older than SiteConfig.access_log_retention_days (the
-     high-volume "most stuff").
+  2. Prunes AccessLog and UploadBatch older than
+     SiteConfig.access_log_retention_days (the high-volume "most stuff").
   3. Purges map-editor trash older than TRASH_RETENTION_DAYS.
   4. Prunes ActionLog older than SiteConfig.event_log_retention_days (the
      low-volume logins/signups/errors/admin actions — 0 = keep forever).
@@ -91,7 +91,8 @@ def _rollup_days(today):
     """Upsert DailyLogRollup for every day from the last rolled-up day through
     yesterday (today is still accumulating, so it's rolled up on a later pass).
     Idempotent via update_or_create on the unique `date`."""
-    from .models import AccessLog, ActionLog, DailyLogRollup
+    from django.db.models import Sum
+    from .models import AccessLog, ActionLog, DailyLogRollup, UploadBatch
 
     yesterday = today - timedelta(days=1)
 
@@ -102,6 +103,7 @@ def _rollup_days(today):
         earliest = (
             AccessLog.objects.order_by('timestamp').values_list('timestamp', flat=True).first()
             or ActionLog.objects.order_by('timestamp').values_list('timestamp', flat=True).first()
+            or UploadBatch.objects.order_by('timestamp').values_list('timestamp', flat=True).first()
         )
         if earliest is None:
             return
@@ -132,11 +134,16 @@ def _rollup_days(today):
         signups = act.filter(action='signup').count()
         errors = act.filter(action='error').count()
         bot_requests = acc.filter(client_kind='bot').count()
+        uploads = UploadBatch.objects.filter(timestamp__gte=day_start, timestamp__lt=day_end)
+        upload_batches = uploads.count()
+        upload_points = uploads.aggregate(n=Sum('stored'))['n'] or 0
 
         DailyLogRollup.objects.update_or_create(
             date=day,
             defaults={
                 'bot_requests': bot_requests,
+                'upload_batches': upload_batches,
+                'upload_points': upload_points,
                 'requests': requests,
                 'unique_ips': unique_ips,
                 'unique_users': unique_users,
@@ -149,7 +156,7 @@ def _rollup_days(today):
 
 
 def _do_sweep():
-    from .models import AccessLog, ActionLog, SiteConfig
+    from .models import AccessLog, ActionLog, SiteConfig, UploadBatch
 
     config = SiteConfig.load()
     now = timezone.now()
@@ -167,6 +174,12 @@ def _do_sweep():
         deleted, _ = AccessLog.objects.filter(timestamp__lt=cutoff).delete()
         if deleted:
             logger.info("log cleanup: pruned %d access log rows older than %d days",
+                        deleted, config.access_log_retention_days)
+        # The upload log is as high-volume (a phone uploads every few minutes)
+        # and carries IP addresses too, so it follows the access-log setting.
+        deleted, _ = UploadBatch.objects.filter(timestamp__lt=cutoff).delete()
+        if deleted:
+            logger.info("log cleanup: pruned %d upload log rows older than %d days",
                         deleted, config.access_log_retention_days)
 
     # (c) Prune the low-volume event log (0 = keep forever).

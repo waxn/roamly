@@ -2138,6 +2138,8 @@ class DailyLogRollup(models.Model):
     errors = models.PositiveIntegerField(default=0)
     # Added in 0134 (bots) and 0135 (uploads); 0 on days rolled up before then.
     bot_requests = models.PositiveIntegerField(default=0)
+    upload_batches = models.PositiveIntegerField(default=0)
+    upload_points = models.PositiveIntegerField(default=0)   # points stored (new rows)
     computed_at = models.DateTimeField(auto_now=True)
 
     class Meta:
@@ -2145,6 +2147,51 @@ class DailyLogRollup(models.Model):
 
     def __str__(self):
         return f"Rollup {self.date}: {self.requests} req"
+
+
+class UploadBatch(models.Model):
+    """One point upload: a call to /api/push/, /api/push/batch/,
+    /api/hw/upload/ or /api/cells/push/, successful or not.
+
+    Written by RequestLoggingMiddleware through the batched log writer, from
+    the counts the view leaves on ``request._upload_stats`` plus the status,
+    timing and size only the middleware knows, so a 401 or a 503 is logged as
+    well as a success. Pruned with the access log
+    (SiteConfig.access_log_retention_days); deleted with the account.
+    Operational data — excluded from backups and from HA replication.
+    """
+    ENDPOINT_CHOICES = [
+        ('push', 'Single point'),
+        ('batch', 'Batch'),
+        ('hw', 'Hardware tracker'),
+        ('cells', 'Cell samples'),
+    ]
+    user = models.ForeignKey(User, on_delete=models.CASCADE, null=True, blank=True, related_name='upload_batches')
+    endpoint = models.CharField(max_length=8, choices=ENDPOINT_CHOICES)
+    devices = models.CharField(max_length=200, blank=True)   # device ids in the batch, comma-joined
+    submitted = models.PositiveIntegerField(default=0)       # points in the request
+    stored = models.PositiveIntegerField(null=True, blank=True)       # new rows written (None = unknown)
+    duplicates = models.PositiveIntegerField(null=True, blank=True)   # already on the server
+    rejected = models.PositiveIntegerField(default=0)        # points no retry can store
+    oldest_point = models.DateTimeField(null=True, blank=True)
+    newest_point = models.DateTimeField(null=True, blank=True)
+    status_code = models.PositiveSmallIntegerField(null=True, blank=True)
+    response_ms = models.PositiveIntegerField(null=True, blank=True)
+    bytes = models.PositiveIntegerField(null=True, blank=True)        # request body as sent
+    gzip = models.BooleanField(default=False)
+    client_name = models.CharField(max_length=60, blank=True)
+    app_version = models.CharField(max_length=20, blank=True)
+    ip_address = models.GenericIPAddressField(null=True, blank=True)
+    timestamp = models.DateTimeField(db_index=True)
+
+    class Meta:
+        ordering = ['-timestamp']
+        indexes = [
+            models.Index(fields=['user', '-timestamp'], name='tracker_upl_user_idx'),
+        ]
+
+    def __str__(self):
+        return f"{self.endpoint} {self.submitted} pts @ {self.timestamp}"
 
 
 # ── Health Connect ────────────────────────────────────────────────────────────

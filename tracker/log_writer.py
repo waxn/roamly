@@ -1,4 +1,4 @@
-"""Background writer for AccessLog / ActionLog rows.
+"""Background writer for AccessLog / ActionLog / UploadBatch rows.
 
 Logging used to spawn a fresh daemon thread per request and call
 ``Model.objects.create()`` inside it. Each thread opened its own Django DB
@@ -33,7 +33,8 @@ _start_lock = threading.Lock()
 
 
 def _worker_loop():
-    from .models import AccessLog, ActionLog
+    from .models import AccessLog, ActionLog, UploadBatch
+    models_by_kind = {'access': AccessLog, 'action': ActionLog, 'upload': UploadBatch}
 
     while True:
         # Block for the first item, then opportunistically drain more so a
@@ -45,19 +46,21 @@ def _worker_loop():
         except queue.Empty:
             pass
 
-        access = [AccessLog(**kw) for kind, kw in batch if kind == 'access']
-        action = [ActionLog(**kw) for kind, kw in batch if kind == 'action']
-
         # Refresh any connection the DB server closed under us (long-lived
         # thread), and hand it back to the pool when the flush is done.
         close_old_connections()
         try:
-            if access:
-                AccessLog.objects.bulk_create(access)
-            if action:
-                ActionLog.objects.bulk_create(action)
-        except Exception:
-            logger.exception("log writer flush failed (%d rows dropped)", len(batch))
+            # One insert per table, each on its own: a bad upload row (say, a
+            # user deleted between the request and the flush) must not take the
+            # access and event rows of the same batch down with it.
+            for kind, model in models_by_kind.items():
+                rows = [model(**kw) for k, kw in batch if k == kind]
+                if not rows:
+                    continue
+                try:
+                    model.objects.bulk_create(rows)
+                except Exception:
+                    logger.exception("log writer flush failed (%d %s rows dropped)", len(rows), kind)
         finally:
             close_old_connections()
 
@@ -90,3 +93,8 @@ def enqueue_access(**kwargs):
 def enqueue_action(**kwargs):
     """Queue an ActionLog row for background insertion."""
     _enqueue('action', kwargs)
+
+
+def enqueue_upload(**kwargs):
+    """Queue an UploadBatch row for background insertion."""
+    _enqueue('upload', kwargs)
