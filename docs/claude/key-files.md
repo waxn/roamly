@@ -49,7 +49,9 @@ _Read when: Locating which file owns a feature._
 | `tracker/year_ago_tasks.py` | The 2am sweep that writes today's and tomorrow's year-ago lines ahead of time |
 | `tracker/journal_recap.py` | On-demand AI recap for the Journals side panel; nothing stored |
 | `tracker/alert_tasks.py` | "No data received" tracking alerts — 15-min scheduler + per-user send |
-| `tracker/log_writer.py` | Batched background writer for AccessLog/ActionLog |
+| `tracker/log_writer.py` | Batched background writer for AccessLog/ActionLog/UploadBatch |
+| `tracker/client_classify.py` | Pure request classifier: bot/app/script/browser, referrer domain + category, probe paths, browser/OS family |
+| `tracker/admin_diag_views.py` | Admin panel Bots / Traffic sources / Uploads / Security / Performance endpoints |
 | `tracker/log_cleanup_tasks.py` | Hourly log rollup + retention-pruning scheduler |
 | `tracker/error_log_handler.py` | Logging handler that records 500s into ActionLog |
 | `tracker/image_utils.py` | `resize_image`, `resize_photo` helpers |

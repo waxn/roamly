@@ -34,9 +34,10 @@ Streaks (`_journal_compute_streaks`) and lifetime totals computed from entry dat
 - `BackupConfig` — S3 backup config + status (`include_media` toggle, heartbeat, file count, restore-size warning)
 
 **Admin logging** (migration `0048`; see Logging & monitoring above; excluded from backups):
-- `AccessLog` — one row per HTTP request (admin traffic/IP-access log)
+- `AccessLog` — one row per HTTP request (admin traffic/IP-access log); since `0134` also `client_kind`, `client_name`, `bot_category`, `referrer_domain`, `utm_source`, `route`, `app_version`, `probe` (see logging.md)
+- `UploadBatch` — one row per point upload (`/api/push/`, `/api/push/batch/`, `/api/hw/upload/`, `/api/cells/push/`): counts, point span, status, timing, size, app version, IP (`0135`)
 - `ActionLog` — significant events (logins/signups/errors/admin actions)
-- `DailyLogRollup` — per-day aggregate counts, kept forever
+- `DailyLogRollup` — per-day aggregate counts, kept forever (incl. `bot_requests`, `upload_batches`, `upload_points`)
 
 **Roads & gap filling** (migration `0049`; see Road snapping + gap filling above; all excluded from backups):
 - `RoadSegment` — an OSM way: `way_id` (unique), `name`, `highway`, `oneway`, PostGIS `LineString` `geom` (GiST), plus a vestigial empty `node_ids` (`bigint[]`). Instance-wide, no user FK. PostGIS-only.
