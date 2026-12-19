@@ -22,7 +22,7 @@ from django.contrib.auth.decorators import login_required
 from django.contrib.auth.hashers import check_password, make_password
 from django.core.cache import cache
 from django.db import transaction
-from django.db.models import Count
+from django.db.models import Count, F
 from django.http import Http404, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -1014,6 +1014,69 @@ def trip_react_api(request, blog_id=None, token=None):
         on = True
     counts = dict(post.reactions.values_list('emoji').annotate(n=Count('id')).order_by())
     return JsonResponse({'on': on, 'reactions': counts})
+
+
+@csrf_exempt
+@require_http_methods(["GET", "POST"])
+def trip_doc_api(request, blog_id=None, token=None):
+    """The shared doc. Everyone who may read the blog reads it (members by id,
+    viewers by token, through the same gate as the feed); only members save.
+
+    A GET with ``?since=<revision>`` answers ``{"unchanged": true}`` when the
+    doc is still at that revision, so the page can poll it cheaply.
+
+    A save names the revision it started from (``base_revision``) and is a
+    conditional UPDATE on it, the same race guard as a link's use_count: when
+    someone else saved in between it changes nothing and answers 409 with the
+    current doc, so the client can offer to overwrite, load theirs or keep
+    the text — it never silently drops either person's edit.
+    """
+    if request.method == 'GET':
+        if token is not None and _throttled(request, 'tripread', 600, 300):
+            return _bad('Too many requests', 429)
+        blog, _link, _viewer, err = _audience(request, blog_id, token)
+        if err:
+            return err
+        since = request.GET.get('since')
+        if since is not None and since == str(blog.doc_revision):
+            out = {'unchanged': True, 'revision': blog.doc_revision}
+        else:
+            out = tb.doc_payload(blog)
+        resp = JsonResponse(out)
+        resp['Cache-Control'] = 'private, no-store'
+        return resp
+
+    if token is not None:
+        return _bad('Only the travellers can edit the doc', 403)
+    if not request.user.is_authenticated:
+        return _bad('Sign in', 401)
+    m = tb.member_of(blog_id, request.user)
+    if not m:
+        return _bad('Not found', 404)
+    err = _require_api_intent(request)
+    if err:
+        return err
+    if _rate_limited(request, 'tripdoc', 120, 300):
+        return _bad('Too many saves — try again in a few minutes.', 429)
+    data = _body(request)
+    if data is None:
+        return _bad('Invalid JSON')
+    text = str(data.get('doc') or '').replace('\r\n', '\n')
+    if len(text) > tb.DOC_MAX:
+        return _bad(f'The doc is too long (at most {tb.DOC_MAX:,} characters).', 413)
+    try:
+        base = int(data.get('base_revision'))
+    except (TypeError, ValueError):
+        return _bad('base_revision is required')
+    saved = TripBlog.objects.filter(pk=m.blog_id, doc_revision=base).update(
+        doc=text, doc_revision=F('doc_revision') + 1,
+        doc_updated_at=timezone.now(), doc_updated_by=request.user)
+    blog = TripBlog.objects.select_related('doc_updated_by').get(pk=m.blog_id)
+    if not saved:
+        return JsonResponse(dict(tb.doc_payload(blog), conflict=True,
+                                 error='Someone else saved the doc while you were editing.'),
+                            status=409)
+    return JsonResponse(tb.doc_payload(blog))
 
 
 # ── viewer-only: enter, unlock, name, subscribe ─────────────────────────────

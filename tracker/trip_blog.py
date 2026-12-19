@@ -415,7 +415,8 @@ def status_payload(blog):
         'home': home,
         'people': people,
         'together': _group_line(fresh) if fresh else '',
-        'members': [{'id': m.user_id, 'name': display_name(m.user)} for m in members],
+        'members': [{'id': m.user_id, 'name': display_name(m.user), 'avatar': _avatar(m.user)}
+                    for m in members],
         'pins': pins,
         'countries': codes,
         'stats': {'day': day_n, 'countries': len(codes),
@@ -424,6 +425,20 @@ def status_payload(blog):
     }
     cache.set(key, out, STATUS_TTL)
     return out
+
+
+# ── shared doc ──────────────────────────────────────────────────────────────
+
+DOC_MAX = 50000
+
+
+def doc_payload(blog):
+    """The shared doc as every audience reads it. Plain text: the page
+    escapes it before drawing headings, lists and checkboxes."""
+    by = blog.doc_updated_by
+    return {'doc': blog.doc, 'revision': blog.doc_revision,
+            'updated_at': blog.doc_updated_at.isoformat() if blog.doc_updated_at else None,
+            'updated_by': display_name(by) if by else None}
 
 
 # ── feed ────────────────────────────────────────────────────────────────────

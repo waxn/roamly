@@ -193,6 +193,7 @@ urlpatterns = [
     path('api/tripblog/<int:blog_id>/comment/', tbv.trip_comment_api),
     path('api/tripblog/<int:blog_id>/comment/<int:comment_id>/delete/', tbv.trip_comment_delete_api),
     path('api/tripblog/<int:blog_id>/react/', tbv.trip_react_api),
+    path('api/tripblog/<int:blog_id>/doc/', tbv.trip_doc_api),
     path('api/tripblog/v/<str:token>/enter/', tbv.trip_enter_api),
     path('api/tripblog/v/<str:token>/unlock/', tbv.trip_unlock_api),
     path('api/tripblog/v/<str:token>/status/', tbv.trip_status_api),
@@ -201,6 +202,7 @@ urlpatterns = [
     path('api/tripblog/v/<str:token>/comment/', tbv.trip_comment_api),
     path('api/tripblog/v/<str:token>/comment/<int:comment_id>/delete/', tbv.trip_comment_delete_api),
     path('api/tripblog/v/<str:token>/react/', tbv.trip_react_api),
+    path('api/tripblog/v/<str:token>/doc/', tbv.trip_doc_api),
     path('api/tripblog/v/<str:token>/name/', tbv.trip_name_api),
     path('api/tripblog/v/<str:token>/subscribe/', tbv.trip_subscribe_api),
 
