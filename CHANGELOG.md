@@ -8,6 +8,25 @@ line, read [docs/upgrading.md](docs/upgrading.md).
 
 ## [Unreleased]
 
+### Added
+
+- **Trip doc.** Every trip blog now has one shared page for the plan,
+  bookings, addresses or a packing list. Everyone on the trip can edit it and
+  tick its checkboxes, and people you share the blog with can read it. If
+  someone else saved while you were typing, you choose: save yours over
+  theirs, load theirs, or copy yours. Nothing is lost silently.
+- **Trip pages look like a profile.** A cover banner, the travellers' faces,
+  the trip name with its subtitle as a bio, where you are now, and the
+  counters on top; posts, the doc and the map below.
+- **Three layouts to try (beta).** A toggle in the corner of the trip page
+  switches between the doc pinned above the map, three columns (doc, posts,
+  map), and Posts / Trip doc tabs. Your pick is remembered in this browser.
+
+### Changed
+
+- Backups now include each trip blog's doc (backup format 31). Older backups
+  still restore.
+
 ## [1.4.1] - 2026-12-18
 
 ### Fixed

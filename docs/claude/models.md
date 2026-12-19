@@ -86,7 +86,7 @@ Streaks (`_journal_compute_streaks`) and lifetime totals computed from entry dat
 - `FamilyPushToken` — one registered FCM token per app install. Not an FK to `Device`.
 
 **Trip blog** (migration `0109`; see Trip blog above; blogs/members/posts/media/comments **included** in backups, `meta.version` 25; links, uses, subscribers, reactions excluded):
-- `TripBlog` — a shared travel blog (name, dates, cover, invite token).
+- `TripBlog` — a shared travel blog (name, dates, cover, invite token, and the shared doc: `doc` text, `doc_revision` save guard, `doc_updated_at`/`doc_updated_by`).
 - `TripBlogMember` — a traveller; `accepted_at` + `share_location` consent, `featured` (one per user) for the nav.
 - `TripPost` / `TripPostMedia` — a post (text, optional place, `local_date`, draft until published) and its photos/videos (video `status` uploading/pending/processing/ready/failed).
 - `TripComment` / `TripReaction` — viewer or member comments; per-viewer emoji reactions.

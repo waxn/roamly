@@ -59,5 +59,6 @@ All stored in `localStorage` with `roamly_` prefix:
 | `roamly_ch_j_info` | 1 / 0 | auto (Chronicle Journals: entry column open) |
 | `roamly_ch_pl_*` | JSON | Chronicle Places caches (detail, sort) |
 | `roamly_ch_adv_*` | string | Chronicle Adventures: `_panel` (`1` = panel folded), `_pins` / `_members` (`on`/`off`, default on), `_dots` / `_heat` (`on`/`off`, default off: the route is drawn like the Timeline, a speed-coloured line, unless these are switched on; `_heat` replaced the shared `roamly_show_heatmap` here) |
+| `roamly_trip_layout` | pinned / cols / tabs | pinned (trip blog page layout, beta: the corner toggle on the member and share pages; see trip-blog.md) |
 | `roamly_ch_dt_cols` | JSON | Chronicle Raw data: resized column widths in px, `{"loc:<data-key>": w, "raw:<label>": w}`; double-clicking a header grip removes one |
 | `roamly_ch_date` | YYYY-MM-DD (**sessionStorage**) | unset (Chronicle: the day last selected, so switching sections keeps it; `?d=` wins) |
