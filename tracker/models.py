@@ -2048,6 +2048,23 @@ class AccessLog(models.Model):
     status_code = models.PositiveSmallIntegerField(null=True, blank=True)
     response_ms = models.PositiveIntegerField(null=True, blank=True)
     timestamp = models.DateTimeField(db_index=True)
+    # Classified at write time by client_classify (migration 0134). Rows logged
+    # before then have a blank client_kind: the admin panel calls them
+    # unclassified rather than rewriting a large table at container start.
+    client_kind = models.CharField(max_length=8, blank=True, default='')   # browser/app/bot/script
+    client_name = models.CharField(max_length=60, blank=True, default='')  # 'Googlebot', 'curl', 'Roamly app'
+    bot_category = models.CharField(max_length=10, blank=True, default='')  # search/ai/seo/social/monitor/scanner/other
+    # External Referer host only (never the path or query), blank for direct
+    # traffic and same-site navigation; utm_source from the query string.
+    referrer_domain = models.CharField(max_length=253, blank=True, default='')
+    utm_source = models.CharField(max_length=100, blank=True, default='')
+    # The URL pattern that matched ('api/locations/<int:location_id>/'), so the
+    # performance card can group requests without one row per id. Blank on 404s.
+    route = models.CharField(max_length=200, blank=True, default='')
+    # X-Roamly-Version, sent by the Android app.
+    app_version = models.CharField(max_length=20, blank=True, default='')
+    # A path only a vulnerability scanner asks for (/wp-login.php, /.env ...).
+    probe = models.BooleanField(default=False)
 
     class Meta:
         ordering = ['-timestamp']
@@ -2119,6 +2136,8 @@ class DailyLogRollup(models.Model):
     logins = models.PositiveIntegerField(default=0)
     signups = models.PositiveIntegerField(default=0)
     errors = models.PositiveIntegerField(default=0)
+    # Added in 0134 (bots) and 0135 (uploads); 0 on days rolled up before then.
+    bot_requests = models.PositiveIntegerField(default=0)
     computed_at = models.DateTimeField(auto_now=True)
 
     class Meta:

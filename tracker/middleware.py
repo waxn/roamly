@@ -2,12 +2,14 @@ import time
 from django.utils import timezone
 
 # Paths we never want to log (static assets, tile API, health checks).
+# /robots.txt and /sitemap.xml are logged: crawlers fetch them first, and the
+# admin panel's Bots tab is how an admin sees who is crawling.
 _LOG_SKIP_PREFIXES = (
-    '/static/', '/media/', '/favicon', '/sw.js', '/robots.txt',
+    '/static/', '/media/', '/favicon', '/sw.js',
     # Polled every 30s by the container healthcheck — pure noise in the
     # access log, and it would dominate the admin panel's top-paths.
     '/healthz/',
-    '/sitemap', '/api/tiles/',
+    '/api/tiles/',
 )
 
 
@@ -50,10 +52,43 @@ class RequestLoggingMiddleware:
                 status_code=response.status_code,
                 response_ms=elapsed_ms,
                 timestamp=timezone.now(),
+                **_safe_classify(request, path),
             )
         except Exception:
             pass
         return response
+
+
+def _safe_classify(request, path):
+    # A classification bug must cost the extra columns, not the whole row.
+    try:
+        return _classify(request, path)
+    except Exception:
+        return {}
+
+
+def _classify(request, path):
+    """The AccessLog columns client_classify fills in for one request."""
+    from . import client_classify as cc
+    meta = request.META
+    ua = meta.get('HTTP_USER_AGENT', '')
+    kind, name, bot_category = cc.classify_client(ua, meta.get('HTTP_X_ROAMLY_CLIENT', ''), path)
+    match = getattr(request, 'resolver_match', None)
+    utm = ''
+    # Only utm_source is read from the query string, never the rest of it:
+    # /api/push/ takes the API key as a query parameter.
+    if 'utm_source' in request.GET:
+        utm = request.GET.get('utm_source', '').strip()[:100]
+    return {
+        'client_kind': kind,
+        'client_name': name[:60],
+        'bot_category': bot_category,
+        'referrer_domain': cc.referrer_domain(meta.get('HTTP_REFERER', ''), meta.get('HTTP_HOST', '')),
+        'utm_source': utm,
+        'route': ((match.route or '') if match else '')[:200],
+        'app_version': meta.get('HTTP_X_ROAMLY_VERSION', '').strip()[:20],
+        'probe': cc.is_probe(path),
+    }
 
 
 class ApiKeyAuthMiddleware:

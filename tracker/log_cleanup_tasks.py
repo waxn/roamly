@@ -131,10 +131,12 @@ def _rollup_days(today):
         logins = act.filter(action='login').count()
         signups = act.filter(action='signup').count()
         errors = act.filter(action='error').count()
+        bot_requests = acc.filter(client_kind='bot').count()
 
         DailyLogRollup.objects.update_or_create(
             date=day,
             defaults={
+                'bot_requests': bot_requests,
                 'requests': requests,
                 'unique_ips': unique_ips,
                 'unique_users': unique_users,
