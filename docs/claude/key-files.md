@@ -52,6 +52,8 @@ _Read when: Locating which file owns a feature._
 | `tracker/log_writer.py` | Batched background writer for AccessLog/ActionLog/UploadBatch |
 | `tracker/client_classify.py` | Pure request classifier: bot/app/script/browser, referrer domain + category, probe paths, browser/OS family |
 | `tracker/admin_diag_views.py` | Admin panel Bots / Traffic sources / Uploads / Security / Performance endpoints |
+| `tracker/battery_views.py` | Battery logging: `POST /api/battery/push/`, the Diagnostics → Battery feed `GET /api/battery/`, CSV/JSON export |
+| `tracker/battery_analysis.py` | Pure maths for the Battery tab: drain intervals between samples, resets, grouping by settings |
 | `tracker/log_cleanup_tasks.py` | Hourly log rollup + retention-pruning scheduler |
 | `tracker/error_log_handler.py` | Logging handler that records 500s into ActionLog |
 | `tracker/image_utils.py` | `resize_image`, `resize_photo` helpers |
@@ -68,6 +70,7 @@ _Read when: Locating which file owns a feature._
 | `tracker/basemaps.py` | Basemap catalog + instance config (keys, on/off, Mapbox Studio style, custom XYZ) for the map picker and Admin panel → Basemaps |
 | `tracker/cell_utils.py` | Carrier identification (name-first, MCC/MNC fallback) + tower-position estimation with a confidence verdict |
 | `mobile/.../tracking/CellScanner.kt` | The only file in the app that touches telephony — reads cells per SIM and gates what is stored |
+| `mobile/.../tracking/BatteryLog.kt` | Opt-in battery snapshots: battery state, Roamly's own health stats, settings; buffered in a file, sent by `UploadWorker` |
 | `tracker/flight_lookup.py` | AeroDataBox flight lookup by number + date (Flights page auto-fill) |
 | `tracker/opensky.py` | OpenSky Network client (OAuth2 client credentials, per-family credit tracking) + 3-hourly flight-track fetch sweep |
 | `tracker/flight_detect.py` | Finds airport-to-airport hops in GPS history for the bell's "Did you fly…?" suggestions |
