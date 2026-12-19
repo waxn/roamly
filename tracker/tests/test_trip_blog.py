@@ -393,6 +393,57 @@ def test_viewer_cannot_delete_someone_elses_comment(client, blog, owner):
 
 # ── membership + digest ─────────────────────────────────────────────────────
 
+# ── shared doc ──────────────────────────────────────────────────────────────
+
+def test_doc_members_edit_with_revision_guard(client, blog, owner, django_user_model):
+    mom = django_user_model.objects.create_user('mom', password='pw-123456', first_name='Mom')
+    TripBlogMember.objects.create(blog=blog, user=mom, accepted_at=timezone.now())
+    url = f"/api/tripblog/{blog.id}/doc/"
+    client.force_login(mom)
+    d = client.get(url).json()
+    assert d['doc'] == '' and d['revision'] == 0
+    r = _json(client, url, {'doc': '## Plan\r\n- [ ] Ryokan', 'base_revision': 0})
+    assert r.status_code == 200
+    assert r.json()['revision'] == 1 and r.json()['updated_by'] == 'Mom'
+    assert r.json()['doc'] == '## Plan\n- [ ] Ryokan'
+    assert client.get(url + '?since=1').json() == {'unchanged': True, 'revision': 1}
+
+    # The owner started from revision 0 too: their save must not overwrite Mom's.
+    client.force_login(owner)
+    r = _json(client, url, {'doc': 'mine', 'base_revision': 0})
+    assert r.status_code == 409
+    assert r.json()['doc'] == '## Plan\n- [ ] Ryokan' and r.json()['updated_by'] == 'Mom'
+    blog.refresh_from_db()
+    assert blog.doc_revision == 1
+    # Choosing to overwrite means saving again from the revision just seen.
+    assert _json(client, url, {'doc': 'mine', 'base_revision': 1}).status_code == 200
+    assert _json(client, url, {'doc': 'x'}).status_code == 400
+    assert _json(client, url, {'doc': 'x' * 50001, 'base_revision': 2}).status_code == 413
+
+
+def test_doc_outsiders_and_viewers(client, blog, owner, django_user_model):
+    TripBlog.objects.filter(pk=blog.pk).update(doc='Hotel: Kyoto Inn', doc_revision=1)
+    url = f"/api/tripblog/{blog.id}/doc/"
+    # Not signed in, or signed in but not a traveller.
+    assert client.get(url).status_code == 401
+    stranger = django_user_model.objects.create_user('stranger', password='pw-123456')
+    client.force_login(stranger)
+    assert client.get(url).status_code == 404
+    assert _json(client, url, {'doc': 'x', 'base_revision': 1}).status_code == 404
+    client.logout()
+
+    # A viewer reads it only once through the gate, and never writes it.
+    link = TripShareLink.objects.create(blog=blog, created_by=owner, max_uses=1)
+    vurl = f"/api/tripblog/v/{link.token}/doc/"
+    assert client.get(f"/t/{link.token}/").status_code == 200
+    assert client.get(vurl).status_code == 403
+    assert _json(client, f"/api/tripblog/v/{link.token}/enter/").status_code == 200
+    assert client.get(vurl).json()['doc'] == 'Hotel: Kyoto Inn'
+    assert _json(client, vurl, {'doc': 'pwned', 'base_revision': 1}).status_code == 403
+    blog.refresh_from_db()
+    assert blog.doc == 'Hotel: Kyoto Inn'
+
+
 def test_join_requires_post(client, blog, django_user_model):
     blog.invite_token = 'tok123'
     blog.save()
