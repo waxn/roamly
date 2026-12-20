@@ -270,6 +270,27 @@ def test_standby_override_starts_gunicorn_small_and_still_migrates():
     assert '- ROAMLY_HA_ROLE=standby' in web
 
 
+def test_only_the_connector_container_sees_the_main_tunnel_token():
+    standby = _repo_file('docker-compose.standby.yml')
+    services = re.split(r'\n  ([a-z][a-z-]*):\n', standby.split('\nservices:\n', 1)[1])
+    blocks = dict(zip(services[1::2], services[2::2]))
+    assert {'web', 'ha-connector', 'tunnel'} <= set(blocks)
+    holders = {name for name, block in blocks.items() if 'ROAMLY_MAIN_TUNNEL_TOKEN' in block}
+    assert holders == {'ha-connector'}
+    conn = blocks['ha-connector']
+    assert 'network_mode: "service:web"' in conn and 'profiles: ["connector"]' in conn
+    assert 'command: ["python", "manage.py", "ha_connector"]' in conn
+    assert 'profiles: ["tunnel"]' in blocks['tunnel']
+    # Both sidecars run the exact release the main server runs.
+    assert 'image: waxn/roamly:${ROAMLY_VERSION:?' in conn
+
+
+def test_the_image_carries_the_standby_override_for_pairing():
+    ignore = _repo_file('.dockerignore')
+    assert '!docker-compose.standby.yml' in ignore
+    assert ignore.index('docker-compose.*.yml') < ignore.index('!docker-compose.standby.yml')
+
+
 def test_every_env_example_setting_reaches_the_container():
     # The compose file lists the container's variables one by one, so a
     # variable documented in .env.example but missing there silently does
