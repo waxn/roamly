@@ -1975,6 +1975,34 @@ class HANodeConfig(models.Model):
     last_error = models.TextField(blank=True, default='')
     last_error_at = models.DateTimeField(null=True, blank=True)
     events = models.JSONField(default=list, blank=True)   # recent [iso, message], newest first
+
+    # How the public name moves to the standby: 'dns' flips the CNAME to the
+    # standby's own tunnel (needs a Cloudflare API token); 'connector' starts a
+    # second connector of the primary's own tunnel on the standby, so nothing
+    # in DNS changes (tracker/ha/connector.py). Set on both nodes.
+    failover_mode = models.CharField(max_length=10, default='dns')
+    # Standby: mirror MEDIA_ROOT from the primary (tracker/ha/media.py).
+    media_sync = models.BooleanField(default=True)
+    last_media_sync_at = models.DateTimeField(null=True, blank=True)
+    media_stats = models.JSONField(default=dict, blank=True)
+    # Open alerts by key, so each problem is emailed once (plus reminders),
+    # and its recovery once (tracker/ha/alerts.py).
+    alerts = models.JSONField(default=dict, blank=True)
+    # Consecutive failed sync runs (standby) / DNS reads (primary).
+    sync_failures = models.PositiveIntegerField(default=0)
+    dns_failures = models.PositiveIntegerField(default=0)
+    # Watchdogs: this node's last HA tick, the last signed request the peer
+    # made here, and the peer's own status from its last ping answer.
+    last_tick_at = models.DateTimeField(null=True, blank=True)
+    last_peer_seen_at = models.DateTimeField(null=True, blank=True)
+    peer_info = models.JSONField(default=dict, blank=True)
+    # Standby, connector mode: what the connector process reports
+    # (management command ha_connector, its own container).
+    connector_state = models.JSONField(default=dict, blank=True)
+    connector_seen_at = models.DateTimeField(null=True, blank=True)
+    # Primary: the open one-time pairing (lookup id, sealed bundle, expiry).
+    # The code itself is never stored, so this alone can't open the bundle.
+    pairing = models.JSONField(default=dict, blank=True)
     updated_at = models.DateTimeField(auto_now=True)
 
     @classmethod
