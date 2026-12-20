@@ -8,6 +8,8 @@ line, read [docs/upgrading.md](docs/upgrading.md).
 
 ## [Unreleased]
 
+## [1.7.0] - 2026-12-20
+
 ### Added
 
 - **Set up a backup server with one command.** Admin panel → Backup server →
