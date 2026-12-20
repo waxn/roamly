@@ -34,7 +34,7 @@ from django.utils import timezone
 
 from . import alerts, cloudflare
 from .config import ACTIVE, CONNECTOR, DRAINING, FENCED, NORMAL, PRIMARY, STANDBY, role, set_state
-from .sync import SyncError, discard_outage, export_outage, import_outage, peer_request
+from .sync import PeerIncompatible, SyncError, discard_outage, export_outage, import_outage, peer_request
 
 logger = logging.getLogger(__name__)
 
@@ -99,13 +99,34 @@ def check_primary(cfg):
         try:
             info = ping(base)
             out[name] = 'ok' if info.get('role') == PRIMARY else f"answered as {info.get('role')}"
+        except PeerIncompatible as e:
+            out[name] = f"{REACHABLE_PREFIX}{e}"
         except SyncError as e:
             out[name] = str(e)
     return out
 
 
+# A path that reached a running Roamly that can't be used (older version,
+# other secret, clock skew). Up, so never a reason to take over.
+REACHABLE_PREFIX = 'up but unusable: '
+
+
 def _healthy(result):
-    return any(v == 'ok' for v in result.values())
+    return any(v == 'ok' or v.startswith(REACHABLE_PREFIX) for v in result.values())
+
+
+def _alert_incompatible(result):
+    bad = [v[len(REACHABLE_PREFIX):] for v in result.values() if v.startswith(REACHABLE_PREFIX)]
+    if bad and not any(v == 'ok' for v in result.values()):
+        alerts.raise_alert(
+            'incompatible', "The backup server can't work with the main server",
+            "The main server is up, but its answers can't be used:\n\n"
+            + '\n'.join(f"  {b}" for b in bad)
+            + "\n\nThe backup server will NOT take over while this lasts (the main server is up), but its "
+              "copy is not updating either. Usual causes: the two run different Roamly versions, "
+              "HA_SYNC_SECRET differs, or the clocks are more than five minutes apart.")
+    elif any(v == 'ok' for v in result.values()):
+        alerts.clear_alert('incompatible', 'The backup server works with the main server again')
 
 
 # ── standby ───────────────────────────────────────────────────────────────────
@@ -120,21 +141,25 @@ def standby_tick(cfg):
         last_health=result, last_health_at=timezone.now(), consecutive_failures=failures)
 
     _alert_primary_reachability(cfg, result, healthy, failures)
+    _alert_incompatible(result)
     check_connector(cfg)
     _alert_failback_stalled(cfg, healthy)
 
+    # The scheduler syncs only from a primary it can actually use.
+    usable = any(v == 'ok' for v in result.values())
     if cfg.state == DRAINING:
         _resolve_stale_drain(cfg)
-        return healthy
+        return usable
     if cfg.state != NORMAL or healthy:
-        return healthy
+        return usable
     if not cfg.auto_failover or failures < max(1, cfg.failover_checks):
-        return healthy
+        return False
     # Re-check right before acting: a standby whose own link just came back
     # must not take the site away from a healthy primary.
-    if _healthy(check_primary(cfg)):
+    recheck = check_primary(cfg)
+    if _healthy(recheck):
         HANodeConfig.objects.filter(pk=1).update(consecutive_failures=0)
-        return True
+        return any(v == 'ok' for v in recheck.values())
     promote(f"primary unreachable on every path for {failures} checks")
     return False
 

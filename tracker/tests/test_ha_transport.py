@@ -109,3 +109,56 @@ def test_an_unencrypted_answer_is_refused(monkeypatch):
     monkeypatch.setattr(sync.requests, 'request', lambda *a, **k: Old())
     with pytest.raises(sync.SyncError, match='older Roamly'):
         sync.peer_request('GET', '/api/ha/ping/', base='http://peer')
+
+
+class _Answer:
+    def __init__(self, status, headers=None, body=None):
+        self.status_code = status
+        self.headers = headers or {}
+        self._body = body
+
+    def json(self):
+        if self._body is None:
+            raise ValueError('not json')
+        return self._body
+
+    def close(self):
+        pass
+
+
+@pytest.mark.parametrize('answer, incompatible', [
+    (_Answer(200, body={'ok': True, 'role': 'primary'}), True),                       # older Roamly
+    (_Answer(403, {'Content-Type': 'application/json'}, {'error': 'bad signature'}), True),
+    (_Answer(403, {'Content-Type': 'application/json'}, {'error': 'clock skew'}), True),
+    (_Answer(530, {'Content-Type': 'text/html'}), False),                             # Cloudflare: origin gone
+    (_Answer(502), False),
+])
+def test_a_running_but_unusable_peer_is_told_apart_from_a_dead_one(monkeypatch, answer, incompatible):
+    monkeypatch.setenv('HA_SYNC_SECRET', 'x' * 64)
+    monkeypatch.setattr(sync.requests, 'request', lambda *a, **k: answer)
+    with pytest.raises(sync.SyncError) as exc:
+        sync.peer_request('GET', '/api/ha/ping/', base='http://peer')
+    assert isinstance(exc.value, sync.PeerIncompatible) is incompatible
+
+
+def test_the_standby_never_takes_over_from_a_primary_that_is_up(monkeypatch):
+    from tracker.ha import health
+    from tracker.models import HANodeConfig
+    monkeypatch.setenv('HA_SYNC_SECRET', 'x' * 64)
+    monkeypatch.setenv('ROAMLY_HA_ROLE', 'standby')
+    HANodeConfig.load()
+    HANodeConfig.objects.filter(pk=1).update(
+        peer_url='http://peer', auto_failover=True, failover_checks=1, consecutive_failures=5)
+
+    def old_primary(base):
+        raise sync.PeerIncompatible(f'{base}: unencrypted answer')
+
+    monkeypatch.setattr(health, 'ping', old_primary)
+    promoted = []
+    monkeypatch.setattr(health, 'promote', lambda *a, **k: promoted.append(a))
+    monkeypatch.setattr(health.alerts, '_send', lambda *a, **k: True)
+    usable = health.standby_tick(HANodeConfig.load())
+    cfg = HANodeConfig.load()
+    assert promoted == [] and cfg.consecutive_failures == 0
+    assert usable is False                       # and so nothing tries to sync from it
+    assert 'incompatible' in cfg.alerts and 'primary_down' not in cfg.alerts

@@ -83,6 +83,13 @@ class SyncError(Exception):
     pass
 
 
+class PeerIncompatible(SyncError):
+    """The other node answered, so it is up, but the answer can't be used: an
+    older Roamly (unencrypted answer), a different HA_SYNC_SECRET, clocks too
+    far apart, HA off there. Health checks must not count this as down: a
+    takeover would only take a working site away from a working server."""
+
+
 # ── table catalogue ───────────────────────────────────────────────────────────
 
 def _model_columns(model):
@@ -257,17 +264,22 @@ def peer_request(method, path, base=None, json_body=None, stream=False, timeout=
     except requests.RequestException as e:
         raise SyncError(f'{base}: {e.__class__.__name__}') from e
     if resp.status_code != 200:
-        detail = ''
-        try:
-            detail = str(resp.json().get('error') or '')[:200]
-        except ValueError:
-            pass
+        detail = None
+        if 400 <= resp.status_code < 500 and 'json' in (resp.headers.get('Content-Type') or ''):
+            try:
+                detail = resp.json().get('error')
+            except (ValueError, AttributeError):
+                detail = None
         resp.close()
-        raise SyncError(f'{base}{path.split("?")[0]}: HTTP {resp.status_code}' + (f' ({detail})' if detail else ''))
+        msg = f'{base}{path.split("?")[0]}: HTTP {resp.status_code}' + (f' ({str(detail)[:200]})' if detail else '')
+        # A 4xx with Roamly's own {"error": ...} body comes from a running
+        # Roamly (bad signature, clock skew, HA off). Anything else (timeouts,
+        # Cloudflare's 5xx/530 pages, HTML) says nothing about it being up.
+        raise (PeerIncompatible if detail else SyncError)(msg)
     if resp.headers.get('X-Roamly-HA-Enc') != '1':
         resp.close()
-        raise SyncError(f'{base}: the other node sent an unencrypted answer. It runs an older Roamly; '
-                        'update both nodes to the same version.')
+        raise PeerIncompatible(f'{base}: the other node sent an unencrypted answer. It runs an older Roamly; '
+                               'update both nodes to the same version (the main server first).')
     return PeerResponse(resp, response_context(headers['X-Roamly-HA-Sig']))
 
 
