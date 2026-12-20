@@ -1,9 +1,9 @@
 """HTTP side of active-passive HA.
 
 ``/api/ha/*`` is the node-to-node API: HMAC-signed with HA_SYNC_SECRET (see
-auth.py), CSRF-exempt, and let through the read-only middleware. It is meant to
-be reached over the private network (Tailscale); the one public use is the
-standby's second health-check path, ``primary.<domain>/api/ha/ping/``.
+auth.py), CSRF-exempt, and let through the read-only middleware. Every body in
+both directions is end-to-end encrypted (crypto.py), so it may cross a
+Cloudflare tunnel hostname or any other path without exposing anything.
 
 ``/api/site/ha/*`` is the admin panel's HA tab: status, settings, actions.
 """
@@ -12,26 +12,80 @@ import json
 import logging
 
 from django.contrib.auth.decorators import login_required
-from django.http import FileResponse, HttpResponse, JsonResponse
+from django.http import HttpResponse, JsonResponse, StreamingHttpResponse
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_GET, require_POST
 
 from . import cloudflare, config, health, sync
-from .auth import verify
+from .auth import request_context, response_context, verify
 
 logger = logging.getLogger(__name__)
 
 
+class _Plain:
+    """What a node-to-node view returns: the plaintext the wrapper encrypts.
+    ``gz`` tells the receiver to gunzip it after decrypting."""
+
+    def __init__(self, source, gz):
+        self.source = source
+        self.gz = gz
+
+
+def _json(obj):
+    return _Plain(sync.gzip_bytes(obj), gz=True)
+
+
+def _stream(fileobj):
+    return _Plain(fileobj, gz=False)
+
+
+def _encrypted(plain, sig):
+    from .config import sync_secret
+    from .crypto import encrypt_iter
+
+    src = plain.source
+
+    def body():
+        try:
+            yield from encrypt_iter(sync_secret(), response_context(sig), src)
+        finally:
+            if hasattr(src, 'close'):
+                src.close()
+
+    resp = StreamingHttpResponse(body(), content_type='application/octet-stream')
+    resp['X-Roamly-HA-Enc'] = '1'
+    resp['X-Roamly-HA-Gzip'] = '1' if plain.gz else '0'
+    resp['Cache-Control'] = 'no-store'
+    return resp
+
+
 def _signed(view):
+    """Signature check, then the request body decrypted into ``request.ha_body``
+    and the view's answer encrypted (crypto.py). Errors go back as plain JSON
+    with no data in them."""
     def wrapped(request, *args, **kwargs):
+        from .config import sync_secret
+        from .crypto import DecryptError, decrypt_bytes
         if not config.enabled():
             return JsonResponse({'error': 'HA is not enabled on this node'}, status=404)
         if not verify(request):
             return JsonResponse({'error': 'bad signature'}, status=403)
+        ts = request.headers.get('X-Roamly-HA-Ts') or ''
+        sig = request.headers.get('X-Roamly-HA-Sig') or ''
+        request.ha_body = b''
+        if request.body:
+            try:
+                request.ha_body = decrypt_bytes(
+                    sync_secret(), request_context(ts, request.method, request.get_full_path()), request.body)
+            except DecryptError:
+                return JsonResponse({'error': 'body could not be decrypted'}, status=400)
         try:
-            return view(request, *args, **kwargs)
+            out = view(request, *args, **kwargs)
         except sync.SyncError as e:
             return JsonResponse({'error': str(e)}, status=409)
+        if isinstance(out, _Plain):
+            return _encrypted(out, sig)
+        return out
     wrapped.__name__ = view.__name__
     wrapped.__doc__ = view.__doc__
     return csrf_exempt(wrapped)
@@ -44,21 +98,14 @@ def _int(request, name, default=0):
         return default
 
 
-def _gzip_file_response(f, name):
-    resp = FileResponse(f, content_type='application/gzip', filename=name)
-    # Already gzipped: no Content-Encoding, so neither GZipMiddleware nor the
-    # client's HTTP stack touches it.
-    return resp
-
-
 # ── node-to-node ──────────────────────────────────────────────────────────────
 
 @require_GET
 @_signed
 def ping(request):
     from roamly import __version__
-    return JsonResponse({'ok': True, 'role': config.role(), 'state': config.current_state(),
-                         'version': __version__})
+    return _json({'ok': True, 'role': config.role(), 'state': config.current_state(),
+                  'version': __version__})
 
 
 @require_GET
@@ -66,14 +113,14 @@ def ping(request):
 def manifest(request):
     if request.GET.get('tables') == '0':
         from ..map_precompute import _cutoff_id
-        return JsonResponse({'schema': sync.schema_version(), 'location_cutoff': _cutoff_id()})
-    return JsonResponse(sync.manifest())
+        return _json({'schema': sync.schema_version(), 'location_cutoff': _cutoff_id()})
+    return _json(sync.manifest())
 
 
 @require_GET
 @_signed
 def table(request, name):
-    return _gzip_file_response(sync.dump_table(name), f'{name}.copy.gz')
+    return _stream(sync.dump_table(name))
 
 
 @require_GET
@@ -81,13 +128,13 @@ def table(request, name):
 def locations(request):
     f = sync.dump_locations(_int(request, 'after'), _int(request, 'upto'),
                             min(_int(request, 'limit', sync.LOCATION_BATCH), sync.BUCKET_IDS))
-    return _gzip_file_response(f, 'locations.copy.gz')
+    return _stream(f)
 
 
 @require_GET
 @_signed
 def location_buckets(request):
-    return JsonResponse({'buckets': sync.location_buckets(_int(request, 'upto'))})
+    return _json({'buckets': sync.location_buckets(_int(request, 'upto'))})
 
 
 @require_POST
@@ -96,11 +143,11 @@ def control(request):
     if config.role() != config.STANDBY:
         return JsonResponse({'error': 'not a standby'}, status=409)
     try:
-        body = json.loads(request.body or b'{}')
+        body = json.loads(request.ha_body or b'{}')
         action = body.get('action') if isinstance(body, dict) else None
     except ValueError:
         action = None
-    return JsonResponse(health.control(action))
+    return _json(health.control(action))
 
 
 @require_GET
@@ -108,7 +155,7 @@ def control(request):
 def outage(request):
     if config.role() != config.STANDBY:
         return JsonResponse({'error': 'not a standby'}, status=409)
-    return JsonResponse({'points': sync.export_outage(_int(request, 'after'))})
+    return _json({'points': sync.export_outage(_int(request, 'after'))})
 
 
 # ── admin panel ───────────────────────────────────────────────────────────────

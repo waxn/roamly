@@ -41,12 +41,24 @@ def with_nonce(path):
     return f"{path}{'&' if '?' in path else '?'}ha_n={secrets.token_hex(8)}"
 
 
-def sign_headers(method, path, body=b''):
+def sign_headers(method, path, body=b'', ts=None):
     secret = sync_secret()
     if not secret:
         raise RuntimeError('HA_SYNC_SECRET is not set')
-    ts = str(int(time.time()))
+    ts = ts or str(int(time.time()))
     return {'X-Roamly-HA-Ts': ts, 'X-Roamly-HA-Sig': _digest(secret, ts, method, path, body)}
+
+
+def request_context(ts, method, path):
+    """What a request body's encryption is bound to (crypto.py): its own
+    timestamp, method and signed path."""
+    return f"req|{ts}|{method.upper()}|{path}"
+
+
+def response_context(sig):
+    """What a response's encryption is bound to: the signature of the request
+    it answers, so an old response can't stand in for a new one."""
+    return f"resp|{sig}"
 
 
 def verify(request):

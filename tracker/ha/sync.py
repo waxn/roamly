@@ -33,6 +33,7 @@ import json
 import logging
 import shutil
 import tempfile
+import time
 from datetime import datetime
 
 import requests
@@ -41,7 +42,8 @@ from django.db import connection, transaction
 from django.db.migrations.recorder import MigrationRecorder
 from django.utils import timezone
 
-from .auth import sign_headers, with_nonce
+from .auth import request_context, response_context, sign_headers, with_nonce
+from .crypto import DecryptError, DecryptingReader, encrypt_bytes
 
 logger = logging.getLogger(__name__)
 
@@ -195,32 +197,92 @@ def _peer():
     return url
 
 
+class PeerResponse:
+    """A peer's answer, decrypted on the way in (crypto.py). ``.json()`` for
+    small answers, ``.raw`` for a stream (read it once)."""
+
+    def __init__(self, resp, context):
+        from .config import sync_secret
+        self._resp = resp
+        self._secret = sync_secret()
+        self._context = context
+        self.gzipped = resp.headers.get('X-Roamly-HA-Gzip') == '1'
+        self.headers = resp.headers
+
+    @property
+    def raw(self):
+        try:
+            return DecryptingReader(self._secret, self._context, self._resp.raw)
+        except DecryptError as e:
+            raise SyncError(f'peer answer rejected: {e}') from e
+
+    def content(self):
+        try:
+            data = self.raw.read_all()
+        except DecryptError as e:
+            raise SyncError(f'peer answer rejected: {e}') from e
+        finally:
+            self.close()
+        return gzip.decompress(data) if self.gzipped else data
+
+    def json(self):
+        try:
+            return json.loads(self.content())
+        except ValueError as e:
+            raise SyncError('peer answer is not valid JSON') from e
+
+    def close(self):
+        self._resp.close()
+
+
 def peer_request(method, path, base=None, json_body=None, stream=False, timeout=HTTP_TIMEOUT):
+    """A signed, end-to-end encrypted request to the other node. The body (if
+    any) is encrypted before it is signed; the answer must come back encrypted
+    under a key bound to this request's signature, or it is refused."""
+    from .config import sync_secret
     base = (base or _peer()).rstrip('/')
-    body = json.dumps(json_body).encode() if json_body is not None else b''
     path = with_nonce(path)
-    headers = sign_headers(method, path, body)
-    # The COPY streams are gzipped by the view itself; keep the GZip middleware
-    # from wrapping them a second time.
-    headers['Accept-Encoding'] = 'identity'
+    ts = str(int(time.time()))
+    body = b''
     if json_body is not None:
-        headers['Content-Type'] = 'application/json'
+        body = encrypt_bytes(sync_secret(), request_context(ts, method, path), json.dumps(json_body).encode())
+    headers = sign_headers(method, path, body, ts=ts)
+    # Every answer is ciphertext; keep the GZip middleware out of it.
+    headers['Accept-Encoding'] = 'identity'
+    if body:
+        headers['Content-Type'] = 'application/octet-stream'
     try:
         resp = requests.request(method, base + path, data=body or None, headers=headers,
-                                timeout=timeout, stream=stream, allow_redirects=False)
+                                timeout=timeout, stream=True, allow_redirects=False)
     except requests.RequestException as e:
         raise SyncError(f'{base}: {e.__class__.__name__}') from e
     if resp.status_code != 200:
-        raise SyncError(f'{base}{path.split("?")[0]}: HTTP {resp.status_code}')
-    return resp
+        detail = ''
+        try:
+            detail = str(resp.json().get('error') or '')[:200]
+        except ValueError:
+            pass
+        resp.close()
+        raise SyncError(f'{base}{path.split("?")[0]}: HTTP {resp.status_code}' + (f' ({detail})' if detail else ''))
+    if resp.headers.get('X-Roamly-HA-Enc') != '1':
+        resp.close()
+        raise SyncError(f'{base}: the other node sent an unencrypted answer. It runs an older Roamly; '
+                        'update both nodes to the same version.')
+    return PeerResponse(resp, response_context(headers['X-Roamly-HA-Sig']))
 
 
 def _fetch_copy(path):
     """Download a gzipped COPY stream from the peer into a plain temp file."""
     resp = peer_request('GET', path, stream=True)
     out = tempfile.SpooledTemporaryFile(max_size=16 * 1024 * 1024)
-    with gzip.GzipFile(fileobj=resp.raw, mode='rb') as gz:
-        shutil.copyfileobj(gz, out)
+    try:
+        with gzip.GzipFile(fileobj=resp.raw, mode='rb') as gz:
+            shutil.copyfileobj(gz, out)
+    except DecryptError as e:
+        out.close()
+        raise SyncError(f'peer answer rejected: {e}') from e
+    finally:
+        resp.close()
     out.seek(0)
     return out
 
