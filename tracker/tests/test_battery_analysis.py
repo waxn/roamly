@@ -58,7 +58,8 @@ def test_one_hour_screen_off_at_one_setting():
     assert o['app_kb_per_h'] == 1024.0
     assert o['app_mah_per_h'] == 4.0
     assert o['app_share'] == 0.04
-    assert o['capture_per_h'] == {'saved': 120.0}
+    assert o['capture_per_h']['saved'] == 120.0
+    assert o['capture_per_h']['upload_runs'] == 0.0   # never sent: the app leaves zeros out
     assert len(r['groups']) == 1 and r['groups'][0]['settings'] == SLOW
 
 
@@ -143,3 +144,50 @@ def test_flatten_for_csv():
     assert flat['health.TIMERS_WAKELOCKS_PARTIAL_count'] == 3
     assert flat['capture.saved'] == 0
     assert flat['app.process_start_ms'] == 1000
+
+
+def _drop(s, *path):
+    """The app sends a counter only once it is non-zero: take it out of a sample."""
+    d = s
+    for k in path[:-1]:
+        d = d[k]
+    d.pop(path[-1], None)
+    return s
+
+
+def test_a_counter_first_sent_mid_range_counts_from_zero():
+    a = _drop(_drop(sample(0, 80, 3000), 'app', 'health', 't', 'TIMER_GPS_SENSOR'), 'app', 'capture', 'saved')
+    b = sample(30, 79, 2950, gps_ms=15 * 60000, saved=40)
+    b['app']['capture']['upload_runs'] = 6
+    o = ba.analyse([a, b])['overall']
+    assert o['app_gps_min_per_h'] == 30.0
+    assert o['capture_per_h']['saved'] == 80.0
+    assert o['capture_per_h']['upload_runs'] == 12.0
+
+
+def test_a_counter_never_sent_stays_unknown():
+    a = _drop(sample(0, 80, 3000), 'app', 'health', 't', 'TIMER_MOBILE_RADIO_ACTIVE')
+    b = _drop(sample(60, 78, 2900), 'app', 'health', 't', 'TIMER_MOBILE_RADIO_ACTIVE')
+    assert ba.analyse([a, b])['overall']['app_radio_min_per_h'] is None
+
+
+def test_each_capture_counter_is_rated_over_its_own_hours():
+    rows = [sample(0, 80, 3000), sample(60, 79, 2950), sample(120, 78, 2900), sample(180, 77, 2850)]
+    for i, r in enumerate(rows):
+        r['app']['capture']['upload_runs'] = 12 * i
+    rows[2]['app']['capture_since_ms'] = 5    # counters reset in the app between 1 h and 2 h
+    rows[3]['app']['capture_since_ms'] = 5
+    rows[2]['app']['capture']['upload_runs'] = 0
+    rows[3]['app']['capture']['upload_runs'] = 12
+    o = ba.analyse(rows)['overall']
+    assert o['capture_per_h']['upload_runs'] == 12.0   # the reset hour is left out, not counted as 0
+
+
+def test_wifi_time_sums_receive_and_transmit():
+    a, b = sample(0, 80, 3000), sample(60, 79, 2950)
+    b['app']['health']['m']['MEASUREMENT_WIFI_RX_MS'] = 90000
+    b['app']['health']['m']['MEASUREMENT_WIFI_TX_MS'] = 30000
+    r = ba.analyse([a, b])
+    assert r['overall']['app_wifi_min_per_h'] == 2.0
+    assert r['rates'][0]['wifi_min_per_h'] == 2.0
+
