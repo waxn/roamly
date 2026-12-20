@@ -203,6 +203,27 @@ over.
 5. **Turn automatic takeover back on** on the backup server (and failback on
    the main server, if you turned it off).
 
+### Moving a backup server to 1.7
+
+1.7 encrypts everything the two nodes send each other, so a 1.6 node and a 1.7
+node can't sync at all. Follow the steps above, **main server first**: a 1.6
+backup can't read the new main server's answers but never counts them as an
+outage, and a 1.7 backup facing a 1.6 main server only raises an alert. Then:
+
+- **Remove the media `rsync` cron job** on the backup if you added one. The
+  backup now mirrors media itself, and rsync's `--delete` would wipe its
+  temporary folder in the middle of a copy.
+- **Take `docker-compose.standby.yml` from 1.7** (it is in the repository and
+  in the image). It adds two optional services that stay off unless
+  `COMPOSE_PROFILES` turns them on, and rotates the containers' logs.
+- **Make sure email works on the backup** (the same `EMAIL_*` lines as the main
+  server in its `.env`), then press **Send a test alert** on both servers.
+- Nothing else changes for the DNS-switch setup you have. To move to the
+  tunnel-connector method instead, or to rebuild the backup from scratch, use
+  **Set up a backup server** on the main server and run its command on the
+  backup VPS (it replaces the backup's data and `.env`, keeping the database
+  password).
+
 More on how the nodes work: [docs/claude/ha.md](claude/ha.md).
 
 ## 6. Verify

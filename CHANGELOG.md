@@ -41,6 +41,9 @@ line, read [docs/upgrading.md](docs/upgrading.md).
   optional. Only which endpoint is called and transfer sizes stay visible.
   Update both servers together: a server on 1.6 can't talk to one on this
   version (as before, the sync already required the same version on both).
+- With a backup server, upgrade the **main server first**, then the backup,
+  and remove any media `rsync` cron job on the backup: see
+  [docs/upgrading.md](docs/upgrading.md#moving-a-backup-server-to-17).
 - The Docker image now includes `cloudflared` (used only on a backup server).
 - The backup server's containers rotate their logs instead of keeping them
   forever.
