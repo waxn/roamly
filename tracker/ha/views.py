@@ -213,14 +213,21 @@ def media_manifest(request):
     return _json({'files': media.scan()})
 
 
-@require_GET
+@require_POST
 @_signed
 def media_file(request):
     from . import media
     if config.role() != config.PRIMARY:
         return JsonResponse({'error': 'not the primary'}, status=409)
     try:
-        return _stream(media.open_for_peer(request.GET.get('p') or ''))
+        body = json.loads(request.ha_body or b'{}')
+        rel = body.get('p') if isinstance(body, dict) else None
+    except ValueError:
+        rel = None
+    if not isinstance(rel, str):
+        return JsonResponse({'error': 'no path'}, status=400)
+    try:
+        return _stream(media.open_for_peer(rel))
     except media.MediaError as e:
         return JsonResponse({'error': str(e)}, status=404)
 

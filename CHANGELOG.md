@@ -35,9 +35,10 @@ line, read [docs/upgrading.md](docs/upgrading.md).
 
 ### Changed
 
-- **Everything the two servers send each other is now encrypted end to end**
+- **All data the two servers send each other is now encrypted end to end**
   (AES-256-GCM, keyed from `HA_SYNC_SECRET`), so a tunnel hostname or a
-  plain-http address between them exposes nothing, and Tailscale is optional.
+  plain-http address between them exposes none of it, and Tailscale is
+  optional. Only which endpoint is called and transfer sizes stay visible.
   Update both servers together: a server on 1.6 can't talk to one on this
   version (as before, the sync already required the same version on both).
 - The Docker image now includes `cloudflared` (used only on a backup server).

@@ -58,8 +58,8 @@ class _FakePeer:
     def __init__(self, root):
         self.root = root
 
-    def __call__(self, method, path, **kw):
-        from urllib.parse import parse_qs, urlsplit
+    def __call__(self, method, path, json_body=None, **kw):
+        from urllib.parse import urlsplit
         url = urlsplit(path)
         if url.path == '/api/ha/media/manifest/':
             files = {}
@@ -69,8 +69,14 @@ class _FakePeer:
                     st = os.stat(full)
                     files[os.path.relpath(full, self.root)] = [st.st_size, st.st_mtime_ns]
             return _Resp(json_data={'files': files})
-        rel = parse_qs(url.query)['p'][0]
-        with open(os.path.join(self.root, rel), 'rb') as f:
+        # The path travels in the encrypted body, never the URL.
+        assert method == 'POST' and url.query == ''
+        rel = json_body['p']
+        full = os.path.join(self.root, rel)
+        if not os.path.exists(full):
+            from tracker.ha.sync import PeerIncompatible
+            raise PeerIncompatible('http://main/api/ha/media/file/: HTTP 404 (not found)')
+        with open(full, 'rb') as f:
             return _Resp(raw=f.read())
 
 
@@ -122,3 +128,21 @@ def test_a_mass_delete_is_held_back(nodes):
     assert stats['held_deletes'] == 60 and stats['deleted'] == 0
     assert len(os.listdir(backup / 'journals')) == 60
     assert media.sync_media(accept_deletes=True)['deleted'] == 60
+
+
+def test_a_file_deleted_after_the_manifest_is_skipped_not_fatal(nodes, monkeypatch):
+    main, backup = nodes
+    (main / 'a.jpg').write_bytes(b'a' * 10)
+    (main / 'b.jpg').write_bytes(b'b' * 20)
+    real_scan = media._fetch
+
+    def fetch_after_delete(rel, size, mtime_ns):
+        if rel == 'a.jpg':
+            (main / 'a.jpg').unlink()
+        return real_scan(rel, size, mtime_ns)
+
+    monkeypatch.setattr(media, '_fetch', fetch_after_delete)
+    stats = media.sync_media()
+    assert (backup / 'b.jpg').read_bytes() == b'b' * 20
+    assert not (backup / 'a.jpg').exists()
+    assert stats['skipped_changed'] == 1

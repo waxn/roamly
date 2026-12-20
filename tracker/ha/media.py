@@ -31,7 +31,6 @@ import threading
 import time
 import uuid
 from datetime import timedelta
-from urllib.parse import quote
 
 from django.conf import settings
 from django.utils import timezone
@@ -141,7 +140,14 @@ def _fetch(rel, size, mtime_ns):
     tmp_dir = os.path.join(_root(), TMP_DIR)
     os.makedirs(tmp_dir, exist_ok=True)
     tmp = os.path.join(tmp_dir, uuid.uuid4().hex)
-    resp = peer_request('GET', f'/api/ha/media/file/?p={quote(rel, safe="")}', timeout=600)
+    from .sync import PeerIncompatible
+    try:
+        # The path goes in the (encrypted) body, not the URL: a tunnel sees URLs.
+        resp = peer_request('POST', '/api/ha/media/file/', json_body={'p': rel}, timeout=600)
+    except PeerIncompatible as e:
+        if 'HTTP 404' in str(e):
+            return False     # deleted on the primary since the manifest; the next run drops it
+        raise
     try:
         written = 0
         with open(tmp, 'wb') as out:
