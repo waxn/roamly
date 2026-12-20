@@ -8,6 +8,20 @@ line, read [docs/upgrading.md](docs/upgrading.md).
 
 ## [Unreleased]
 
+### Fixed
+
+- **Diagnostics → Battery:** the By settings table no longer draws its
+  columns on top of each other; charging stretches are shaded on every chart,
+  so a blank stretch reads as charging; counters the app had not sent yet
+  (it leaves zeros out) are counted from zero instead of being dropped, and
+  each per-hour count uses only the hours that measured it.
+
+### Added
+
+- Battery tab: Roamly's Wi-Fi time beside mobile radio, readable names for
+  the newest sample's phone and settings fields, and no empty "Roamly
+  estimate" on phones that do not give Android's per-app power estimate.
+
 ## [1.6.1] - 2026-12-19
 
 ### Fixed
