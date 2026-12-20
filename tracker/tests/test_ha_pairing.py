@@ -66,6 +66,8 @@ def test_a_weak_secret_blocks_pairing(monkeypatch):
 
 def test_the_code_is_never_stored_and_the_bundle_is_collected_once():
     code, _ = pairing.create(FORM, by='admin')
+    # Nothing on this node changes until the backup collects its settings.
+    assert HANodeConfig.load().peer_url == ''
     stored = json.dumps(HANodeConfig.load().pairing)
     assert code not in stored and 'the-secret-key' not in stored and TOKEN not in stored
     lookup, _ = crypto.pairing_keys(code)

@@ -195,11 +195,16 @@ def create(form, by=''):
     code = secrets.token_urlsafe(24)
     lookup, _ = crypto.pairing_keys(code)
     blob = crypto.seal_bundle(code, json.dumps(bundle).encode())
-    HANodeConfig.load()
+    cfg = HANodeConfig.load()
+    if cfg.peer_url and cfg.peer_url.rstrip('/') != backup:
+        warnings.append(f"This server is paired with {cfg.peer_url} now. Once this command is used, it "
+                        f"follows {backup} instead; turn the old backup server off.")
+    # This node's own peer and method change only when the backup collects
+    # its settings (redeem): a cancelled or expired command changes nothing.
     HANodeConfig.objects.filter(pk=1).update(
         pairing={'lookup': lookup, 'blob': base64.b64encode(blob).decode(),
-                 'expires': (timezone.now() + TTL).isoformat(), 'by': by},
-        peer_url=backup, failover_mode=mode)
+                 'expires': (timezone.now() + TTL).isoformat(), 'by': by,
+                 'peer_url': backup, 'mode': mode})
     from .health import log_event
     log_event(f"Backup-server setup command created{f' by {by}' if by else ''}; valid 30 minutes")
     return code, warnings
@@ -239,7 +244,12 @@ def redeem(lookup, ip=''):
             return None
         if not crypto.same(p['lookup'], lookup or ''):
             return None
-        HANodeConfig.objects.filter(pk=1).update(pairing={})
+        changes = {'pairing': {}}
+        if p.get('peer_url'):
+            changes['peer_url'] = p['peer_url']
+        if p.get('mode'):
+            changes['failover_mode'] = p['mode']
+        HANodeConfig.objects.filter(pk=1).update(**changes)
     log_event(f"Backup-server setup: the settings were collected (from {ip or 'unknown address'})")
     alerts.event('A backup server collected its settings',
                  f"The one-time setup command was used just now (request from {ip or 'an unknown address'}). "
