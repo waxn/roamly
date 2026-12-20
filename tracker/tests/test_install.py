@@ -281,8 +281,12 @@ def test_only_the_connector_container_sees_the_main_tunnel_token():
     assert 'network_mode: "service:web"' in conn and 'profiles: ["connector"]' in conn
     assert 'command: ["python", "manage.py", "ha_connector"]' in conn
     assert 'profiles: ["tunnel"]' in blocks['tunnel']
-    # Both sidecars run the exact release the main server runs.
-    assert 'image: waxn/roamly:${ROAMLY_VERSION:?' in conn
+    # The sidecars run web's image: the same tag and default as the example,
+    # and no required variable (Compose reads profile-gated services too).
+    default = re.search(r'image: waxn/roamly:\$\{ROAMLY_VERSION:-([0-9.]+)\}', _example()).group(1)
+    for name in ('ha-connector', 'tunnel'):
+        assert f'image: waxn/roamly:${{ROAMLY_VERSION:-{default}}}' in blocks[name], name
+    assert 'ROAMLY_VERSION:?' not in standby
 
 
 def test_the_image_carries_the_standby_override_for_pairing():
