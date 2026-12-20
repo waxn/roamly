@@ -34,6 +34,8 @@ class Migration(migrations.Migration):
                             field=models.JSONField(blank=True, default=dict)),
         migrations.AddField(model_name='hanodeconfig', name='connector_seen_at',
                             field=models.DateTimeField(blank=True, null=True)),
+        migrations.AddField(model_name='hanodeconfig', name='connector_test_until',
+                            field=models.DateTimeField(blank=True, null=True)),
         migrations.AddField(model_name='hanodeconfig', name='pairing',
                             field=models.JSONField(blank=True, default=dict)),
     ]

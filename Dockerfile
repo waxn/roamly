@@ -37,6 +37,13 @@ ENV C_INCLUDE_PATH=/usr/include/gdal
 COPY requirements.txt constraints.txt ./
 RUN pip install --no-cache-dir -c constraints.txt -r requirements.txt
 
+# cloudflared, for a backup server (HA standby): its ha-connector service runs
+# a second connector of the main tunnel during an outage, and its tunnel
+# service runs the backup's own tunnel (docker-compose.standby.yml). A static
+# Go binary from Cloudflare's multi-arch image; pinned, bumped like any
+# dependency (docs/claude/dependencies.md). Unused on a main server.
+COPY --from=cloudflare/cloudflared:2026.12.2 /usr/local/bin/cloudflared /usr/local/bin/cloudflared
+
 COPY --from=roadmatch /wheels /tmp/roadmatch-wheels
 RUN pip install --no-cache-dir /tmp/roadmatch-wheels/*.whl && rm -rf /tmp/roadmatch-wheels
 

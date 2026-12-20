@@ -28,6 +28,10 @@ FENCED = 'fenced'          # primary that found the DNS record pointing away: re
 ACTIVE = 'active'          # standby that took over: accepts point uploads only
 DRAINING = 'draining'      # standby handing back: read-only while the primary pulls
 
+# Failover modes (HANodeConfig.failover_mode)
+DNS = 'dns'                # flip the public CNAME to the standby's own tunnel
+CONNECTOR = 'connector'    # run a second connector of the main tunnel on the standby
+
 _STATE_CACHE_KEY = 'ha:state'
 
 

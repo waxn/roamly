@@ -2000,6 +2000,9 @@ class HANodeConfig(models.Model):
     # (management command ha_connector, its own container).
     connector_state = models.JSONField(default=dict, blank=True)
     connector_seen_at = models.DateTimeField(null=True, blank=True)
+    # "Test takeover": run the connector until then without taking over, so
+    # it learns the tunnel's routes and proves the token works.
+    connector_test_until = models.DateTimeField(null=True, blank=True)
     # Primary: the open one-time pairing (lookup id, sealed bundle, expiry).
     # The code itself is never stored, so this alone can't open the bundle.
     pairing = models.JSONField(default=dict, blank=True)

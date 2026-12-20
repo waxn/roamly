@@ -33,7 +33,7 @@ from datetime import timedelta
 from django.utils import timezone
 
 from . import alerts, cloudflare
-from .config import ACTIVE, DRAINING, FENCED, NORMAL, PRIMARY, STANDBY, role, set_state
+from .config import ACTIVE, CONNECTOR, DRAINING, FENCED, NORMAL, PRIMARY, STANDBY, role, set_state
 from .sync import SyncError, discard_outage, export_outage, import_outage, peer_request
 
 logger = logging.getLogger(__name__)
@@ -120,6 +120,8 @@ def standby_tick(cfg):
         last_health=result, last_health_at=timezone.now(), consecutive_failures=failures)
 
     _alert_primary_reachability(cfg, result, healthy, failures)
+    check_connector(cfg)
+    _alert_failback_stalled(cfg, healthy)
 
     if cfg.state == DRAINING:
         _resolve_stale_drain(cfg)
@@ -138,6 +140,30 @@ def standby_tick(cfg):
 
 
 PRIMARY_DOWN_ALERT_AFTER = 2
+FAILBACK_STALLED_AFTER = timedelta(minutes=15)
+
+
+def _alert_failback_stalled(cfg, healthy):
+    """The backup is still live although the main server has answered for a
+    while: the take-back isn't happening (automatic take-back off, or failing)."""
+    from django.core.cache import cache
+    key = 'ha_active_healthy_since'
+    if cfg.state != ACTIVE or not healthy:
+        cache.delete(key)
+        if cfg.state == NORMAL:
+            alerts.clear_alert('failback_stalled', 'The main server has the site again')
+        return
+    since = cache.get(key)
+    if since is None:
+        cache.set(key, time.time(), 86400)
+        return
+    if time.time() - since > FAILBACK_STALLED_AFTER.total_seconds():
+        alerts.raise_alert(
+            'failback_stalled', 'The main server is back but has not taken the site back',
+            "The backup server has reached the main server for over 15 minutes and is still serving "
+            "the site. Either automatic take-back is off on the main server, or it keeps failing "
+            "(you'd have a separate email for that). Press \"Take the site back now\" in the main "
+            "server's admin panel.", remind=timedelta(hours=6))
 
 
 def _paths(result):
@@ -173,6 +199,8 @@ def promote(reason, manual=False):
         raise SyncError('Only a standby can be promoted')
     if cfg.state == ACTIVE:
         return True
+    if cfg.failover_mode == CONNECTOR:
+        return _promote_connector(cfg, reason, manual)
     try:
         ok = cloudflare.point_at(cfg.standby_tunnel_target)
     except cloudflare.CloudflareError as e:
@@ -188,6 +216,86 @@ def promote(reason, manual=False):
     log_event(f"Promoted to active ({why}); taking point uploads")
     _alert_promoted(why)
     return True
+
+
+CONNECTOR_STALE = timedelta(minutes=2)
+CONNECTOR_UP_WAIT_S = 45
+
+
+def connector_alive(cfg):
+    return bool(cfg.connector_seen_at and timezone.now() - cfg.connector_seen_at < CONNECTOR_STALE)
+
+
+def _promote_connector(cfg, reason, manual):
+    """Connector mode: go ACTIVE, which tells the ha-connector container to
+    start the main tunnel's second connector, and wait for it to register."""
+    from ..models import HANodeConfig
+    if not connector_alive(cfg):
+        err = ("the ha-connector container is not running on the backup server "
+               "(sudo docker compose ps; it needs COMPOSE_PROFILES=connector in .env)")
+        log_event(f"Promotion failed: {err}", error=True)
+        _alert_promote_failed(err)
+        return False
+    if not (cfg.connector_state or {}).get('token', False):
+        err = 'ROAMLY_MAIN_TUNNEL_TOKEN is not set for the ha-connector container'
+        log_event(f"Promotion failed: {err}", error=True)
+        _alert_promote_failed(err)
+        return False
+    set_state(ACTIVE, promoted_at=timezone.now(), consecutive_failures=0)
+    why = 'by an admin' if manual else reason
+    log_event(f"Promoted to active ({why}); starting the main tunnel's connector here")
+    deadline = time.monotonic() + CONNECTOR_UP_WAIT_S
+    up = False
+    while time.monotonic() < deadline:
+        time.sleep(3)
+        st = HANodeConfig.objects.filter(pk=1).values_list('connector_state', flat=True).first() or {}
+        if st.get('running') and st.get('connections', 0) > 0:
+            up = True
+            break
+    if up:
+        log_event("The main tunnel's connector is up here: taking point uploads")
+        _alert_promoted(why)
+    else:
+        # Stay ACTIVE: the container keeps trying, and check_connector emails
+        # until it is up.
+        log_event("The connector has not registered yet; still trying", error=True)
+        _alert_promote_failed("the tunnel connector started but has not connected to Cloudflare yet "
+                              "(it keeps trying). Check the backup's internet connection and "
+                              "ROAMLY_MAIN_TUNNEL_TOKEN.")
+    return True
+
+
+def check_connector(cfg):
+    """(Standby, connector mode, every health check.) Alert while failover
+    would not work: the runner container gone, its token missing, or a route
+    of the main tunnel the backup can't reach."""
+    if cfg.failover_mode != CONNECTOR:
+        alerts.clear_alert('connector', 'Connector failover is ready again')
+        return
+    st = cfg.connector_state or {}
+    problems = []
+    if not connector_alive(cfg):
+        problems.append("the ha-connector container is not running (check sudo docker compose ps on "
+                        "the backup; .env needs COMPOSE_PROFILES to include connector)")
+    else:
+        if not st.get('token'):
+            problems.append('ROAMLY_MAIN_TUNNEL_TOKEN is not set in its .env')
+        if not st.get('binary', True):
+            problems.append('cloudflared is missing from the image')
+        if st.get('error'):
+            problems.append(st['error'])
+        bad = {svc: why for svc, why in (st.get('routes') or {}).items() if why != 'ok'}
+        for svc, why in bad.items():
+            problems.append(f"route {svc}: {why}")
+        if cfg.state == ACTIVE and not st.get('connections'):
+            problems.append('the backup is live but its tunnel connector is not connected')
+    if problems:
+        alerts.raise_alert('connector', 'Failover through the tunnel connector would not work',
+                           "The backup server found a problem that would stop it from serving your "
+                           "site during an outage:\n\n" + '\n'.join(f"  - {p}" for p in problems),
+                           remind=timedelta(hours=12))
+    else:
+        alerts.clear_alert('connector', 'Connector failover is ready again')
 
 
 def _alert_promote_failed(err):
@@ -210,7 +318,18 @@ def _alert_promoted(why):
 
 
 def _resolve_stale_drain(cfg):
-    """A drain the primary never finished: follow wherever the record points."""
+    """A drain the primary never finished: follow wherever the record points.
+    In connector mode there is no record, so after the timeout the backup goes
+    back to ACTIVE and the main server retries; its outage points are only
+    ever dropped on the main server's own "resume"."""
+    if cfg.failover_mode == CONNECTOR:
+        if cfg.state_changed_at and timezone.now() - cfg.state_changed_at > DRAINING_TIMEOUT:
+            set_state(ACTIVE)
+            log_event("Failback did not complete; active again")
+            alerts.event('Handing the site back stalled',
+                         "The main server started taking the site back but never finished. The backup "
+                         "server is live again and the main server will retry.", key='drain_stalled')
+        return
     try:
         target = cloudflare.current_target()
     except cloudflare.CloudflareError as e:
@@ -262,6 +381,9 @@ def primary_tick(cfg):
     """One DNS check on the primary; fences on a record pointing away, and
     fails back when allowed."""
     from ..models import HANodeConfig
+    if cfg.failover_mode == CONNECTOR:
+        _primary_tick_connector(cfg)
+        return
     if not cloudflare.configured() or not cfg.primary_tunnel_target:
         return
     try:
@@ -316,13 +438,38 @@ def primary_tick(cfg):
         failback()
 
 
+def _primary_tick_connector(cfg):
+    """Connector mode: no record to read. The main server is never fenced
+    (the backup only ever takes point uploads, and those are merged back), so
+    all it does is notice a live backup and take the site back."""
+    if not cfg.peer_url:
+        return
+    try:
+        peer_state = ping(cfg.peer_url).get('state')
+    except SyncError:
+        return
+    if peer_state not in (ACTIVE, DRAINING):
+        alerts.clear_alert('standby_live', 'The backup server is following again')
+        return
+    if cfg.auto_failback or peer_state == DRAINING:
+        failback()
+    else:
+        alerts.raise_alert(
+            'standby_live', 'The backup server is still serving part of your site',
+            "The main server is up, but the backup server's tunnel connector is still running, so "
+            "Cloudflare sends some visitors to the backup (read-only apart from uploads). Automatic "
+            "take-back is OFF: press \"Take the site back now\" in this server's admin panel.",
+            remind=timedelta(hours=6))
+
+
 def failback(manual=False):
     """(Primary.) Take the site back from an active standby."""
     from ..models import HANodeConfig
     cfg = HANodeConfig.load()
     if role() != PRIMARY:
         raise SyncError('Only the primary can fail back')
-    if not cfg.primary_tunnel_target:
+    connector = cfg.failover_mode == CONNECTOR
+    if not connector and not cfg.primary_tunnel_target:
         raise SyncError('No primary tunnel target configured')
     log_event(f"Failback started{' by an admin' if manual else ''}")
     try:
@@ -338,7 +485,7 @@ def failback(manual=False):
         inserted, skipped = import_outage(rows)
         log_event(f"Failback: pulled {inserted} point(s) taken during the outage"
                   + (f", skipped {skipped} for unknown accounts" if skipped else ''))
-        if not cloudflare.point_at(cfg.primary_tunnel_target):
+        if not connector and not cloudflare.point_at(cfg.primary_tunnel_target):
             raise SyncError('the DNS record did not read back as this node\'s tunnel')
     except (SyncError, cloudflare.CloudflareError, KeyError, ValueError) as e:
         log_event(f"Failback failed: {e}", error=True)

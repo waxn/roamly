@@ -1,30 +1,49 @@
 # Backup-server (HA standby) override for a small VPS (1 vCPU, 512 MB RAM).
 #
-#   sudo docker compose -f docker-compose.yml -f docker-compose.standby.yml up -d
+# The easy way: Admin Panel -> Backup server -> "Set up a backup server" on the
+# main server gives you one command to paste on the VPS. It installs Docker if
+# needed, writes .env and both compose files, starts everything, and copies
+# your data over. Everything below is what that command sets up.
 #
-# (add --build if your docker-compose.yml builds from source).
+# By hand: put the main server's docker-compose.yml.example next to this file
+# as docker-compose.yml, then in .env:
 #
-# Set ROAMLY_HA_ROLE=standby in .env as well (this file sets it too, as a
-# safety net). Setup walkthrough: Admin Panel -> Backup server.
+#   COMPOSE_FILE=docker-compose.yml:docker-compose.standby.yml
+#   ROAMLY_VERSION=<the main server's exact version, e.g. 1.7.0>
+#   ROAMLY_HA_ROLE=standby
+#   COMPOSE_PROFILES=connector,tunnel      # see the two services at the bottom
 #
-# Add swap first, or the image build and the bootstrap can run out of memory:
+# and start it with `sudo docker compose up -d`. Setup walkthrough: Admin
+# Panel -> Backup server.
+#
+# Add swap first, or the bootstrap can run out of memory:
 #
 #   sudo fallocate -l 2G /swapfile && sudo chmod 600 /swapfile
 #   sudo mkswap /swapfile && sudo swapon /swapfile
 #   echo '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab
 #
 # The standby runs no background jobs (no geocoding downloads, emails, nightly
-# stats); it only follows the primary and, during an outage, takes point
-# uploads. Map queries over swap are slower than on the main server — fine for
-# an emergency fallback.
+# stats); it only follows the primary, mirrors its media, emails the admins
+# about anything that goes wrong, and during an outage takes point uploads.
+
+# Logs rotate at 3 x 10 MB per container, so a chatty container can't fill a
+# small disk (Docker's default keeps them forever).
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
 services:
   redis:
     command: ["redis-server", "--maxmemory", "32mb", "--maxmemory-policy", "allkeys-lru"]
+    logging: *logging
 
   db:
     command: ["postgres", "-c", "shared_buffers=96MB", "-c", "work_mem=4MB",
               "-c", "maintenance_work_mem=64MB", "-c", "effective_cache_size=256MB",
               "-c", "max_connections=40"]
+    logging: *logging
 
   web:
     # gunicorn at 1 process x 4 threads. The image's CMD, spelled out rather than
@@ -32,7 +51,59 @@ services:
     # that still has one (with its 3 x 8 flags). The entrypoint still migrates
     # first, because the command starts with gunicorn.
     command: ["gunicorn", "--config", "/app/docker/gunicorn.conf.py", "roamly.wsgi:application"]
+    logging: *logging
     environment:
       - ROAMLY_HA_ROLE=standby
       - WEB_WORKERS=1
       - WEB_THREADS=4
+    volumes:
+      # The self-updater (scripts/roamly-backup-update, a systemd timer the
+      # setup script installs) reads the main server's version from here.
+      - ./data/ha:/app/data/ha
+
+  # Failover through the main tunnel ("Tunnel connector" in the admin panel),
+  # for tunnels made in the Cloudflare dashboard. While this backup is live it
+  # runs a second connector of the MAIN server's tunnel, so the public name
+  # reaches it with nothing changed in DNS. It shares the web container's
+  # network, so the tunnel's routes (http://localhost:<port>, http://web:8000)
+  # reach gunicorn here too. Only this container sees the tunnel token.
+  # Enabled by "connector" in COMPOSE_PROFILES.
+  ha-connector:
+    image: waxn/roamly:${ROAMLY_VERSION:?Set ROAMLY_VERSION in .env to the main server's exact version}
+    profiles: ["connector"]
+    network_mode: "service:web"
+    restart: unless-stopped
+    depends_on:
+      web:
+        condition: service_started
+    logging: *logging
+    command: ["python", "manage.py", "ha_connector"]
+    # The image's healthcheck probes gunicorn, which this container doesn't run.
+    healthcheck:
+      disable: true
+    environment:
+      - ROAMLY_HA_ROLE=standby
+      - SECRET_KEY=${SECRET_KEY:?Set SECRET_KEY in .env}
+      - DATABASE_URL=${DATABASE_URL:-postgis://roamly:${POSTGRES_PASSWORD}@db:5432/roamly}
+      - REDIS_URL=redis://redis:6379/1
+      - ROAMLY_MAIN_TUNNEL_TOKEN=${ROAMLY_MAIN_TUNNEL_TOKEN:-}
+
+  # This backup server's own tunnel (backup.example.com in the guide), so you
+  # can reach its admin panel and the main server can reach it. Make the tunnel
+  # in the Cloudflare dashboard with a public hostname routed to
+  # http://web:8000 and put its token in ROAMLY_BACKUP_TUNNEL_TOKEN. Enabled by
+  # "tunnel" in COMPOSE_PROFILES; leave it out if you run cloudflared yourself.
+  tunnel:
+    image: waxn/roamly:${ROAMLY_VERSION:?Set ROAMLY_VERSION in .env to the main server's exact version}
+    profiles: ["tunnel"]
+    restart: unless-stopped
+    depends_on:
+      web:
+        condition: service_started
+    logging: *logging
+    entrypoint: ["cloudflared"]
+    command: ["tunnel", "--no-autoupdate", "run"]
+    healthcheck:
+      disable: true
+    environment:
+      - TUNNEL_TOKEN=${ROAMLY_BACKUP_TUNNEL_TOKEN:-}

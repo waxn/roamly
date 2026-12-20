@@ -284,6 +284,12 @@ def status_payload():
         'last_peer_seen_at': _iso(cfg.last_peer_seen_at),
         'last_media_sync_at': _iso(cfg.last_media_sync_at),
         'media_stats': cfg.media_stats,
+        'connector': {
+            'alive': health.connector_alive(cfg),
+            'seen_at': _iso(cfg.connector_seen_at),
+            'state': cfg.connector_state,
+            'test_until': _iso(cfg.connector_test_until),
+        },
     }
 
 
@@ -312,6 +318,11 @@ def admin_status(request):
         for f in ('primary_tunnel_target', 'standby_tunnel_target'):
             if f in data:
                 update[f] = str(data[f] or '').strip().rstrip('.').lower()[:300]
+        if 'failover_mode' in data:
+            mode = str(data['failover_mode'] or '')
+            if mode not in (config.DNS, config.CONNECTOR):
+                return JsonResponse({'error': 'Failover method must be "dns" or "connector".'}, status=400)
+            update['failover_mode'] = mode
         for f in ('auto_failover', 'auto_failback', 'media_sync'):
             if f in data:
                 update[f] = bool(data[f])
@@ -402,6 +413,18 @@ def admin_action(request):
                 return JsonResponse({'error': 'Bootstrap first, and only while following.'}, status=409)
             _background('Sync', lambda: (sync.sync_tables(), sync.sync_locations()))
             return JsonResponse({'ok': True, 'started': True})
+        if action == 'test_connector':
+            from datetime import timedelta as _td
+            from django.utils import timezone
+            if cfg.failover_mode != config.CONNECTOR:
+                return JsonResponse({'error': 'Only for the tunnel-connector failover method.'}, status=409)
+            if not health.connector_alive(cfg):
+                return JsonResponse({'error': 'The ha-connector container is not running on this server.'},
+                                    status=409)
+            HANodeConfig.objects.filter(pk=1).update(connector_test_until=timezone.now() + _td(seconds=90))
+            health.log_event('Connector test: running the main tunnel\'s connector here for 90 seconds')
+            return JsonResponse({'ok': True, 'result': {
+                'connector': 'Started for 90 seconds. Watch the status above for connections and routes.'}})
         if action == 'promote':
             ok = health.promote('manual', manual=True)
             return JsonResponse({'ok': ok, **({} if ok else {'error': cfg.last_error or 'Promotion failed'})},
@@ -410,6 +433,16 @@ def admin_action(request):
         if action == 'check_dns':
             health.primary_tick(cfg)
             return JsonResponse({'ok': True})
+        if action == 'failback' and cfg.failover_mode == config.CONNECTOR:
+            try:
+                peer_state = health.ping(cfg.peer_url).get('state') if cfg.peer_url else None
+            except sync.SyncError as e:
+                return JsonResponse({'error': f'Cannot reach the backup server: {e}'}, status=409)
+            if peer_state not in (config.ACTIVE, config.DRAINING):
+                return JsonResponse({'error': 'The backup server is not live: nothing to take back.'},
+                                    status=409)
+            _background('Failback', health.failback, True)
+            return JsonResponse({'ok': True, 'started': True})
         if action == 'failback':
             if cfg.state != config.FENCED:
                 return JsonResponse({'error': 'This node is not fenced: nothing to fail back from.'},
