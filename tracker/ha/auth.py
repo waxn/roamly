@@ -61,24 +61,35 @@ def response_context(sig):
     return f"resp|{sig}"
 
 
-def verify(request):
+def verify_reason(request):
+    """'' when ``request`` carries a valid, fresh, first-seen signature;
+    otherwise why not: 'no-secret', 'skew' (the clocks differ by more than the
+    window, or the timestamp is malformed), 'bad' (wrong signature: a forgery
+    or a different secret) or 'replay'."""
     secret = sync_secret()
     if not secret:
-        return False
+        return 'no-secret'
     ts = request.headers.get('X-Roamly-HA-Ts') or ''
     sig = request.headers.get('X-Roamly-HA-Sig') or ''
-    if not ts.isdigit() or abs(time.time() - int(ts)) > MAX_SKEW_S:
-        return False
+    if not ts.isdigit():
+        return 'bad'
     want = _digest(secret, ts, request.method, request.get_full_path(), request.body)
     if not hmac.compare_digest(want, sig):
-        return False
+        return 'bad'
+    if abs(time.time() - int(ts)) > MAX_SKEW_S:
+        return 'skew'
     try:
         fresh = cache.add(f'ha_sig_seen:{sig}', 1, _SEEN_TTL_S)
     except Exception:
         # A broken cache must not take the node-to-node API (and so failover)
         # down with it; the timestamp window still applies.
         logger.warning('HA replay check skipped: cache unavailable', exc_info=True)
-        return True
+        return ''
     if not fresh:
         logger.warning('HA: refused a replayed signed request to %s', request.path)
-    return fresh
+        return 'replay'
+    return ''
+
+
+def verify(request):
+    return verify_reason(request) == ''

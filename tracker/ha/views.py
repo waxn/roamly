@@ -10,14 +10,15 @@ Cloudflare tunnel hostname or any other path without exposing anything.
 
 import json
 import logging
+from datetime import timedelta
 
 from django.contrib.auth.decorators import login_required
 from django.http import HttpResponse, JsonResponse, StreamingHttpResponse
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_GET, require_POST
 
-from . import cloudflare, config, health, sync
-from .auth import request_context, response_context, verify
+from . import alerts, cloudflare, config, health, sync
+from .auth import request_context, response_context, verify_reason
 
 logger = logging.getLogger(__name__)
 
@@ -68,8 +69,11 @@ def _signed(view):
         from .crypto import DecryptError, decrypt_bytes
         if not config.enabled():
             return JsonResponse({'error': 'HA is not enabled on this node'}, status=404)
-        if not verify(request):
-            return JsonResponse({'error': 'bad signature'}, status=403)
+        reason = verify_reason(request)
+        if reason:
+            _note_refused(request, reason)
+            return JsonResponse({'error': 'bad signature' if reason != 'skew' else 'clock skew'}, status=403)
+        _note_peer_seen()
         ts = request.headers.get('X-Roamly-HA-Ts') or ''
         sig = request.headers.get('X-Roamly-HA-Sig') or ''
         request.ha_body = b''
@@ -91,6 +95,57 @@ def _signed(view):
     return csrf_exempt(wrapped)
 
 
+_BAD_SIG_WINDOW_S = 600
+_BAD_SIG_ALERT_AT = 10
+
+
+def _note_refused(request, reason):
+    """Count refused node-to-node requests; alert when they look like an attack
+    or like two clocks that drifted apart. Never raises."""
+    from django.core.cache import cache
+    from . import alerts
+    try:
+        if reason == 'skew':
+            alerts.event(
+                "The other node's clock is off",
+                "A correctly signed request from the other node was refused because the two servers' "
+                "clocks differ by more than five minutes. Sync and failover stop working until they "
+                "agree. Make sure both servers keep time automatically (timedatectl set-ntp true).",
+                key='clock', cooldown=timedelta(hours=6))
+            return
+        if reason != 'bad':
+            return
+        key = 'ha_bad_sig_count'
+        cache.add(key, 0, _BAD_SIG_WINDOW_S)
+        n = cache.incr(key)
+        if n == _BAD_SIG_ALERT_AT:
+            ip = request.META.get('REMOTE_ADDR', '?')
+            alerts.event(
+                'Forged requests to the backup-server API',
+                f"{n} requests with an invalid signature reached /api/ha/ in the last ten minutes "
+                f"(latest {request.method} {request.path} from {ip}; behind a proxy that is the proxy). "
+                "They were all refused and nothing was read or changed. If you did not just change "
+                "HA_SYNC_SECRET on one server, someone is probing this server.",
+                key='badsig', cooldown=timedelta(hours=6))
+    except Exception:
+        logger.exception('HA: could not record a refused request')
+
+
+def _note_peer_seen():
+    """(Primary.) Remember when the backup last made a signed request here: the
+    watchdog alerts when it goes quiet (scheduler.watchdogs)."""
+    from django.core.cache import cache
+    from django.utils import timezone
+    if config.role() != config.PRIMARY:
+        return
+    try:
+        if cache.add('ha_peer_seen_throttle', 1, 60):
+            from ..models import HANodeConfig
+            HANodeConfig.objects.filter(pk=1).update(last_peer_seen_at=timezone.now())
+    except Exception:
+        logger.exception('HA: could not record the peer as seen')
+
+
 def _int(request, name, default=0):
     try:
         return int(request.GET.get(name, default))
@@ -104,8 +159,7 @@ def _int(request, name, default=0):
 @_signed
 def ping(request):
     from roamly import __version__
-    return _json({'ok': True, 'role': config.role(), 'state': config.current_state(),
-                  'version': __version__})
+    return _json(health.ping_payload(__version__))
 
 
 @require_GET
@@ -199,6 +253,14 @@ def status_payload():
         'last_error': cfg.last_error,
         'last_error_at': _iso(cfg.last_error_at),
         'events': (cfg.events or [])[:20],
+        'alerts': {
+            'email_ready': alerts.email_ready(),
+            'recipients': alerts.recipients(),
+            'open': alerts.open_alerts(),
+        },
+        'peer_info': cfg.peer_info,
+        'last_tick_at': _iso(cfg.last_tick_at),
+        'last_peer_seen_at': _iso(cfg.last_peer_seen_at),
     }
 
 
@@ -245,16 +307,21 @@ def admin_status(request):
     return JsonResponse(status_payload())
 
 
-def _background(name, fn, *args):
+def _background(name, fn, *args, notify=False):
     from ..scheduler_utils import db_thread
 
     def run():
         try:
             result = fn(*args)
             health.log_event(f"{name} finished" + (f": {result}" if result not in (None, True) else ''))
+            if notify:
+                alerts.event(f"{name} finished", f"{name} on this server finished"
+                             + (f" ({result})." if result not in (None, True) else '.'))
         except Exception as e:
             logger.exception("HA %s failed", name)
             health.log_event(f"{name} failed: {e}", error=True)
+            if notify:
+                alerts.event(f"{name} failed", f"{name} on this server failed: {e}")
     db_thread(run).start()
 
 
@@ -274,6 +341,11 @@ def admin_action(request):
         return JsonResponse({'error': 'HA is off on this node: set ROAMLY_HA_ROLE first.'}, status=409)
     from ..models import HANodeConfig
     cfg = HANodeConfig.load()
+
+    if action == 'test_alert':
+        ok, message = alerts.send_test()
+        return JsonResponse({'ok': ok, **({'result': {'email': message}} if ok else {'error': message})},
+                            status=200 if ok else 409)
 
     if action == 'test':
         result = {}
@@ -296,7 +368,7 @@ def admin_action(request):
         if action == 'bootstrap':
             if cfg.state != config.NORMAL:
                 return JsonResponse({'error': 'Only while following the primary.'}, status=409)
-            _background('Bootstrap', sync.bootstrap)
+            _background('Bootstrap', sync.bootstrap, notify=True)
             return JsonResponse({'ok': True, 'started': True})
         if action == 'sync':
             if cfg.state != config.NORMAL or not cfg.last_bootstrap_at:

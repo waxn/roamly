@@ -8,6 +8,8 @@ scheduler switch that turns everything else off on a standby):
   changed tables every 15 minutes, Location bucket hashes every 6 hours
 * standby, active/draining:  health check only (the primary drives failback)
 * primary:  DNS check every 30 seconds (fence / failback)
+* both:  watchdogs every tick (peer gone quiet, peer loop stalled, version
+  drift, low disk), each an alert email that opens and closes by itself
 """
 
 import logging
@@ -60,20 +62,31 @@ def _due(last, every):
 
 
 def _run(name, fn, *args):
+    """(ok, result) of one step; a failure is logged, never raised."""
     from .health import log_event
     try:
-        return fn(*args)
+        return True, fn(*args)
     except Exception as e:
         logger.exception("HA %s failed", name)
         log_event(f"{name} failed: {e}", error=True)
-        return None
+        return False, str(e)
+
+
+SYNC_ALERT_AFTER = 3
+PEER_SILENT_AFTER = timedelta(minutes=30)
+PEER_LOOP_STALE = timedelta(minutes=5)
+DISK_MIN_FREE = 1024 ** 3          # 1 GiB
+DISK_MIN_FREE_FRACTION = 0.05
 
 
 def tick():
     from ..models import HANodeConfig
     from . import health, sync
     r = role()
+    HANodeConfig.load()
+    HANodeConfig.objects.filter(pk=1).update(last_tick_at=timezone.now())
     cfg = HANodeConfig.load()
+    _run('watchdog', watchdogs, cfg)
     if r == PRIMARY:
         _run('DNS check', health.primary_tick, cfg)
         return
@@ -81,20 +94,123 @@ def tick():
         return
     healthy = True
     if _due(cfg.last_health_at, HEALTH_EVERY):
-        healthy = _run('health check', health.standby_tick, cfg)
+        ok, healthy = _run('health check', health.standby_tick, cfg)
+        healthy = bool(healthy) if ok else False
         cfg.refresh_from_db()
     elif cfg.last_health:
         healthy = any(v == 'ok' for v in cfg.last_health.values())
     if cfg.state != NORMAL or not healthy:
         return
     if cfg.last_bootstrap_at is None:
-        return   # waits for "Bootstrap now" in the admin panel
+        return   # waits for the bootstrap (pairing runs it; or the admin panel button)
+    steps = []
     if _due(cfg.last_sync_at, LOCATIONS_EVERY):
-        _run('Location sync', sync.sync_locations)
+        steps.append(('Location sync', _run('Location sync', sync.sync_locations)))
     if _due(cfg.last_tables_sync_at, TABLES_EVERY):
-        _run('table sync', sync.sync_tables)
+        steps.append(('table sync', _run('table sync', sync.sync_tables)))
     if _due(cfg.last_bucket_check_at, BUCKETS_EVERY):
-        _run('Location check', sync.check_location_buckets)
+        steps.append(('Location check', _run('Location check', sync.check_location_buckets)))
+    if steps:
+        _sync_outcome(cfg, steps)
+
+
+def _sync_outcome(cfg, steps):
+    """Count failed sync runs and alert after a few in a row (a single blip is
+    normal); a clean run closes the alert."""
+    from ..models import HANodeConfig
+    from . import alerts
+    failed = [(name, err) for name, (ok, err) in steps if not ok]
+    if not failed:
+        if cfg.sync_failures:
+            HANodeConfig.objects.filter(pk=1).update(sync_failures=0)
+        alerts.clear_alert('sync', 'Syncing from the main server works again')
+        return
+    n = cfg.sync_failures + 1
+    HANodeConfig.objects.filter(pk=1).update(sync_failures=n)
+    if n >= SYNC_ALERT_AFTER:
+        detail = '\n'.join(f"  {name}: {err}" for name, err in failed)
+        alerts.raise_alert(
+            'sync', 'The backup server is falling behind',
+            f"Copying data from the main server has failed {n} times in a row:\n{detail}\n\n"
+            "The main server answers health checks, so this is not an outage, but the backup's copy "
+            "is getting stale. If the error mentions different versions, update the backup server "
+            "to the main server's version.")
+
+
+def watchdogs(cfg):
+    """Checks that catch a node that broke quietly. Each one is an alert that
+    opens and closes by itself."""
+    from django.conf import settings
+    from . import alerts
+    r = role()
+    now = timezone.now()
+    info = cfg.peer_info or {}
+
+    # The backup pulls something every minute. Silence for half an hour means
+    # it is down, stuck, or cut off, and only the main server can notice.
+    if r == PRIMARY and cfg.peer_url and cfg.last_peer_seen_at:
+        quiet = now - cfg.last_peer_seen_at
+        if quiet > PEER_SILENT_AFTER:
+            alerts.raise_alert(
+                'peer_silent', 'The backup server has gone quiet',
+                f"The backup server hasn't contacted the main server for {int(quiet.total_seconds() // 60)} "
+                "minutes (it normally does every minute). It may be down, out of disk, or unable to reach "
+                "this server. Until it is back, there is no failover and its copy is getting stale.")
+        else:
+            alerts.clear_alert('peer_silent', 'The backup server is back in touch')
+
+    # The other node answers, but its HA loop stopped ticking.
+    seen = _parse(info.get('seen_at'))
+    tick_at = _parse(info.get('last_tick_at'))
+    if seen and now - seen < timedelta(minutes=5) and tick_at:
+        other = 'backup server' if r == PRIMARY else 'main server'
+        if seen - tick_at > PEER_LOOP_STALE:
+            alerts.raise_alert(
+                'peer_loop', f"The {other}'s failover loop has stopped",
+                f"The {other} answers, but its failover loop last ran at {tick_at:%Y-%m-%d %H:%M} UTC. "
+                f"Restart it: sudo docker compose restart web (on the {other}).")
+        else:
+            alerts.clear_alert('peer_loop', 'The failover loop on the other server runs again')
+
+    # Version drift stops the sync; say so before anyone wonders.
+    from roamly import __version__
+    peer_version = info.get('version')
+    if seen and now - seen < timedelta(minutes=10) and peer_version:
+        if peer_version != __version__:
+            alerts.raise_alert(
+                'version', 'The two servers run different Roamly versions',
+                f"This server runs {__version__}, the other one {peer_version}. The sync refuses to run "
+                "between different versions, so the backup's copy stops updating. Update the older one."
+                + (" A backup server installed with the setup script updates itself within 15 minutes."
+                   if r == STANDBY else ''),
+                remind=timedelta(hours=24))
+        else:
+            alerts.clear_alert('version', 'Both servers run the same Roamly version again')
+
+    # Disk: a full disk stops the database and the media copy alike.
+    try:
+        import shutil
+        du = shutil.disk_usage(settings.MEDIA_ROOT)
+        low = du.free < DISK_MIN_FREE or du.free < du.total * DISK_MIN_FREE_FRACTION
+        if low:
+            alerts.raise_alert(
+                'disk', f"The {'backup' if r == STANDBY else 'main'} server is almost out of disk space",
+                f"Only {du.free / 1024 ** 3:.1f} GB of {du.total / 1024 ** 3:.1f} GB is free. A full disk "
+                "stops the database. Free some space or grow the disk."
+                + (" Media mirroring pauses until there is room." if r == STANDBY else ''),
+                remind=timedelta(hours=24))
+        else:
+            alerts.clear_alert('disk', 'Disk space is fine again')
+    except OSError:
+        pass
+
+
+def _parse(iso):
+    from django.utils.dateparse import parse_datetime
+    try:
+        return parse_datetime(iso) if iso else None
+    except (TypeError, ValueError):
+        return None
 
 
 def _loop():

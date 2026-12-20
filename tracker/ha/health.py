@@ -32,13 +32,14 @@ from datetime import timedelta
 
 from django.utils import timezone
 
-from . import cloudflare
+from . import alerts, cloudflare
 from .config import ACTIVE, DRAINING, FENCED, NORMAL, PRIMARY, STANDBY, role, set_state
 from .sync import SyncError, discard_outage, export_outage, import_outage, peer_request
 
 logger = logging.getLogger(__name__)
 
 DRAIN_WAIT_S = 10
+DNS_ALERT_AFTER = 6          # 3 minutes of 30-second checks
 DRAINING_TIMEOUT = timedelta(minutes=10)
 MAX_EVENTS = 50
 
@@ -54,9 +55,38 @@ def log_event(message, error=False):
     (logger.warning if error else logger.info)("HA: %s", message)
 
 
+def ping_payload(version):
+    """What this node tells the other one about itself (the ping answer)."""
+    import shutil
+    from django.conf import settings
+    from ..models import HANodeConfig
+    from .config import current_state
+    cfg = HANodeConfig.load()
+    out = {'ok': True, 'role': role(), 'state': current_state(), 'version': version,
+           'mode': cfg.failover_mode,
+           'last_tick_at': cfg.last_tick_at.isoformat() if cfg.last_tick_at else None}
+    try:
+        du = shutil.disk_usage(settings.MEDIA_ROOT)
+        out['disk_free'] = du.free
+        out['disk_total'] = du.total
+    except OSError:
+        pass
+    return out
+
+
 def ping(base):
-    """GET /api/ha/ping/ on ``base``; returns the peer's status dict or raises."""
-    return peer_request('GET', '/api/ha/ping/', base=base, timeout=10).json()
+    """GET /api/ha/ping/ on ``base``; returns the peer's status dict or raises.
+    The answer is authenticated (crypto.py), so ``role`` can be trusted."""
+    info = peer_request('GET', '/api/ha/ping/', base=base, timeout=10).json()
+    try:
+        from ..models import HANodeConfig
+        # A connector-mode standby that pings the main tunnel while its own
+        # connector runs may reach itself: that answer says nothing about the peer.
+        if info.get('role') != role():
+            HANodeConfig.objects.filter(pk=1).update(peer_info=dict(info, seen_at=timezone.now().isoformat()))
+    except Exception:
+        logger.exception('HA: could not store the peer status')
+    return info
 
 
 def check_primary(cfg):
@@ -89,6 +119,8 @@ def standby_tick(cfg):
     HANodeConfig.objects.filter(pk=1).update(
         last_health=result, last_health_at=timezone.now(), consecutive_failures=failures)
 
+    _alert_primary_reachability(cfg, result, healthy, failures)
+
     if cfg.state == DRAINING:
         _resolve_stale_drain(cfg)
         return healthy
@@ -105,6 +137,34 @@ def standby_tick(cfg):
     return False
 
 
+PRIMARY_DOWN_ALERT_AFTER = 2
+
+
+def _paths(result):
+    return '\n'.join(f"  {name}: {v}" for name, v in result.items())
+
+
+def _alert_primary_reachability(cfg, result, healthy, failures):
+    if healthy:
+        alerts.clear_alert('primary_down', 'The main server is reachable again',
+                           f"The backup server reaches the main server again.\n\n{_paths(result)}")
+        return
+    if failures < PRIMARY_DOWN_ALERT_AFTER:
+        return
+    if cfg.state != NORMAL:
+        what = 'The backup server is live and keeps checking.'
+    elif not cfg.auto_failover:
+        what = ('Automatic takeover is OFF on the backup server, so nothing else happens. '
+                'Press "Take over now" in its admin panel to switch by hand.')
+    else:
+        left = max(0, cfg.failover_checks - failures)
+        what = (f"If it stays unreachable for {left} more check(s) (one a minute), the backup "
+                "server takes over the site automatically. You'll get another email when it does.")
+    alerts.raise_alert('primary_down', 'The main server is unreachable',
+                       f"The backup server can't reach the main server on any path "
+                       f"({failures} checks in a row).\n\n{_paths(result)}\n\n{what}")
+
+
 def promote(reason, manual=False):
     """Point the public CNAME at this standby's tunnel and start taking uploads."""
     from ..models import HANodeConfig
@@ -117,13 +177,36 @@ def promote(reason, manual=False):
         ok = cloudflare.point_at(cfg.standby_tunnel_target)
     except cloudflare.CloudflareError as e:
         log_event(f"Promotion failed: {e}", error=True)
+        _alert_promote_failed(str(e))
         return False
     if not ok:
         log_event("Promotion failed: the DNS record did not read back as this node's tunnel", error=True)
+        _alert_promote_failed("the DNS record did not read back as this node's tunnel")
         return False
     set_state(ACTIVE, promoted_at=timezone.now(), consecutive_failures=0)
-    log_event(f"Promoted to active ({'by an admin' if manual else reason}); taking point uploads")
+    why = 'by an admin' if manual else reason
+    log_event(f"Promoted to active ({why}); taking point uploads")
+    _alert_promoted(why)
     return True
+
+
+def _alert_promote_failed(err):
+    alerts.raise_alert(
+        'failover_failed', 'The backup server could not take over',
+        f"The main server is unreachable, but the backup server could not take over the site: {err}\n\n"
+        "Your site is probably down right now. Phones keep their points and upload them later, so no "
+        "location data is lost. The backup server retries every minute.", remind=timedelta(hours=1))
+
+
+def _alert_promoted(why):
+    alerts.clear_alert('failover_failed', 'The backup server took over after all')
+    alerts.event(
+        'The backup server has taken over your site',
+        f"The backup server is now serving your site ({why}).\n\n"
+        "While it is in charge, phones keep uploading and the map stays viewable; editing, settings "
+        "and sign-ups wait. Everyone is signed out once and can sign in again with the same account.\n\n"
+        "When the main server is back, it takes the site back by itself and pulls in every point the "
+        "backup received. You'll get an email when that is done.", key='promoted', cooldown=timedelta(minutes=1))
 
 
 def _resolve_stale_drain(cfg):
@@ -138,6 +221,9 @@ def _resolve_stale_drain(cfg):
     elif cfg.state_changed_at and timezone.now() - cfg.state_changed_at > DRAINING_TIMEOUT:
         set_state(ACTIVE)
         log_event("Failback did not complete; active again")
+        alerts.event('Handing the site back stalled',
+                     "The main server started taking the site back but never finished. The backup "
+                     "server is live again and the main server will retry.", key='drain_stalled')
 
 
 def resume_following(cfg):
@@ -183,14 +269,30 @@ def primary_tick(cfg):
     except cloudflare.CloudflareError as e:
         # Can't see Cloudflare: then the tunnel can't either, and no public
         # traffic arrives. Keep the current state.
-        HANodeConfig.objects.filter(pk=1).update(last_dns_check_at=timezone.now())
+        failures = cfg.dns_failures + 1
+        HANodeConfig.objects.filter(pk=1).update(last_dns_check_at=timezone.now(), dns_failures=failures)
         log_event(f"DNS check failed: {e}", error=True)
+        if failures >= DNS_ALERT_AFTER:
+            alerts.raise_alert('dns', "The main server can't read its DNS record",
+                               f"The main server has failed to read the site's DNS record from Cloudflare "
+                               f"{failures} times in a row: {e}\n\nUntil it can, it can't notice a "
+                               "takeover or hand the site back. Check CLOUDFLARE_API_TOKEN (expired or "
+                               "revoked?) and this server's internet connection.")
         return
-    HANodeConfig.objects.filter(pk=1).update(last_dns_check_at=timezone.now(), last_dns_target=target)
+    HANodeConfig.objects.filter(pk=1).update(last_dns_check_at=timezone.now(), last_dns_target=target,
+                                             dns_failures=0)
+    alerts.clear_alert('dns', 'The main server reads its DNS record again')
     ours = cloudflare.same_target(target, cfg.primary_tunnel_target)
     if not ours and cfg.state != FENCED:
         set_state(FENCED)
         log_event(f"The public record points at {target}, not this node: read-only until failback")
+        alerts.event('This server is now read-only: the backup server has the site',
+                     f"The site's DNS record points at {target}, not at the main server, so the main "
+                     "server went read-only to keep the two from both taking changes."
+                     + (" It will take the site back automatically once it can reach the backup server."
+                        if cfg.auto_failback else
+                        " Automatic take-back is OFF: press \"Take the site back now\" in its admin panel."),
+                     key='fenced', cooldown=timedelta(minutes=1))
         cfg.state = FENCED
     elif ours and cfg.state == FENCED:
         set_state(NORMAL)
@@ -227,6 +329,7 @@ def failback(manual=False):
         drained = peer_request('POST', '/api/ha/control/', json_body={'action': 'drain'}).json()
     except SyncError as e:
         log_event(f"Failback: the standby would not drain: {e}", error=True)
+        _alert_failback_failed(f"the backup server would not stop taking uploads: {e}")
         return False
     time.sleep(DRAIN_WAIT_S)
     try:
@@ -239,6 +342,7 @@ def failback(manual=False):
             raise SyncError('the DNS record did not read back as this node\'s tunnel')
     except (SyncError, cloudflare.CloudflareError, KeyError, ValueError) as e:
         log_event(f"Failback failed: {e}", error=True)
+        _alert_failback_failed(str(e))
         try:
             peer_request('POST', '/api/ha/control/', json_body={'action': 'undrain'})
         except SyncError:
@@ -251,7 +355,20 @@ def failback(manual=False):
         # The standby notices the record on its own and resumes following.
         log_event(f"Failback: could not tell the standby to resume ({e}); it will on its own")
     log_event("Failback complete: this node is live again")
+    alerts.clear_alert('failback', 'Taking the site back worked on a retry')
+    alerts.event('The main server has the site back',
+                 f"The main server is live again and pulled in the {inserted} point(s) the backup "
+                 "server received during the outage. The backup server is following it again.",
+                 key='failback_done', cooldown=timedelta(minutes=1))
     return True
+
+
+def _alert_failback_failed(err):
+    alerts.raise_alert(
+        'failback', "The main server couldn't take the site back yet",
+        f"Taking the site back from the backup server failed: {err}\n\nThe backup server stays live "
+        "(so uploads keep landing) and the main server retries every 30 seconds.",
+        remind=timedelta(hours=2))
 
 
 __all__ = ['standby_tick', 'primary_tick', 'promote', 'failback', 'control', 'check_primary',
