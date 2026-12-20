@@ -29,6 +29,7 @@ ON_BATTERY = 'MEASUREMENT_REALTIME_BATTERY_MS'
 SCREEN_OFF = 'MEASUREMENT_REALTIME_SCREEN_OFF_BATTERY_MS'
 GPS_TIMER = 'TIMER_GPS_SENSOR'
 RADIO_TIMER = 'TIMER_MOBILE_RADIO_ACTIVE'
+WIFI_ACTIVE_KEYS = ('MEASUREMENT_WIFI_RX_MS', 'MEASUREMENT_WIFI_TX_MS')
 WAKELOCKS = 'TIMERS_WAKELOCKS_PARTIAL'
 NET_BYTE_KEYS = ('MEASUREMENT_MOBILE_RX_BYTES', 'MEASUREMENT_MOBILE_TX_BYTES',
                  'MEASUREMENT_WIFI_RX_BYTES', 'MEASUREMENT_WIFI_TX_BYTES')
@@ -79,6 +80,25 @@ def _delta(a, b):
     return b - a
 
 
+def _seen_delta(a, b):
+    """Like _delta, for a value the app leaves out while it is zero (health
+    stats and capture counters are sent only when non-zero): missing at one end
+    means 0 there. Missing at both ends means the phone never reported it."""
+    if a is None and b is None:
+        return None
+    return _delta(a or 0, b or 0)
+
+
+def _seen_sum(a_vals, b_vals):
+    """Sum of _seen_delta over the parts the phone reported at either end; None
+    when it reported none of them, or when one went backwards (a reset)."""
+    parts = [(x, y) for x, y in zip(a_vals, b_vals) if x is not None or y is not None]
+    if not parts:
+        return None
+    deltas = [_seen_delta(x, y) for x, y in parts]
+    return None if any(d is None for d in deltas) else sum(deltas)
+
+
 def _sum_delta(a_vals, b_vals):
     """Sum of the parts' deltas. One part going backwards means a reset, so the
     whole sum is unknown rather than an undercount."""
@@ -127,7 +147,7 @@ def build_interval(a, b):
         'same_settings': signature(a.get('settings')) == signature(b.get('settings')),
         'drain_pct': (la - lb) if la is not None and lb is not None else None,
         'drain_mah': None, 'screen_off': None,
-        'cpu_ms': None, 'gps_ms': None, 'radio_ms': None, 'wakelock_ms': None,
+        'cpu_ms': None, 'gps_ms': None, 'radio_ms': None, 'wifi_ms': None, 'wakelock_ms': None,
         'net_bytes': None, 'mobile_bytes': None, 'app_mah': None,
         'capture': {},
     }
@@ -140,10 +160,11 @@ def build_interval(a, b):
         if off is not None and on_batt > 0:
             iv['screen_off'] = min(1.0, off / on_batt)
         iv['cpu_ms'] = _sum_delta([_measure(a, k) for k in CPU_KEYS], [_measure(b, k) for k in CPU_KEYS])
-        iv['gps_ms'] = _delta(_timer_ms(a, GPS_TIMER), _timer_ms(b, GPS_TIMER))
-        iv['radio_ms'] = _delta(_timer_ms(a, RADIO_TIMER), _timer_ms(b, RADIO_TIMER))
-        iv['wakelock_ms'] = _delta(_timer_ms(a, WAKELOCKS, 'tm'), _timer_ms(b, WAKELOCKS, 'tm'))
-        iv['mobile_bytes'] = _sum_delta([_measure(a, k) for k in MOBILE_BYTE_KEYS],
+        iv['gps_ms'] = _seen_delta(_timer_ms(a, GPS_TIMER), _timer_ms(b, GPS_TIMER))
+        iv['radio_ms'] = _seen_delta(_timer_ms(a, RADIO_TIMER), _timer_ms(b, RADIO_TIMER))
+        iv['wakelock_ms'] = _seen_delta(_timer_ms(a, WAKELOCKS, 'tm'), _timer_ms(b, WAKELOCKS, 'tm'))
+        iv['wifi_ms'] = _seen_sum([_measure(a, k) for k in WIFI_ACTIVE_KEYS], [_measure(b, k) for k in WIFI_ACTIVE_KEYS])
+        iv['mobile_bytes'] = _seen_sum([_measure(a, k) for k in MOBILE_BYTE_KEYS],
                                         [_measure(b, k) for k in MOBILE_BYTE_KEYS])
         power_keys = sorted(k for k in ((_health(b).get('m') or {})) if k.endswith(POWER_SUFFIX))
         mams = _sum_delta([_measure(a, k) for k in power_keys], [_measure(b, k) for k in power_keys])
@@ -164,12 +185,16 @@ def build_interval(a, b):
     if iv['net_bytes'] is None and health_ok:
         iv['net_bytes'] = _sum_delta([_measure(a, k) for k in NET_BYTE_KEYS], [_measure(b, k) for k in NET_BYTE_KEYS])
 
-    cap_a = (a.get('app') or {}).get('capture') or {}
-    cap_b = (b.get('app') or {}).get('capture') or {}
-    for key in CAPTURE_RATES:
-        d = _delta(cap_a.get(key), cap_b.get(key))
-        if d is not None:
-            iv['capture'][key] = d
+    app_a, app_b = a.get('app') or {}, b.get('app') or {}
+    cap_a, cap_b = app_a.get('capture'), app_b.get('capture')
+    if isinstance(cap_a, dict) and isinstance(cap_b, dict) \
+            and app_a.get('capture_since_ms') == app_b.get('capture_since_ms'):
+        # The app sends every counter that is not zero, so a missing one is 0.
+        # A reset in between (Diagnostics' "Reset") changes capture_since_ms.
+        for key in CAPTURE_RATES:
+            d = _delta(cap_a.get(key, 0), cap_b.get(key, 0))
+            if d is not None:
+                iv['capture'][key] = d
     return iv, None
 
 
@@ -177,7 +202,7 @@ class _Acc:
     """Sums for one group; every metric keeps its own hours, since a phone can
     report the charge counter but not GPS time, or the other way round."""
 
-    METRICS = ('drain_pct', 'drain_mah', 'cpu_ms', 'gps_ms', 'radio_ms', 'wakelock_ms',
+    METRICS = ('drain_pct', 'drain_mah', 'cpu_ms', 'gps_ms', 'radio_ms', 'wifi_ms', 'wakelock_ms',
                'net_bytes', 'mobile_bytes', 'app_mah')
 
     def __init__(self):
@@ -194,7 +219,7 @@ class _Acc:
         self.screen_off_hours = 0.0
         self.screen_known_hours = 0.0
         self.capture = {}
-        self.capture_hours = 0.0
+        self.capture_hours = {}   # per counter: hours of the intervals that measured it
 
     def add(self, iv):
         h = iv['hours']
@@ -221,10 +246,9 @@ class _Acc:
                     if iv[m] is not None:
                         sums[m] += iv[m]
                         hrs[m] += h
-        if iv['capture']:
-            self.capture_hours += h
-            for k, v in iv['capture'].items():
-                self.capture[k] = self.capture.get(k, 0) + v
+        for k, v in iv['capture'].items():
+            self.capture[k] = self.capture.get(k, 0) + v
+            self.capture_hours[k] = self.capture_hours.get(k, 0.0) + h
 
     @staticmethod
     def _rate(total, hours, scale=1.0, nd=2):
@@ -250,12 +274,13 @@ class _Acc:
             'app_cpu_s_per_h': r(self.sums['cpu_ms'], self.hrs['cpu_ms'], 1 / 1000.0, 1),
             'app_gps_min_per_h': r(self.sums['gps_ms'], self.hrs['gps_ms'], 1 / 60000.0, 1),
             'app_radio_min_per_h': r(self.sums['radio_ms'], self.hrs['radio_ms'], 1 / 60000.0, 2),
+            'app_wifi_min_per_h': r(self.sums['wifi_ms'], self.hrs['wifi_ms'], 1 / 60000.0, 2),
             'app_wakelock_min_per_h': r(self.sums['wakelock_ms'], self.hrs['wakelock_ms'], 1 / 60000.0, 1),
             'app_kb_per_h': r(self.sums['net_bytes'], self.hrs['net_bytes'], 1 / 1024.0, 1),
             'app_mobile_kb_per_h': r(self.sums['mobile_bytes'], self.hrs['mobile_bytes'], 1 / 1024.0, 1),
             'app_mah_per_h': app_mah_h,
             'app_share': round(app_mah_h / drain_mah_h, 3) if app_mah_h and drain_mah_h else None,
-            'capture_per_h': {k: r(v, self.capture_hours, nd=1) for k, v in sorted(self.capture.items())},
+            'capture_per_h': {k: r(v, self.capture_hours[k], nd=1) for k, v in sorted(self.capture.items())},
         }
 
 
@@ -333,6 +358,7 @@ def analyse(samples):
             'gps_min_per_h': round(iv['gps_ms'] / h / 60000.0, 1) if iv['gps_ms'] is not None else None,
             'cpu_s_per_h': round(iv['cpu_ms'] / h / 1000.0, 1) if iv['cpu_ms'] is not None else None,
             'radio_min_per_h': round(iv['radio_ms'] / h / 60000.0, 2) if iv['radio_ms'] is not None else None,
+            'wifi_min_per_h': round(iv['wifi_ms'] / h / 60000.0, 2) if iv['wifi_ms'] is not None else None,
             'screen_off': round(iv['screen_off'], 2) if iv['screen_off'] is not None else None,
         })
 
