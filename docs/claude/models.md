@@ -115,4 +115,4 @@ Streaks (`_journal_compute_streaks`) and lifetime totals computed from entry dat
 - `TrackChunk`: device, UTC month, gzipped kept points, raw count, thinning tail state, last point.
 - `MapDirtyPoint`: written by the `tracker_map_dirty` trigger on `tracker_location`. Plain ints, no FKs, `sign` ±1, `plane`.
 
-**`HANodeConfig`** (migration `0125`): the node-local HA singleton. Never replicated, not backed up. See `ha.md`.
+**`HANodeConfig`** (migrations `0125`, `0137`): the node-local HA singleton: settings (failover method, peer, tunnel targets, media mirroring), live state, open alerts, watchdog stamps, the connector's report and the open one-time pairing (sealed bundle and lookup id only). Never replicated, not backed up. See `ha.md`.

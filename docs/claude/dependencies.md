@@ -110,3 +110,5 @@ fails the build rather than quietly comparing Python with Python.
   may run on a `qemu64` vCPU.
 
 **`django-cors-headers` was removed** (it was pinned but never in `INSTALLED_APPS` or `MIDDLEWARE`, so it did nothing). The app serves no cross-origin API on purpose: the CSRF-exempt endpoints rely on a non-simple request forcing a preflight that nothing answers (`_require_api_intent`), so adding a CORS middleware back would weaken that, not just restore a package.
+
+**`cloudflared` is copied into the image** from the pinned `cloudflare/cloudflared:<version>` image (Dockerfile, a static Go binary). Only a backup server uses it (`ha-connector` and `tunnel` services, `docs/claude/ha.md`). Bump the tag like any pin; Cloudflare supports releases for a year. **`cryptography`** (AES-GCM, HKDF) encrypts the backup server's node-to-node traffic and pairing bundle (`tracker/ha/crypto.py`).
