@@ -87,6 +87,14 @@ fi
 timedatectl set-ntp true >/dev/null 2>&1 || warn "Could not turn on time sync; make sure the clock is right."
 
 # 4. Settings -----------------------------------------------------------------
+# Another Roamly on this machine (a main server, or a backup set up by hand)
+# uses the same container names; check before the one-time code is spent.
+for name in roamly_web roamly_db roamly_redis; do
+    owner=$(docker inspect -f '{{ index .Config.Labels "com.docker.compose.project.working_dir" }}' "$name" 2>/dev/null || true)
+    if [ -n "$owner" ] && [ "$owner" != "$DIR" ]; then
+        die "This machine already runs Roamly from $owner (container $name). A backup server needs a machine of its own, or set ROAMLY_BACKUP_DIR=$owner to turn that one into this backup (its data is replaced)."
+    fi
+done
 mkdir -p "$DIR"
 chmod 700 "$DIR"
 say "Downloading Roamly $ROAMLY_VERSION"
@@ -113,8 +121,10 @@ for _ in $(seq 1 120); do
     sleep 5
 done
 [ -n "$up" ] || die "Roamly did not start. See: cd $DIR && sudo docker compose logs web --tail=50"
+say "Copying your data from the main server (a few minutes per million points)"
+say "If this stops or your connection drops, create a new setup command on the main server and run it here: it starts over safely."
 docker compose exec -T web python manage.py ha_standby_init /app/data/ha/node.json --bootstrap \
-    || die "Setup stopped (see above). Fix it, then re-run with a new command from the main server."
+    || die "Setup stopped (see above). Fix it, then run a new setup command from the main server; it starts over safely."
 
 # 6. Self-updater -------------------------------------------------------------
 say "Installing the self-updater"
