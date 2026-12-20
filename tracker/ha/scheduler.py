@@ -76,6 +76,7 @@ def _run(name, fn, *args):
 SYNC_ALERT_AFTER = 3
 PEER_SILENT_AFTER = timedelta(minutes=30)
 PEER_LOOP_STALE = timedelta(minutes=5)
+VERSION_GRACE = timedelta(minutes=30)   # the self-updater runs every 15
 DISK_MIN_FREE = 1024 ** 3          # 1 GiB
 DISK_MIN_FREE_FRACTION = 0.05
 
@@ -180,16 +181,26 @@ def watchdogs(cfg):
     if r == STANDBY and seen and now - seen < timedelta(minutes=10) and peer_version:
         _want_version(peer_version)
     if seen and now - seen < timedelta(minutes=10) and peer_version:
+        from django.core.cache import cache
         if peer_version != __version__:
-            alerts.raise_alert(
-                'version', 'The two servers run different Roamly versions',
-                f"This server runs {__version__}, the other one {peer_version}. The sync refuses to run "
-                "between different versions, so the backup's copy stops updating. Update the older one."
-                + (" A backup server installed with the setup script updates itself within 15 minutes."
-                   if r == STANDBY else '')
-                + (f"\n\nIts self-updater last reported: {update_status()}" if r == STANDBY and update_status() else ''),
-                remind=timedelta(hours=24))
+            # A routine upgrade: the self-updater follows within 15 minutes,
+            # and the main server's own restart takes a moment. Only a
+            # mismatch that outlasts that is a problem.
+            first = cache.get('ha_version_mismatch_since')
+            if first is None:
+                first = time.time()
+                cache.set('ha_version_mismatch_since', first, 86400)
+            if time.time() - first >= VERSION_GRACE.total_seconds():
+                alerts.raise_alert(
+                    'version', 'The two servers run different Roamly versions',
+                    f"This server runs {__version__}, the other one {peer_version}. The sync refuses to run "
+                    "between different versions, so the backup's copy stops updating. Update the older one."
+                    + (" A backup server installed with the setup script updates itself within 15 minutes."
+                       if r == STANDBY else '')
+                    + (f"\n\nIts self-updater last reported: {update_status()}" if r == STANDBY and update_status() else ''),
+                    remind=timedelta(hours=24))
         else:
+            cache.delete('ha_version_mismatch_since')
             alerts.clear_alert('version', 'Both servers run the same Roamly version again')
 
     # Disk: a full disk stops the database and the media copy alike.

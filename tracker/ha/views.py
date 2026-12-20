@@ -115,6 +115,8 @@ def _note_refused(request, reason):
             return
         if reason != 'bad':
             return
+        if not (request.headers.get('X-Roamly-HA-Sig') and request.headers.get('X-Roamly-HA-Ts')):
+            return   # no signature at all: a scanner, not someone trying to forge one
         key = 'ha_bad_sig_count'
         cache.add(key, 0, _BAD_SIG_WINDOW_S)
         n = cache.incr(key)
