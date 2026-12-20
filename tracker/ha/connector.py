@@ -288,6 +288,9 @@ def report(state):
                                              connector_seen_at=timezone.now())
 
 
+DB_DOWN_EXIT_S = 120
+
+
 def run_forever():
     from django.db import close_old_connections
     runner = Runner()
@@ -300,17 +303,28 @@ def run_forever():
 
     last_report = 0.0
     last_want = None
+    db_down_since = None
     while not stopping['flag']:
         want = False
         error = ''
         try:
             close_old_connections()
             want = desired()
+            db_down_since = None
         except Exception as e:
             # Database unreachable: keep whatever is running; a standby that
             # lost its own database can't decide anything new.
             error = f'database: {e.__class__.__name__}'
             want = last_want if last_want is not None else False
+            db_down_since = db_down_since or time.time()
+            if time.time() - db_down_since > DB_DOWN_EXIT_S:
+                # This container shares the web container's network
+                # (network_mode: service:web). When web restarts, that network
+                # is gone and nothing here can reach anything again; exiting
+                # lets Docker's restart policy start it in the new one.
+                logger.error('ha_connector: database unreachable for %ss; exiting so Docker restarts '
+                             'this container in the web container\'s current network', DB_DOWN_EXIT_S)
+                break
         try:
             error = runner.step(want) or error
         except Exception as e:
@@ -328,3 +342,5 @@ def run_forever():
     runner.stop()
     for f in runner.forwarders.values():
         f.close()
+    if not stopping['flag']:
+        raise SystemExit(1)

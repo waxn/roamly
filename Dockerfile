@@ -43,6 +43,9 @@ RUN pip install --no-cache-dir -c constraints.txt -r requirements.txt
 # Go binary from Cloudflare's multi-arch image; pinned, bumped like any
 # dependency (docs/claude/dependencies.md). Unused on a main server.
 COPY --from=cloudflare/cloudflared:2026.12.2 /usr/local/bin/cloudflared /usr/local/bin/cloudflared
+# Fail the build, not a takeover, if the binary doesn't run on this
+# architecture or this base image.
+RUN cloudflared --version
 
 COPY --from=roadmatch /wheels /tmp/roadmatch-wheels
 RUN pip install --no-cache-dir /tmp/roadmatch-wheels/*.whl && rm -rf /tmp/roadmatch-wheels
