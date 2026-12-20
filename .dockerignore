@@ -10,6 +10,9 @@ __pycache__/
 .env.*
 docker-compose.yml
 docker-compose.*.yml
+# The backup-server override ships in the image: the main server hands it
+# to a new backup server with the setup command (tracker/ha/pairing.py).
+!docker-compose.standby.yml
 
 # The Android app — ~300MB of Gradle build output that was being copied into
 # every image layer. The Django image never reads it: the in-app updater

@@ -414,6 +414,9 @@ urlpatterns = [
     path('api/ha/outage/', ha_views.outage, name='ha_outage'),
     path('api/ha/media/manifest/', ha_views.media_manifest, name='ha_media_manifest'),
     path('api/ha/media/file/', ha_views.media_file, name='ha_media_file'),
+    # One-time backup-server pairing (tracker/ha/pairing.py)
+    path('api/ha/pair/', ha_views.pair, name='ha_pair'),
+    path('ha/setup.sh', ha_views.setup_script, name='ha_setup_script'),
     path('api/site/contact-email/', views.site_contact_email_api, name='site_contact_email'),
     path('api/site/turnstile/', views.site_turnstile_api, name='site_turnstile'),
     path('api/site/carto/', views.site_carto_api, name='site_carto'),

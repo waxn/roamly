@@ -177,6 +177,8 @@ def watchdogs(cfg):
     # Version drift stops the sync; say so before anyone wonders.
     from roamly import __version__
     peer_version = info.get('version')
+    if r == STANDBY and seen and now - seen < timedelta(minutes=10) and peer_version:
+        _want_version(peer_version)
     if seen and now - seen < timedelta(minutes=10) and peer_version:
         if peer_version != __version__:
             alerts.raise_alert(
@@ -184,7 +186,8 @@ def watchdogs(cfg):
                 f"This server runs {__version__}, the other one {peer_version}. The sync refuses to run "
                 "between different versions, so the backup's copy stops updating. Update the older one."
                 + (" A backup server installed with the setup script updates itself within 15 minutes."
-                   if r == STANDBY else ''),
+                   if r == STANDBY else '')
+                + (f"\n\nIts self-updater last reported: {update_status()}" if r == STANDBY and update_status() else ''),
                 remind=timedelta(hours=24))
         else:
             alerts.clear_alert('version', 'Both servers run the same Roamly version again')
@@ -205,6 +208,45 @@ def watchdogs(cfg):
             alerts.clear_alert('disk', 'Disk space is fine again')
     except OSError:
         pass
+
+
+HA_DATA_DIR = '/app/data/ha'
+_SEMVER = __import__('re').compile(r'^\d+\.\d+\.\d+$')
+
+
+def _want_version(version):
+    """(Backup.) Tell the host's self-updater (installed by the setup script)
+    which release the main server runs. The version comes from the main
+    server's authenticated ping answer; only a plain x.y.z is ever written, and
+    the updater only pulls that tag of the official image. A no-op where the
+    folder isn't mounted (a backup set up by hand)."""
+    import os
+    if not _SEMVER.match(str(version)) or not os.path.isdir(HA_DATA_DIR):
+        return
+    path = os.path.join(HA_DATA_DIR, 'want_version')
+    try:
+        with open(path) as f:
+            if f.read().strip() == version:
+                return
+    except OSError:
+        pass
+    try:
+        tmp = path + '.tmp'
+        with open(tmp, 'w') as f:
+            f.write(version + '\n')
+        os.replace(tmp, path)
+    except OSError:
+        logger.warning('HA: could not write %s', path, exc_info=True)
+
+
+def update_status():
+    """The self-updater's last result line, or ''."""
+    import os
+    try:
+        with open(os.path.join(HA_DATA_DIR, 'update_status')) as f:
+            return f.read().strip()[:200]
+    except OSError:
+        return ''
 
 
 def _parse(iso):

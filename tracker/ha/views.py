@@ -233,6 +233,59 @@ def outage(request):
     return _json({'points': sync.export_outage(_int(request, 'after'))})
 
 
+# ── pairing (public, one-time) ────────────────────────────────────────────────
+
+_PAIR_LIMIT = 10          # wrong attempts per address per hour
+
+
+@csrf_exempt
+@require_POST
+def pair(request):
+    """The setup script collects the sealed settings bundle here, once, by the
+    lookup id derived from its one-time code (pairing.py). Answers 404 for
+    anything else, and 429 after too many wrong tries from one address."""
+    from django.core.cache import cache
+    from ..net_utils import client_ip
+    from . import pairing
+    if config.role() != config.PRIMARY:
+        return JsonResponse({'error': 'not found'}, status=404)
+    ip = client_ip(request)
+    key = f'ha_pair_fail:{ip}'
+    if (cache.get(key) or 0) >= _PAIR_LIMIT:
+        return JsonResponse({'error': 'too many attempts'}, status=429)
+    try:
+        body = json.loads(request.body or b'{}')
+        lookup = str(body.get('id') or '') if isinstance(body, dict) else ''
+    except ValueError:
+        lookup = ''
+    blob = pairing.redeem(lookup, ip=ip) if lookup else None
+    if blob is None:
+        cache.add(key, 0, 3600)
+        try:
+            cache.incr(key)
+        except ValueError:
+            pass
+        return JsonResponse({'error': 'not found'}, status=404)
+    import base64
+    return JsonResponse({'blob': base64.b64encode(blob).decode()}, headers={'Cache-Control': 'no-store'})
+
+
+@require_GET
+def setup_script(request):
+    """The setup script, with this server's version and address filled in. Not
+    secret: the one-time code is what unlocks anything."""
+    from . import pairing
+    if config.role() != config.PRIMARY:
+        return HttpResponse('Not found', status=404, content_type='text/plain')
+    main = request.build_absolute_uri('/').rstrip('/')
+    try:
+        text = pairing.setup_script(main)
+    except OSError:
+        return HttpResponse('Not found', status=404, content_type='text/plain')
+    return HttpResponse(text, content_type='text/x-shellscript; charset=utf-8',
+                        headers={'Cache-Control': 'no-store'})
+
+
 # ── admin panel ───────────────────────────────────────────────────────────────
 
 _CONFIG_FIELDS = ('peer_url', 'primary_check_url', 'primary_tunnel_target', 'standby_tunnel_target',
@@ -246,6 +299,17 @@ def _admin_guard(request):
 
 def _iso(dt):
     return dt.isoformat() if dt else None
+
+
+def _pairing_status():
+    from . import pairing
+    if config.role() not in (config.PRIMARY, config.OFF):
+        return None
+    return {
+        'problem': pairing.secret_problem(),
+        'suggested_secret': pairing.suggested_secret(),
+        'open': pairing.status(),
+    }
 
 
 def status_payload():
@@ -284,6 +348,7 @@ def status_payload():
         'last_peer_seen_at': _iso(cfg.last_peer_seen_at),
         'last_media_sync_at': _iso(cfg.last_media_sync_at),
         'media_stats': cfg.media_stats,
+        'pairing': _pairing_status(),
         'connector': {
             'alive': health.connector_alive(cfg),
             'seen_at': _iso(cfg.connector_seen_at),
@@ -377,6 +442,8 @@ def admin_action(request):
     r = config.role()
     if r == config.OFF:
         return JsonResponse({'error': 'HA is off on this node: set ROAMLY_HA_ROLE first.'}, status=409)
+    if r == config.PRIMARY and action in ('pair', 'pair_cancel'):
+        return _pair_action(request, action, body if isinstance(body, dict) else {})
     from ..models import HANodeConfig
     cfg = HANodeConfig.load()
 
@@ -450,6 +517,31 @@ def admin_action(request):
             _background('Failback', health.failback, True)
             return JsonResponse({'ok': True, 'started': True})
     return JsonResponse({'error': f'Unknown action for a {r}: {action!r}'}, status=400)
+
+
+def _pair_action(request, action, body):
+    from . import pairing
+    if action == 'pair_cancel':
+        pairing.cancel()
+        health.log_event('Backup-server setup command cancelled')
+        return JsonResponse({'ok': True})
+    form = body.get('form') if isinstance(body.get('form'), dict) else {}
+    try:
+        code, warnings = pairing.create(form, by=request.user.username)
+    except pairing.PairingError as e:
+        return JsonResponse({'error': str(e)}, status=400)
+    main = request.build_absolute_uri('/').rstrip('/')
+    try:
+        from ..views import _log_action
+        _log_action(request, 'ha_pair_create')
+    except Exception:
+        pass
+    return JsonResponse({
+        'ok': True,
+        'command': f"curl -fsSL {main}/ha/setup.sh | sudo bash -s -- {main} {code}",
+        'expires_minutes': int(pairing.TTL.total_seconds() // 60),
+        'warnings': warnings,
+    }, headers={'Cache-Control': 'no-store'})
 
 
 def read_only_response(request, reason):
