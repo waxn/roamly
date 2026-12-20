@@ -135,8 +135,24 @@ def _parse(iso):
         return None
 
 
+def _peek(key):
+    """The stored alert for ``key`` without a lock: the HA loop calls these
+    every tick, so the common nothing-changed case must not write."""
+    from ..models import HANodeConfig
+    try:
+        return (HANodeConfig.objects.filter(pk=1).values_list('alerts', flat=True).first() or {}).get(key)
+    except Exception:
+        return None
+
+
 def raise_alert(key, subject, body, remind=REMIND_DEFAULT):
     """Open (or keep open) the problem ``key``. Emails on open and as a reminder."""
+    cur = _peek(key)
+    if cur is not None:
+        last = _parse(cur.get('sent'))
+        if last is not None and (not remind or timezone.now() - last < remind):
+            return None
+
     def apply(alerts):
         now = timezone.now()
         cur = alerts.get(key)
@@ -162,6 +178,9 @@ def raise_alert(key, subject, body, remind=REMIND_DEFAULT):
 
 def clear_alert(key, subject, body=''):
     """Close the problem ``key`` and email the recovery, if it was open."""
+    if _peek(key) is None:
+        return False
+
     def apply(alerts):
         cur = alerts.pop(key, None)
         return cur

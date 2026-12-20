@@ -530,7 +530,8 @@ def _pair_action(request, action, body):
         code, warnings = pairing.create(form, by=request.user.username)
     except pairing.PairingError as e:
         return JsonResponse({'error': str(e)}, status=400)
-    main = request.build_absolute_uri('/').rstrip('/')
+    # The address the backup is to reach this server by (validated by create).
+    main = pairing._origin(form.get('main_url'), 'main')
     try:
         from ..views import _log_action
         _log_action(request, 'ha_pair_create')
