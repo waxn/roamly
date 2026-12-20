@@ -5,7 +5,8 @@ only one of them does the work. Runs on both roles (it is exempt from the
 scheduler switch that turns everything else off on a standby):
 
 * standby, following:  health check every minute, Location delta every minute,
-  changed tables every 15 minutes, Location bucket hashes every 6 hours
+  changed tables every 15 minutes, Location bucket hashes every 6 hours, media
+  mirroring every 15 minutes (in its own thread, media.py)
 * standby, active/draining:  health check only (the primary drives failback)
 * primary:  DNS check every 30 seconds (fence / failback)
 * both:  watchdogs every tick (peer gone quiet, peer loop stalled, version
@@ -81,7 +82,7 @@ DISK_MIN_FREE_FRACTION = 0.05
 
 def tick():
     from ..models import HANodeConfig
-    from . import health, sync
+    from . import health, media, sync
     r = role()
     HANodeConfig.load()
     HANodeConfig.objects.filter(pk=1).update(last_tick_at=timezone.now())
@@ -112,6 +113,7 @@ def tick():
         steps.append(('Location check', _run('Location check', sync.check_location_buckets)))
     if steps:
         _sync_outcome(cfg, steps)
+    _run('media mirroring', media.run_if_due)
 
 
 def _sync_outcome(cfg, steps):

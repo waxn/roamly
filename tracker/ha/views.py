@@ -206,6 +206,27 @@ def control(request):
 
 @require_GET
 @_signed
+def media_manifest(request):
+    from . import media
+    if config.role() != config.PRIMARY:
+        return JsonResponse({'error': 'not the primary'}, status=409)
+    return _json({'files': media.scan()})
+
+
+@require_GET
+@_signed
+def media_file(request):
+    from . import media
+    if config.role() != config.PRIMARY:
+        return JsonResponse({'error': 'not the primary'}, status=409)
+    try:
+        return _stream(media.open_for_peer(request.GET.get('p') or ''))
+    except media.MediaError as e:
+        return JsonResponse({'error': str(e)}, status=404)
+
+
+@require_GET
+@_signed
 def outage(request):
     if config.role() != config.STANDBY:
         return JsonResponse({'error': 'not a standby'}, status=409)
@@ -215,7 +236,7 @@ def outage(request):
 # ── admin panel ───────────────────────────────────────────────────────────────
 
 _CONFIG_FIELDS = ('peer_url', 'primary_check_url', 'primary_tunnel_target', 'standby_tunnel_target',
-                  'auto_failover', 'auto_failback', 'failover_checks')
+                  'auto_failover', 'auto_failback', 'failover_checks', 'failover_mode', 'media_sync')
 
 
 def _admin_guard(request):
@@ -261,6 +282,8 @@ def status_payload():
         'peer_info': cfg.peer_info,
         'last_tick_at': _iso(cfg.last_tick_at),
         'last_peer_seen_at': _iso(cfg.last_peer_seen_at),
+        'last_media_sync_at': _iso(cfg.last_media_sync_at),
+        'media_stats': cfg.media_stats,
     }
 
 
@@ -289,9 +312,13 @@ def admin_status(request):
         for f in ('primary_tunnel_target', 'standby_tunnel_target'):
             if f in data:
                 update[f] = str(data[f] or '').strip().rstrip('.').lower()[:300]
-        for f in ('auto_failover', 'auto_failback'):
+        for f in ('auto_failover', 'auto_failback', 'media_sync'):
             if f in data:
                 update[f] = bool(data[f])
+        cfg_before = HANodeConfig.load()
+        if update.get('media_sync') and not cfg_before.media_sync:
+            from . import media
+            media.accept_mass_delete()
         if 'failover_checks' in data:
             try:
                 update['failover_checks'] = max(2, min(30, int(data['failover_checks'])))
