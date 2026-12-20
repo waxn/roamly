@@ -858,24 +858,94 @@
             <div class="ha-status" id="ha-status"><span class="ha-muted">Loading…</span></div>
         </div>
 
+        <div class="card" style="transition:none; display:none;" id="ha-pair-card">
+            <div class="card-header">Set up a backup server with one command</div>
+            <p class="settings-section-desc">Fill this in and press <strong>Create setup command</strong>, then paste the command into a fresh Linux VPS (Debian or Ubuntu; 1 vCPU and 512 MB of memory is enough). It installs what it needs, copies all your data and photos, and from then on keeps itself on this server's version. The command works once, within 30 minutes.</p>
+            <div id="ha-pair-problem" class="ha-callout" style="display:none;"></div>
+            <div id="ha-pair-form">
+                <div class="form-group">
+                    <label>How the backup server takes over</label>
+                    <label class="ha-radio"><input type="radio" name="ha-pair-mode" value="connector" checked onchange="haPairMode()"> <span><strong>Tunnel connector</strong> (recommended, and the one for tunnels made in the Cloudflare dashboard). During an outage the backup server runs a second connector of this server's tunnel, so visitors reach it with nothing changed in DNS. No Cloudflare API token needed.</span></label>
+                    <label class="ha-radio"><input type="radio" name="ha-pair-mode" value="dns" onchange="haPairMode()"> <span><strong>DNS switch.</strong> The backup server points your site's DNS record at its own tunnel. Needs a Cloudflare API token in this server's <code>.env</code> and a backup tunnel run from a config file (see <em>Set it up by hand</em> below).</span></label>
+                </div>
+                <div class="form-group">
+                    <label for="ha-pair-public">Your site's address</label>
+                    <input type="text" id="ha-pair-public" class="form-control ha-mono" placeholder="https://example.com">
+                </div>
+                <div class="form-group">
+                    <label for="ha-pair-main">This server's own address</label>
+                    <input type="text" id="ha-pair-main" class="form-control ha-mono" placeholder="https://primary.example.com">
+                    <small class="ha-muted">How the backup server reaches this one. With the tunnel connector your site's address works; with the DNS switch it must be a second hostname on this server's tunnel. Must be in this server's <code>ALLOWED_HOSTS</code>.</small>
+                </div>
+                <div class="form-group">
+                    <label for="ha-pair-backup">The backup server's address</label>
+                    <input type="text" id="ha-pair-backup" class="form-control ha-mono" placeholder="https://backup.example.com">
+                    <small class="ha-muted">A hostname of its own, on the backup's own tunnel (the token below). You use it to reach the backup's admin panel, and this server uses it to take the site back.</small>
+                </div>
+                <div class="form-group ha-pair-connector">
+                    <label for="ha-pair-main-token">This server's tunnel token</label>
+                    <input type="password" id="ha-pair-main-token" class="form-control ha-mono" autocomplete="off" placeholder="eyJhIjoi…">
+                    <small class="ha-muted">The token of the tunnel your site runs on now. See <em>Where do I find the tunnel tokens?</em> below.</small>
+                </div>
+                <div class="form-group">
+                    <label for="ha-pair-backup-token">The backup's own tunnel token (optional)</label>
+                    <input type="password" id="ha-pair-backup-token" class="form-control ha-mono" autocomplete="off" placeholder="eyJhIjoi…">
+                    <small class="ha-muted">Lets the setup run the backup's own tunnel for you. Leave it empty if you run cloudflared on the VPS yourself.</small>
+                </div>
+                <div class="settings-actions">
+                    <button class="btn btn-primary btn-sm" id="ha-pair-btn" onclick="haPair()">Create setup command</button>
+                    <span id="ha-pair-msg" class="ha-muted" style="align-self:center;"></span>
+                </div>
+            </div>
+            <div id="ha-pair-result" style="display:none;">
+                <p>Paste this on the backup VPS, logged in as a user that can use sudo:</p>
+                <pre class="ha-pre ha-cmd" id="ha-pair-cmd"></pre>
+                <div class="settings-actions">
+                    <button class="btn btn-primary btn-sm" onclick="haPairCopy()">Copy</button>
+                    <button class="btn btn-outline btn-sm" onclick="haPairCancel()">Cancel this command</button>
+                    <span id="ha-pair-copy-msg" class="ha-muted" style="align-self:center;"></span>
+                </div>
+                <p class="ha-muted" id="ha-pair-expiry"></p>
+                <ul id="ha-pair-warnings" class="ha-bad"></ul>
+                <p class="ha-muted">The settings travel encrypted with a key only this code can open; the code itself is never stored here. You'll get an email when the command is used.</p>
+            </div>
+            <div id="ha-pair-open" class="ha-muted" style="display:none;"></div>
+            <details class="ha-howto">
+                <summary>Where do I find the tunnel tokens?</summary>
+                <ol>
+                    <li><strong>This server's tunnel token.</strong> Cloudflare dashboard → Zero Trust → Networks → Tunnels → the tunnel your site runs on → <em>Configure</em>. The install command under "Install and run a connector" ends in <code>--token eyJ…</code>: copy that long string. It is the token this server's own cloudflared already uses.</li>
+                    <li><strong>The backup's own tunnel.</strong> Tunnels → <em>Create a tunnel</em> → Cloudflared → name it <code>roamly-backup</code>. Copy the token from its install command, but don't run the command (the setup runs the connector). Then add a public hostname: <code>backup.example.com</code>, service type HTTP, URL <code>web:8000</code>.</li>
+                    <li><strong>Check this tunnel's routes.</strong> During an outage the backup serves the same routes as this server. A route to <code>http://localhost:&lt;port&gt;</code> or <code>http://web:8000</code> works there as is. One to a LAN address (<code>192.168.x.x</code>) can't: change it to one of those. After setup, press <strong>Test takeover</strong> on the backup's admin panel to check, and you'll get an email if a route would not work.</li>
+                </ol>
+            </details>
+        </div>
+
         <div class="card" style="transition:none;" id="ha-config-card">
             <div class="card-header">This node's settings</div>
             <p class="settings-section-desc">The role (<code>ROAMLY_HA_ROLE</code>) and the secrets come from the server's <code>.env</code> file, not from here. The fields below are for this node only and are never copied to the other one.</p>
             <div class="form-group">
-                <label for="ha-peer">Other node's private address</label>
-                <input type="text" id="ha-peer" class="form-control ha-mono" placeholder="http://100.64.0.2:8001">
-                <small class="ha-muted">Over Tailscale (or another private network). On the backup server, this is the main server; on the main server, the backup server.</small>
+                <label for="ha-mode">How the backup server takes over</label>
+                <select id="ha-mode" class="form-control" style="max-width:340px;" onchange="haModeVisibility()">
+                    <option value="connector">Tunnel connector (no DNS change)</option>
+                    <option value="dns">DNS switch (Cloudflare API token)</option>
+                </select>
+                <small class="ha-muted">Set the same on both servers.</small>
+            </div>
+            <div class="form-group">
+                <label for="ha-peer">Other node's address</label>
+                <input type="text" id="ha-peer" class="form-control ha-mono" placeholder="https://backup.example.com or http://100.64.0.2:8001">
+                <small class="ha-muted">On the backup server, this is the main server; on the main server, the backup server. A tunnel hostname or a Tailscale address both work: everything the two send each other is encrypted end to end.</small>
             </div>
             <div class="form-group ha-standby-only">
                 <label for="ha-check">Main server's own public hostname (backup server only)</label>
                 <input type="text" id="ha-check" class="form-control ha-mono" placeholder="https://primary.example.com">
                 <small class="ha-muted">A second way to reach the main server, through its own tunnel. Not your site's public name: after a switch that name points at the backup server.</small>
             </div>
-            <div class="form-group">
+            <div class="form-group ha-dns-only">
                 <label for="ha-primary-target">Main server's tunnel target</label>
                 <input type="text" id="ha-primary-target" class="form-control ha-mono" placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx.cfargotunnel.com">
             </div>
-            <div class="form-group">
+            <div class="form-group ha-dns-only">
                 <label for="ha-standby-target">Backup server's tunnel target</label>
                 <input type="text" id="ha-standby-target" class="form-control ha-mono" placeholder="yyyyyyyy-yyyy-yyyy-yyyy-yyyyyyyyyyyy.cfargotunnel.com">
             </div>
@@ -889,13 +959,18 @@
             <div class="form-group ha-primary-only">
                 <label><input type="checkbox" id="ha-auto-failback"> Take the site back automatically when this server is healthy again</label>
             </div>
+            <div class="form-group ha-standby-only">
+                <label><input type="checkbox" id="ha-media-sync"> Mirror photos and other media from the main server</label>
+            </div>
             <div class="settings-actions" style="margin-top:0.75rem;">
                 <button class="btn btn-primary btn-sm" onclick="haSave()">Save</button>
                 <button class="btn btn-outline btn-sm" onclick="haAction('test')">Test connection</button>
                 <button class="btn btn-outline btn-sm ha-standby-only" onclick="haAction('bootstrap')">Bootstrap now</button>
                 <button class="btn btn-outline btn-sm ha-standby-only" onclick="haAction('sync')">Sync now</button>
                 <button class="btn btn-outline btn-sm ha-standby-only" onclick="haAction('promote')">Take over now</button>
-                <button class="btn btn-outline btn-sm ha-primary-only" onclick="haAction('check_dns')">Check DNS now</button>
+                <button class="btn btn-outline btn-sm ha-standby-only ha-connector-only" onclick="haAction('test_connector')">Test takeover</button>
+                <button class="btn btn-outline btn-sm ha-primary-only ha-dns-only" onclick="haAction('check_dns')">Check DNS now</button>
+                <button class="btn btn-outline btn-sm" onclick="haAction('test_alert')">Send a test alert</button>
                 <button class="btn btn-outline btn-sm ha-primary-only" onclick="haAction('failback')">Take the site back now</button>
                 <span id="ha-msg" class="ha-muted" style="align-self:center;"></span>
             </div>
@@ -908,8 +983,10 @@
         </div>
 
         <div class="card ha-guide" style="transition:none;">
-            <div class="card-header">Set up a backup server</div>
-            <p class="settings-section-desc">You need: your main Roamly server reached through a Cloudflare Tunnel with the DNS record proxied (orange cloud), a second machine (a 1 vCPU / 512 MB VPS is enough), and a Tailscale account (free). Allow about 30 minutes.</p>
+            <div class="card-header">Set it up by hand</div>
+            <p class="settings-section-desc">The one-command setup above does all of this for you. These are the manual steps for the <strong>DNS switch</strong> with a tunnel run from a config file, for people who manage tunnels from the command line.</p>
+            <details class="ha-howto"><summary>Show the manual steps</summary>
+            <p>You need: your main Roamly server reached through a Cloudflare Tunnel with the DNS record proxied (orange cloud), a second machine (a 1 vCPU / 512 MB VPS is enough), and optionally a Tailscale account (free) for a second, private path between the two. Allow about 30 minutes.</p>
             <ol>
                 <li><strong>Install Docker and Tailscale on both machines.</strong> Run <code>tailscale up</code> on each and note each machine's Tailscale address (<code>tailscale ip -4</code>, starts with <code>100.</code>). Make sure each machine can reach the other's Roamly port: <code>curl http://&lt;other-100.x-address&gt;:8001/</code>. If it doesn't answer, publish the web port on the Tailscale address in <code>docker-compose.yml</code> or the standby override.</li>
                 <li><strong>Create a second Cloudflare Tunnel for the VPS</strong>, one that also answers for your <em>public</em> name. After a switch, visitors arrive at the VPS still asking for <code>example.com</code>, and a tunnel only serves the hostnames in its rules. The dashboard refuses to add <code>example.com</code> to a second tunnel because that DNS record already exists, so run this tunnel from a config file on the VPS:
@@ -952,17 +1029,17 @@ sudo docker compose -f docker-compose.yml -f docker-compose.standby.yml up -d --
                     Until it's bootstrapped it's an ordinary empty Roamly: sign up there (the first account is the admin) and open <strong>Admin panel → Backup server</strong>. The bootstrap replaces its accounts with the main server's, so afterwards you sign in with your usual account.</li>
                 <li><strong>Fill in the settings on both servers</strong> (the form above): the other node's Tailscale address (<code>http://100.x.x.x:8001</code>), both tunnel targets, and on the backup server the main server's own hostname (<code>https://primary.example.com</code>). Press <strong>Test connection</strong> on each: you want <code>ok</code> for each path and the current DNS target.</li>
                 <li><strong>On the backup server, press Bootstrap now.</strong> It copies everything (accounts, settings, every point), then keeps up by itself: new points every minute, everything else every 15 minutes, and a full check of older points every 6 hours. The status above shows the last sync.</li>
-                <li><strong>Optional: copy photos and other media.</strong> The database is replicated but uploaded files are not. To have photos on the backup server too, add a cron job on the VPS (needs SSH from the VPS to the main server over Tailscale):
-<pre class="ha-pre">*/30 * * * * rsync -a --delete &lt;user&gt;@&lt;main-100.x-address&gt;:/path/to/roamly/media/ /path/to/roamly/media/</pre>
-                    Without it, the backup server shows the map, stats and journals, but photos are missing.</li>
+                <li><strong>Photos and other media copy over by themselves</strong> every 15 minutes once the backup is bootstrapped, over the same encrypted link (the checkbox above turns it off).</li>
             </ol>
+            </details>
             <div class="card-header" style="margin-top:1rem;">What happens during an outage</div>
             <ul>
-                <li>The backup server checks the main server once a minute over both paths. When <em>both</em> fail the set number of times in a row (5 by default), it checks once more, points your site's DNS record at its own tunnel (proxied records switch in seconds), and confirms the change.</li>
+                <li>The backup server checks the main server once a minute over every path it has. When <em>all</em> fail the set number of times in a row (5 by default), it checks once more and takes over: with the <strong>tunnel connector</strong> it starts a second connector of the main tunnel and waits for it to connect; with the <strong>DNS switch</strong> it points your site's DNS record at its own tunnel and confirms the change.</li>
+                <li><strong>You get an email</strong> (every admin account does) when the main server becomes unreachable, when the backup takes over, when the site is handed back, and whenever something in the setup breaks: sync falling behind, the backup going quiet, a full disk, two different versions, a tunnel route the backup can't reach. Each problem is emailed once, reminded about while it lasts, and followed by a "resolved" email.</li>
                 <li>While it's in charge it <strong>only accepts location uploads</strong> from phones. Everything else (editing, settings, new journals, sign-ups) is paused, and pages say so. Phones that can't upload keep their points and retry, so nothing is lost either way.</li>
                 <li><strong>Everyone is signed out when it switches</strong> (sign-ins aren't copied between servers) and can sign in again on the backup server with the same account. The phone app isn't affected: its API key works on both.</li>
-                <li>When the main server comes back, it sees the record no longer points at it and stays read-only, so the two can never both take changes. It then tells the backup server to stop taking uploads, pulls in the points it received, points the record back at itself, and resumes. That takes about a minute. Turn off automatic take-back above to do it yourself with <strong>Take the site back now</strong>.</li>
-                <li>A switch only happens when the main server is unreachable on <em>both</em> paths. If only Tailscale between the two drops, nothing changes.</li>
+                <li>When the main server comes back, it tells the backup server to stop taking uploads, pulls in the points it received, and takes the site back (DNS switch: it points the record back; tunnel connector: the backup stops its connector). That takes about a minute. With the DNS switch the main server stays read-only until then, so the two never both take changes; with the connector the backup only ever takes point uploads, which are merged back. Turn off automatic take-back above to do it yourself with <strong>Take the site back now</strong>.</li>
+                <li>A switch only happens when the main server is unreachable on <em>every</em> path. If only one path drops, nothing changes.</li>
             </ul>
         </div>
     </div>
@@ -989,6 +1066,14 @@ sudo docker compose -f docker-compose.yml -f docker-compose.standby.yml up -d --
 .ha-events .ha-when { font-family:var(--font-mono); color:var(--text-muted); margin-right:0.5rem; }
 .ha-guide ol, .ha-guide ul { padding-left:1.25rem; display:flex; flex-direction:column; gap:0.6rem; font-size:0.875rem; line-height:1.5; }
 .ha-guide code { font-size:0.8rem; }
+.ha-callout { border:1px solid var(--border); border-left:3px solid var(--danger, #c62828); border-radius:6px; padding:0.6rem 0.8rem; margin-bottom:0.75rem; font-size:0.875rem; line-height:1.5; }
+.ha-radio { display:flex; gap:0.5rem; align-items:flex-start; font-weight:400; font-size:0.875rem; line-height:1.45; margin:0.35rem 0; }
+.ha-radio input { margin-top:0.25rem; }
+.ha-howto { margin-top:0.75rem; font-size:0.875rem; }
+.ha-howto summary { cursor:pointer; color:var(--text-muted); }
+.ha-howto ol { padding-left:1.25rem; display:flex; flex-direction:column; gap:0.5rem; line-height:1.5; margin-top:0.5rem; }
+.ha-cmd { user-select:all; word-break:break-all; }
+.ha-alert-list { margin:0; padding-left:1rem; }
 .fd-usage-at { font-size:0.78rem; color:var(--text-muted); }
 /* Edit-user dialog */
 .ue-overlay { position:fixed; inset:0; z-index:2000; background:rgba(4,8,18,0.72); display:none; align-items:center; justify-content:center; padding:1rem; }
@@ -1183,7 +1268,11 @@ function haRender(d) {
     const isStandby = d.role === 'standby', isPrimary = d.role === 'primary';
     document.querySelectorAll('#tab-ha .ha-standby-only').forEach(e => e.style.display = isStandby ? '' : 'none');
     document.querySelectorAll('#tab-ha .ha-primary-only').forEach(e => e.style.display = isPrimary ? '' : 'none');
-    const secrets = Object.entries(d.secrets).map(([k, ok]) =>
+    _haMode = (d.config || {}).failover_mode || 'dns';
+    haModeVisibility();
+    haRenderPairing(d);
+    const neededSecrets = _haMode === 'connector' ? ['HA_SYNC_SECRET'] : Object.keys(d.secrets);
+    const secrets = Object.entries(d.secrets).filter(([k]) => neededSecrets.includes(k)).map(([k, ok]) =>
         `<span class="${ok ? 'ha-ok' : 'ha-bad'}">${ok ? '✓' : '✗'} ${esc(k)}</span>`).join('<br>');
     let html = '';
     if (d.role === 'off') {
@@ -1194,21 +1283,57 @@ function haRender(d) {
                       d.state === 'normal' ? 'ha-ok' : 'ha-bad');
     }
     html += haRow('Secrets in .env', secrets);
+    if (d.role !== 'off') {
+        html += haRow('Takes over by', _haMode === 'connector' ? 'Tunnel connector' : 'DNS switch');
+        const al = d.alerts || {};
+        html += haRow('Alert emails', !al.email_ready
+            ? '<span class="ha-bad">Off: no SMTP on this server (EMAIL_HOST)</span>'
+            : (al.recipients && al.recipients.length ? esc(al.recipients.join(', ')) : '<span class="ha-bad">No admin account has an email address</span>'));
+        const open = Object.values(al.open || {});
+        html += haRow('Open problems', open.length
+            ? '<ul class="ha-alert-list">' + open.map(a => `<li>${esc(a.subject || '')} <span class="ha-muted">since ${fmtTime(a.since)}</span></li>`).join('') + '</ul>'
+            : 'None', open.length ? 'ha-bad' : 'ha-ok');
+        const pi = d.peer_info || {};
+        if (pi.version) html += haRow(isPrimary ? 'Backup server' : 'Main server',
+            `v${esc(pi.version)} · ${esc(pi.state || '')}<br><span class="ha-muted">answered ${fmtTime(pi.seen_at)}</span>`);
+        if (isPrimary) html += haRow('Backup last synced here', fmtTime(d.last_peer_seen_at));
+    }
     if (isStandby) {
         const h = d.health || {};
         const path = v => v ? `<span class="${v === 'ok' ? 'ha-ok' : 'ha-bad'}">${esc(v)}</span>` : '—';
-        html += haRow('Main server, private path', path(h.private));
-        html += haRow('Main server, public path', path(h.public));
+        html += haRow('Main server, first path', path(h.private));
+        if (h.public && h.public !== 'not configured') html += haRow('Main server, second path', path(h.public));
         html += haRow('Last check', fmtTime(d.last_health_at) + (d.consecutive_failures ? ` (${d.consecutive_failures} failed in a row)` : ''));
         html += haRow('Bootstrapped', d.last_bootstrap_at ? fmtTime(d.last_bootstrap_at) : '<span class="ha-bad">Not yet. Press Bootstrap now</span>');
         html += haRow('Points synced', fmtTime(d.last_sync_at) + ` · up to #${fmtNum(d.last_location_id)}`);
         html += haRow('Other data synced', fmtTime(d.last_tables_sync_at));
         html += haRow('Full point check', fmtTime(d.last_bucket_check_at));
         if (d.promoted_at) html += haRow('Took over at', fmtTime(d.promoted_at), 'ha-bad');
+        const ms = d.media_stats || {};
+        if (!d.config.media_sync) html += haRow('Media', 'Not mirrored (turned off)');
+        else if (ms.at) html += haRow('Media', `${fmtNum(ms.files)} files, ${(ms.bytes / 1073741824).toFixed(2)} GB`
+            + (ms.complete ? '' : ` <span class="ha-muted">(copying: ${fmtNum(ms.to_copy - ms.copied)} left)</span>`)
+            + (ms.last_error ? `<br><span class="ha-bad">${esc(ms.last_error)}</span>` : '')
+            + `<br><span class="ha-muted">${fmtTime(ms.at)}</span>`);
+        else html += haRow('Media', '<span class="ha-muted">Starts after the bootstrap</span>');
+        if (_haMode === 'connector') {
+            const c = d.connector || {}, cs = c.state || {};
+            let v = !c.alive ? '<span class="ha-bad">The ha-connector container is not running</span>'
+                : !cs.token ? '<span class="ha-bad">No tunnel token (ROAMLY_MAIN_TUNNEL_TOKEN)</span>'
+                : cs.running ? `Running, ${cs.connections || 0} connection(s)` : 'Ready (starts only during an outage)';
+            if (cs.error) v += `<br><span class="ha-bad">${esc(cs.error)}</span>`;
+            const routes = Object.entries(cs.routes || {});
+            if (routes.length) v += '<br>' + routes.map(([svc, why]) =>
+                `<span class="${why === 'ok' ? 'ha-ok' : 'ha-bad'}">${esc(svc)}: ${esc(why)}</span>`).join('<br>');
+            else v += '<br><span class="ha-muted">Routes not checked yet: press Test takeover</span>';
+            html += haRow('Tunnel connector', v);
+        }
     }
-    if (isPrimary) {
+    if (isPrimary && _haMode !== 'connector') {
         html += haRow('DNS record points at', esc(d.last_dns_target || '—'));
         html += haRow('Last DNS check', fmtTime(d.last_dns_check_at));
+    }
+    if (isPrimary) {
         if (d.last_failback_at) html += haRow('Last take-back', fmtTime(d.last_failback_at));
     }
     if (!d.schedulers_enabled) html += haRow('Background jobs', 'Off on this node');
@@ -1220,7 +1345,90 @@ function haRender(d) {
         ? d.events.map(([when, msg]) => `<div><span class="ha-when">${esc(fmtTime(when))}</span>${esc(msg)}</div>`).join('')
         : '<span class="ha-muted">None yet.</span>';
 }
+let _haMode = 'dns';
+function haModeVisibility() {
+    const sel = document.getElementById('ha-mode');
+    const mode = sel && sel.value ? sel.value : _haMode;
+    document.querySelectorAll('#tab-ha .ha-dns-only').forEach(e => { if (mode !== 'dns') e.style.display = 'none'; else if (!e.classList.contains('ha-primary-only') && !e.classList.contains('ha-standby-only')) e.style.display = ''; });
+    document.querySelectorAll('#tab-ha .ha-connector-only').forEach(e => { if (mode !== 'connector') e.style.display = 'none'; });
+}
+function haRenderPairing(d) {
+    const card = document.getElementById('ha-pair-card');
+    const p = d.pairing;
+    card.style.display = (p && d.role !== 'standby') ? '' : 'none';
+    if (!p) return;
+    const prob = document.getElementById('ha-pair-problem');
+    const form = document.getElementById('ha-pair-form');
+    if (p.problem) {
+        prob.style.display = '';
+        prob.innerHTML = `<strong>First, on this server:</strong> ${esc(p.problem)}<br>Add these two lines to this server's <code>.env</code> and restart it (<code>sudo docker compose up -d</code>), then come back here:`
+            + `<pre class="ha-pre">ROAMLY_HA_ROLE=primary\nHA_SYNC_SECRET=${esc(p.suggested_secret)}</pre>`
+            + '<span class="ha-muted">The secret above is freshly generated for you; the setup command hands it to the backup server.</span>';
+        form.style.display = 'none';
+    } else {
+        prob.style.display = 'none';
+        form.style.display = '';
+    }
+    const open = document.getElementById('ha-pair-open');
+    const showingCmd = document.getElementById('ha-pair-result').style.display !== 'none';
+    if (p.open && !showingCmd) {
+        open.style.display = '';
+        open.innerHTML = `A setup command is waiting to be used until ${fmtTime(p.open.expires)}. <a href="#" onclick="haPairCancel(); return false;">Cancel it</a>`;
+    } else open.style.display = 'none';
+    const pub = document.getElementById('ha-pair-public');
+    if (!pub.value) pub.value = window.location.origin;
+    const main = document.getElementById('ha-pair-main');
+    if (!main.value) main.value = window.location.origin;
+}
+function haPairMode() {
+    const mode = document.querySelector('input[name="ha-pair-mode"]:checked').value;
+    document.querySelectorAll('#ha-pair-card .ha-pair-connector').forEach(e => e.style.display = mode === 'connector' ? '' : 'none');
+}
+async function haPair() {
+    const msg = document.getElementById('ha-pair-msg');
+    const form = {
+        mode: document.querySelector('input[name="ha-pair-mode"]:checked').value,
+        public_url: document.getElementById('ha-pair-public').value,
+        main_url: document.getElementById('ha-pair-main').value,
+        backup_url: document.getElementById('ha-pair-backup').value,
+        main_tunnel_token: document.getElementById('ha-pair-main-token').value,
+        backup_tunnel_token: document.getElementById('ha-pair-backup-token').value,
+    };
+    msg.textContent = 'Working…'; msg.className = 'ha-muted';
+    const r = await roamlyRawFetch('/api/site/ha/action/', {method:'POST',
+        headers:{'Content-Type':'application/json','X-CSRFToken':getCookie('csrftoken')},
+        body: JSON.stringify({action: 'pair', form})});
+    let d = {};
+    try { d = await r.json(); } catch (_) {}
+    if (!r.ok || !d.ok) { msg.textContent = d.error || 'Failed'; msg.className = 'ha-bad'; return; }
+    msg.textContent = '';
+    // The tokens are in the sealed bundle now; don't leave them in the page.
+    document.getElementById('ha-pair-main-token').value = '';
+    document.getElementById('ha-pair-backup-token').value = '';
+    document.getElementById('ha-pair-form').style.display = 'none';
+    document.getElementById('ha-pair-result').style.display = '';
+    document.getElementById('ha-pair-cmd').textContent = d.command;
+    document.getElementById('ha-pair-expiry').textContent = `Works once, for the next ${d.expires_minutes} minutes.`;
+    document.getElementById('ha-pair-warnings').innerHTML = (d.warnings || []).map(w => `<li>${esc(w)}</li>`).join('');
+    haLoad(false);
+}
+async function haPairCopy() {
+    const text = document.getElementById('ha-pair-cmd').textContent;
+    const m = document.getElementById('ha-pair-copy-msg');
+    try { await navigator.clipboard.writeText(text); m.textContent = 'Copied.'; m.className = 'ha-ok'; }
+    catch (_) { m.textContent = 'Select the command and copy it.'; m.className = 'ha-muted'; }
+}
+async function haPairCancel() {
+    await roamlyRawFetch('/api/site/ha/action/', {method:'POST',
+        headers:{'Content-Type':'application/json','X-CSRFToken':getCookie('csrftoken')},
+        body: JSON.stringify({action: 'pair_cancel'})});
+    document.getElementById('ha-pair-result').style.display = 'none';
+    document.getElementById('ha-pair-form').style.display = '';
+    haLoad(false);
+}
 function haFillForm(c) {
+    document.getElementById('ha-mode').value = c.failover_mode || 'dns';
+    document.getElementById('ha-media-sync').checked = c.media_sync !== false;
     document.getElementById('ha-peer').value = c.peer_url || '';
     document.getElementById('ha-check').value = c.primary_check_url || '';
     document.getElementById('ha-primary-target').value = c.primary_tunnel_target || '';
@@ -1228,6 +1436,7 @@ function haFillForm(c) {
     document.getElementById('ha-auto-failover').checked = !!c.auto_failover;
     document.getElementById('ha-auto-failback').checked = !!c.auto_failback;
     document.getElementById('ha-checks').value = c.failover_checks || 5;
+    haModeVisibility();
 }
 async function haLoad(fillForm = true) {
     try {
@@ -1252,6 +1461,8 @@ async function haSave() {
         auto_failover: document.getElementById('ha-auto-failover').checked,
         auto_failback: document.getElementById('ha-auto-failback').checked,
         failover_checks: document.getElementById('ha-checks').value,
+        failover_mode: document.getElementById('ha-mode').value,
+        media_sync: document.getElementById('ha-media-sync').checked,
     };
     msg.textContent = 'Saving…'; msg.className = 'ha-muted';
     const r = await roamlyRawFetch('/api/site/ha/', {method:'POST',
@@ -1265,6 +1476,7 @@ const HA_CONFIRM = {
     bootstrap: 'Replace everything on this backup server with a fresh copy of the main server? Its accounts are replaced too, so you sign in with your main account afterwards.',
     promote: 'Make this backup server live now? It points your site at itself and the main server goes read-only. Only do this if the main server is really down.',
     failback: 'Take the site back now? This pulls in the points the backup server received and points your site at this server again.',
+    test_connector: 'Run the main tunnel\'s connector on this backup server for 90 seconds? It checks the token and the tunnel\'s routes. While it runs, Cloudflare may send some visitors here, where the site is read-only (phones retry their uploads).',
 };
 async function haAction(action) {
     if (HA_CONFIRM[action] && !await roamlyConfirm(HA_CONFIRM[action], {danger: action === 'promote'})) return;
