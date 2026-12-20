@@ -8,6 +8,43 @@ line, read [docs/upgrading.md](docs/upgrading.md).
 
 ## [Unreleased]
 
+### Added
+
+- **Set up a backup server with one command.** Admin panel → Backup server →
+  "Set up a backup server" on the main server gives you a single command to
+  paste on a fresh VPS. It installs Docker if needed, adds swap, collects
+  every setting from the main server with a one-time code (valid 30 minutes,
+  usable once, never stored), starts Roamly, copies your data over, and
+  installs a timer that keeps the backup on the main server's version.
+- **Failover for tunnels made in the Cloudflare dashboard.** The new "tunnel
+  connector" method runs a second connector of your main tunnel on the backup
+  server during an outage, so nothing in DNS changes and no Cloudflare API
+  token is needed. **Test takeover** on the backup checks the token and the
+  tunnel's routes beforehand. The DNS switch stays available.
+- **Alert emails for the backup server.** Every admin account is emailed when
+  the main server becomes unreachable, when the backup takes over or hands the
+  site back, and whenever something breaks: sync falling behind, the backup
+  going quiet, a stalled failover loop, different versions, a full disk, a
+  tunnel route the backup can't reach, clock drift or forged API requests.
+  Each problem is sent once, reminded about while it lasts, and followed by a
+  "resolved" email. The backup server sends its own, so you hear about an
+  outage even with the main server gone. **Send a test alert** checks it.
+- **Photos and other media are mirrored to the backup server** every 15
+  minutes, with no SSH, cron or rsync. A run that would delete most of the
+  copy holds back and emails you instead.
+
+### Changed
+
+- **Everything the two servers send each other is now encrypted end to end**
+  (AES-256-GCM, keyed from `HA_SYNC_SECRET`), so a tunnel hostname or a
+  plain-http address between them exposes nothing, and Tailscale is optional.
+  Update both servers together: a server on 1.6 can't talk to one on this
+  version (as before, the sync already required the same version on both).
+- The Docker image now includes `cloudflared` (used only on a backup server).
+- The backup server's containers rotate their logs instead of keeping them
+  forever.
+- The privacy pages say the backup server holds a copy of photos too.
+
 ## [1.6.1] - 2026-12-19
 
 ### Fixed
