@@ -53,6 +53,11 @@ MODEL_MA = {
     'wifi': 100.0,      # Wi-Fi receiving or sending for Roamly (WIFI_RX_MS + WIFI_TX_MS)
     'wakelock': 10.0,   # phone held awake by Roamly's partial wakelocks
 }
+# The measured share: screen-off drain while tracking runs, minus screen-off
+# drain while it is paused from the notification (Pause keeps the upload worker,
+# and so the snapshots, going; Stop does not). Each side needs this many hours.
+TRACKING_COST_MIN_HOURS = 1.0
+GROUP_COST_MIN_HOURS = 1.0
 MODEL_PARTS = {'gps': 'gps_ms', 'cpu': 'cpu_ms', 'radio': 'radio_ms', 'wifi': 'wifi_ms', 'wakelock': 'wakelock_ms'}
 
 
@@ -133,6 +138,15 @@ def _app_value(s, key):
     return v if isinstance(v, (int, float)) else None
 
 
+def tracking_running(settings):
+    """Was Roamly capturing locations? Paused from the notification, or not
+    active, is the baseline; recording an activity always counts as running."""
+    st = settings or {}
+    if st.get('recording'):
+        return True
+    return bool(st.get('tracking_active')) and not st.get('tracking_paused')
+
+
 def signature(settings):
     return json.dumps(settings or {}, sort_keys=True, separators=(',', ':'))
 
@@ -165,6 +179,8 @@ def build_interval(a, b):
         'cpu_ms': None, 'gps_ms': None, 'radio_ms': None, 'wifi_ms': None, 'wakelock_ms': None,
         'net_bytes': None, 'mobile_bytes': None, 'app_mah': None,
         'model_mah': None, 'model_parts': {},
+        'running': tracking_running(a.get('settings'))
+                   if tracking_running(a.get('settings')) == tracking_running(b.get('settings')) else None,
         'capture': {},
     }
     ca, cb = a.get('charge_counter_uah'), b.get('charge_counter_uah')
@@ -323,6 +339,69 @@ class _Acc:
         }
 
 
+def _rate_or_none(total, hours, nd):
+    return round(total / hours, nd) if hours >= TRACKING_COST_MIN_HOURS else None
+
+
+def tracking_cost(intervals):
+    """What tracking costs, measured: screen-off drain with tracking running
+    minus screen-off drain while paused. Screen-off only, since the screen and
+    whatever else the phone does with it on would swamp the difference. A
+    'paused' interval in which Roamly still held the GPS was not really paused
+    (the pause came part-way), so it is left out of the baseline."""
+    sides = {s: {'hours': 0.0, 'sums': {'drain_mah': 0.0, 'drain_pct': 0.0},
+                 'hrs': {'drain_mah': 0.0, 'drain_pct': 0.0}} for s in ('on', 'off')}
+    not_paused = 0
+    for iv in intervals:
+        if iv['running'] is None or iv['screen_off'] is None or iv['screen_off'] < SCREEN_OFF_FRACTION:
+            continue
+        if iv['running'] is False and iv['gps_ms']:
+            not_paused += 1
+            continue
+        side = sides['on' if iv['running'] else 'off']
+        side['hours'] += iv['hours']
+        for m in ('drain_mah', 'drain_pct'):
+            if iv[m] is not None:
+                side['sums'][m] += iv[m]
+                side['hrs'][m] += iv['hours']
+    on, off = sides['on'], sides['off']
+    out = {
+        'min_hours': TRACKING_COST_MIN_HOURS,
+        'on_hours': round(on['hours'], 2), 'off_hours': round(off['hours'], 2),
+        'on_mah_per_h': _rate_or_none(on['sums']['drain_mah'], on['hrs']['drain_mah'], 1),
+        'off_mah_per_h': _rate_or_none(off['sums']['drain_mah'], off['hrs']['drain_mah'], 1),
+        'on_pct_per_h': _rate_or_none(on['sums']['drain_pct'], on['hrs']['drain_pct'], 2),
+        'off_pct_per_h': _rate_or_none(off['sums']['drain_pct'], off['hrs']['drain_pct'], 2),
+        'left_out_not_paused': not_paused,
+        'per_h': None, 'unit': None, 'raw_per_h': None, 'share': None,
+    }
+    if out['on_mah_per_h'] is not None and out['off_mah_per_h'] is not None:
+        unit, a, b = 'mAh/h', out['on_mah_per_h'], out['off_mah_per_h']
+    elif out['on_pct_per_h'] is not None and out['off_pct_per_h'] is not None:
+        unit, a, b = '%/h', out['on_pct_per_h'], out['off_pct_per_h']
+    else:
+        return out
+    raw = round(a - b, 2)
+    # Below zero is noise (the baseline hours had more going on), not a gain.
+    out.update({'unit': unit, 'raw_per_h': raw, 'per_h': max(0.0, raw),
+                'share': round(max(0.0, raw) / a, 3) if a > 0 else None})
+    return out
+
+
+def _group_cost(row, cost):
+    """One settings combination's screen-off drain over the paused baseline."""
+    if not tracking_running(row['settings']) or cost['unit'] is None \
+            or row['screen_off_hours'] < GROUP_COST_MIN_HOURS:
+        return None
+    if cost['unit'] == 'mAh/h':
+        mine, base = row['screen_off_mah_per_h'], cost['off_mah_per_h']
+    else:
+        mine, base = row['screen_off_pct_per_h'], cost['off_pct_per_h']
+    if mine is None or base is None:
+        return None
+    return round(max(0.0, mine - base), 2)
+
+
 def _settings_diff(before, after):
     keys = sorted(set(before) | set(after))
     return {k: [before.get(k), after.get(k)] for k in keys if before.get(k) != after.get(k)}
@@ -363,10 +442,12 @@ def analyse(samples):
         g['first'] = min(g['first'], iv['start'])
         g['last'] = max(g['last'], iv['end'])
 
+    cost = tracking_cost(intervals)
     group_list = []
     for g in groups.values():
         row = g['acc'].result()
         row.update({'settings': g['settings'], 'first': g['first'], 'last': g['last']})
+        row['tracking_cost_per_h'] = _group_cost(row, cost)
         group_list.append(row)
     group_list.sort(key=lambda r: -r['hours'])
 
@@ -407,6 +488,7 @@ def analyse(samples):
         'intervals': len(intervals),
         'skipped': skipped,
         'overall': overall.result(),
+        'tracking_cost': cost,
         'groups': group_list,
         'varying_keys': varying,
         'changes': changes,

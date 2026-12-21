@@ -229,3 +229,52 @@ def test_modelled_estimate_needs_health_stats_and_no_reset():
     b = _drop(sample(60, 78, 2900, gps_ms=60000), 'app', 'health', 't', 'TIMER_MOBILE_RADIO_ACTIVE')
     iv, _ = ba.build_interval(a, b)
     assert iv['model_parts']['radio'] == 0 and iv['model_mah'] > 0
+
+
+ON = {**SLOW, 'tracking_active': True, 'tracking_paused': False}
+PAUSED = {**SLOW, 'tracking_active': True, 'tracking_paused': True}
+
+
+def _hours(start_min, n, settings, start_mah, mah_per_h, gps_ms_per_h=0, level=80, screen_on=False):
+    """n consecutive one-hour samples (n + 1 rows) at a steady drain."""
+    rows = []
+    for i in range(n + 1):
+        rows.append(sample(start_min + 60 * i, level, start_mah - mah_per_h * i, settings=settings,
+                           gps_ms=gps_ms_per_h * i, screen_on=screen_on,
+                           screen_off_ms=10**7 + (0 if screen_on else (start_min + 60 * i) * 60000)))
+    return rows
+
+
+def test_tracking_cost_is_screen_off_drain_over_the_paused_baseline():
+    rows = _hours(0, 2, ON, 4000, 60) + _hours(180, 2, PAUSED, 3800, 20)
+    r = ba.analyse(rows)
+    c = r['tracking_cost']
+    assert c['on_hours'] == 2.0 and c['off_hours'] == 2.0
+    assert c['on_mah_per_h'] == 60.0 and c['off_mah_per_h'] == 20.0
+    assert c['unit'] == 'mAh/h' and c['per_h'] == 40.0 and c['share'] == round(40 / 60, 3)
+    on_group = next(g for g in r['groups'] if not g['settings']['tracking_paused'])
+    paused_group = next(g for g in r['groups'] if g['settings']['tracking_paused'])
+    assert on_group['tracking_cost_per_h'] == 40.0
+    assert paused_group['tracking_cost_per_h'] is None
+
+
+def test_tracking_cost_waits_for_enough_paused_hours():
+    rows = _hours(0, 3, ON, 4000, 60) + _hours(240, 1, PAUSED, 3800, 20)
+    rows = rows[:-1] + [sample(270, 80, 3790, settings=PAUSED, screen_off_ms=10**7 + 270 * 60000)]
+    c = ba.analyse(rows)['tracking_cost']
+    assert c['off_hours'] == 0.5 and c['off_mah_per_h'] is None
+    assert c['per_h'] is None and c['unit'] is None
+
+
+def test_tracking_cost_below_zero_is_noise():
+    rows = _hours(0, 2, ON, 4000, 20) + _hours(180, 2, PAUSED, 3800, 25)
+    c = ba.analyse(rows)['tracking_cost']
+    assert c['raw_per_h'] == -5.0 and c['per_h'] == 0.0
+
+
+def test_paused_hours_with_gps_and_screen_on_hours_are_not_baseline():
+    rows = (_hours(0, 2, ON, 4000, 60) + _hours(180, 2, PAUSED, 3800, 20, gps_ms_per_h=60000)
+            + _hours(360, 2, PAUSED, 3700, 200, screen_on=True))
+    c = ba.analyse(rows)['tracking_cost']
+    assert c['left_out_not_paused'] == 2
+    assert c['off_hours'] == 0.0 and c['per_h'] is None
