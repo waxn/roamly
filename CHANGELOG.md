@@ -21,6 +21,12 @@ line, read [docs/upgrading.md](docs/upgrading.md).
 - Battery tab: Roamly's Wi-Fi time beside mobile radio, readable names for
   the newest sample's phone and settings fields, and no empty "Roamly
   estimate" on phones that do not give Android's per-app power estimate.
+- **Battery tab: what Roamly costs.** A modelled Roamly mAh/h (its own GPS,
+  CPU, radio, Wi-Fi and awake time times typical currents, split by part) for
+  phones like the Pixel that give apps no per-app battery figure, and a
+  measured tracking cost: screen-off drain with tracking on against the same
+  while paused from the notification, once there is an hour of each. Both
+  also appear per settings combination.
 
 ## [1.6.1] - 2026-12-19
 
