@@ -360,6 +360,16 @@
 .batt-raw .diag-row { font-size:0.75rem; }
 .batt-raw .diag-label { word-break:break-all; }
 .batt-notes { line-height:1.55; margin:0.5rem 0 2rem; max-width:900px; }
+.batt-cost { display:grid; grid-template-columns:repeat(auto-fit,minmax(300px,1fr)); gap:1.25rem 2.5rem; padding:0.25rem 0 0.25rem; }
+.batt-cost h3 { margin:0 0 0.15rem; font-size:0.85rem; font-weight:700; }
+.batt-cost p { margin:0.5rem 0 0; font-size:0.8rem; line-height:1.5; color:var(--text-muted); }
+.batt-big { font-size:1.6rem; font-weight:800; font-variant-numeric:tabular-nums; line-height:1.15; margin-top:0.35rem; }
+.batt-big small { font-size:0.8rem; font-weight:600; color:var(--text-muted); }
+.batt-part { display:grid; grid-template-columns:6.5rem 1fr 5.5rem; align-items:center; gap:0.6rem; font-size:0.8rem; margin:0.35rem 0; }
+.batt-part-bar { height:8px; border-radius:4px; background:var(--border); overflow:hidden; }
+.batt-part-bar i { display:block; height:100%; border-radius:4px; background:var(--link); }
+.batt-part .num { text-align:right; font-variant-numeric:tabular-nums; font-weight:600; }
+.batt-cost-parts { margin-top:0.6rem; }
 
 </style>
 {% endblock %}
@@ -1494,6 +1504,8 @@ function renderBattery(d) {
         </div>
     </div>`;
 
+    html += renderBattCost(d);
+
     // Charts
     html += `<div class="card diag-card" style="margin-bottom:1rem;">
         <div class="card-header"><span>Battery level</span>
@@ -1506,7 +1518,8 @@ function renderBattery(d) {
     html += `<div class="card diag-card" style="margin-bottom:1rem;">
         <div class="card-header"><span>Drain between samples</span>
             <span class="diag-legend"><span><i style="background:var(--accent)"></i>phone</span>
-            ${hasEst ? '<span><i style="background:var(--link)"></i>Roamly estimate</span>' : ''}
+            ${hasEst ? '<span><i style="background:var(--link)"></i>Roamly estimate</span>'
+                     : battHasKey(d, 'model_mah_per_h') ? '<span><i style="background:var(--link)"></i>Roamly ≈ (modelled)</span>' : ''}
             <span><i style="background:var(--success);opacity:.35"></i>charging</span></span></div>
         ${battRateChart(d)}
     </div>`;
@@ -1533,6 +1546,49 @@ function renderBattery(d) {
     html += renderBattNotes(d);
     box.innerHTML = html;
     wireBattCharts();
+}
+// What Roamly costs, two ways: modelled from its own busy time, and measured
+// as screen-off drain with tracking on over the same with tracking paused.
+const BATT_PART_NAMES = { gps: 'GPS', cpu: 'CPU', radio: 'Mobile radio', wifi: 'Wi-Fi', wakelock: 'Kept awake' };
+const BATT_PART_INLINE = { gps: 'GPS', cpu: 'CPU', radio: 'mobile radio', wifi: 'Wi-Fi', wakelock: 'kept awake' };
+function battBarRow(label, v, max, shown) {
+    const w = v != null && max > 0 ? Math.max(0, Math.min(100, v / max * 100)) : 0;
+    return `<div class="batt-part"><span>${esc(label)}</span><span class="batt-part-bar"><i style="width:${w.toFixed(1)}%"></i></span><span class="num">${shown}</span></div>`;
+}
+function renderBattCost(d) {
+    const o = d.overall, c = d.tracking_cost || {}, ma = d.model_ma || {};
+    let model;
+    if (o.model_mah_per_h == null) {
+        model = `<div class="batt-big">—</div><p>Needs Android’s per-app stats from the phone, and there are none on battery in this range.</p>`;
+    } else {
+        const parts = o.model_parts_per_h || {};
+        const maxP = Math.max(...Object.values(parts).filter(v => v != null), 0);
+        model = `<div class="batt-big">≈ ${o.model_mah_per_h} <small>mAh/h</small></div>
+            <div class="diag-sub">${o.model_share != null ? `about ${Math.round(o.model_share * 100)}% of the phone’s ${o.mah_per_h} mAh/h` : 'averaged over all time on battery'}</div>
+            <div class="batt-cost-parts">${Object.keys(BATT_PART_NAMES).map(k => battBarRow(BATT_PART_NAMES[k], parts[k], maxP, bNum(parts[k], 'mAh/h'))).join('')}</div>
+            <p>Roamly’s own busy time from Android’s per-app stats, times a typical current for each part
+            (${Object.keys(BATT_PART_INLINE).filter(k => ma[k] != null).map(k => `${esc(BATT_PART_INLINE[k])} ${ma[k]} mA`).join(', ')}).
+            Your phone’s real figures are not readable by apps, so treat it as rough: it can be off by up to about 2× either way. The split shows which part matters most.</p>`;
+    }
+    let meas;
+    const onV = c.unit === 'mAh/h' ? c.on_mah_per_h : c.on_pct_per_h, offV = c.unit === 'mAh/h' ? c.off_mah_per_h : c.off_pct_per_h;
+    if (c.per_h != null) {
+        const maxV = Math.max(onV || 0, offV || 0);
+        meas = `<div class="batt-big">${c.per_h} <small>${esc(c.unit)}</small></div>
+            <div class="diag-sub">${c.raw_per_h <= 0 ? 'within the noise: no difference measured' : `${Math.round(c.share * 100)}% of the screen-off drain while tracking`}</div>
+            <div class="batt-cost-parts">${battBarRow('Tracking on', onV, maxV, `${onV} ${esc(c.unit)}`)}${battBarRow('Paused', offV, maxV, `${offV} ${esc(c.unit)}`)}</div>
+            <p>Screen-off drain with tracking running, minus screen-off drain while it was paused, over ${c.on_hours} h and ${c.off_hours} h.
+            Real drain rather than a model, but other apps and signal strength move it too, and paused hours often fall at night when the phone sleeps deepest, which can make the difference look bigger.</p>`;
+    } else {
+        meas = `<div class="batt-big">—</div>
+            <div class="diag-sub">Needs ${c.min_hours != null ? c.min_hours : 1} h of each with the screen off: so far ${bNum(c.on_hours, 'h')} tracking, ${bNum(c.off_hours, 'h')} paused.</div>
+            <p>To measure it, pause tracking from the notification and leave the phone unplugged with the screen off for an hour or more, then resume.
+            No locations are recorded while paused, so only do it when you don’t need the trail.</p>`;
+    }
+    return `<div class="card diag-card" style="margin-bottom:1rem;">
+        <div class="card-header"><span>What Roamly costs</span><span class="diag-sub">${battHasEstimate(d) ? 'Two checks beside Android’s own estimate' : 'This phone doesn’t give apps their own battery use, so two ways round it'}</span></div>
+        <div class="batt-cost"><div><h3>Modelled</h3>${model}</div><div><h3>Measured: tracking on vs paused</h3>${meas}</div></div>
+    </div>`;
 }
 function battHasKey(d, k) { return (d.rates || []).some(x => x[k] != null); }
 function battHasEstimate(d) {
@@ -1627,8 +1683,9 @@ function battRateChart(d) {
         if (x[key] == null) continue;
         const x0 = bx(span, x.start), x1 = bx(span, x.end), y = yOf(x[key]);
         bars += `<rect x="${x0.toFixed(1)}" y="${y.toFixed(1)}" width="${Math.max(1, x1 - x0 - 0.5).toFixed(1)}" height="${(BH - y).toFixed(1)}" fill="var(--accent)" fill-opacity="${x.screen_off >= 0.95 ? 0.75 : 0.4}"/>`;
-        if (useMah && x.app_mah_per_h != null) {
-            const ya = yOf(x.app_mah_per_h);
+        const roamly = x.app_mah_per_h != null ? x.app_mah_per_h : x.model_mah_per_h;
+        if (useMah && roamly != null) {
+            const ya = yOf(roamly);
             bars += `<rect x="${x0.toFixed(1)}" y="${ya.toFixed(1)}" width="${Math.max(1, x1 - x0 - 0.5).toFixed(1)}" height="${(BH - ya).toFixed(1)}" fill="var(--link)" fill-opacity="0.85"/>`;
         }
     }
@@ -1697,7 +1754,8 @@ function wireBattCharts() {
             if (iv) {
                 tip += `<br><span class="diag-sub">Until next sample:</span> ` +
                     [iv.mah_per_h != null ? iv.mah_per_h + ' mAh/h' : null, iv.pct_per_h != null ? iv.pct_per_h + ' %/h' : null,
-                     iv.app_mah_per_h != null ? 'Roamly ' + iv.app_mah_per_h + ' mAh/h' : null,
+                     iv.app_mah_per_h != null ? 'Roamly ' + iv.app_mah_per_h + ' mAh/h'
+                         : iv.model_mah_per_h != null ? 'Roamly ≈ ' + iv.model_mah_per_h + ' mAh/h' : null,
                      iv.gps_min_per_h != null ? 'GPS ' + iv.gps_min_per_h + ' min/h' : null,
                      iv.cpu_s_per_h != null ? 'CPU ' + iv.cpu_s_per_h + ' s/h' : null].filter(Boolean).join(' · ');
             }
@@ -1719,7 +1777,9 @@ function renderBattGroups(d) {
     const cls = v => (drains.length < 2 || v == null || lo === hi) ? '' : v === lo ? 'batt-best' : v === hi ? 'batt-worst' : '';
     const head = shown.map(k => `<th>${esc(battKey(k))}</th>`).join('');
     const hasEst = battHasEstimate(d), hasWifi = groups.some(g => g.app_wifi_min_per_h != null);
-    const ncols = shown.length + 11 + (hasEst ? 1 : 0) + (hasWifi ? 1 : 0);
+    const hasModel = groups.some(g => g.model_mah_per_h != null), hasCost = groups.some(g => g.tracking_cost_per_h != null);
+    const costUnit = (d.tracking_cost || {}).unit || '';
+    const ncols = shown.length + 11 + (hasEst ? 1 : 0) + (hasWifi ? 1 : 0) + (hasModel ? 1 : 0) + (hasCost ? 1 : 0);
     const rows = groups.map((g, i) => {
         const drainV = g.mah_per_h != null ? g.mah_per_h : g.pct_per_h;
         const all = Object.keys(g.settings || {}).sort().map(k => `${esc(battKey(k))}: ${esc(battVal(k, g.settings[k]))}`).join('<br>');
@@ -1729,7 +1789,9 @@ function renderBattGroups(d) {
             <td class="num ${g.hours >= 0.5 ? cls(drainV) : ''}">${bNum(g.pct_per_h, '%/h')}${g.mah_per_h != null ? `<div class="diag-sub">${g.mah_per_h} mAh/h</div>` : ''}</td>
             <td class="num">${bNum(g.screen_off_pct_per_h, '%/h')}${g.screen_off_mah_per_h != null ? `<div class="diag-sub">${g.screen_off_mah_per_h} mAh/h</div>` : ''}</td>
             <td class="num">${bNum(g.screen_on_pct_per_h, '%/h')}</td>
+            ${hasCost ? `<td class="num">${bNum(g.tracking_cost_per_h, costUnit)}</td>` : ''}
             ${hasEst ? `<td class="num">${bNum(g.app_mah_per_h, 'mAh/h')}${g.app_share != null ? `<div class="diag-sub">${Math.round(g.app_share * 100)}%</div>` : ''}</td>` : ''}
+            ${hasModel ? `<td class="num">${g.model_mah_per_h != null ? '≈ ' + g.model_mah_per_h + ' mAh/h' : '—'}${g.model_share != null ? `<div class="diag-sub">${Math.round(g.model_share * 100)}%</div>` : ''}</td>` : ''}
             <td class="num">${bNum(g.app_gps_min_per_h, 'min/h')}</td>
             <td class="num">${bNum(g.app_radio_min_per_h, 'min/h')}</td>
             ${hasWifi ? `<td class="num">${bNum(g.app_wifi_min_per_h, 'min/h')}</td>` : ''}
@@ -1751,7 +1813,7 @@ function renderBattGroups(d) {
             <span class="diag-sub">${vary.length ? 'Columns are the settings that differ between rows' : 'One combination of settings so far: change one in the app to compare'}</span></div>
         <div class="batt-table-wrap"><table class="batt-table">
             <thead><tr>${head}<th class="num">Time</th><th class="num">Phone drain</th><th class="num">Screen off</th><th class="num">Screen on</th>
-            ${hasEst ? '<th class="num">Roamly est.</th>' : ''}<th class="num">GPS</th><th class="num">Radio</th>${hasWifi ? '<th class="num">Wi-Fi</th>' : ''}<th class="num">CPU</th><th class="num">Awake</th><th class="num">Data</th><th class="num">Uploads</th><th class="num">Cell scans</th><th></th></tr></thead>
+            ${hasCost ? '<th class="num" title="Screen-off drain over the paused baseline">Tracking cost</th>' : ''}${hasEst ? '<th class="num">Roamly est.</th>' : ''}${hasModel ? '<th class="num" title="Modelled from Roamly’s own busy time">Roamly ≈</th>' : ''}<th class="num">GPS</th><th class="num">Radio</th>${hasWifi ? '<th class="num">Wi-Fi</th>' : ''}<th class="num">CPU</th><th class="num">Awake</th><th class="num">Data</th><th class="num">Uploads</th><th class="num">Cell scans</th><th></th></tr></thead>
             <tbody>${rows}</tbody></table></div>
         <div class="diag-sub" style="margin-top:0.5rem;">Green is the lowest drain, red the highest (combinations with at least half an hour).
         Screen-off rates compare settings best: the screen and other apps dominate the rest.</div>
@@ -1815,7 +1877,8 @@ function renderBattNotes(d) {
         ${d.truncated ? ' Only the newest 20,000 samples are read: pick a shorter range for older data.' : ''}
         Phone drain covers everything on the phone. The Roamly figures come from Android's own per-app accounting
         (the same source as the system battery screen).
-        ${battHasEstimate(d) ? '' : 'This phone does not give Android’s per-app power estimate, so there is no Roamly mAh figure: compare settings by their screen-off drain instead.'}
+        ${battHasEstimate(d) ? '' : 'This phone does not give Android’s own per-app power estimate, so the Roamly mAh figures are modelled (≈) from Roamly’s busy time.'}
+        ${(d.tracking_cost || {}).left_out_not_paused ? `${d.tracking_cost.left_out_not_paused} paused stretches in which Roamly still held the GPS (the pause came part-way) are left out of the baseline.` : ''}
         Export gives every raw sample to work with yourself.
     </div>`;
 }
