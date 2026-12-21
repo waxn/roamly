@@ -40,6 +40,21 @@ POWER_SUFFIX = '_POWER_MAMS'   # milliamp-milliseconds; 0 on phones without a po
 CAPTURE_RATES = ('saved', 'dwell', 'cycle_skipped', 'cycle_no_fix', 'cycle_miss', 'cell_scanned', 'cell_recorded',
                  'boost_saved', 'upload_runs')
 
+# The modelled Roamly estimate: Roamly's own busy time for each part x a typical
+# current for that part while busy. These are typical phone figures, not this
+# phone's: Android keeps the real ones in a power profile that apps cannot read,
+# so expect the estimate to be off by up to about 2x either way. Each part is
+# counted once: CPU time covers the work itself, and wakelock time is billed
+# only at the small cost of keeping the phone out of deep sleep.
+MODEL_MA = {
+    'gps': 30.0,        # GNSS receiver on (TIMER_GPS_SENSOR)
+    'cpu': 50.0,        # per second of Roamly's CPU time, mostly on the small cores
+    'radio': 150.0,     # mobile radio active (TIMER_MOBILE_RADIO_ACTIVE)
+    'wifi': 100.0,      # Wi-Fi receiving or sending for Roamly (WIFI_RX_MS + WIFI_TX_MS)
+    'wakelock': 10.0,   # phone held awake by Roamly's partial wakelocks
+}
+MODEL_PARTS = {'gps': 'gps_ms', 'cpu': 'cpu_ms', 'radio': 'radio_ms', 'wifi': 'wifi_ms', 'wakelock': 'wakelock_ms'}
+
 
 def current_ma(raw):
     """Phones report current in µA, a few in mA, with either sign. Anything a
@@ -149,6 +164,7 @@ def build_interval(a, b):
         'drain_mah': None, 'screen_off': None,
         'cpu_ms': None, 'gps_ms': None, 'radio_ms': None, 'wifi_ms': None, 'wakelock_ms': None,
         'net_bytes': None, 'mobile_bytes': None, 'app_mah': None,
+        'model_mah': None, 'model_parts': {},
         'capture': {},
     }
     ca, cb = a.get('charge_counter_uah'), b.get('charge_counter_uah')
@@ -177,6 +193,20 @@ def build_interval(a, b):
     # Process CPU clock: valid only within one process.
     if iv['cpu_ms'] is None and _app_value(a, 'process_start_ms') == _app_value(b, 'process_start_ms'):
         iv['cpu_ms'] = _delta(_app_value(a, 'process_cpu_ms'), _app_value(b, 'process_cpu_ms'))
+    reported = {
+        'gps': (_timer_ms(a, GPS_TIMER), _timer_ms(b, GPS_TIMER)),
+        'radio': (_timer_ms(a, RADIO_TIMER), _timer_ms(b, RADIO_TIMER)),
+        'wakelock': (_timer_ms(a, WAKELOCKS, 'tm'), _timer_ms(b, WAKELOCKS, 'tm')),
+        'wifi': tuple(_measure(s, k) for s in (a, b) for k in WIFI_ACTIVE_KEYS),
+    }
+    reset = any(iv[MODEL_PARTS[p]] is None and any(v is not None for v in vals) for p, vals in reported.items())
+    if health_ok and iv['cpu_ms'] is not None and not reset:
+        # Within on-battery health stats a part the phone never reported was
+        # never used (zeros are left out), so it counts as 0, not unknown; one
+        # that went backwards (a reset) makes the whole estimate unknown.
+        iv['model_parts'] = {part: (iv[key] or 0) / 3_600_000.0 * MODEL_MA[part]
+                             for part, key in MODEL_PARTS.items()}
+        iv['model_mah'] = sum(iv['model_parts'].values())
     # Per-uid traffic counters run from boot: valid while the boot clock kept going.
     ea, eb = _app_value(a, 'elapsed_ms'), _app_value(b, 'elapsed_ms')
     if ea is not None and eb is not None and eb > ea:
@@ -203,7 +233,7 @@ class _Acc:
     report the charge counter but not GPS time, or the other way round."""
 
     METRICS = ('drain_pct', 'drain_mah', 'cpu_ms', 'gps_ms', 'radio_ms', 'wifi_ms', 'wakelock_ms',
-               'net_bytes', 'mobile_bytes', 'app_mah')
+               'net_bytes', 'mobile_bytes', 'app_mah', 'model_mah')
 
     def __init__(self):
         self.hours = 0.0
@@ -220,6 +250,7 @@ class _Acc:
         self.screen_known_hours = 0.0
         self.capture = {}
         self.capture_hours = {}   # per counter: hours of the intervals that measured it
+        self.model_parts = {p: 0.0 for p in MODEL_MA}
 
     def add(self, iv):
         h = iv['hours']
@@ -246,6 +277,8 @@ class _Acc:
                     if iv[m] is not None:
                         sums[m] += iv[m]
                         hrs[m] += h
+        for p, v in iv['model_parts'].items():
+            self.model_parts[p] += v
         for k, v in iv['capture'].items():
             self.capture[k] = self.capture.get(k, 0) + v
             self.capture_hours[k] = self.capture_hours.get(k, 0.0) + h
@@ -258,6 +291,8 @@ class _Acc:
         r = self._rate
         app_mah_h = r(self.sums['app_mah'], self.hrs['app_mah'], nd=3)
         drain_mah_h = r(self.sums['drain_mah'], self.hrs['drain_mah'], nd=1)
+        model_h = self.hrs['model_mah']
+        model_mah_h = r(self.sums['model_mah'], model_h, nd=2)
         return {
             'intervals': self.n,
             'hours': round(self.hours, 2),
@@ -280,6 +315,10 @@ class _Acc:
             'app_mobile_kb_per_h': r(self.sums['mobile_bytes'], self.hrs['mobile_bytes'], 1 / 1024.0, 1),
             'app_mah_per_h': app_mah_h,
             'app_share': round(app_mah_h / drain_mah_h, 3) if app_mah_h and drain_mah_h else None,
+            'model_mah_per_h': model_mah_h,
+            'model_parts_per_h': {p: r(v, model_h, nd=2) for p, v in self.model_parts.items()}
+                                 if model_mah_h is not None else {},
+            'model_share': round(model_mah_h / drain_mah_h, 3) if model_mah_h is not None and drain_mah_h else None,
             'capture_per_h': {k: r(v, self.capture_hours[k], nd=1) for k, v in sorted(self.capture.items())},
         }
 
@@ -355,6 +394,7 @@ def analyse(samples):
             'pct_per_h': round(iv['drain_pct'] / h, 2) if iv['drain_pct'] is not None else None,
             'mah_per_h': round(iv['drain_mah'] / h, 1) if iv['drain_mah'] is not None else None,
             'app_mah_per_h': round(iv['app_mah'] / h, 3) if iv['app_mah'] is not None else None,
+            'model_mah_per_h': round(iv['model_mah'] / h, 2) if iv['model_mah'] is not None else None,
             'gps_min_per_h': round(iv['gps_ms'] / h / 60000.0, 1) if iv['gps_ms'] is not None else None,
             'cpu_s_per_h': round(iv['cpu_ms'] / h / 1000.0, 1) if iv['cpu_ms'] is not None else None,
             'radio_min_per_h': round(iv['radio_ms'] / h / 60000.0, 2) if iv['radio_ms'] is not None else None,

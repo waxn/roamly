@@ -191,3 +191,41 @@ def test_wifi_time_sums_receive_and_transmit():
     assert r['overall']['app_wifi_min_per_h'] == 2.0
     assert r['rates'][0]['wifi_min_per_h'] == 2.0
 
+
+
+def test_modelled_estimate_bills_each_part_once():
+    a = sample(0, 80, 3000)
+    # One hour: 6 min GPS, 36 s CPU, 1 min mobile radio, 12 min awake, 1 min Wi-Fi.
+    b = sample(60, 78, 2900, cpu_ms=36000, gps_ms=6 * 60000, radio_ms=60000, wl_ms=12 * 60000)
+    b['app']['health']['m']['MEASUREMENT_WIFI_RX_MS'] = 60000
+    r = ba.analyse([a, b])
+    o, ma = r['overall'], ba.MODEL_MA
+    parts = o['model_parts_per_h']
+    assert parts['gps'] == round(0.1 * ma['gps'], 2)
+    assert parts['cpu'] == round(0.01 * ma['cpu'], 2)
+    assert parts['radio'] == round(ma['radio'] / 60, 2)
+    assert parts['wifi'] == round(ma['wifi'] / 60, 2)
+    # Wakelock time is billed at the small awake rate, never at the CPU rate.
+    assert parts['wakelock'] == round(0.2 * ma['wakelock'], 2)
+    total = 0.1 * ma['gps'] + 0.01 * ma['cpu'] + ma['radio'] / 60 + ma['wifi'] / 60 + 0.2 * ma['wakelock']
+    assert o['model_mah_per_h'] == round(total, 2)
+    assert o['model_share'] == round(round(total, 2) / 100.0, 3)
+    assert r['rates'][0]['model_mah_per_h'] == round(total, 2)
+    assert r['groups'][0]['model_mah_per_h'] == round(total, 2)
+
+
+def test_modelled_estimate_needs_health_stats_and_no_reset():
+    a, b = sample(0, 80, 3000), sample(60, 78, 2900, gps_ms=60000)
+    a['app'].pop('health')
+    b['app'].pop('health')
+    assert ba.analyse([a, b])['overall']['model_mah_per_h'] is None
+    # GPS went backwards while the on-battery clock carried on: unknown, not 0.
+    a = sample(0, 80, 3000, gps_ms=900000)
+    b = sample(60, 78, 2900, gps_ms=50)
+    iv, _ = ba.build_interval(a, b)
+    assert iv['model_mah'] is None
+    # Never reported at all: the part was not used.
+    a = _drop(sample(0, 80, 3000), 'app', 'health', 't', 'TIMER_MOBILE_RADIO_ACTIVE')
+    b = _drop(sample(60, 78, 2900, gps_ms=60000), 'app', 'health', 't', 'TIMER_MOBILE_RADIO_ACTIVE')
+    iv, _ = ba.build_interval(a, b)
+    assert iv['model_parts']['radio'] == 0 and iv['model_mah'] > 0
