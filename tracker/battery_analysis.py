@@ -489,6 +489,7 @@ def analyse(samples):
         'skipped': skipped,
         'overall': overall.result(),
         'tracking_cost': cost,
+        'model_ma': dict(MODEL_MA),
         'groups': group_list,
         'varying_keys': varying,
         'changes': changes,
