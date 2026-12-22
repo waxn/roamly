@@ -8,6 +8,15 @@ line, read [docs/upgrading.md](docs/upgrading.md).
 
 ## [Unreleased]
 
+### Fixed
+
+- **Recap emails:** when the AI provider can't be reached at the scheduled
+  time (a home model server asleep at midnight, say), the recap no longer goes
+  out with the generic "Here's a look back" line. It is held and tried again
+  each hour, and sent with the generic line only if the provider is still down
+  nine hours after the period ended. The Settings test button still sends
+  straight away.
+
 ## [1.7.1] - 2026-12-21
 
 The Battery tab changes from 1.6.2, on the 1.7 line.

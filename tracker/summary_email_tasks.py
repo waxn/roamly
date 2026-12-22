@@ -34,6 +34,13 @@ logger = logging.getLogger(__name__)
 _scheduler_thread = None
 SCHEDULER_CHECK_INTERVAL = 3600   # 1 hour between sweeps
 
+# A scheduled recap whose AI narrative failed is not sent with the generic line
+# straight away: the provider is often only briefly unreachable (a home model
+# server asleep at midnight, a restart), so the next hourly sweep tries again.
+# Once this long has passed since the period's boundary it goes out anyway,
+# with the generic line, so a provider that stays down still gets the stats.
+NARRATIVE_RETRY_WINDOW = timedelta(hours=9)
+
 # Advisory-lock namespace (first int4 key). Deliberately DIFFERENT from
 # stats_tasks._LOCK_NAMESPACE ('RAML') so summary-email locks can never collide
 # with per-user snapshot compute locks in the same database.
@@ -487,17 +494,17 @@ def _user_email_lock(user_id):
 # ── One period → one email ──────────────────────────────────────────────────
 
 def _narrative(profile, period, label, summary, timeline=None, journey=None):
-    """Ask the user's LLM for a recap; returns a list of paragraph strings.
+    """Ask the user's LLM for a recap; returns a list of paragraph strings,
+    or ``None`` when the provider failed or wrote nothing (the caller decides
+    between the generic line and trying again later).
 
     ``daily`` gets the chronological ``timeline`` (a list of "HH:MM–HH:MM
     place" lines) and is asked to narrate the day's actual sequence;
     weekly/monthly/yearly are grounded in ``summary``'s top_cities/top_places
     breakdown instead — a full timeline over a month would be unreadable.
-    Best-effort — any provider failure falls back to a single generic line so
-    the stats email still goes out.
+    Never raises: a provider failure is logged and returned as ``None``.
     """
     from . import ai_tasks
-    fallback = [f"Here's a look back at your {label} on Roamly."]
     if period == 'daily' and timeline:
         system_prompt = SUMMARY_SYSTEM_PROMPT_DAILY
         # Only what the story needs: town rankings and point/city counts are
@@ -524,17 +531,27 @@ def _narrative(profile, period, label, summary, timeline=None, journey=None):
         ])
     except ai_tasks.AIProviderError as exc:
         logger.warning("Summary narrative failed for user %s: %s", profile.user_id, exc)
-        return fallback
+        return None
     except Exception:
         logger.exception("Summary narrative crashed for user %s", profile.user_id)
-        return fallback
+        return None
     text = (data.get("choices", [{}])[0].get("message", {}) or {}).get("content") or ""
     paras = [p.strip() for p in re.split(r'\n\s*\n', text) if p.strip()]
-    return paras or fallback
+    if not paras:
+        logger.warning("Summary narrative for user %s came back empty", profile.user_id)
+    return paras or None
 
 
-def _send_period(profile, period, allow_empty=False, is_test=False):
-    """Build and send one period's recap. Returns 'sent' | 'empty' | 'skip'."""
+def _generic_narrative(label):
+    return [f"Here's a look back at your {label} on Roamly."]
+
+
+def _send_period(profile, period, allow_empty=False, is_test=False, need_narrative=False):
+    """Build and send one period's recap. Returns 'sent' | 'empty' | 'skip' | 'retry'.
+
+    ``need_narrative``: when the AI narrative fails, send nothing and return
+    'retry' (the scheduler tries again next sweep) instead of mailing the
+    generic line."""
     from .models import Location
     from .views import _compute_overview_from_qs, _compute_distance_from_qs
 
@@ -593,6 +610,11 @@ def _send_period(profile, period, allow_empty=False, is_test=False):
     timeline = _stay_timeline(visits, places) if period == 'daily' else None
     narrative = _narrative(profile, period, label, summary, timeline=timeline,
                            journey=_journey(visits, places) if period == 'daily' else None)
+    if narrative is None:
+        if need_narrative:
+            logger.info("Summary (%s) for user %s held: no AI narrative yet", period, user.id)
+            return 'retry'
+        narrative = _generic_narrative(label)
 
     token = email_utils._ensure_unsub_token(profile)
     unsubscribe_url = f"{settings.SITE_URL}/email/unsubscribe/{token}/?period={period}"
@@ -686,7 +708,11 @@ def _process_user(user_id, only_period=None, force=False, stamp=True, allow_empt
                     # boundary moved an hour later than the stamp.
                     if last is not None and last > cur_start - _SAME_PERIOD_TOLERANCE:
                         continue   # already delivered for the current period
-                result = _send_period(profile, period, allow_empty=allow_empty, is_test=force)
+                # Scheduled: hold a recap whose AI call failed for a later
+                # sweep, until the retry window since the boundary runs out.
+                need = not force and now - cur_start < NARRATIVE_RETRY_WINDOW
+                result = _send_period(profile, period, allow_empty=allow_empty, is_test=force,
+                                      need_narrative=need)
                 if stamp and result in ('sent', 'empty'):
                     setattr(profile, f'summary_last_{period}', cur_start)
                     profile.save(update_fields=[f'summary_last_{period}'])
