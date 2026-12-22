@@ -8,6 +8,30 @@ line, read [docs/upgrading.md](docs/upgrading.md).
 
 ## [Unreleased]
 
+## [1.7.1] - 2026-12-21
+
+The Battery tab changes from 1.6.2, on the 1.7 line.
+
+### Added
+
+- Battery tab: Roamly's Wi-Fi time beside mobile radio, readable names for
+  the newest sample's phone and settings fields, and no empty "Roamly
+  estimate" on phones that do not give Android's per-app power estimate.
+- **Battery tab: what Roamly costs.** A modelled Roamly mAh/h (its own GPS,
+  CPU, radio, Wi-Fi and awake time times typical currents, split by part) for
+  phones like the Pixel that give apps no per-app battery figure, and a
+  measured tracking cost: screen-off drain with tracking on against the same
+  while paused from the notification, once there is an hour of each. Both
+  also appear per settings combination.
+
+### Fixed
+
+- **Diagnostics → Battery:** the By settings table no longer draws its
+  columns on top of each other; charging stretches are shaded on every chart,
+  so a blank stretch reads as charging; counters the app had not sent yet
+  (it leaves zeros out) are counted from zero instead of being dropped, and
+  each per-hour count uses only the hours that measured it.
+
 ## [1.7.0] - 2026-12-20
 
 ### Added
@@ -50,6 +74,28 @@ line, read [docs/upgrading.md](docs/upgrading.md).
 - The backup server's containers rotate their logs instead of keeping them
   forever.
 - The privacy pages say the backup server holds a copy of photos too.
+
+## [1.6.2] - 2026-12-21
+
+### Added
+
+- Battery tab: Roamly's Wi-Fi time beside mobile radio, readable names for
+  the newest sample's phone and settings fields, and no empty "Roamly
+  estimate" on phones that do not give Android's per-app power estimate.
+- **Battery tab: what Roamly costs.** A modelled Roamly mAh/h (its own GPS,
+  CPU, radio, Wi-Fi and awake time times typical currents, split by part) for
+  phones like the Pixel that give apps no per-app battery figure, and a
+  measured tracking cost: screen-off drain with tracking on against the same
+  while paused from the notification, once there is an hour of each. Both
+  also appear per settings combination.
+
+### Fixed
+
+- **Diagnostics → Battery:** the By settings table no longer draws its
+  columns on top of each other; charging stretches are shaded on every chart,
+  so a blank stretch reads as charging; counters the app had not sent yet
+  (it leaves zeros out) are counted from zero instead of being dropped, and
+  each per-hour count uses only the hours that measured it.
 
 ## [1.6.1] - 2026-12-19
 
