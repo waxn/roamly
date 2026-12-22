@@ -8,13 +8,7 @@ line, read [docs/upgrading.md](docs/upgrading.md).
 
 ## [Unreleased]
 
-### Fixed
-
-- **Diagnostics → Battery:** the By settings table no longer draws its
-  columns on top of each other; charging stretches are shaded on every chart,
-  so a blank stretch reads as charging; counters the app had not sent yet
-  (it leaves zeros out) are counted from zero instead of being dropped, and
-  each per-hour count uses only the hours that measured it.
+## [1.6.2] - 2026-12-21
 
 ### Added
 
@@ -27,6 +21,14 @@ line, read [docs/upgrading.md](docs/upgrading.md).
   measured tracking cost: screen-off drain with tracking on against the same
   while paused from the notification, once there is an hour of each. Both
   also appear per settings combination.
+
+### Fixed
+
+- **Diagnostics → Battery:** the By settings table no longer draws its
+  columns on top of each other; charging stretches are shaded on every chart,
+  so a blank stretch reads as charging; counters the app had not sent yet
+  (it leaves zeros out) are counted from zero instead of being dropped, and
+  each per-hour count uses only the hours that measured it.
 
 ## [1.6.1] - 2026-12-19
 
