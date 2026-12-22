@@ -403,6 +403,57 @@
                 document.getElementById('yago-chip').setAttribute('aria-label', `A year ago today, ${when}: ${r.headline}. View that day.`);
                 if (shown === 0) renderPop(r, 0);
                 root.classList.add('show');
+                announce(r);
+            }
+            // A new day's line opens the popover by itself once (per browser),
+            // and the chip keeps a dot until it is looked at: in a collapsed
+            // sidebar the chip is only an icon, easy to never notice.
+            const SEEN_KEY = 'roamly_year_ago_seen';
+            const AUTO_CLOSE_MS = 9000;
+            let announced = false;
+            function announce(r) {
+                if (announced) return;
+                let seen = null;
+                try { seen = localStorage.getItem(SEEN_KEY); } catch (e) {}
+                if (seen === r.date) return;
+                announced = true;
+                root.classList.add('fresh');
+                function clearDot() { root.classList.remove('fresh'); }
+                root.addEventListener('mouseenter', clearDot, {once: true});
+                root.addEventListener('focusin', clearDot, {once: true});
+                function openNow() {
+                    if (!root.offsetParent) return;       // hidden (phone, rail off-screen)
+                    try { localStorage.setItem(SEEN_KEY, r.date); } catch (e) {}
+                    root.classList.add('open');
+                    let timer = setTimeout(close, AUTO_CLOSE_MS);
+                    function close() {
+                        // Still being read: try again shortly.
+                        if (root.matches(':hover') || root.contains(document.activeElement)) {
+                            timer = setTimeout(close, 1500);
+                            return;
+                        }
+                        root.classList.remove('open', 'fresh');
+                        document.removeEventListener('click', outside, true);
+                        document.removeEventListener('keydown', onKey);
+                    }
+                    function outside(e) {
+                        if (root.contains(e.target)) { root.classList.remove('fresh'); return; }
+                        clearTimeout(timer);
+                        root.classList.remove('open', 'fresh');
+                        document.removeEventListener('click', outside, true);
+                        document.removeEventListener('keydown', onKey);
+                    }
+                    function onKey(e) { if (e.key === 'Escape') outside({target: document.body}); }
+                    document.addEventListener('click', outside, true);
+                    document.addEventListener('keydown', onKey);
+                }
+                // Only while the tab is in front, so a background tab doesn't use it up.
+                if (document.visibilityState === 'visible') setTimeout(openNow, 600);
+                else document.addEventListener('visibilitychange', function v() {
+                    if (document.visibilityState !== 'visible') return;
+                    document.removeEventListener('visibilitychange', v);
+                    setTimeout(openNow, 600);
+                });
             }
             function step(delta) {
                 const offset = Math.max(-MAX_OFFSET, Math.min(MAX_OFFSET, shown + delta));

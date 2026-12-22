@@ -442,7 +442,16 @@
             z-index: 1100; display: none;
         }
         .yago-pop::before { content: ''; position: absolute; left: 0; right: 0; top: -0.6rem; height: 0.6rem; }
-        .yago:focus-within .yago-pop { display: block; }
+        .yago:focus-within .yago-pop, .yago.open .yago-pop { display: block; }
+        .yago.open .yago-pop { animation: yago-in 0.22s ease-out; }
+        @keyframes yago-in { from { opacity: 0; } to { opacity: 1; } }
+        @media (prefers-reduced-motion: reduce) { .yago.open .yago-pop { animation: none; } }
+        /* Unread dot: today's line hasn't been looked at yet. */
+        .yago.fresh .yago-chip { position: relative; }
+        .yago.fresh .yago-chip::after {
+            content: ''; position: absolute; top: 3px; right: 3px; width: 7px; height: 7px;
+            border-radius: 50%; background: var(--primary); box-shadow: 0 0 0 2px var(--bg);
+        }
         @media (hover: hover) and (pointer: fine) { .yago:hover .yago-pop { display: block; } }
         .yago-nav { display: flex; align-items: center; gap: 0.4rem; margin: -0.3rem -0.35rem 0.5rem; }
         .yago-date { flex: 1; min-width: 0; text-align: center; font-family: var(--font-mono); font-size: 0.68rem; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-muted); }

@@ -20,6 +20,7 @@ All stored in `localStorage` with `roamly_` prefix:
 | `roamly_dwell_min_points` | 0 / 100 / 250 / 500 | 0 = off (independent point-count floor, alongside duration) |
 | `roamly_dwell_radius_m` | 150 / 250 / 400 | 150 (how close points must be to count as the same stop) |
 | `roamly_year_ago` | on / off | on (the header's "a year ago today" chip; Settings → General Preferences. `off` stops the page from even asking the server) |
+| `roamly_year_ago_seen` | a `YYYY-MM-DD` | none (the year-ago date whose line last opened the chip's popover by itself; a different date opens it once more) |
 | `roamly_show_heatmap` | on / off | on |
 | `roamly_heatmap_intensity` | low / medium / high | medium |
 | `roamly_dot_size` | small / medium / large | medium |

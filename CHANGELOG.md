@@ -8,6 +8,13 @@ line, read [docs/upgrading.md](docs/upgrading.md).
 
 ## [Unreleased]
 
+### Changed
+
+- **"A year ago today" chip:** the first time you load a page on a new day,
+  its popover opens by itself for a few seconds, and the chip keeps an orange
+  dot until you look at it. In Chronicle's collapsed sidebar the chip is only
+  a small clock icon, so the line was easy to miss.
+
 ### Fixed
 
 - **Recap emails:** when the AI provider can't be reached at the scheduled
