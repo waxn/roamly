@@ -3,6 +3,7 @@ package com.roamly.tracking
 import android.content.Context
 import android.location.Location
 import android.location.LocationManager
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
@@ -16,7 +17,9 @@ import com.google.android.gms.location.LocationRequest
 import com.google.android.gms.location.LocationResult
 import com.google.android.gms.location.LocationServices
 import com.google.android.gms.location.Priority
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 
 private const val TAG = "LocationSource"
@@ -114,9 +117,21 @@ interface LocationSource {
 enum class FixAccuracy { HIGH, BALANCED, LOW }
 
 /** An armed stream. [cancel] is idempotent and safe from any thread. */
-fun interface FixStream {
+interface FixStream {
+    /** How long this stream may really hold fixes back before delivering them; 0 when it
+     *  delivers them as produced. Can be less than was asked for (see the platform source). */
+    val batchMs: Long get() = 0L
+
     fun cancel()
+
+    /** Deliver everything being held to the stream's callback now, then call [onDone] (on any
+     *  thread, exactly once, also on failure). The stream stays armed. */
+    fun flush(onDone: () -> Unit) = onDone()
 }
+
+/** Runs a Play Services completion right where it happens. The default is the main thread,
+ *  which the service's own teardown blocks while it waits for the last fixes. */
+private val DIRECT = java.util.concurrent.Executor { it.run() }
 
 /**
  * A source-neutral request. The defaults reproduce the fused stream's semantics: a floor equal
@@ -175,21 +190,22 @@ private class FusedLocationSource(context: Context) : LocationSource {
         }
         return runCatching {
             client.requestLocationUpdates(request, callback, looper)
-            val batching = req.maxDelayMs > req.intervalMs
-            FixStream {
-                runCatching {
-                    // A batching request may be holding up to maxDelayMs of fixes that
-                    // have not been delivered. Removing the request outright discards
-                    // them, which would drop the last minute of track every time the
-                    // screen came on. Flush first, and only remove once the flush has
-                    // delivered them to this still-registered callback.
-                    if (batching) {
-                        client.flushLocations().addOnCompleteListener {
-                            runCatching { client.removeLocationUpdates(callback) }
-                        }
-                    } else {
-                        client.removeLocationUpdates(callback)
-                    }
+            object : FixStream {
+                override val batchMs = if (req.maxDelayMs > req.intervalMs) req.maxDelayMs else 0L
+
+                override fun flush(onDone: () -> Unit) {
+                    if (batchMs == 0L) return onDone()
+                    runCatching { client.flushLocations().addOnCompleteListener(DIRECT) { onDone() } }
+                        .onFailure { onDone() }
+                }
+
+                // A batching request may be holding up to maxDelayMs of fixes that
+                // have not been delivered. Removing the request outright discards
+                // them, which would drop the last minute of track every time the
+                // screen came on. Flush first, and only remove once the flush has
+                // delivered them to this still-registered callback.
+                override fun cancel() = flush {
+                    runCatching { client.removeLocationUpdates(callback) }
                 }
             }
         }.onFailure { Log.e(TAG, "fused requestLocationUpdates failed", it) }.getOrNull()
@@ -291,26 +307,51 @@ private class PlatformLocationSource(context: Context) : LocationSource {
             Log.e(TAG, "No location provider available on this device")
             return null
         }
+        // Android hands batching to the GPS chip (from 12 on), and only GPS holds fixes back:
+        // a Wi-Fi fix armed beside it would arrive at once, take the interval, and have the
+        // better GPS fix for the same moment dropped as a duplicate a minute later. So hold
+        // fixes only when a single provider supplies them.
+        val canBatch = providers.size == 1 && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+        val heldMs = if (canBatch && req.maxDelayMs > req.intervalMs) req.maxDelayMs else 0L
         val request = LocationRequestCompat.Builder(req.intervalMs)
             .setQuality(qualityOf(req.accuracy))
             .setMinUpdateIntervalMillis(req.minIntervalMs)
-            .setMaxUpdateDelayMillis(req.maxDelayMs)
+            .setMaxUpdateDelayMillis(if (heldMs > 0L) heldMs else minOf(req.maxDelayMs, req.intervalMs))
             .setMinUpdateDistanceMeters(0f)   // never gate on movement — stationary still updates
             .build()
-        val armed = mutableListOf<LocationListenerCompat>()
+        val armed = mutableListOf<Pair<String, LocationListenerCompat>>()
+        val flushes = ConcurrentHashMap<Int, () -> Unit>()
         for (provider in providers) {
             val listener = object : LocationListenerCompat {
                 override fun onLocationChanged(location: Location) = onFix(location)
+                override fun onFlushComplete(requestCode: Int) {
+                    flushes.remove(requestCode)?.invoke()
+                }
             }
             runCatching {
                 LocationManagerCompat.requestLocationUpdates(lm, provider, request, listener, looper)
-                armed += listener
+                armed += provider to listener
             }.onFailure { Log.w(TAG, "requestLocationUpdates($provider) failed", it) }
         }
         if (armed.isEmpty()) return null
-        return FixStream {
-            for (listener in armed) {
-                runCatching { LocationManagerCompat.removeUpdates(lm, listener) }
+        return object : FixStream {
+            private val nextFlush = AtomicInteger(0)
+            override val batchMs = heldMs
+
+            override fun flush(onDone: () -> Unit) {
+                if (batchMs == 0L || Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return onDone()
+                val (provider, listener) = armed.first()
+                val code = nextFlush.incrementAndGet()
+                flushes[code] = onDone
+                // Throws once the listener has been removed: nothing is held then.
+                runCatching { lm.requestFlush(provider, listener, code) }
+                    .onFailure { flushes.remove(code)?.invoke() }
+            }
+
+            override fun cancel() = flush {
+                for ((_, listener) in armed) {
+                    runCatching { LocationManagerCompat.removeUpdates(lm, listener) }
+                }
             }
         }
     }

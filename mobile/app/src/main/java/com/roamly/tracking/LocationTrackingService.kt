@@ -26,6 +26,10 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.coroutines.resume
 import javax.inject.Inject
 
@@ -86,6 +90,8 @@ private const val BATCH_WINDOW_MS = 60_000L
 private const val BACKUP_REARM_MIN_GAP_MS = 2_000L
 /** Consecutive genuine misses before the "auto" priority drops to BALANCED. */
 private const val DEGRADE_AFTER_MISSES = 4
+/** How long to wait for a batching provider to hand over the fixes it is holding. */
+private const val FLUSH_TIMEOUT_MS = 3_000L
 // How long a single fix request may run before we give up on this cycle and reschedule.
 private const val FIX_ACQUISITION_TIMEOUT_MS = 25_000L
 private const val FIX_WAKELOCK_MARGIN_MS = 5_000L
@@ -254,7 +260,9 @@ class LocationTrackingService : Service() {
     private val boostRejectedTally = java.util.concurrent.atomic.AtomicInteger(0)
     /** The end time already being cleared, so a burst of late fixes asks only once. */
     @Volatile private var boostEndRequestedFor = 0L
-    private var isPaused = false
+    @Volatile private var isPaused = false
+    /** Set first thing in [onDestroy], so capture being switched right then is undone. */
+    @Volatile private var destroyed = false
     /** The Roamly hardware tracker is near, recording and holding a fix, and is set
      *  to record while the two are together (see [com.roamly.tracker.TrackerLink]):
      *  the phone rests its GPS. Separate from [isPaused], the user's own pause, so
@@ -382,7 +390,24 @@ class LocationTrackingService : Service() {
      * older duplicates. One consumer keeps timestamp order, which the filter, drift anchor
      * and speed bookkeeping all depend on.
      */
-    private val streamFixes = Channel<android.location.Location>(Channel.UNLIMITED)
+    private val streamFixes = Channel<StreamItem>(Channel.UNLIMITED)
+
+    /** What travels through [streamFixes]. A [Marker] completes once everything sent before
+     *  it has been handled, which is how [drainHeldFixes] knows it is done. */
+    private sealed interface StreamItem {
+        class Fix(val loc: android.location.Location) : StreamItem
+        class Marker(val handled: CompletableDeferred<Unit>) : StreamItem
+    }
+
+    /**
+     * Serialises every change of capture mode ([applyCapture]). Switching now waits for the
+     * fixes a batching provider is holding, and two switches overlapping (screen on, straight
+     * off again) could otherwise arm one stream while the other tears it down.
+     */
+    private val captureGate = Mutex()
+    /** The newest [applyCapture] request. An older one still queued has nothing left to do. */
+    private val captureTicket = AtomicInteger(0)
+    private val forceRearmPending = AtomicBoolean(false)
     private var streamJob: Job? = null
 
     /** A position waiting for a cell reading. See [cellScans]. */
@@ -423,14 +448,19 @@ class LocationTrackingService : Service() {
         scope.launch {
             trackerLink.phoneShouldPause.collect { pause ->
                 if (pause == handoffPaused) return@collect
-                handoffPaused = pause
                 Log.i(TAG, if (pause) "Hand-off: tracker is recording, phone GPS resting" else "Hand-off: phone recording again")
-                if (pause) {
+                if (pause) captureGate.withLock {
+                    // Keep what the phone already recorded: once paused, held fixes are dropped.
+                    drainHeldFixes()
+                    handoffPaused = true
                     filter.reset(); driftAnchor.reset(); cancelNextFix()
-                    stopLocationUpdates(); streamArmed = false; pinWakeLock = false; releaseWakeLock()
+                    stopLocationUpdates(); pinWakeLock = false; releaseWakeLock()
                     updateNotification(force = true)
-                } else if (!isPaused) {
-                    currentConfig?.let { applyCapture(it) }
+                    return@collect
+                }
+                handoffPaused = false
+                if (!isPaused) {
+                    applyCapture()
                     updateNotification(force = true)
                 }
             }
@@ -467,9 +497,7 @@ class LocationTrackingService : Service() {
                 isPaused = true; filter.reset(); driftAnchor.reset(); CellScanner.reset(); cancelNextFix()
                 scope.launch { prefs.setTrackingPaused(true) }
                 stillRef = null; stillParked = false
-                recorder.stop()
-                stopBoost(); boostAnchor.reset()
-                stopLocationUpdates(); streamArmed = false; pinWakeLock = false; releaseWakeLock()
+                haltCapture(); boostAnchor.reset()
                 updateNotification(force = true)
                 return START_STICKY
             }
@@ -490,7 +518,7 @@ class LocationTrackingService : Service() {
                 trackerLink.phoneTracking = true
                 isPaused = false
                 scope.launch { prefs.setTrackingPaused(false) }
-                currentConfig?.let { applyCapture(it) }
+                applyCapture()
                 updateNotification()
                 return START_STICKY
             }
@@ -642,8 +670,12 @@ class LocationTrackingService : Service() {
     }
 
     override fun onDestroy() {
+        destroyed = true
         trackerLink.phoneTracking = false
         trackerLink.stopPresence()
+        // Up to a batch window of track may still be with the location provider. The stream
+        // consumer runs on IO, so waiting here on the main thread cannot deadlock it.
+        if (armedBatchMs > 0L && !capturePaused) runCatching { runBlocking { drainHeldFixes() } }
         stopLocationUpdates()
         stopBoost()
         // Stop the recording stream and write out its buffer. The session itself
@@ -716,10 +748,9 @@ class LocationTrackingService : Service() {
         if (providerReceiver != null) return
         val rcv = object : BroadcastReceiver() {
             override fun onReceive(context: Context?, intent: Intent?) {
-                val cfg = currentConfig ?: return
                 if (capturePaused) return
                 Log.i(TAG, "Location providers changed — re-arming capture")
-                applyCapture(cfg, forceRearm = true)
+                applyCapture(forceRearm = true)
             }
         }
         providerReceiver = rcv
@@ -747,7 +778,7 @@ class LocationTrackingService : Service() {
                     if (ps == powerSave) return
                     powerSave = ps
                     Log.i(TAG, "Battery saver ${if (ps) "on" else "off"} — re-selecting capture mode")
-                    if (captureLive) currentConfig?.let { applyCapture(it) }
+                    if (captureLive) applyCapture()
                     return
                 }
                 val on = when (intent?.action) {
@@ -760,7 +791,7 @@ class LocationTrackingService : Service() {
                 Log.i(TAG, "Screen ${if (on) "on" else "off"} — re-selecting capture mode")
                 // captureLive, not !capturePaused: a Boost running through a hand-off must
                 // still switch between per-second and batched delivery with the screen.
-                if (captureLive) currentConfig?.let { applyCapture(it) }
+                if (captureLive) applyCapture()
             }
         }
         screenReceiver = rcv
@@ -860,7 +891,7 @@ class LocationTrackingService : Service() {
                 // freshly-acquired or post-wake fix is never dropped for lagging now().
                 filter.maxAgeMs = (cfg.intervalMs * 2).coerceAtLeast(30_000L)
                 Log.i(TAG, "Applying config: interval=${cfg.intervalMs}ms priority=${cfg.priority} maxAcc=${cfg.maxAccuracyM}m boost=${cfg.boosting}")
-                applyCapture(cfg)
+                applyCapture()
             }
         }
     }
@@ -911,8 +942,62 @@ class LocationTrackingService : Service() {
      *     cheaply while the stream is keeping the interval fresh, and takes over (best-fix /
      *     dwell) the moment the stream goes quiet (Doze).
      *  Keeping the stream up screen-off is self-limiting on battery: deep Doze suspends it and
-     *  ignores the wake lock, so the heavy path only runs when the device is already awake. */
-    private fun applyCapture(cfg: TrackingConfig, forceRearm: Boolean = false) {
+     *  ignores the wake lock, so the heavy path only runs when the device is already awake.
+     *
+     *  Requests are carried out one at a time, off the main thread, always with the newest
+     *  config and screen state. Returns at once. */
+    private fun applyCapture(forceRearm: Boolean = false) {
+        if (forceRearm) forceRearmPending.set(true)
+        val ticket = captureTicket.incrementAndGet()
+        scope.launch {
+            captureGate.withLock {
+                if (ticket != captureTicket.get()) return@withLock  // a newer request does it all
+                // Before anything changes: the fixes being held were taken under the old
+                // rules. Once the age allowance shrinks or a newer point is saved (a seed, a
+                // fix cycle), they would be thrown away as stale or out of order, up to a
+                // minute of track each time the screen came on.
+                if (!capturePaused) drainHeldFixes()
+                val cfg = currentConfig ?: return@withLock
+                switchCapture(cfg, forceRearmPending.getAndSet(false))
+                // A pause or teardown that landed while this was arming found nothing to stop.
+                if (isPaused || destroyed) haltCapture()
+            }
+        }
+    }
+
+    /** Stop every way of capturing. The caller sets the state that keeps it stopped. */
+    private fun haltCapture() {
+        recorder.stop()
+        stopBoost()
+        stopLocationUpdates()
+        cancelNextFix()
+        pinWakeLock = false
+        releaseWakeLock()
+    }
+
+    /**
+     * Have the provider hand over the fixes it is holding, and wait until they have been
+     * saved. No-op unless a batching stream is armed; gives up after [FLUSH_TIMEOUT_MS], and
+     * whatever still arrives later is handled as an ordinary late delivery.
+     */
+    private suspend fun drainHeldFixes() {
+        val stream = locationStream ?: return
+        if (armedBatchMs == 0L) return
+        if (!screenOn) acquireWakeLock(timeoutMs = FLUSH_TIMEOUT_MS + 2_000L)
+        val done = withTimeoutOrNull(FLUSH_TIMEOUT_MS) {
+            val handled = CompletableDeferred<Unit>()
+            stream.flush {
+                // The flushed fixes are already queued on the callback thread, so a marker
+                // sent from that same thread lands behind them.
+                Handler(callbackLooper).post { streamFixes.trySend(StreamItem.Marker(handled)) }
+            }
+            handled.await()
+        }
+        if (done == null) Log.w(TAG, "Held fixes not handed over within ${FLUSH_TIMEOUT_MS}ms")
+    }
+
+    /** The body of [applyCapture]; only ever run under [captureGate]. */
+    private fun switchCapture(cfg: TrackingConfig, forceRearm: Boolean) {
         // Recording: suspend every part of the all-day loop — stream, alarms, fix
         // cycles, dwell points, wake lock — and hand capture to the recorder. That
         // loop is built to survive Doze in a drawer, and each piece of it either
@@ -969,7 +1054,6 @@ class LocationTrackingService : Service() {
             seedLastLocation()           // immediate first point
         } else {
             stopLocationUpdates()
-            streamArmed = false
             pinWakeLock = false
             releaseWakeLock()
         }
@@ -1163,7 +1247,15 @@ class LocationTrackingService : Service() {
         scope.launch {
             var got = false
             var hadRawFix = false
+            var covered = false
             try {
+                // A batch that is merely late is not a stream that stopped. Ask for it before
+                // spending a GPS burst, and before saving a point newer than everything in it.
+                if (armedBatchMs > 0L) {
+                    drainHeldFixes()
+                    covered = streamState(cfg, System.currentTimeMillis()) == StreamState.COVERED
+                }
+                if (covered) return@launch
                 val loc = acquireBestFix(cfg)
                 // Whether the CHIP produced anything, as distinct from whether we kept
                 // it. Conflating the two is what drove the degrade: a fix rejected by
@@ -1193,12 +1285,14 @@ class LocationTrackingService : Service() {
                 // pinned at a high miss count forever, permanently degraded), and a
                 // fabricated dwell point is neutral: it used to reset the counter,
                 // which is what made the priority oscillate and the damage intermittent.
-                if (!hadRawFix && !got) consecutiveMisses += 1
+                if (!covered && !hadRawFix && !got) consecutiveMisses += 1
                 // Re-arm from the *current* config so an interval change mid-cycle takes
                 // effect on the next wake.
                 if (!capturePaused) currentConfig?.let { c ->
                     val floor = alarmIntervalMs(c)
-                    val nextMs = if (got) {
+                    val nextMs = if (covered) {
+                        streamDeadlineDelayMs(c, System.currentTimeMillis())
+                    } else if (got) {
                         // Got a point: keep the cadence ~interval measured from the cycle
                         // *start* — so the time already spent acquiring the best fix counts
                         // toward the interval and points land every ~interval, not interval+budget.
@@ -1498,12 +1592,16 @@ class LocationTrackingService : Service() {
         // Set before arming so the first batch isn't judged against the unbatched age limit.
         val batchMs = streamBatchMs(cfg)
         filter.batchAllowanceMs = batchMs
-        armedBatchMs = batchMs
         streamArmedAtMs = System.currentTimeMillis()
         locationStream = locationSource.requestUpdates(buildRequest(cfg), callbackLooper) { loc ->
-            if (!capturePaused) streamFixes.trySend(loc)
+            if (!capturePaused) streamFixes.trySend(StreamItem.Fix(loc))
         }
         streamArmed = locationStream != null
+        // What the provider will really do: the platform source holds nothing back when it
+        // merges several providers, and waiting out a window that isn't there would only
+        // make a stopped stream slower to notice.
+        armedBatchMs = locationStream?.batchMs ?: 0L
+        filter.batchAllowanceMs = armedBatchMs
         if (locationStream == null) {
             Log.e(TAG, "Could not arm the ${locationSource.label} stream — relying on the alarm cadence")
         }
@@ -1609,7 +1707,10 @@ class LocationTrackingService : Service() {
                 val sinceLast = System.currentTimeMillis() - lastAcceptedAtMs
                 if (lastAcceptedAtMs == 0L || sinceLast > staleThreshold) {
                     Log.w(TAG, "Watchdog: no fix for ${sinceLast}ms — re-arming location updates")
-                    startLocationUpdates(cfg)
+                    captureGate.withLock {
+                        // The mode may have changed while waiting for the gate.
+                        if (pinWakeLock && !capturePaused) startLocationUpdates(cfg)
+                    }
                     seedLastLocation()
                 }
             }
@@ -1624,7 +1725,11 @@ class LocationTrackingService : Service() {
     private fun startStreamConsumer() {
         if (streamJob != null) return
         streamJob = scope.launch {
-            for (loc in streamFixes) {
+            for (item in streamFixes) {
+                val loc = when (item) {
+                    is StreamItem.Fix -> item.loc
+                    is StreamItem.Marker -> { item.handled.complete(Unit); continue }
+                }
                 runCatching {
                     lastStreamFixAtMs = System.currentTimeMillis()
                     if (!capturePaused && filter.accept(loc) &&
@@ -1847,7 +1952,7 @@ class LocationTrackingService : Service() {
             val cfg = currentConfig
             if (cfg != null && cfg.slowWhenStill && !cfg.recording && !cfg.boosting && !capturePaused) {
                 Log.i(TAG, "Still state → ${if (stillParked) "parked" else "moving"}; re-selecting capture")
-                scope.launch { if (!capturePaused) currentConfig?.let { applyCapture(it) } }
+                applyCapture()
             }
         }
         updateNotification()
