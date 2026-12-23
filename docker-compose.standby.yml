@@ -9,7 +9,7 @@
 # as docker-compose.yml, then in .env:
 #
 #   COMPOSE_FILE=docker-compose.yml:docker-compose.standby.yml
-#   ROAMLY_VERSION=<the main server's exact version, e.g. 1.7.0>
+#   ROAMLY_VERSION=<the main server's exact version, e.g. 1.8.0>
 #   ROAMLY_HA_ROLE=standby
 #   COMPOSE_PROFILES=connector,tunnel      # see the two services at the bottom
 #
@@ -72,7 +72,7 @@ services:
     # Same tag as web (docker-compose.yml.example's default; keep the two in
     # step). Not a required variable: Compose reads every service, even one
     # whose profile is off, and a backup set up by hand may not set it.
-    image: waxn/roamly:${ROAMLY_VERSION:-1.7}
+    image: waxn/roamly:${ROAMLY_VERSION:-1.8}
     profiles: ["connector"]
     network_mode: "service:web"
     restart: unless-stopped
@@ -97,7 +97,7 @@ services:
   # http://web:8000 and put its token in ROAMLY_BACKUP_TUNNEL_TOKEN. Enabled by
   # "tunnel" in COMPOSE_PROFILES; leave it out if you run cloudflared yourself.
   tunnel:
-    image: waxn/roamly:${ROAMLY_VERSION:-1.7}
+    image: waxn/roamly:${ROAMLY_VERSION:-1.8}
     profiles: ["tunnel"]
     restart: unless-stopped
     depends_on:

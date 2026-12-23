@@ -8,13 +8,17 @@ line, read [docs/upgrading.md](docs/upgrading.md).
 
 ## [Unreleased]
 
+## [1.8.0] - 2026-12-22
+
+Activities: a map-first page, photos, public links and a place in Journals.
+
 ### Added
 
 - **Share an activity:** a public link to one recorded activity, from its page.
   Whoever has it sees the name, route, date, figures, charts, photos and
-  captions as they are now, without an account; notes, health figures, times of day and the rest of your account
-  stay private. It can end by itself after 1, 7 or 30 days, and you can turn it
-  off at any time.
+  captions as they are now, without an account; notes, health figures, times
+  of day and the rest of your account stay private. It can end by itself after
+  1, 7 or 30 days, and you can turn it off at any time.
 - **Activities on Journals:** a day's recorded rides, walks and runs show on its
   journal page, also when nothing is written yet, and each entry in the list
   names them. Tap one to open it.

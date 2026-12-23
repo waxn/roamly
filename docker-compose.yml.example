@@ -64,10 +64,10 @@ services:
 
   web:
     # A release line, not `latest` (which follows the main branch): a pull
-    # follows 1.7.x patch releases. ROAMLY_VERSION in .env pins an exact
+    # follows 1.8.x patch releases. ROAMLY_VERSION in .env pins an exact
     # release (e.g. 1.3.0) or moves to a newer line. Read docs/upgrading.md
     # before moving between lines.
-    image: waxn/roamly:${ROAMLY_VERSION:-1.7}
+    image: waxn/roamly:${ROAMLY_VERSION:-1.8}
     container_name: roamly_web
     # Lets the container reach a service on this machine (a local model server)
     # as http://host.docker.internal:<port>. localhost inside the container is
