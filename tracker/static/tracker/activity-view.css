@@ -4,7 +4,10 @@
 .av [hidden] { display: none !important; }
 .av-map { position: absolute; inset: 0; }
 .av-map .maplibregl-canvas { outline: none; }
-.av :is(a, button, input, textarea, select):focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+/* Marks drawn in the accent colour. Transit's yellow is 1.4:1 on its light panels, so its link blue there. */
+.av { --av-line: var(--primary); }
+html[data-palette="transit"][data-theme="light"] .av { --av-line: var(--link); }
+.av :is(a, button, input, textarea, select):focus-visible { outline: 2px solid var(--av-line); outline-offset: 2px; }
 
 /* Everything that floats over the map: one surface, one lift. */
 .av-side, .av-dock {
@@ -24,7 +27,7 @@
 }
 .av-back:hover { color: var(--text); }
 .av-head { display: flex; gap: 12px; align-items: flex-start; }
-.av-glyph { flex: none; margin-top: 3px; color: var(--primary); line-height: 0; }
+.av-glyph { flex: none; margin-top: 3px; color: var(--av-line); line-height: 0; }
 .av-head h1 { margin: 0; font-family: var(--font-display); font-size: 24px; line-height: 1.18; font-weight: 500; letter-spacing: -0.012em; color: var(--text); overflow-wrap: anywhere; }
 .av-when { margin-top: 4px; font-size: 13px; line-height: 1.45; color: var(--text-muted); font-variant-numeric: tabular-nums; }
 .av-notes { margin: 14px 0 0; font-size: 14px; line-height: 1.55; color: var(--text); white-space: pre-line; overflow-wrap: anywhere; }
@@ -162,7 +165,7 @@
 .av-range .bar { position: absolute; left: calc(var(--thumb) / 2); right: calc(var(--thumb) / 2); top: 10px; height: 8px; border-radius: var(--r-1, 0px); background: color-mix(in srgb, var(--text) 10%, transparent); overflow: hidden; }
 .av-range .bar > i { position: absolute; top: 0; bottom: 0; }
 .av-range .rec { background: color-mix(in srgb, var(--text-muted) 45%, transparent); }
-.av-range .win { background: var(--primary); }
+.av-range .win { background: var(--av-line); }
 .av-range .cut { background: repeating-linear-gradient(45deg, var(--danger) 0 3px, var(--bg-elevated) 3px 6px); }
 .av-range--cut .win { background: color-mix(in srgb, var(--text-muted) 45%, transparent); }
 .av-range input[type=range] {
@@ -173,9 +176,9 @@
 .av-range input[type=range]::-moz-range-track { height: 28px; background: none; border: 0; }
 .av-range input[type=range]::-webkit-slider-thumb {
     -webkit-appearance: none; appearance: none; box-sizing: border-box; width: var(--thumb); height: var(--thumb); margin-top: 5px; pointer-events: auto; cursor: ew-resize;
-    background: var(--bg-elevated); border: 3px solid var(--primary); border-radius: 50%;
+    background: var(--bg-elevated); border: 3px solid var(--av-line); border-radius: 50%;
 }
-.av-range input[type=range]::-moz-range-thumb { box-sizing: border-box; width: var(--thumb); height: var(--thumb); pointer-events: auto; cursor: ew-resize; background: var(--bg-elevated); border: 3px solid var(--primary); border-radius: 50%; }
+.av-range input[type=range]::-moz-range-thumb { box-sizing: border-box; width: var(--thumb); height: var(--thumb); pointer-events: auto; cursor: ew-resize; background: var(--bg-elevated); border: 3px solid var(--av-line); border-radius: 50%; }
 .av-range--cut input[type=range]::-webkit-slider-thumb { border-color: var(--danger); }
 .av-range--cut input[type=range]::-moz-range-thumb { border-color: var(--danger); }
 .av-range input[type=range]:focus-visible { outline: none; }
@@ -191,7 +194,7 @@
     border: 1px solid var(--border-strong); border-radius: var(--r-2, 0px); font-family: var(--font-body); font-size: 13px; font-weight: 500; cursor: pointer;
 }
 .av-kind:hover { color: var(--text); }
-.av-kind[aria-checked="true"] { color: var(--text); border-color: var(--primary); background: color-mix(in srgb, var(--primary) 14%, transparent); }
+.av-kind[aria-checked="true"] { color: var(--text); border-color: var(--av-line); background: color-mix(in srgb, var(--av-line) 14%, transparent); }
 .av-hint { margin-top: 8px; font-size: 12px; line-height: 1.5; color: var(--text-muted); }
 .av-cuts { display: flex; flex-direction: column; gap: 10px; margin: 8px 0; }
 .av-cut-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 13px; color: var(--text); font-variant-numeric: tabular-nums; }

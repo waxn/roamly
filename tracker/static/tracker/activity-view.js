@@ -384,7 +384,7 @@
                 if (x + lw / 2 <= w) ctx.fillText(lbl, x - lw / 2, h - 6);
             }
 
-            const primary = cssVar('--primary', ROUTE);
+            const primary = getComputedStyle(canvas).getPropertyValue('--av-line').trim() || ROUTE;
             const runs = [];
             pts.forEach(p => {
                 if (!runs.length || runs[runs.length - 1][0][3] !== p[3]) runs.push([]);
