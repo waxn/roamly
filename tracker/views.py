@@ -15804,8 +15804,61 @@ _MOBILE_RELEASE_REFRESH_COOLDOWN_KEY = 'mobile_latest_release_refresh_lock'
 _MOBILE_RELEASE_REFRESH_COOLDOWN = 120  # 2m
 
 
-def _fetch_latest_mobile_release(force=False):
+def _mobile_version_key(version):
+    """Sort key for ``1.55.0`` / ``1.55.0-rc2``: a test build sorts before its
+    final release. None for anything else."""
+    m = re.fullmatch(r'(\d+)\.(\d+)\.(\d+)(?:-rc(\d+))?', version)
+    if m is None:
+        return None
+    major, minor, patch, rc = m.groups()
+    return (int(major), int(minor), int(patch), rc is None, int(rc or 0))
+
+
+def _parse_mobile_release(data):
+    """Our metadata for one GitHub release, or None if it has no version or APK."""
+    tag = data.get('tag_name') or ''
+    version_name = tag[len('mobile-v'):] if tag.startswith('mobile-v') else tag.lstrip('v')
+    apk = None
+    for asset in data.get('assets') or []:
+        name = asset.get('name') or ''
+        if name.lower().endswith('.apk'):
+            apk = asset
+            break
+    if not version_name or apk is None:
+        return None
+    return {
+        'version_name': version_name,
+        'tag': tag,
+        'asset_name': apk.get('name'),
+        'asset_url': apk.get('browser_download_url'),
+        'size': apk.get('size') or 0,
+        # GitHub's own "sha256:<hex>" of the asset, when it provides one.
+        'digest': apk.get('digest') or '',
+        'release_notes': data.get('body') or '',
+    }
+
+
+def _newest_mobile_release(releases):
+    """The highest-versioned published `mobile-v*` release in GitHub's list, test
+    builds (`-rcN`) included. By version, not by date: a fix for an older line
+    published later must not hide a newer build."""
+    best = None
+    for data in releases:
+        if data.get('draft') or not (data.get('tag_name') or '').startswith('mobile-v'):
+            continue
+        parsed = _parse_mobile_release(data)
+        key = _mobile_version_key(parsed['version_name']) if parsed else None
+        if key is not None and (best is None or key > best[0]):
+            best = (key, parsed)
+    return best[1] if best else None
+
+
+def _fetch_latest_mobile_release(force=False, test=False):
     """Return parsed metadata for the latest `mobile-v*` release, or None.
+
+    ``test=True`` also considers test builds (GitHub prereleases, `-rcN` tags),
+    which ``releases/latest`` leaves out; it is cached separately, so asking for
+    one can never put a test build in front of anyone who did not.
 
     Cached for ``_MOBILE_RELEASE_TTL`` so we never hit GitHub per-request. A
     newly published release is otherwise invisible until the entry expires, so
@@ -15813,20 +15866,22 @@ def _fetch_latest_mobile_release(force=False):
     from GitHub — rate-limited by a short cooldown so it can't be abused.
     Shape: {version_name, tag, asset_name, asset_url, size, release_notes}.
     """
+    cache_key = _MOBILE_RELEASE_CACHE_KEY + ('_test' if test else '')
+    cooldown_key = _MOBILE_RELEASE_REFRESH_COOLDOWN_KEY + ('_test' if test else '')
     # Honour a forced refresh only when the cooldown has elapsed; otherwise fall
     # back to the cached value so bursts of ?refresh=1 don't hammer GitHub.
-    if force and cache.add(_MOBILE_RELEASE_REFRESH_COOLDOWN_KEY, 1, _MOBILE_RELEASE_REFRESH_COOLDOWN):
+    if force and cache.add(cooldown_key, 1, _MOBILE_RELEASE_REFRESH_COOLDOWN):
         force = True
     else:
         force = False
 
     if not force:
-        cached = cache.get(_MOBILE_RELEASE_CACHE_KEY)
+        cached = cache.get(cache_key)
         if cached is not None:
             return cached or None  # cache empty-dict sentinel means "no release"
 
     repo = getattr(settings, 'MOBILE_UPDATE_REPO', 'waxn/roamly')
-    url = f'https://api.github.com/repos/{repo}/releases/latest'
+    url = f'https://api.github.com/repos/{repo}/releases' + ('?per_page=50' if test else '/latest')
     req = urllib.request.Request(url, headers={
         'User-Agent': 'Roamly-update-check',
         'Accept': 'application/vnd.github+json',
@@ -15837,33 +15892,19 @@ def _fetch_latest_mobile_release(force=False):
     except Exception:
         logger.exception('Failed to fetch latest mobile release from GitHub')
         # Cache the miss briefly so a GitHub outage doesn't hammer us.
-        cache.set(_MOBILE_RELEASE_CACHE_KEY, {}, 300)
+        cache.set(cache_key, {}, 300)
         return None
 
-    tag = data.get('tag_name') or ''
-    version_name = tag[len('mobile-v'):] if tag.startswith('mobile-v') else tag.lstrip('v')
-    apk = None
-    for asset in data.get('assets') or []:
-        name = asset.get('name') or ''
-        if name.lower().endswith('.apk'):
-            apk = asset
-            break
-    if not version_name or apk is None:
-        cache.set(_MOBILE_RELEASE_CACHE_KEY, {}, 300)
+    parsed = _newest_mobile_release(data) if test else _parse_mobile_release(data)
+    if parsed is None:
+        cache.set(cache_key, {}, 300)
         return None
-
-    parsed = {
-        'version_name': version_name,
-        'tag': tag,
-        'asset_name': apk.get('name'),
-        'asset_url': apk.get('browser_download_url'),
-        'size': apk.get('size') or 0,
-        # GitHub's own "sha256:<hex>" of the asset, when it provides one.
-        'digest': apk.get('digest') or '',
-        'release_notes': data.get('body') or '',
-    }
-    cache.set(_MOBILE_RELEASE_CACHE_KEY, parsed, _MOBILE_RELEASE_TTL)
+    cache.set(cache_key, parsed, _MOBILE_RELEASE_TTL)
     return parsed
+
+
+def _wants_test_build(request):
+    return request.GET.get('test') in ('1', 'true', 'yes')
 
 
 def mobile_version_check(request):
@@ -15871,6 +15912,7 @@ def mobile_version_check(request):
 
     ``?refresh=1`` forces a fresh GitHub fetch (bypassing the read cache) so a
     just-published release shows up immediately instead of after the TTL.
+    ``?test=1`` includes test builds (the app's opt-in "Get test builds").
     """
     if _rate_limited(request, 'mobile_version', 60, 300):
         return JsonResponse({'error': 'Too many requests.'}, status=429)
@@ -15879,12 +15921,13 @@ def mobile_version_check(request):
     force = request.GET.get('refresh') in ('1', 'true', 'yes')
     if force and _rate_limited(request, 'mobile_version_refresh', 5, 3600):
         force = False
-    release = _fetch_latest_mobile_release(force=force)
+    test = _wants_test_build(request)
+    release = _fetch_latest_mobile_release(force=force, test=test)
     if release is None:
         return JsonResponse({'error': 'No release information available'}, status=503)
     return JsonResponse({
         'version_name': release['version_name'],
-        'download_url': '/api/mobile/apk/',
+        'download_url': '/api/mobile/apk/' + ('?test=1' if test else ''),
         'release_notes': release['release_notes'],
         'size': release['size'],
     })
@@ -15894,10 +15937,12 @@ _APK_MAX_BYTES = 300 * 1024 * 1024
 
 
 def mobile_download_apk(request):
-    """Stream the latest signed APK, cached to disk to avoid re-hitting GitHub."""
+    """Stream the latest signed APK, cached to disk to avoid re-hitting GitHub.
+
+    ``?test=1`` serves the newest build including test builds."""
     if _rate_limited(request, 'mobile_apk', 10, 3600):
         return HttpResponse('Too many requests', status=429)
-    release = _fetch_latest_mobile_release()
+    release = _fetch_latest_mobile_release(test=_wants_test_build(request))
     if release is None or not release.get('asset_url'):
         return HttpResponse('APK not available', status=503)
 
