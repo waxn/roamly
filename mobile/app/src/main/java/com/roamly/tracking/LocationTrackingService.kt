@@ -169,6 +169,10 @@ private const val NOTIFY_MIN_INTERVAL_MS = 2_000L
 // Nobody is looking at the notification with the screen off, so rebuilding it every
 // couple of seconds is pure wake-up cost. Forced updates (state changes) bypass it.
 private const val NOTIFY_SCREEN_OFF_MIN_INTERVAL_MS = 30_000L
+// A cell reading describes the towers around the phone *now*, so only a fix this recent may
+// carry one. A batched delivery hands over fixes up to a minute old, and at road speed
+// pairing one of those with the current towers would log them over a kilometre away.
+private const val CELL_MAX_FIX_AGE_MS = 15_000L
 // Same reasoning for the per-point battery binder call.
 private const val BATTERY_READ_MAX_AGE_MS = 30_000L
 
@@ -1899,7 +1903,8 @@ class LocationTrackingService : Service() {
             // Offered, not taken: trySend on a conflated channel is non-blocking
             // and allocation-light, and the scanner decides on its own clock
             // whether this position is worth a reading.
-            if (currentConfig?.cellLogging == true && !isDwell) {
+            if (currentConfig?.cellLogging == true && !isDwell &&
+                System.currentTimeMillis() - loc.time < CELL_MAX_FIX_AGE_MS) {
                 cellScans.trySend(
                     CellScanRequest(loc.latitude, loc.longitude, loc.accuracy, loc.time)
                 )
