@@ -19,6 +19,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material3.MaterialTheme
@@ -286,6 +287,7 @@ fun ActivityDetailScreen(
     var seenEdits by remember { mutableStateOf(edits) }
     LaunchedEffect(edits) { if (edits != seenEdits) { seenEdits = edits; viewModel.reload(id) } }
     var confirmDelete by remember { mutableStateOf(false) }
+    var sharing by remember { mutableStateOf(false) }
     val c = Atlas.colors
     val act = state.activity
     val kind = KINDS.firstOrNull { it.slug == act?.kind }?.label ?: "Activity"
@@ -297,6 +299,7 @@ fun ActivityDetailScreen(
         subtitle = act?.let { a -> isoToMs(a.start)?.let { whenLabel(it, isoToMs(a.end), is24) } ?: shortDate(a.start) },
         onBack = onBack,
         actions = {
+            if (canEdit) IconAction(Icons.Rounded.Share, "Share", { sharing = true }, container = c.surfaceHigh)
             if (canEdit) IconAction(Icons.Rounded.Edit, "Edit", { onEdit(act!!.id) }, container = c.surfaceHigh)
             if (act != null && !state.pending) IconAction(Icons.Rounded.DeleteOutline, "Delete", { confirmDelete = true }, container = c.surfaceHigh)
         },
@@ -380,6 +383,8 @@ Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(hori
         }
 }
     }
+
+    if (sharing && act != null) ActivityShareSheet(act.id, onClose = { sharing = false })
 
     if (confirmDelete) {
         AtlasDialog(

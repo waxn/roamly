@@ -958,6 +958,17 @@ data class ActivityPhotosResponse(val photos: List<ActivityPhotoDto> = emptyList
 data class ActivityPhotoResponse(val photo: ActivityPhotoDto? = null)
 data class CaptionRequest(val caption: String)
 
+/** The public link to an activity; null when it has none. */
+data class ActivityShareDto(
+    val url: String = "",
+    @SerializedName("expires_at") val expiresAt: String? = null,
+)
+
+data class ActivityShareResponse(val share: ActivityShareDto? = null)
+
+/** Null (left out of the JSON) means no end date. */
+data class ActivityShareRequest(@SerializedName("expires_in_days") val expiresInDays: Int? = null)
+
 data class ActivityCreateResponse(
     val status: String = "",
     val created: Boolean = false,

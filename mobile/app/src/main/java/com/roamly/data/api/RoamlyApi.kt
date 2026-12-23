@@ -470,6 +470,16 @@ interface RoamlyApi {
     @POST("api/activities/{id}/update/")
     suspend fun updateActivity(@Path("id") id: Int, @Body body: ActivityUpdateRequest): Response<ActivityUpdateResponse>
 
+    @GET("api/activities/{id}/share/")
+    suspend fun getActivityShare(@Path("id") id: Int): Response<ActivityShareResponse>
+
+    /** Make the public link, or change when the live one ends. */
+    @POST("api/activities/{id}/share/")
+    suspend fun shareActivity(@Path("id") id: Int, @Body body: ActivityShareRequest): Response<ActivityShareResponse>
+
+    @POST("api/activities/{id}/share/revoke/")
+    suspend fun unshareActivity(@Path("id") id: Int): Response<ActivityShareResponse>
+
     /** One photo per call, so a slow connection loses one and not the batch. */
     @Multipart
     @POST("api/activities/{id}/photos/")
