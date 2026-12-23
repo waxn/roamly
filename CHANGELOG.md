@@ -17,6 +17,8 @@ line, read [docs/upgrading.md](docs/upgrading.md).
 
 ### Fixed
 
+- **Activity route:** zoomed out, the route on an activity's page broke up
+  into dots and then vanished. It is now one solid line at every zoom.
 - **Recap emails:** when the AI provider can't be reached at the scheduled
   time (a home model server asleep at midnight, say), the recap no longer goes
   out with the generic "Here's a look back" line. It is held and tried again

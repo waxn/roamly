@@ -263,6 +263,38 @@ function ensureMap() {
 
 let hoverMarker = null;
 
+// The route is drawn as whole lines, never as one feature per hop. MapLibre
+// drops any line shorter than about half a pixel when it cuts a zoom level's
+// tiles, and a second of walking is far shorter than that once zoomed out, so
+// a hop-by-hop line broke into dots and then vanished.
+const SPEED_STEPS = 24;
+const fc = features => ({ type: 'FeatureCollection', features });
+const lineFeature = (coordinates, properties = {}) =>
+    ({ type: 'Feature', properties, geometry: { type: 'LineString', coordinates } });
+function wholeLines(segments) {
+    return segments.filter(seg => seg.length > 1).map(seg => lineFeature(seg));
+}
+/** Consecutive hops of about the same speed as one line, coloured by `s`.
+ *  Neighbouring runs share a vertex, so there is no seam between colours. */
+function speedRuns(track, lo, hi) {
+    const out = [];
+    const bucket = v => Math.max(0, Math.min(SPEED_STEPS, Math.round((v - lo) / (hi - lo) * SPEED_STEPS)));
+    track.segments.forEach((seg, si) => {
+        const sp = track.speeds[si];
+        let from = 0, b = null;
+        for (let i = 1; i < seg.length; i++) {
+            const nb = bucket((sp[i - 1] + sp[i]) / 2);
+            if (b !== null && nb !== b) {
+                out.push(lineFeature(seg.slice(from, i), { s: lo + b / SPEED_STEPS * (hi - lo) }));
+                from = i - 1;
+            }
+            b = nb;
+        }
+        if (b !== null) out.push(lineFeature(seg.slice(from), { s: lo + b / SPEED_STEPS * (hi - lo) }));
+    });
+    return out;
+}
+
 function renderTrack(track) {
     ensureMap();
     const note = document.getElementById('ad-note');
@@ -275,20 +307,13 @@ function renderTrack(track) {
         ? `${track.point_count.toLocaleString()} recorded points · cleaned + smoothed · ${verts.toLocaleString()} drawn`
         : `${track.point_count.toLocaleString()} history points · cleaned + smoothed · ${verts.toLocaleString()} drawn`;
 
-    // One two-point feature per hop, coloured by the hop's mean speed relative
-    // to this activity's own range.
+    // Coloured by speed relative to this activity's own range.
     const all = [];
     track.speeds.forEach(seg => seg.forEach(v => all.push(v)));
     all.sort((x, y) => x - y);
     const lo = percentile(all, 0.05), hi = Math.max(percentile(all, 0.95), lo + 0.5);
-    const features = [];
-    track.segments.forEach((seg, si) => {
-        for (let i = 1; i < seg.length; i++) {
-            features.push({ type: 'Feature',
-                properties: { s: (track.speeds[si][i - 1] + track.speeds[si][i]) / 2 },
-                geometry: { type: 'LineString', coordinates: [seg[i - 1], seg[i]] } });
-        }
-    });
+    const base = wholeLines(track.segments);
+    const features = speedRuns(track, lo, hi);
     const gradientOn = (localStorage.getItem('roamly_speed_gradient') || 'on') === 'on';
     const legend = document.getElementById('ad-legend');
     if (gradientOn) {
@@ -305,15 +330,21 @@ function renderTrack(track) {
     const draw = () => {
         if (!amapLoaded) { setTimeout(draw, 60); return; }
         amap.resize();
-        ['ad-casing','ad-line','ad-start','ad-end'].forEach(id => { if (amap.getLayer(id)) amap.removeLayer(id); });
-        ['line','startend'].forEach(id => { if (amap.getSource(id)) amap.removeSource(id); });
+        ['ad-casing','ad-base','ad-line','ad-start','ad-end'].forEach(id => { if (amap.getLayer(id)) amap.removeLayer(id); });
+        ['line','runs','startend'].forEach(id => { if (amap.getSource(id)) amap.removeSource(id); });
 
-        amap.addSource('line', { type:'geojson', data:{ type:'FeatureCollection', features } });
+        // tolerance 0 keeps every piece at every zoom. The solid line underneath
+        // is what guarantees an unbroken route whatever the coloured runs do.
+        amap.addSource('line', { type:'geojson', tolerance: 0, data: fc(base) });
+        amap.addSource('runs', { type:'geojson', tolerance: 0, data: fc(gradientOn ? features : []) });
         // A dark casing under the coloured line keeps it legible on both basemaps.
         amap.addLayer({ id:'ad-casing', type:'line', source:'line',
             layout:{ 'line-join':'round', 'line-cap':'round' },
             paint:{ 'line-color':'#111', 'line-width':6.5, 'line-opacity':0.55 } });
-        amap.addLayer({ id:'ad-line', type:'line', source:'line',
+        amap.addLayer({ id:'ad-base', type:'line', source:'line',
+            layout:{ 'line-join':'round', 'line-cap':'round' },
+            paint:{ 'line-color': gradientOn ? RAMP[1] : color, 'line-width':4 } });
+        amap.addLayer({ id:'ad-line', type:'line', source:'runs',
             layout:{ 'line-join':'round', 'line-cap':'round' },
             paint:{ 'line-color': color, 'line-width':4 } });
 
@@ -712,18 +743,19 @@ function previewEdit() {
                          ed.cuts.some(([x, y]) => t * 1000 >= x && t * 1000 <= y);
         (lastTrack.segments || []).forEach((seg, si) => {
             const ts = (lastTrack.times || [])[si] || [];
+            let from = null;   // whole stretches, for the same reason as the route itself
             for (let i = 1; i < seg.length; i++) {
-                if (ts[i] != null && (out(ts[i - 1]) || out(ts[i]))) {
-                    feats.push({ type: 'Feature', properties: {},
-                                 geometry: { type: 'LineString', coordinates: [seg[i - 1], seg[i]] } });
-                }
+                const gone = ts[i] != null && (out(ts[i - 1]) || out(ts[i]));
+                if (gone && from === null) from = i - 1;
+                if (!gone && from !== null) { feats.push(lineFeature(seg.slice(from, i))); from = null; }
             }
+            if (from !== null) feats.push(lineFeature(seg.slice(from)));
         });
     }
-    const data = { type: 'FeatureCollection', features: feats };
+    const data = fc(feats);
     if (amap.getSource('dropped')) amap.getSource('dropped').setData(data);
     else {
-        amap.addSource('dropped', { type: 'geojson', data });
+        amap.addSource('dropped', { type: 'geojson', tolerance: 0, data });
         amap.addLayer({ id: 'ad-dropped', type: 'line', source: 'dropped',
             layout: { 'line-join': 'round', 'line-cap': 'round' },
             paint: { 'line-color': '#8a8a8a', 'line-width': 5 } });
