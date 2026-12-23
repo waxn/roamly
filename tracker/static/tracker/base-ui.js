@@ -69,6 +69,10 @@
                 pop.style.setProperty('--rly-origin', ox + 'px ' + (above ? '100%' : '0'));
             }
 
+            // A modal <dialog> sits in the top layer and makes the rest of the
+            // page inert, so a popup opened from one has to live inside it.
+            const popupHost = trigger => trigger.closest('dialog[open]') || document.body;
+
             // ── <select> ──
             // Carry the native control's accessible name onto the generated
             // trigger.
@@ -204,7 +208,7 @@
                         item.addEventListener('click', () => commit(i));
                         menu.appendChild(item);
                     });
-                    document.body.appendChild(menu);
+                    popupHost(trigger).appendChild(menu);
                     trigger.setAttribute('aria-expanded', 'true');
                     wrap.classList.add('open');
                     placePopup(trigger, menu);
@@ -356,7 +360,7 @@
                     pop = document.createElement('div');
                     pop.className = 'rly-cal';
                     pop.setAttribute('role', 'dialog');
-                    document.body.appendChild(pop);
+                    popupHost(trigger).appendChild(pop);
                     render();
                     trigger.setAttribute('aria-expanded', 'true');
                     wrap.classList.add('open');
