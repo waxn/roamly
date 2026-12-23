@@ -1,6 +1,7 @@
 from django.urls import path
 from . import views
 from . import achievement_map
+from . import activity_photos
 from . import achievement_stats
 from . import intro_outlines
 from . import trip_blog_views as tbv
@@ -355,6 +356,9 @@ urlpatterns = [
     path('api/activities/<int:activity_id>/gpx/', views.activity_gpx_api, name='activity_gpx_api'),
     path('api/activities/<int:activity_id>/update/', views.activity_update_api, name='activity_update_api'),
     path('api/activities/<int:activity_id>/delete/', views.activity_delete_api, name='activity_delete_api'),
+    path('api/activities/<int:activity_id>/photos/', activity_photos.activity_photos_api, name='activity_photos_api'),
+    path('api/activities/photos/<int:photo_id>/update/', activity_photos.activity_photo_update_api, name='activity_photo_update_api'),
+    path('api/activities/photos/<int:photo_id>/delete/', activity_photos.activity_photo_delete_api, name='activity_photo_delete_api'),
     path('api/activities/<int:activity_id>/recompute/', views.activity_recompute_api, name='activity_recompute_api'),
     path('api/activities/<int:activity_id>/versions/', views.activity_versions_api, name='activity_versions_api'),
     path('api/activities/<int:activity_id>/versions/<int:version_id>/restore/', views.activity_version_restore_api, name='activity_version_restore_api'),

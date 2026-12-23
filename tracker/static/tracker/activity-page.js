@@ -333,11 +333,67 @@ async function remove() {
 document.getElementById('av-edit-btn').addEventListener('click', () => ed.open ? closeEditor() : openEditor());
 document.getElementById('av-delete').addEventListener('click', remove);
 
+// ── Photos ──
+const photoInput = document.getElementById('av-photo-input'), photoAdd = document.getElementById('av-photo-add');
+photoAdd.addEventListener('click', () => photoInput.click());
+photoInput.addEventListener('change', async () => {
+    const files = [...photoInput.files];
+    photoInput.value = '';
+    if (!files.length) return;
+    // One request each: a proxy's body limit then applies to a photo, not to the batch.
+    let added = 0, problem = '';
+    photoAdd.disabled = true;
+    for (const f of files) {
+        photoAdd.textContent = files.length > 1 ? `Adding ${added + 1} of ${files.length}…` : 'Adding…';
+        const body = new FormData();
+        body.append('photos', f);
+        try {
+            await window.roamlyFetch(`/api/activities/${ACTIVITY_ID}/photos/`, { method: 'POST', body, toast: false });
+            added++;
+        } catch (e) { problem = problem || `${f.name}: ${e.message || 'could not be added'}`; }
+    }
+    photoAdd.disabled = false;
+    photoAdd.textContent = 'Add photos';
+    if (problem) window.roamlyToast(problem, { type: 'error' });
+    else window.roamlyToast(added === 1 ? 'Photo added' : `${added} photos added`, { type: 'success' });
+    if (added) loadDetail();
+});
+document.getElementById('av-light-remove').addEventListener('click', async () => {
+    const p = view.photo;
+    // The browser's top layer would cover the confirm dialog.
+    view.closePhoto();
+    if (!await window.roamlyConfirm('Remove this photo from the activity? It is deleted.',
+        { title: 'Remove photo', danger: true, confirmText: 'Remove' })) return;
+    try {
+        await window.roamlyFetch(`/api/activities/photos/${p.id}/delete/`, { method: 'POST', toast: false });
+        loadDetail();
+    } catch (e) { window.roamlyToast(e.message || 'Could not remove the photo', { type: 'error' }); }
+});
+const capText = document.getElementById('av-light-cap'), capBtn = document.getElementById('av-light-edit');
+capBtn.addEventListener('click', () => {
+    if (capText.querySelector('input')) { capText.querySelector('form').requestSubmit(); return; }
+    const p = view.photo, form = document.createElement('form'), input = document.createElement('input');
+    input.className = 'form-control'; input.maxLength = 300; input.value = p.caption || '';
+    input.setAttribute('aria-label', 'Caption');
+    form.appendChild(input);
+    capText.textContent = ''; capText.appendChild(form); capBtn.textContent = 'Save'; input.focus();
+    input.addEventListener('keydown', e => e.stopPropagation());   // arrow keys move in the text, not between photos
+    form.addEventListener('submit', async e => {
+        e.preventDefault();
+        try {
+            await window.roamlyFetch(`/api/activities/photos/${p.id}/update/`, { method: 'POST', json: { caption: input.value }, toast: false });
+            await loadDetail();
+        } catch (err) { view.closePhoto(); window.roamlyToast(err.message || 'Could not save the caption', { type: 'error' }); }
+    });
+});
+// Any redraw of the caption (saved, next photo, closed) ends the edit.
+new MutationObserver(() => { if (!capText.querySelector('input')) capBtn.textContent = 'Caption'; }).observe(capText, { childList: true });
+
 async function loadDetail() {
     try {
         const d = await window.roamlyFetch(`/api/activities/${ACTIVITY_ID}/`,
                                            { errorMessage: "Couldn't load this activity" });
-        if (d.activity) { current = d.activity; view.renderActivity(d.activity); }
+        if (d.activity) { current = d.activity; view.renderActivity(d.activity); view.renderPhotos(d.activity.photos); }
     } catch (e) { /* roamlyFetch has already toasted */ }
 }
 async function loadTrack() {

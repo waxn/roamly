@@ -2486,6 +2486,23 @@ class ActivityVersion(models.Model):
         return f"v{self.number} of activity {self.activity_id}"
 
 
+class ActivityPhoto(models.Model):
+    """A photo the user added to a recorded activity. Stored upright and without
+    metadata (trip_blog.process_photo); see activity_photos.py."""
+    activity = models.ForeignKey(Activity, on_delete=models.CASCADE, related_name='photos')
+    image = models.ImageField(upload_to='activities/')
+    thumbnail = models.ImageField(upload_to='activities/thumbs/', null=True, blank=True)
+    caption = models.CharField(max_length=300, blank=True, default='')
+    order = models.PositiveIntegerField(default=0)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['order', 'id']
+
+    def __str__(self):
+        return f"Photo {self.order} on activity {self.activity_id}"
+
+
 class ActivityTrack(models.Model):
     """The raw recorded track of one Activity, as uploaded by the phone.
 

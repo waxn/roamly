@@ -315,9 +315,16 @@ def _build_activities_data(user):
                  'created_at': v.created_at, 'snapshot': v.snapshot}
                 for v in a.versions.all()
             ],
+            # v32: the files travel in the media backup, like every other photo.
+            'photos': [
+                {'image': p.image.name if p.image else '',
+                 'thumbnail': p.thumbnail.name if p.thumbnail else '',
+                 'caption': p.caption, 'order': p.order}
+                for p in a.photos.all()
+            ],
         }
         for a in Activity.objects.filter(user=user).select_related('device')
-        .prefetch_related('versions').order_by('start_time')
+        .prefetch_related('versions', 'photos').order_by('start_time')
     ]
 
 
@@ -856,6 +863,10 @@ def _get_user_media_files(user):
         files.extend(f.name for f in (blog.cover_image, blog.cover_thumbnail) if f)
     for m in TripPostMedia.objects.filter(post__blog__creator=user).exclude(status='uploading'):
         files.extend(f.name for f in (m.image, m.thumbnail, m.video, m.poster) if f)
+
+    from .models import ActivityPhoto
+    for photo in ActivityPhoto.objects.filter(activity__user=user):
+        files.extend(f.name for f in (photo.image, photo.thumbnail) if f)
 
     for photo in JournalPhoto.objects.filter(entry__user=user):
         if photo.image:

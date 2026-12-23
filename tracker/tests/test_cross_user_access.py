@@ -5,7 +5,7 @@ from datetime import date, datetime, timezone as dt_tz
 import pytest
 
 from tracker.models import (
-    Activity, ActivityVersion, Adventure, AdventureBlurb, CustomPlace, Device, FamilyCircle,
+    Activity, ActivityPhoto, ActivityVersion, Adventure, AdventureBlurb, CustomPlace, Device, FamilyCircle,
     FamilyMembership, FamilyPlace, Flight, JournalEntry, Location, TrashedLocation,
 )
 
@@ -26,6 +26,7 @@ def world(django_user_model, client):
     act = Activity.objects.create(user=owner, device=device, client_id='c1', title='Ride',
                                   start_time=WHEN, end_time=WHEN)
     ver = ActivityVersion.objects.create(activity=act, number=1)
+    aphoto = ActivityPhoto.objects.create(activity=act, image='activities/xo.jpg')
     JournalEntry.objects.create(user=owner, date=date(2025, 6, 1), title='Diary')
     flight = Flight.objects.create(user=owner, date=date(2025, 6, 1), flight_number='XO1')
     circle = FamilyCircle.objects.create(name='Fam', creator=owner)
@@ -36,7 +37,7 @@ def world(django_user_model, client):
     trashed = TrashedLocation.objects.create(user=owner, device=device, original_id=999,
                                              latitude=2, longitude=2, timestamp=WHEN)
     client.force_login(stranger)
-    return dict(owner=owner, loc=loc, adv=adv, blurb=blurb, act=act, ver=ver, flight=flight,
+    return dict(owner=owner, loc=loc, adv=adv, blurb=blurb, act=act, ver=ver, aphoto=aphoto, flight=flight,
                 circle=circle, fplace=fplace, place=place, trashed=trashed)
 
 
@@ -56,6 +57,9 @@ DENIED = [
     ('post', '/api/activities/{act}/delete/'),
     ('get', '/api/activities/{act}/versions/'),
     ('post', '/api/activities/{act}/versions/{ver}/restore/'),
+    ('post', '/api/activities/{act}/photos/'),
+    ('post', '/api/activities/photos/{aphoto}/update/'),
+    ('post', '/api/activities/photos/{aphoto}/delete/'),
     ('post', '/api/flights/{flight}/track/'),
     ('get', '/api/flights/{flight}/track/points/'),
     ('post', '/api/flights/{flight}/kml/'),
@@ -109,6 +113,7 @@ def test_nothing_of_the_owners_changed(client, world):
     assert Adventure.objects.get(id=ids['adv']).name == 'Secret'
     assert AdventureBlurb.objects.get(id=ids['blurb']).title == 'Hut'
     assert Activity.objects.get(id=ids['act']).title == 'Ride'
+    assert ActivityPhoto.objects.get(id=ids['aphoto']).caption == ''
     assert Flight.objects.get(id=ids['flight']).flight_number == 'XO1'
     assert FamilyCircle.objects.get(id=ids['circle']).name == 'Fam'
     assert FamilyPlace.objects.filter(id=ids['fplace']).exists()

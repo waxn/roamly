@@ -252,6 +252,45 @@
             stats.innerHTML = tiles.join('');
         }
 
+        // ── Photos ──
+        let photos = [], shown = 0;
+        const light = $('av-light');
+        function renderPhotos(list) {
+            photos = list || [];
+            $('av-photos').hidden = !photos.length;
+            const row = $('av-photo-row');
+            row.textContent = '';
+            photos.forEach((p, i) => {
+                const b = document.createElement('button');
+                b.type = 'button'; b.className = 'av-photo';
+                b.setAttribute('aria-label', p.caption || `Photo ${i + 1} of ${photos.length}`);
+                const img = document.createElement('img');
+                img.src = p.thumbnail; img.alt = ''; img.loading = 'lazy';
+                b.appendChild(img);
+                b.addEventListener('click', () => { showPhoto(i); if (!light.open) light.showModal(); });
+                row.appendChild(b);
+            });
+            if (light.open) { if (photos.length) showPhoto(Math.min(shown, photos.length - 1)); else light.close(); }
+        }
+        function showPhoto(i) {
+            shown = (i + photos.length) % photos.length;
+            const p = photos[shown];
+            $('av-light-img').src = p.url;
+            $('av-light-img').alt = p.caption || '';
+            $('av-light-cap').textContent = p.caption || '';
+            $('av-light-n').textContent = photos.length > 1 ? `${shown + 1} / ${photos.length}` : '';
+            $('av-light-prev').hidden = $('av-light-next').hidden = photos.length < 2;
+        }
+        $('av-light-prev').addEventListener('click', () => showPhoto(shown - 1));
+        $('av-light-next').addEventListener('click', () => showPhoto(shown + 1));
+        $('av-light-close').addEventListener('click', () => light.close());
+        light.addEventListener('click', e => { if (e.target === light) light.close(); });
+        light.addEventListener('keydown', e => {
+            if (photos.length < 2) return;
+            if (e.key === 'ArrowLeft') showPhoto(shown - 1);
+            if (e.key === 'ArrowRight') showPhoto(shown + 1);
+        });
+
         // ── Track ──
         function renderTrack(t) {
             track = t;
@@ -481,8 +520,9 @@
         initMap();
 
         return {
-            renderActivity, renderTrack, setOverlay, fit, setSheet, lineFeature,
+            renderActivity, renderTrack, renderPhotos, setOverlay, fit, setSheet, lineFeature,
             get map() { return map; }, get track() { return track; },
+            get photo() { return photos[shown]; }, closePhoto() { light.close(); },
             get narrow() { return narrow.matches; },
         };
     }

@@ -54,6 +54,19 @@
 .av-note { margin: 14px 0 0; font-size: 12px; line-height: 1.45; color: var(--text-muted); }
 .av-note:empty { display: none; }
 
+/* Photos: a strip that scrolls sideways, and a viewer in the browser's top layer. */
+.av-photos { margin: 16px 0 0; }
+.av-photo-row { display: flex; gap: 8px; overflow-x: auto; overscroll-behavior-x: contain; padding: 2px 2px 6px; margin: -2px; }
+.av-photo { flex: none; width: 96px; height: 96px; padding: 0; background: var(--bg-input); border: 0; border-radius: var(--r-2, 0px); overflow: hidden; cursor: pointer; }
+.av-photo img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.av-light { width: min(1100px, calc(100vw - 32px)); max-width: none; max-height: calc(100dvh - 32px); margin: auto; padding: 0; background: var(--bg-elevated); color: var(--text); border: 1px solid var(--border-strong); border-radius: var(--r-3, 0px); overflow: hidden; }
+.av-light[open] { display: flex; flex-direction: column; }
+.av-light::backdrop { background: rgba(0, 0, 0, 0.7); }
+.av-light img { display: block; min-height: 0; flex: 1 1 auto; width: 100%; max-height: calc(100dvh - 120px); object-fit: contain; background: #000; }
+.av-light-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 12px; }
+.av-light-bar p { flex: 1 1 200px; min-width: 0; margin: 0; font-size: 14px; line-height: 1.45; overflow-wrap: anywhere; }
+.av-light-n { font-family: var(--font-mono); font-size: 12px; color: var(--text-muted); }
+
 /* Tools, top right. The select is RoamlyForms' trigger on signed-in pages. */
 .av-tools { position: absolute; z-index: 5; top: 16px; right: 16px; display: flex; gap: 8px; align-items: center; }
 .av-tools .av-btn, .av-tools select, .av .av-tools .rly-select-trigger {

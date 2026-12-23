@@ -64,7 +64,7 @@ from .models import (
     InferredLocation, EditBatch, TrashedLocation, RoadSegment, Boundary, ROADS_AVAILABLE_CACHE_KEY,
     RailSegment, RailStation, DismissedSubwayGap, SUBWAY_AVAILABLE_CACHE_KEY,
     DownloadedRegion, HealthSample, HealthWorkout, HEALTH_KINDS,
-    Activity, ACTIVITY_KINDS, ActivityTrack, ActivityVersion,
+    Activity, ACTIVITY_KINDS, ActivityTrack, ActivityVersion, ActivityPhoto,
     FamilyCircle, FamilyMembership, FamilyPlace, FamilyPlaceAlert,
     CellSample, CELL_RATS, CELL_ROLES,
     HardwareTracker, Flight, FLIGHT_SEAT_CLASSES, FLIGHT_SEAT_TYPES, FLIGHT_REASONS,
@@ -816,6 +816,10 @@ def _media_allowed(request, name):
     if name.startswith('journals/'):
         return user.is_authenticated and JournalPhoto.objects.filter(
             _media_q(name, 'image', 'thumbnail'), entry__user=user).exists()
+    if name.startswith('activities/'):
+        # The owner only: a public activity link serves its photos itself.
+        return user.is_authenticated and ActivityPhoto.objects.filter(
+            _media_q(name, 'image', 'thumbnail'), activity__user=user).exists()
     if name.startswith('boarding_passes/'):
         return user.is_authenticated and Flight.objects.filter(
             boarding_pass_image=name, user=user).exists()
@@ -9296,7 +9300,7 @@ def _write_backup_json(user, f, progress=None):
     loc_total += hidden_qs.count()
 
     report('Collecting devices')
-    meta = {'version': 31, 'exported_at': timezone.now().isoformat(), 'username': user.username}
+    meta = {'version': 32, 'exported_at': timezone.now().isoformat(), 'username': user.username}
     devices = [{'device_id': d.device_id, 'name': d.name}
                for d in Device.objects.filter(user=user)]
     # The single backup builder: the scheduled S3 backup calls this too, so the
@@ -10906,6 +10910,16 @@ def restore_backup(request):
                         if created:
                             counts['activities'] += 1
                             _restore_activity_versions(restored_act, a.get('versions'))
+                            # Photos (v32+).
+                            for ph in a.get('photos') or []:
+                                ph_image = _restored_media(ActivityPhoto, 'image', ph.get('image'))
+                                if ph_image:
+                                    ActivityPhoto.objects.create(
+                                        activity=restored_act, image=ph_image,
+                                        thumbnail=_restored_media(ActivityPhoto, 'thumbnail', ph.get('thumbnail')),
+                                        caption=str(ph.get('caption') or '')[:300],
+                                        order=_restored_int(ph.get('order'), 0, lo=0),
+                                    )
                 except Exception as e:
                     errors += 1
                     logger.warning(f"Backup restore activity error: {e}")
@@ -19518,8 +19532,11 @@ def activity_detail_api(request, activity_id):
     # a phone can sync its health records long after the activity was saved.
     # Folded into ``activity`` (not a sibling key) so a page that already renders
     # ``d.activity`` gets steps and calories without a second request.
+    # Photos too: adding one does not move the activity's revision.
+    from .activity_photos import photos_payload
     return JsonResponse({'activity': {**payload['activity'],
-                                      'health': _activity_health_payload(act, request.user)}})
+                                      'health': _activity_health_payload(act, request.user),
+                                      'photos': photos_payload(act)}})
 
 
 @login_required
@@ -19842,7 +19859,11 @@ def activity_delete_api(request, activity_id):
     act = _get_activity(request, activity_id)
     if not act:
         return JsonResponse({'error': 'Not found'}, status=404)
+    from .activity_photos import delete_photo_files
+    photos = list(act.photos.all())
     act.delete()
+    for p in photos:
+        delete_photo_files(p)
     _bust_activity_cache(request.user.id)
     return JsonResponse({'status': 'ok'})
 

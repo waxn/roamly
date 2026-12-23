@@ -23,8 +23,13 @@ The activity map page's markup, shared by activity_detail.html (the owner) and a
                     <div class="av-stat"><div class="v"><span class="skeleton skel-statval"></span></div><div class="l">moving</div></div>
                     <div class="av-stat"><div class="v"><span class="skeleton skel-statval"></span></div><div class="l">avg speed</div></div>
                 </div>
+                <section class="av-photos" id="av-photos" aria-label="Photos" hidden>
+                    <div class="av-photo-row" id="av-photo-row"></div>
+                </section>
                 {% if not public %}
                 <div class="av-actions">
+                    <button type="button" class="av-btn" id="av-photo-add">Add photos</button>
+                    <input type="file" id="av-photo-input" accept="image/*" multiple hidden>
                     <button type="button" class="av-btn" id="av-edit-btn">Edit</button>
                     <a class="av-btn" href="/api/activities/{{ activity_id }}/gpx/" download>GPX</a>
                     <button type="button" class="av-btn av-btn--danger" id="av-delete">Delete</button>
@@ -54,4 +59,19 @@ The activity map page's markup, shared by activity_detail.html (the owner) and a
                 <div class="av-chart" id="av-elev"><canvas></canvas><div class="av-tip"></div></div></div>
         </div>
     </section>
+
+    <dialog class="av-light" id="av-light" aria-label="Photo">
+        <img id="av-light-img" alt="">
+        <div class="av-light-bar">
+            <p id="av-light-cap"></p>
+            <span class="av-light-n" id="av-light-n"></span>
+            {% if not public %}
+            <button type="button" class="av-btn" id="av-light-edit">Caption</button>
+            <button type="button" class="av-btn av-btn--danger" id="av-light-remove">Remove</button>
+            {% endif %}
+            <button type="button" class="av-btn" id="av-light-prev" aria-label="Previous photo">&lsaquo;</button>
+            <button type="button" class="av-btn" id="av-light-next" aria-label="Next photo">&rsaquo;</button>
+            <button type="button" class="av-btn" id="av-light-close">Close</button>
+        </div>
+    </dialog>
 </div>

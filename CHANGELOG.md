@@ -8,6 +8,13 @@ line, read [docs/upgrading.md](docs/upgrading.md).
 
 ## [Unreleased]
 
+### Added
+
+- **Photos on activities:** add photos to a recorded ride, walk or run, caption
+  them, and look through them on its page. They are turned upright and stripped
+  of their metadata (location included), only you can open them, and they are in
+  your backups. Backup format 32.
+
 ### Changed
 
 - **Activity page:** the route now fills the page, with the figures, notes and
