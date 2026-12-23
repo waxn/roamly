@@ -1,0 +1,41 @@
+{% comment %} The activity page's editor, shown in place of the details. Behaviour: activity-page.js. {% endcomment %}
+    <div class="av-edit" id="av-edit" hidden>
+        <h2 class="av-edit-title">Edit activity</h2>
+                    <label class="av-field"><span>Name</span><input type="text" id="ed-title" maxlength="200" class="form-control"></label>
+            <label class="av-field"><span>Type</span><select id="ed-kind" class="form-control">
+                <option value="ride">Ride</option><option value="run">Run</option><option value="walk">Walk</option>
+                <option value="hike">Hike</option><option value="row">Row</option><option value="other">Other</option>
+            </select></label>
+        <label class="av-field"><span>Notes</span><textarea id="ed-notes" class="form-control"></textarea></label>
+
+        <div class="av-span">
+            <div class="av-span-head"><span>Time</span><span id="ed-summary"></span></div>
+            <div class="av-bar" id="ed-bar" aria-hidden="true"></div>
+            <div class="av-range-row">
+                <span>Start</span><input type="range" id="ed-start-r" aria-label="Start">
+                <input type="datetime-local" step="1" id="ed-start" class="form-control" aria-label="Start time">
+            </div>
+            <div class="av-range-row">
+                <span>End</span><input type="range" id="ed-end-r" aria-label="End">
+                <input type="datetime-local" step="1" id="ed-end" class="form-control" aria-label="End time">
+            </div>
+            <div class="av-hint">Move the start or end inside the recording to crop it. Move them past it and your normal tracking points for that time are added.
+                The recording itself is never changed, and every save keeps the previous version.</div>
+        </div>
+
+        <div class="av-span">
+            <div class="av-span-head"><span>Cut sections</span></div>
+            <div class="av-cuts" id="ed-cuts"></div>
+            <button type="button" class="av-btn" id="ed-add-cut">Cut a section</button>
+        </div>
+
+        <div class="av-edit-actions">
+            <button type="button" class="av-btn" id="ed-cancel">Cancel</button>
+            <button type="button" class="av-btn av-btn--primary" id="ed-save">Save</button>
+        </div>
+
+        <div class="av-span" id="ed-versions-wrap" hidden>
+            <div class="av-span-head"><span>Earlier versions</span></div>
+            <ul class="av-versions" id="ed-versions"></ul>
+        </div>
+    </div>

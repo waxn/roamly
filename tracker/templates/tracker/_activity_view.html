@@ -1,0 +1,57 @@
+{% comment %}
+The activity map page's markup, shared by activity_detail.html (the owner) and activity_share.html
+(the public link, `public=True`, which must render no owner control). Behaviour: activity-view.js.
+{% endcomment %}
+<div class="av{% if public %} av--standalone{% endif %}" id="av" data-sheet="half" data-tile-qs="{{ CARTO_TILE_QS }}"{% if not public %} data-activity="{{ activity_id }}"{% endif %}>
+    <div class="av-map" id="av-map" role="application" aria-label="Route map"></div>
+
+    <section class="av-side" id="av-side" aria-label="Activity">
+        <button type="button" class="av-grab" id="av-grab" aria-label="Resize the details" aria-expanded="false" aria-controls="av-scroll"></button>
+        <div class="av-scroll" id="av-scroll">
+            <div id="av-view">
+                {% if not public %}<a class="av-back" id="av-back" href="{% url 'tracker:activities' %}">&lsaquo; Activities</a>{% endif %}
+                <header class="av-head">
+                    <span class="av-glyph" id="av-glyph" aria-hidden="true"></span>
+                    <div>
+                        <h1 id="av-title">Loading&hellip;</h1>
+                        <div class="av-when" id="av-when"></div>
+                    </div>
+                </header>
+                <p class="av-notes" id="av-notes" hidden></p>
+                <div class="av-stats" id="av-stats" aria-busy="true">
+                    <div class="av-stat"><div class="v"><span class="skeleton skel-statval"></span></div><div class="l">distance</div></div>
+                    <div class="av-stat"><div class="v"><span class="skeleton skel-statval"></span></div><div class="l">moving</div></div>
+                    <div class="av-stat"><div class="v"><span class="skeleton skel-statval"></span></div><div class="l">avg speed</div></div>
+                </div>
+                {% if not public %}
+                <div class="av-actions">
+                    <button type="button" class="av-btn" id="av-edit-btn">Edit</button>
+                    <a class="av-btn" href="/api/activities/{{ activity_id }}/gpx/" download>GPX</a>
+                    <button type="button" class="av-btn av-btn--danger" id="av-delete">Delete</button>
+                </div>
+                {% endif %}
+                <div id="av-dock-slot"></div>
+                <p class="av-note" id="av-note"></p>
+            </div>
+            {% if not public %}{% include 'tracker/_activity_edit.html' %}{% endif %}
+        </div>
+    </section>
+
+    <div class="av-tools">
+        <button type="button" class="av-btn" id="av-fit">Fit route</button>
+        <select id="av-basemap" aria-label="Basemap"></select>
+    </div>
+
+    <section class="av-dock" id="av-dock" aria-label="Speed and elevation">
+        <div class="av-dock-h">
+            <div class="av-legend" id="av-legend" aria-label="Route colour by speed" hidden><span id="av-legend-lo"></span><span class="ramp"></span><span id="av-legend-hi"></span></div>
+            <button type="button" class="av-link" id="av-dock-toggle" aria-expanded="true" aria-controls="av-charts">Hide charts</button>
+        </div>
+        <div class="av-charts" id="av-charts">
+            <div class="av-chart-box"><h2>Speed <small id="av-speed-unit"></small></h2>
+                <div class="av-chart" id="av-speed"><canvas></canvas><div class="av-tip"></div></div></div>
+            <div class="av-chart-box" id="av-elev-box" hidden><h2>Elevation <small id="av-elev-unit"></small></h2>
+                <div class="av-chart" id="av-elev"><canvas></canvas><div class="av-tip"></div></div></div>
+        </div>
+    </section>
+</div>
