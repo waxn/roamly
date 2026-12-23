@@ -2503,6 +2503,30 @@ class ActivityPhoto(models.Model):
         return f"Photo {self.order} on activity {self.activity_id}"
 
 
+class ActivityShare(models.Model):
+    """A public link to one activity. The token is the credential; see
+    activity_share.py for what it opens. Like LocationShare it is not backed up:
+    a restore must not bring a link back to life."""
+    activity = models.ForeignKey(Activity, on_delete=models.CASCADE, related_name='shares')
+    token = models.CharField(max_length=64, unique=True)
+    # NULL = until turned off.
+    expires_at = models.DateTimeField(null=True, blank=True)
+    revoked_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-created_at']
+
+    @property
+    def is_active(self):
+        return (self.revoked_at is None
+                and (self.expires_at is None or self.expires_at > timezone.now())
+                and self.activity.user.is_active)
+
+    def __str__(self):
+        return f"Link to activity {self.activity_id}"
+
+
 class ActivityTrack(models.Model):
     """The raw recorded track of one Activity, as uploaded by the phone.
 

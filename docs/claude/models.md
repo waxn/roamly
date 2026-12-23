@@ -21,6 +21,7 @@ _Read when: Model reference._
 
 **Journals:**
 - `JournalEntry` — one per user per calendar day (`unique_together = user, date`). Fields: title, body, mood (emoji), weather, is_favorite, optional pin (pin_latitude/pin_longitude/location_name). Day map is derived on the fly from `Location` points via `_journal_day_track` in `views.py`.
+- `ActivityShare` — public link to one activity (token, expires_at, revoked_at). See sharing.md.
 - `ActivityPhoto` — photo on a recorded activity (image + thumbnail, caption, order; max 30). See activities.md.
 - `JournalPhoto` — photo on an entry (image + thumbnail, caption, order; max 20).
 

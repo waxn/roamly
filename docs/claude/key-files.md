@@ -67,6 +67,7 @@ _Read when: Locating which file owns a feature._
 | `tracker/push_tasks.py` | Firebase Cloud Messaging send path for Family Circle place alerts |
 | `tracker/models.py` → `HealthSample`/`HealthWorkout` | Health Connect data (see Health Connect above) |
 | `tracker/activity_track.py` | Recorded-activity pipeline: clean, Kalman + RTS smooth, stats, Douglas-Peucker, history mirror rows |
+| `tracker/activity_share.py` | Public link to one activity: owner API, viewer page, data and photos |
 | `tracker/activity_photos.py` | Photos on activities: upload, caption, delete |
 | `tracker/basemaps.py` | Basemap catalog + instance config (keys, on/off, Mapbox Studio style, custom XYZ) for the map picker and Admin panel → Basemaps |
 | `tracker/cell_utils.py` | Carrier identification (name-first, MCC/MNC fallback) + tower-position estimation with a confidence verdict |

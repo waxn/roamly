@@ -32,6 +32,8 @@ Backup server media (2026-12-20, `LEGAL_VERSION` bumped): both privacy pages now
 
 Admin diagnostics (2026-12-19, `LEGAL_VERSION` bumped): both privacy pages list the access log's referrer **domain** (never the page or search terms), `utm_source`, app version and bot classification, the new **upload log** (same retention as the access log, deleted with the account) and the extra daily totals. Tested by `test_privacy_describes_referrers_and_the_upload_log`.
 
+Activity links (2026-12-22, `LEGAL_VERSION` bumped): both privacy pages say what a public activity link shows and that it keeps no list of who opened it.
+
 Water data (coastlines, lakes, ferry routes, for boat detection) is one more Overpass download: it sends the same visited-area bounding boxes as roads and subway, so the Overpass row and the OSM attribution now name it. Last audit of the schedule against the code (2026-12-01) added road snapping/routing (Mapbox or a user's OSRM), geoBoundaries and the MapLibre font server; `LEGAL_VERSION` was bumped to match.
 
 Tests: `tracker/tests/test_legal.py` (edition selection, load-bearing sentences, retention text, signup gate incl. the email-verification path).

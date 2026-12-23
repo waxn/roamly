@@ -389,6 +389,49 @@ capBtn.addEventListener('click', () => {
 // Any redraw of the caption (saved, next photo, closed) ends the edit.
 new MutationObserver(() => { if (!capText.querySelector('input')) capBtn.textContent = 'Caption'; }).observe(capText, { childList: true });
 
+// ── Public link ──
+const $id = id => document.getElementById(id), shareDlg = $id('av-share');
+function showShare(s) {
+    $id('av-share-link').hidden = $id('av-share-off').hidden = !s;
+    $id('av-share-make').hidden = !!s;
+    $id('av-share-url').value = s ? s.url : '';
+    $id('av-share-btn').textContent = s ? 'Shared' : 'Share';
+    $id('av-share-state').textContent = !s ? ''
+        : s.expires_at ? `Works until ${new Date(s.expires_at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}.`
+        : 'Works until you turn it off.';
+    // A menu can't say "7 days" of a link made some days ago: show the date it has.
+    const sel = $id('av-share-days'), old = sel.querySelector('[data-now]');
+    if (old) old.remove();
+    if (s && s.expires_at) {
+        const o = new Option(`until ${new Date(s.expires_at).toLocaleDateString([], { dateStyle: 'medium' })}`, 'now', true, true);
+        o.dataset.now = '1'; o.disabled = true;
+        sel.prepend(o);
+    } else sel.value = '';
+}
+async function shareCall(path, json) {
+    try {
+        const d = await window.roamlyFetch(`/api/activities/${ACTIVITY_ID}/share/${path}`,
+            json === undefined ? { toast: false } : { method: 'POST', json, toast: false });
+        showShare(d.share);
+        return true;
+    } catch (e) { $id('av-share-state').textContent = e.message || 'That did not work. Try again.'; return false; }
+}
+const shareDays = () => ({ expires_in_days: Number($id('av-share-days').value) || null });
+$id('av-share-btn').addEventListener('click', () => shareDlg.showModal());
+$id('av-share-close').addEventListener('click', () => shareDlg.close());
+$id('av-share-make').addEventListener('click', () => shareCall('', shareDays()));
+$id('av-share-days').addEventListener('change', () => { if (!$id('av-share-link').hidden) shareCall('', shareDays()); });
+$id('av-share-off').addEventListener('click', async () => {
+    if (await shareCall('revoke/', {})) $id('av-share-state').textContent = 'The link no longer works. A new one will be different.';
+});
+$id('av-share-copy').addEventListener('click', async () => {
+    const input = $id('av-share-url');
+    try { await navigator.clipboard.writeText(input.value); } catch (e) { input.select(); document.execCommand('copy'); }
+    $id('av-share-copy').textContent = 'Copied';
+    setTimeout(() => { $id('av-share-copy').textContent = 'Copy'; }, 1500);
+});
+shareCall('');
+
 async function loadDetail() {
     try {
         const d = await window.roamlyFetch(`/api/activities/${ACTIVITY_ID}/`,

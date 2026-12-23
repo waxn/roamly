@@ -2,6 +2,7 @@ from django.urls import path
 from . import views
 from . import achievement_map
 from . import activity_photos
+from . import activity_share
 from . import achievement_stats
 from . import intro_outlines
 from . import trip_blog_views as tbv
@@ -211,6 +212,11 @@ urlpatterns = [
 
     # Location sharing. /share/<token>/ is public — the token is the credential.
     path('share/<str:token>/', views.share_view, name='share'),
+    # One activity behind a public link (activity_share.py).
+    path('share/activity/<str:token>/', activity_share.activity_share_view, name='activity_share'),
+    path('share/activity/<str:token>/photo/<int:photo_id>/full/', activity_share.activity_share_photo, {'size': 'full'}, name='activity_share_photo'),
+    path('share/activity/<str:token>/photo/<int:photo_id>/thumb/', activity_share.activity_share_photo, {'size': 'thumb'}, name='activity_share_thumb'),
+    path('api/share/activity/<str:token>/', activity_share.activity_share_data_api, name='activity_share_data'),
     path('api/share/<str:token>/track/', views.share_data_api, name='share_track'),  # legacy alias
     path('api/share/<str:token>/data/', views.share_data_api, name='share_data'),
     path('api/share/<str:token>/unlock/', views.share_unlock_api, name='share_unlock'),
@@ -359,6 +365,8 @@ urlpatterns = [
     path('api/activities/<int:activity_id>/photos/', activity_photos.activity_photos_api, name='activity_photos_api'),
     path('api/activities/photos/<int:photo_id>/update/', activity_photos.activity_photo_update_api, name='activity_photo_update_api'),
     path('api/activities/photos/<int:photo_id>/delete/', activity_photos.activity_photo_delete_api, name='activity_photo_delete_api'),
+    path('api/activities/<int:activity_id>/share/', activity_share.activity_share_api, name='activity_share_api'),
+    path('api/activities/<int:activity_id>/share/revoke/', activity_share.activity_share_revoke_api, name='activity_share_revoke_api'),
     path('api/activities/<int:activity_id>/recompute/', views.activity_recompute_api, name='activity_recompute_api'),
     path('api/activities/<int:activity_id>/versions/', views.activity_versions_api, name='activity_versions_api'),
     path('api/activities/<int:activity_id>/versions/<int:version_id>/restore/', views.activity_version_restore_api, name='activity_version_restore_api'),

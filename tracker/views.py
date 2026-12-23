@@ -19539,6 +19539,30 @@ def activity_detail_api(request, activity_id):
                                       'photos': photos_payload(act)}})
 
 
+def _activity_track_payload(act):
+    """The drawn track of ``act``, cached. The public link (activity_share.py)
+    reads it too, through its own list of fields."""
+    _activity_stats(act)
+
+    stamp = int(act.stats_computed_at.timestamp() * 1000) if act.stats_computed_at else 0
+    # ``c2``: the payload gained ``chart``. ``c3``: segments are every smoothed
+    # point, no longer Douglas-Peucker'd — older cached copies are thinned.
+    key = f"act:track:c3:{act.user_id}:{act.id}:{stamp}:{act.stats_point_count}:{act.revision}"
+    cached = cache.get(key)
+    if cached is not None:
+        return cached
+
+    sm = _activity_smoothed(act)
+    payload = activity_track.display_payload(sm)
+    payload['chart'] = activity_track.chart_series(sm, act.kind)
+    payload['point_count'] = act.point_count
+    payload['source'] = 'track' if _activity_complete_track(act) is not None else 'history'
+    payload['start'] = [sm[0][2], sm[0][1]] if sm else None
+    payload['end'] = [sm[-1][2], sm[-1][1]] if sm else None
+    cache.set(key, payload, 86400)
+    return payload
+
+
 @login_required
 @require_http_methods(["GET"])
 def activity_track_api(request, activity_id):
@@ -19552,25 +19576,7 @@ def activity_track_api(request, activity_id):
     act = _get_activity(request, activity_id)
     if not act:
         return JsonResponse({'error': 'Not found'}, status=404)
-    _activity_stats(act)
-
-    stamp = int(act.stats_computed_at.timestamp() * 1000) if act.stats_computed_at else 0
-    # ``c2``: the payload gained ``chart``. ``c3``: segments are every smoothed
-    # point, no longer Douglas-Peucker'd — older cached copies are thinned.
-    key = f"act:track:c3:{request.user.id}:{act.id}:{stamp}:{act.stats_point_count}:{act.revision}"
-    cached = cache.get(key)
-    if cached is not None:
-        return JsonResponse(cached)
-
-    sm = _activity_smoothed(act)
-    payload = activity_track.display_payload(sm)
-    payload['chart'] = activity_track.chart_series(sm, act.kind)
-    payload['point_count'] = act.point_count
-    payload['source'] = 'track' if _activity_complete_track(act) is not None else 'history'
-    payload['start'] = [sm[0][2], sm[0][1]] if sm else None
-    payload['end'] = [sm[-1][2], sm[-1][1]] if sm else None
-    cache.set(key, payload, 86400)
-    return JsonResponse(payload)
+    return JsonResponse(_activity_track_payload(act))
 
 
 @login_required
