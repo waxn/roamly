@@ -85,6 +85,8 @@ private const val BATCH_SCREEN_OFF_STREAM = true
 private const val BACKUP_REARM_MIN_GAP_MS = 2_000L
 /** Consecutive genuine misses before the "auto" priority drops to BALANCED. */
 private const val DEGRADE_AFTER_MISSES = 4
+/** Longest a delivery may keep the processor awake (see `deliveryWork`). Normally milliseconds. */
+private const val DELIVERY_WAKELOCK_MS = 10_000L
 /** How long to wait for a batching provider to hand over the fixes it is holding. */
 private const val FLUSH_TIMEOUT_MS = 3_000L
 // How long a single fix request may run before we give up on this cycle and reschedule.
@@ -392,6 +394,23 @@ class LocationTrackingService : Service() {
      * and speed bookkeeping all depend on.
      */
     private val streamFixes = Channel<StreamItem>(Channel.UNLIMITED)
+
+    /**
+     * Keeps the processor awake while fixes are on their way through [streamFixes] and
+     * [pointWrites]. The provider's own wake lock ends when its callback returns, and with the
+     * screen off nothing else holds one: the phone could fall asleep with a batch still queued
+     * and handle it at the next wake-up a minute later, by when its first fixes are too old for
+     * [LocationFilter]. Held only until the last of them is on disk.
+     */
+    private val deliveryWork by lazy {
+        val lock = (getSystemService(Context.POWER_SERVICE) as PowerManager)
+            .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "Roamly::delivery")
+            .apply { setReferenceCounted(false) }
+        PendingWork(
+            onBusy = { runCatching { lock.acquire(DELIVERY_WAKELOCK_MS) } },
+            onIdle = { runCatching { if (lock.isHeld) lock.release() } },
+        )
+    }
 
     /** What travels through [streamFixes]. A [Marker] completes once everything sent before
      *  it has been handled, which is how [drainHeldFixes] knows it is done. */
@@ -927,8 +946,8 @@ class LocationTrackingService : Service() {
      *     OS suspends the stream and ignores the wake lock. Its per-cycle `runFixCycle` skips
      *     cheaply while the stream is keeping the interval fresh, and takes over (best-fix /
      *     dwell) the moment the stream goes quiet (Doze).
-     *  Keeping the stream up screen-off is self-limiting on battery: deep Doze suspends it and
-     *  ignores the wake lock, so the heavy path only runs when the device is already awake.
+     *  Screen off no wake lock is pinned and the stream's fixes come in batches, so the
+     *  processor sleeps in between. The GPS itself keeps running for as long as the OS lets it.
      *
      *  Requests are carried out one at a time, off the main thread, always with the newest
      *  config and screen state. Returns at once. */
@@ -1032,8 +1051,7 @@ class LocationTrackingService : Service() {
             // is now streamArmed, set by startLocationUpdates from what it got back.
             // The stream is NOT stopped screen-off: MIN_ALARM_FLOOR_MS caps the alarm
             // path at one fix per 15s, and the measured 10s cadence this app has always
-            // produced comes from the stream running through screen-off. Deep Doze
-            // suspends it and ignores the wake lock anyway, so it is self-limiting.
+            // produced comes from the stream running through screen-off.
             pinWakeLock = screenOn
             if (pinWakeLock) acquireWakeLock()  // pin the CPU so stream + watchdog stay alive
             else releaseWakeLock()
@@ -1597,7 +1615,10 @@ class LocationTrackingService : Service() {
         filter.batchAllowanceMs = batchMs
         streamArmedAtMs = System.currentTimeMillis()
         locationStream = locationSource.requestUpdates(buildRequest(cfg), callbackLooper) { loc ->
-            if (!capturePaused) streamFixes.trySend(StreamItem.Fix(loc))
+            if (!capturePaused) {
+                deliveryWork.begin()
+                if (streamFixes.trySend(StreamItem.Fix(loc)).isFailure) deliveryWork.end()
+            }
         }
         streamArmed = locationStream != null
         // What the provider will really do: the platform source holds nothing back when it
@@ -1749,6 +1770,7 @@ class LocationTrackingService : Service() {
                         pushBackupAlarm()
                     }
                 }.onFailure { Log.e(TAG, "Stream fix failed", it) }
+                deliveryWork.end()  // its row, if any, is counted by enqueueWrite
             }
         }
     }
@@ -1768,6 +1790,7 @@ class LocationTrackingService : Service() {
                 }
                 runCatching { persistPoints(group) }
                     .onFailure { Log.e(TAG, "Point write failed", it) }
+                deliveryWork.end(group.size)
             }
         }
     }
@@ -1986,7 +2009,8 @@ class LocationTrackingService : Service() {
 
     /** Hand a finished row to the writer (see [pointWrites]). */
     private fun enqueueWrite(point: CachedPoint, source: SaveSource) {
-        pointWrites.trySend(
+        deliveryWork.begin()
+        val queued = pointWrites.trySend(
             PendingWrite(
                 point,
                 CsvPointLogger.SaveContext(
@@ -2002,6 +2026,7 @@ class LocationTrackingService : Service() {
                 ),
             )
         )
+        if (queued.isFailure) deliveryWork.end()
     }
 
     // ── Notification ───────────────────────────────────────────────────────
