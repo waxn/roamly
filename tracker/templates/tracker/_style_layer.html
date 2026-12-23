@@ -8,8 +8,8 @@
   and pulls in its file. A seventh, the UI *layout* (data-layout: classic,
   atlas, chronicle, hearth), is decided by the server because it changes markup
   (tracker/layouts.py); this script only mirrors it and loads its CSS/JS. The default look is Field Journal with the Squircle
-  shape, so it sets data-shape="squircle" and loads facets.css; only the
-  square "field" shape (kept by appearances saved before that) loads nothing.
+  shape over Sunken stones, so it sets data-shape and data-bg and loads their
+  files; only "field" in every facet (square plates, contours) loads nothing.
 
   Files are document.write()n here in <head>, so they are parser-inserted and
   render-blocking: no flash of the default look on load.
@@ -70,6 +70,10 @@ window.__RLY_LAYOUT__ = '{{ LAYOUT|default:"classic" }}';
         local = JSON.parse(localStorage.getItem('roamly_appearance') || 'null');
         if (!local) { var legacy = localStorage.getItem('roamly_style'); if (legacy) local = { preset: legacy }; }
     } catch (e) {}
+    // Every page load stores the look in use, picked or not. A copy that is just
+    // the default from before Sunken stones was therefore never a choice.
+    if (local && !server && local.bg === 'field' && local.shape === 'squircle' && local.palette === 'field'
+        && local.components === 'field' && local.type === 'field' && !(local.fx || []).length) local.bg = D.bg;
     var param = null;
     try {
         var q = new URLSearchParams(location.search);

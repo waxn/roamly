@@ -13,9 +13,10 @@ separate layer of CSS (and sometimes JS) under tracker/static/tracker/styles/:
   layout      the page frame         layouts/<id>.css+js   html[data-layout]
 
 A preset is just a named set of facet values. Field Journal is the default:
-every facet `field` except the shape, which is `squircle`, so the default
-look sets `data-shape` and loads facets.css. An appearance saved before
-squircle became the default keeps the square `field` shape it stored. Presets never touch size or motion, which are
+every facet `field` except the shape (`squircle`) and the background
+(`stones`, Sunken stones), so the default look sets `data-shape` and `data-bg`
+and loads their files. An appearance saved before those became the default
+keeps the square shape or the contour lines it stored. Presets never touch size or motion, which are
 personal comfort settings rather than part of a look.
 
 Layout is the odd one out: it is not a look but a different arrangement of the
@@ -138,8 +139,8 @@ SIZES = [('s', 'Small'), ('m', 'Default'), ('l', 'Large'), ('xl', 'Extra large')
 MOTIONS = [('full', 'Full'), ('calm', 'Calm')]
 
 PRESETS = [
-    ('field', 'Field Journal', 'The original. Topographic ink, trail-blaze orange.',
-     dict(palette='field', components='field', shape='squircle', type='field', bg='field', fx=[])),
+    ('field', 'Field Journal', 'The original. Warm ink, trail-blaze orange, sunken stones.',
+     dict(palette='field', components='field', shape='squircle', type='field', bg='stones', fx=[])),
     ('lantern', 'Lantern', 'The field notebook after dark: lamplight, stitched leather, rubber stamps.',
      dict(palette='lantern', components='lantern', shape='crisp', type='field', bg='lantern',
           fx=['lamp', 'compass', 'kicker', 'stamp', 'ink'])),
@@ -189,7 +190,7 @@ _IDS = {
 _EXTRA_IDS = [e[0] for e in EXTRAS]
 _EXCLUSIVE = {e[0]: e[3] for e in EXTRAS if e[3]}
 PRESET_IDS = [p[0] for p in PRESETS]
-# Chronicle is the layout an account starts on (Field Journal's look, squircle corners); Classic stays
+# Chronicle is the layout an account starts on (Field Journal's look, squircle corners, sunken stones); Classic stays
 # one click away in Settings -> Appearance, and signed-out pages always use it (layouts.request_layout).
 DEFAULT = dict(PRESETS[0][3], size='m', motion='full', layout='chronicle')
 

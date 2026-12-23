@@ -1,5 +1,5 @@
 """Settings → Appearance: the facet registry, its files, validation and the
-account API. Field Journal is the default, with the Squircle shape."""
+account API. Field Journal is the default, with the Squircle shape over Sunken stones."""
 import json
 import re
 
@@ -72,12 +72,13 @@ def test_sanitize_drops_unknowns_and_keeps_one_per_group():
     assert ap.sanitize('not a dict') == ap.sanitize({})
 
 
-def test_default_is_field_journal_with_squircle_corners():
+def test_default_is_field_journal_with_squircle_corners_over_stones():
+    assert ap.DEFAULT['palette'] == 'field' and ap.DEFAULT['bg'] == 'stones'
     assert ap.DEFAULT['shape'] == 'squircle' and ap.DEFAULT['components'] == 'field'
     assert ap.matching_preset(ap.sanitize({})) == 'field'
     # An appearance saved before the switch keeps its square corners.
     old = {'palette': 'field', 'components': 'field', 'shape': 'field', 'type': 'field', 'bg': 'field', 'fx': []}
-    assert ap.sanitize(old)['shape'] == 'field'
+    assert ap.sanitize(old)['shape'] == 'field' and ap.sanitize(old)['bg'] == 'field'
 
 
 def test_preset_then_overrides():

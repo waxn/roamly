@@ -25,6 +25,10 @@ line, read [docs/upgrading.md](docs/upgrading.md).
 
 ### Changed
 
+- **New default look:** Sunken stones replaces the contour lines behind the
+  pages, with Field Journal colours, squircle corners and the Chronicle layout
+  as before. A look saved to your account stays as it is; Contours is still
+  under Settings, Appearance, Background.
 - **Activity page:** the route now fills the page, with the figures, notes and
   charts floating over it (on a phone, in a sheet you can drag). It has the
   same basemap picker as the main map, looks the same in every layout, and
