@@ -1356,19 +1356,28 @@ class LocationTrackingService : Service() {
         }.getOrNull()
     }
 
-    /** Build a dwell point: the last known position re-stamped with the current time and zero
-     *  speed, so a stationary device keeps logging one point per interval even when the
-     *  provider won't produce a fresh fix. Passes the LocationFilter (newer timestamp, zero
-     *  displacement, so no teleport/dup). */
-    private fun dwellPointFrom(last: android.location.Location): android.location.Location =
+    /** Build a dwell point: the last known position with a new time and zero speed, so a
+     *  stationary device keeps logging one point per interval even when the provider won't
+     *  produce a usable fix. Passes the LocationFilter (newer timestamp, zero displacement,
+     *  so no teleport/dup).
+     *
+     *  [standsInFor] is the inaccurate fix this point replaces, and the point takes *its*
+     *  time. Stamped "now" instead, a substitute made part-way through a batched delivery
+     *  is newer than every fix still waiting behind it, and the filter then rejects the
+     *  whole rest of the batch as older: one bad fix a minute left one point a minute.
+     *  Null when nothing arrived at all, which only the alarm cycle can say; that is now. */
+    private fun dwellPointFrom(
+        last: android.location.Location,
+        standsInFor: android.location.Location?,
+    ): android.location.Location =
         android.location.Location(last.provider ?: "dwell").apply {
             latitude = last.latitude
             longitude = last.longitude
             if (last.hasAccuracy()) accuracy = last.accuracy
             if (last.hasAltitude()) altitude = last.altitude
             speed = 0f
-            time = System.currentTimeMillis()
-            elapsedRealtimeNanos = SystemClock.elapsedRealtimeNanos()
+            time = standsInFor?.time ?: System.currentTimeMillis()
+            elapsedRealtimeNanos = standsInFor?.elapsedRealtimeNanos ?: SystemClock.elapsedRealtimeNanos()
         }
 
     /** Accuracy gate + dwell fallback shared by every fresh-fix capture path. [loc] must
@@ -1398,7 +1407,9 @@ class LocationTrackingService : Service() {
         // a long outage produced an endless fabricated stationary track instead of an honest gap.
         val last = lastAcceptedLocation
         if (last != null && System.currentTimeMillis() - lastRealFixAtMs < DWELL_MAX_AGE_MS) {
-            val dwell = dwellPointFrom(last)
+            // Only a stream fix lends its time. A cycle's rejected fix may be a cached one
+            // from well before this interval, and the cycle's job is a point for now.
+            val dwell = dwellPointFrom(last, loc.takeIf { source == SaveSource.STREAM })
             if (filter.accept(dwell) && savePoint(dwell, SaveSource.DWELL)) {
                 Log.d(TAG, "Logged dwell point (no usable fresh fix this cycle)")
                 return true
