@@ -331,7 +331,7 @@ fun RoamlyNavHost() {
                         journal = {
                             val jvm = hiltViewModel<JournalsViewModel>(activityOwner)
                             LaunchedEffect(Unit) { jvm.refresh() }
-                            JournalsScreen(viewModel = jvm, onOpenMap = toMapDate)
+                            JournalsScreen(viewModel = jvm, onOpenMap = toMapDate, onOpenActivity = { id -> open("activity/$id") })
                         },
                     )
                 }

@@ -65,7 +65,15 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import coil.compose.AsyncImage
+import com.roamly.data.api.ActivityDto
 import com.roamly.data.api.JournalListItem
+import com.roamly.ui.record.KINDS
+import com.roamly.ui.record.decodePolyline
+import com.roamly.ui.record.formatDuration
+import com.roamly.ui.record.is24Hour
+import com.roamly.ui.record.isoToMs
+import com.roamly.ui.record.shortDate
+import com.roamly.ui.record.whenLabel
 import com.roamly.data.api.JournalTrack
 import com.roamly.ui.kit.AtlasButton
 import com.roamly.ui.kit.AtlasDialog
@@ -102,6 +110,7 @@ private val WEATHERS = listOf("☀️", "⛅", "☁️", "🌧️", "⛈️", "�
 fun JournalsScreen(
     viewModel: JournalsViewModel = hiltViewModel(),
     onOpenMap: ((String) -> Unit)? = null,
+    onOpenActivity: ((Int) -> Unit)? = null,
 ) {
     val state by viewModel.uiState.collectAsState()
     val c = Atlas.colors
@@ -159,7 +168,7 @@ LazyColumn(
         }
     }
 
-    state.editor?.let { EntryEditor(it, viewModel, onOpenMap) }
+    state.editor?.let { EntryEditor(it, viewModel, onOpenMap, onOpenActivity) }
 }
 
 @Composable
@@ -271,7 +280,10 @@ private fun EntryRow(entry: JournalListItem, cover: String?, onClick: () -> Unit
 
 /** A day's entry, in a full-height sheet. Every field autosaves. */
 @Composable
-private fun EntryEditor(editor: JournalEditorState, viewModel: JournalsViewModel, onOpenMap: ((String) -> Unit)?) {
+private fun EntryEditor(
+    editor: JournalEditorState, viewModel: JournalsViewModel,
+    onOpenMap: ((String) -> Unit)?, onOpenActivity: ((Int) -> Unit)?,
+) {
     val c = Atlas.colors
     val haptics = rememberHaptics()
     var confirmDelete by remember { mutableStateOf(false) }
@@ -326,6 +338,7 @@ private fun EntryEditor(editor: JournalEditorState, viewModel: JournalsViewModel
             editor.photoError?.let { ErrorNote(it) }
 
             if (editor.track.pointCount > 0) DayTrackCard(editor.track, onOpenMap?.let { open -> { open(editor.date.toString()) } })
+            editor.activities.forEach { a -> DayActivityCard(a, onOpenActivity?.let { open -> { open(a.id) } }) }
 
             AtlasField(editor.title, viewModel::onTitleChange, placeholder = "Give the day a title",
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences))
@@ -416,6 +429,33 @@ private fun EmojiPicker(label: String, options: List<String>, selected: String, 
                         .tappable(feel = Feel.Select, pressedScale = 0.85f) { onPick(e) },
                     contentAlignment = Alignment.Center,
                 ) { Text(e, style = MaterialTheme.typography.titleLarge) }
+            }
+        }
+    }
+}
+
+/** A recorded activity of the day; opens its page. */
+@Composable
+private fun DayActivityCard(act: ActivityDto, onClick: (() -> Unit)?) {
+    val c = Atlas.colors
+    val kind = KINDS.firstOrNull { it.slug == act.kind } ?: KINDS.last()
+    val lines = remember(act.thumb) { act.thumb.orEmpty().map { decodePolyline(it) to c.accent }.filter { it.first.size >= 2 } }
+    Panel(Modifier.fillMaxWidth(), padding = PaddingValues(12.dp), onClick = onClick) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(56.dp).clip(SquircleShape(SquircleRadius.control)).background(c.surfaceHigh), contentAlignment = Alignment.Center) {
+                if (lines.isNotEmpty()) TrackSketch(lines, Modifier.fillMaxSize(), background = c.surfaceHigh, pad = 8.dp, grid = false)
+                else Icon(kind.icon, null, tint = c.textFaint, modifier = Modifier.size(24.dp))
+            }
+            Spacer(Modifier.width(14.dp))
+            Column(Modifier.weight(1f)) {
+                Text(act.title.ifBlank { kind.label }, style = MaterialTheme.typography.titleSmall, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(isoToMs(act.start)?.let { whenLabel(it, null, is24Hour()) } ?: shortDate(act.start),
+                    style = MaterialTheme.typography.labelMedium, color = c.textMuted, maxLines = 1)
+                Text(
+                    if (act.computedAt == null) "Waiting for points"
+                    else "%.1f %s · %s".format(Units.dist(act.distanceKm ?: 0.0), Units.distUnit, formatDuration((act.movingSeconds ?: 0) * 1000L)),
+                    style = MaterialTheme.typography.labelLarge, color = c.text, maxLines = 1,
+                )
             }
         }
     }

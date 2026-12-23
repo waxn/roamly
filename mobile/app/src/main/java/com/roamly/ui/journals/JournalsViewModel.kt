@@ -51,6 +51,7 @@ data class JournalEditorState(
     val isFavorite: Boolean = false,
     val photos: List<JournalPhoto> = emptyList(),
     val track: JournalTrack = JournalTrack(),
+    val activities: List<com.roamly.data.api.ActivityDto> = emptyList(),
     val saving: Boolean = false,
     val uploading: Boolean = false,
     /** Set when the day could not be loaded; nothing may be edited or saved. */
@@ -195,7 +196,7 @@ class JournalsViewModel @Inject constructor(
                         date = date, loading = false, exists = e.exists,
                         title = e.title, body = e.body, quickNote = e.quickNote.orEmpty(),
                         mood = e.mood, weather = e.weather,
-                        isFavorite = e.isFavorite, photos = e.photos, track = result.data.track,
+                        isFavorite = e.isFavorite, photos = e.photos, track = result.data.track, activities = result.data.activities,
                     ).withDraft(drafts.get(date.toString()))
                     _state.update { it.copy(editor = loaded) }
                     if (loaded.dirty.isNotEmpty()) scheduleSave()

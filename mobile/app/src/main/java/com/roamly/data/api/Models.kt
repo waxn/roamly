@@ -634,6 +634,8 @@ data class JournalTrack(
 data class JournalDetailResponse(
     val entry: JournalEntryData = JournalEntryData(),
     val track: JournalTrack = JournalTrack(),
+    /** Recorded activities that started that day, oldest first. */
+    val activities: List<ActivityDto> = emptyList(),
 )
 
 data class JournalSaveRequest(
