@@ -1,41 +1,47 @@
-{% comment %} The activity page's editor, shown in place of the details. Behaviour: activity-page.js. {% endcomment %}
-    <div class="av-edit" id="av-edit" hidden>
-        <h2 class="av-edit-title">Edit activity</h2>
-                    <label class="av-field"><span>Name</span><input type="text" id="ed-title" maxlength="200" class="form-control"></label>
-            <label class="av-field"><span>Type</span><select id="ed-kind" class="form-control">
-                <option value="ride">Ride</option><option value="run">Run</option><option value="walk">Walk</option>
-                <option value="hike">Hike</option><option value="row">Row</option><option value="other">Other</option>
-            </select></label>
-        <label class="av-field"><span>Notes</span><textarea id="ed-notes" class="form-control"></textarea></label>
+{% comment %}
+The activity page's editor, shown in place of the details. It offers what the Android editor does
+(ActivityEditScreen.kt): name, type, notes, one two-ended time slider with one-minute nudges, a
+slider per cut section, and earlier versions. Behaviour: activity-page.js.
+{% endcomment %}
+<div class="av-edit" id="av-edit" hidden>
+    <h2 class="av-edit-title">Edit activity</h2>
+    <label class="av-field"><span>Name</span><input type="text" id="ed-title" maxlength="200" class="form-control"></label>
+    <div class="av-field"><span id="ed-kind-l">Type</span>
+        <div class="av-kinds" id="ed-kinds" role="radiogroup" aria-labelledby="ed-kind-l"></div></div>
+    <label class="av-field"><span>Notes</span><textarea id="ed-notes" class="form-control"></textarea></label>
 
-        <div class="av-span">
-            <div class="av-span-head"><span>Time</span><span id="ed-summary"></span></div>
-            <div class="av-bar" id="ed-bar" aria-hidden="true"></div>
-            <div class="av-range-row">
-                <span>Start</span><input type="range" id="ed-start-r" aria-label="Start">
-                <input type="datetime-local" step="1" id="ed-start" class="form-control" aria-label="Start time">
-            </div>
-            <div class="av-range-row">
-                <span>End</span><input type="range" id="ed-end-r" aria-label="End">
-                <input type="datetime-local" step="1" id="ed-end" class="form-control" aria-label="End time">
-            </div>
-            <div class="av-hint">Move the start or end inside the recording to crop it. Move them past it and your normal tracking points for that time are added.
-                The recording itself is never changed, and every save keeps the previous version.</div>
+    <div class="av-span">
+        <div class="av-span-head"><span>Time</span><span id="ed-summary" aria-live="polite"></span></div>
+        <div class="av-range" id="ed-range"></div>
+        <div class="av-time">
+            <label for="ed-start">Start</label>
+            <button type="button" class="av-btn" data-nudge="0" data-by="-60000" aria-label="Start one minute earlier">&minus;1m</button>
+            <button type="button" class="av-btn" data-nudge="0" data-by="60000" aria-label="Start one minute later">+1m</button>
+            <input type="datetime-local" step="1" id="ed-start" class="form-control">
         </div>
-
-        <div class="av-span">
-            <div class="av-span-head"><span>Cut sections</span></div>
-            <div class="av-cuts" id="ed-cuts"></div>
-            <button type="button" class="av-btn" id="ed-add-cut">Cut a section</button>
+        <div class="av-time">
+            <label for="ed-end">End</label>
+            <button type="button" class="av-btn" data-nudge="1" data-by="-60000" aria-label="End one minute earlier">&minus;1m</button>
+            <button type="button" class="av-btn" data-nudge="1" data-by="60000" aria-label="End one minute later">+1m</button>
+            <input type="datetime-local" step="1" id="ed-end" class="form-control">
         </div>
-
-        <div class="av-edit-actions">
-            <button type="button" class="av-btn" id="ed-cancel">Cancel</button>
-            <button type="button" class="av-btn av-btn--primary" id="ed-save">Save</button>
-        </div>
-
-        <div class="av-span" id="ed-versions-wrap" hidden>
-            <div class="av-span-head"><span>Earlier versions</span></div>
-            <ul class="av-versions" id="ed-versions"></ul>
-        </div>
+        <p class="av-hint">Drag inside the recording to crop it. Go past it and your normal tracking points for that time are added.
+            The recording itself is never changed, and every save keeps the previous version.</p>
     </div>
+
+    <div class="av-span">
+        <div class="av-span-head"><span>Cut sections</span></div>
+        <div class="av-cuts" id="ed-cuts"></div>
+        <button type="button" class="av-btn" id="ed-add-cut">Cut a section</button>
+    </div>
+
+    <div class="av-edit-actions">
+        <button type="button" class="av-btn" id="ed-cancel">Cancel</button>
+        <button type="button" class="av-btn av-btn--primary" id="ed-save">Save</button>
+    </div>
+
+    <div class="av-span" id="ed-versions-wrap" hidden>
+        <div class="av-span-head"><span>Earlier versions</span></div>
+        <ul class="av-versions" id="ed-versions"></ul>
+    </div>
+</div>

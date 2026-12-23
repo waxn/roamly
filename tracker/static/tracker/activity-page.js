@@ -5,7 +5,7 @@
 'use strict';
 
 const ACTIVITY_ID = Number(document.getElementById('av').dataset.activity);
-const { LABEL, esc, toDist, distUnit, fmtDuration } = window.RoamlyActivityView;
+const { LABEL, ICON, esc, toDist, distUnit, fmtDuration } = window.RoamlyActivityView;
 
 let basemaps = [];
 try { basemaps = JSON.parse(document.getElementById('roamly-basemaps').textContent) || []; } catch (e) { /* built-ins */ }
@@ -44,8 +44,14 @@ document.getElementById('av-back').addEventListener('click', e => {
 // ── Editor ───────────────────────────────────────────────────────────────
 // Everything here is an overlay the server applies to data it never rewrites,
 // so Save is always undoable from the version list.
+const HOUR = 3600e3, MIN_WINDOW = 10e3, MAX_WINDOW = 48 * HOUR;   // the Android editor's limits
+const KINDS = ['ride', 'run', 'walk', 'hike', 'row', 'other'];
 const ed = {
-    open: false, cuts: [], span: [0, 0],
+    open: false, kind: 'other',
+    win: [0, 0],     // start and end, exact epoch ms
+    saved: [0, 0],   // what they were on open: an end the user did not move is not sent
+    span: [0, 0],    // what the slider covers
+    cuts: [],
     el: id => document.getElementById(id),
 };
 const pad2 = n => String(n).padStart(2, '0');
@@ -54,124 +60,184 @@ function toLocalInput(ms) {
     return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}T${pad2(d.getHours())}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())}`;
 }
 function fromLocalInput(v) { const t = new Date(v).getTime(); return isNaN(t) ? null : t; }
-function fmtClock(ms) { return new Date(ms).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }); }
-function edWindow() {
-    return [fromLocalInput(ed.el('ed-start').value), fromLocalInput(ed.el('ed-end').value)];
+function fmtClock(ms, seconds) {
+    return new Date(ms).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', ...(seconds ? { second: '2-digit' } : {}) });
+}
+
+/** A slider with two handles over a bar that shows what is kept. Two native range inputs, so
+ *  each end keeps its own label, focus and arrow keys. `get()` returns {min, max, lo, hi} in ms. */
+function twoEnded(box, { labels, get, set, bar }) {
+    box.innerHTML = '<div class="bar" aria-hidden="true"></div>';
+    const inputs = labels.map((label, k) => {
+        const r = document.createElement('input');
+        r.type = 'range'; r.min = 0; r.step = 1;
+        r.setAttribute('aria-label', label);
+        r.addEventListener('input', () => {
+            const g = get();
+            // The handle on top is the one last used, so two at the same spot can always be parted.
+            inputs.forEach((x, i) => { x.style.zIndex = i === k ? 3 : 2; });
+            const v = g.min + Number(r.value) * 1000;
+            set(k === 0 ? v : g.lo, k === 1 ? v : g.hi, k);
+            paint();
+        });
+        box.appendChild(r);
+        return r;
+    });
+    function paint() {
+        const g = get();
+        [g.lo, g.hi].forEach((v, k) => {
+            inputs[k].max = Math.max(1, Math.round((g.max - g.min) / 1000));
+            inputs[k].value = Math.round((v - g.min) / 1000);
+            inputs[k].setAttribute('aria-valuetext', fmtClock(v, true));
+        });
+        const pct = t => Math.max(0, Math.min(100, (t - g.min) / Math.max(1, g.max - g.min) * 100));
+        box.firstChild.innerHTML = bar(g).map(([cls, a, b]) =>
+            `<i class="${cls}" style="left:${pct(a)}%;width:${Math.max(0, pct(b) - pct(a))}%"></i>`).join('');
+    }
+    paint();
+    return paint;
+}
+
+function setKind(kind) {
+    ed.kind = kind;
+    ed.el('ed-kinds').querySelectorAll('button').forEach(b => {
+        const on = b.dataset.kind === kind;
+        b.setAttribute('aria-checked', on ? 'true' : 'false');
+        b.tabIndex = on ? 0 : -1;
+    });
+}
+ed.el('ed-kinds').innerHTML = KINDS.map(k =>
+    `<button type="button" class="av-kind" role="radio" data-kind="${k}">${window.RoamlyIcons ? window.RoamlyIcons.svg(ICON[k], 16) : ''}${k === 'other' ? 'Other' : LABEL[k]}</button>`).join('');
+ed.el('ed-kinds').addEventListener('click', e => {
+    const b = e.target.closest('button');
+    if (b) setKind(b.dataset.kind);
+});
+ed.el('ed-kinds').addEventListener('keydown', e => {
+    const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+    if (!step) return;
+    e.preventDefault();
+    setKind(KINDS[(KINDS.indexOf(ed.kind) + step + KINDS.length) % KINDS.length]);
+    ed.el('ed-kinds').querySelector('[aria-checked="true"]').focus();
+});
+
+/** Move the window. Refused (and redrawn as it was) when it would be too short or too long. */
+function setWindow(s, e) {
+    if (e - s >= MIN_WINDOW && e - s <= MAX_WINDOW) {
+        ed.win = [s, e];
+        ed.span = [Math.min(ed.span[0], s), Math.max(ed.span[1], e)];
+    }
+    changed();
+}
+let paintWindow = () => {}, paintCuts = [];
+/** Redraw everything that depends on the window or the cuts. */
+function changed() {
+    const [s, e] = ed.win;
+    ed.el('ed-start').value = toLocalInput(s);
+    ed.el('ed-end').value = toLocalInput(e);
+    let cut = 0;
+    ed.cuts.forEach(([x, y]) => { cut += Math.max(0, Math.min(y, e) - Math.max(x, s)); });
+    ed.el('ed-summary').textContent = `${fmtClock(s)} – ${fmtClock(e)} · ${fmtDuration(Math.round((e - s - cut) / 1000))}`;
+    paintWindow();
+    paintCuts.forEach(f => f());
+    previewEdit();
 }
 function openEditor() {
     if (!current) return;
     const a = current;
     ed.el('ed-title').value = a.title || '';
-    ed.el('ed-kind').value = a.kind;
+    ed.el('ed-title').placeholder = LABEL[a.kind] || LABEL.other;
     ed.el('ed-notes').value = a.notes || '';
+    setKind(KINDS.includes(a.kind) ? a.kind : 'other');
     const s = Date.parse(a.start), e = Date.parse(a.end);
-    const rs = a.recorded_start ? Date.parse(a.recorded_start) : s;
-    const re = a.recorded_end ? Date.parse(a.recorded_end) : e;
-    // The sliders reach an hour past whichever is wider, the window or the recording.
-    ed.span = [Math.min(s, rs) - 3600e3, Math.max(e, re) + 3600e3];
-    ['ed-start-r', 'ed-end-r'].forEach(id => {
-        const r = ed.el(id);
-        r.min = 0; r.max = Math.round((ed.span[1] - ed.span[0]) / 1000); r.step = 1;
-    });
-    ed.el('ed-start').value = toLocalInput(s);
-    ed.el('ed-end').value = toLocalInput(e);
-    // What the inputs showed on open: a time the user did not move is not
-    // sent, so the whole-second display cannot crop the stored instant.
-    ed.shown = [ed.el('ed-start').value, ed.el('ed-end').value];
+    ed.rec = a.recorded_start ? [Date.parse(a.recorded_start), Date.parse(a.recorded_end)] : [s, e];
+    ed.win = [s, e]; ed.saved = [s, e];
+    // The slider reaches an hour past whichever is wider, the window or the recording.
+    ed.span = [Math.min(s, ed.rec[0]) - HOUR, Math.max(e, ed.rec[1]) + HOUR];
     ed.cuts = (a.cuts || []).map(c => [Date.parse(c.start), Date.parse(c.end)]);
-    syncSliders();
+    ed.open = true;
+    paintWindow = twoEnded(ed.el('ed-range'), {
+        labels: ['Start', 'End'],
+        get: () => ({ min: ed.span[0], max: ed.span[1], lo: ed.win[0], hi: ed.win[1] }),
+        set: (lo, hi) => setWindow(lo, hi),
+        bar: () => [['rec', ...ed.rec], ['win', ...ed.win], ...ed.cuts.map(c => ['cut', ...c])],
+    });
     renderCuts();
     ed.el('av-edit').hidden = false;
     ed.el('av-view').hidden = true;
-    ed.open = true;
-    previewEdit();
+    ed.el('av-scroll').scrollTop = 0;
     loadVersions();
-    ed.el('ed-title').focus();
+    ed.el('ed-title').focus({ preventScroll: true });
 }
 function closeEditor() {
     ed.el('av-edit').hidden = true;
     ed.el('av-view').hidden = false;
     ed.open = false;
     previewEdit();
+    ed.el('av-edit-btn').focus({ preventScroll: true });
 }
-function syncSliders() {
-    const [s, e] = edWindow();
-    if (s != null) ed.el('ed-start-r').value = Math.round((s - ed.span[0]) / 1000);
-    if (e != null) ed.el('ed-end-r').value = Math.round((e - ed.span[0]) / 1000);
-    drawBar();
-}
-function drawBar() {
-    const bar = ed.el('ed-bar');
-    const [s, e] = edWindow();
-    const a = current || {};
-    const total = ed.span[1] - ed.span[0];
-    const pct = t => Math.max(0, Math.min(100, (t - ed.span[0]) / total * 100));
-    const seg = (cls, x, y) => `<i class="${cls}" style="left:${pct(x)}%;width:${Math.max(0, pct(y) - pct(x))}%"></i>`;
-    let html = '';
-    if (a.recorded_start) html += seg('rec', Date.parse(a.recorded_start), Date.parse(a.recorded_end));
-    if (s != null && e != null && e > s) html += seg('win', s, e);
-    ed.cuts.forEach(([x, y]) => { html += seg('cut', x, y); });
-    bar.innerHTML = html;
-    const summary = ed.el('ed-summary');
-    if (s == null || e == null || e <= s) { summary.textContent = 'The end must be after the start'; return; }
-    let cut = 0;
-    ed.cuts.forEach(([x, y]) => { cut += Math.max(0, Math.min(y, e) - Math.max(x, s)); });
-    summary.textContent = `${fmtClock(s)} – ${fmtClock(e)} · ${fmtDuration(Math.round((e - s - cut) / 1000))}`;
-}
+['start', 'end'].forEach((name, k) => ed.el('ed-' + name).addEventListener('change', ev => {
+    const t = fromLocalInput(ev.target.value);
+    if (t == null) { changed(); return; }
+    setWindow(k === 0 ? t : ed.win[0], k === 1 ? t : ed.win[1]);
+    if (ed.win[k] !== t) window.roamlyToast('The end must be after the start, and at most 48 hours later', { type: 'error' });
+}));
+ed.el('av-edit').querySelectorAll('[data-nudge]').forEach(b => b.addEventListener('click', () => {
+    const k = Number(b.dataset.nudge), by = Number(b.dataset.by);
+    setWindow(ed.win[0] + (k === 0 ? by : 0), ed.win[1] + (k === 1 ? by : 0));
+}));
+
 function renderCuts() {
     const box = ed.el('ed-cuts');
     box.innerHTML = '';
+    paintCuts = [];
     ed.cuts.forEach((c, i) => {
         const row = document.createElement('div');
         row.className = 'av-cut';
-        const mk = (k) => {
-            const inp = document.createElement('input');
-            inp.type = 'datetime-local'; inp.step = 1; inp.className = 'form-control';
-            inp.value = toLocalInput(c[k]);
-            inp.setAttribute('aria-label', k ? 'Cut ends' : 'Cut starts');
-            inp.addEventListener('change', () => {
-                const t = fromLocalInput(inp.value);
-                if (t != null) { ed.cuts[i][k] = t; drawBar(); previewEdit(); }
-            });
-            return inp;
-        };
-        const del = document.createElement('button');
-        del.type = 'button'; del.className = 'av-btn'; del.textContent = 'Remove';
-        del.title = 'Put this section back';
-        del.addEventListener('click', () => { ed.cuts.splice(i, 1); renderCuts(); drawBar(); previewEdit(); });
-        row.append(mk(0), mk(1), del);
+        row.innerHTML = `<div class="av-cut-head"><span></span><button type="button" class="av-btn" title="Put this section back">Put back</button></div>
+            <div class="av-range av-range--cut"></div>
+            <details><summary>Exact times</summary>
+            <input type="datetime-local" step="1" class="form-control" aria-label="Cut starts">
+            <input type="datetime-local" step="1" class="form-control" aria-label="Cut ends"></details>`;
+        row.querySelector('button').addEventListener('click', () => { ed.cuts.splice(i, 1); renderCuts(); });
+        const exact = row.querySelectorAll('details input');
+        exact.forEach((inp, k) => inp.addEventListener('change', () => {
+            const t = fromLocalInput(inp.value), next = [...ed.cuts[i]];
+            if (t != null) next[k] = t;
+            if (next[1] > next[0]) ed.cuts[i] = next;
+            else window.roamlyToast('The section must end after it starts', { type: 'error' });
+            changed();
+        }));
+        const paint = twoEnded(row.querySelector('.av-range'), {
+            labels: ['Cut starts', 'Cut ends'],
+            get: () => ({ min: ed.win[0], max: ed.win[1], lo: ed.cuts[i][0], hi: ed.cuts[i][1] }),
+            set: (lo, hi) => { if (hi - lo >= 1000) ed.cuts[i] = [lo, hi]; changed(); },
+            bar: () => [['win', ...ed.win], ['cut', ...ed.cuts[i]]],
+        });
+        paintCuts.push(() => {
+            const cut = ed.cuts[i];
+            paint();
+            row.querySelector('.av-cut-head span').textContent = `${fmtClock(cut[0], true)} – ${fmtClock(cut[1], true)}`;
+            exact.forEach((inp, k) => { inp.value = toLocalInput(cut[k]); });
+        });
         box.appendChild(row);
     });
+    changed();
 }
 ed.el('ed-add-cut').addEventListener('click', () => {
-    const [s, e] = edWindow();
-    if (s == null || e == null || e <= s) return;
-    const mid = (s + e) / 2, half = Math.max(30e3, (e - s) * 0.05);
+    const [s, e] = ed.win, mid = (s + e) / 2, half = Math.max(30e3, (e - s) / 20);
     ed.cuts.push([Math.round(mid - half), Math.round(mid + half)]);
-    renderCuts(); drawBar(); previewEdit();
-});
-['start', 'end'].forEach(k => {
-    ed.el(`ed-${k}-r`).addEventListener('input', ev => {
-        ed.el(`ed-${k}`).value = toLocalInput(ed.span[0] + Number(ev.target.value) * 1000);
-        drawBar(); previewEdit();
-    });
-    ed.el(`ed-${k}`).addEventListener('change', () => { syncSliders(); previewEdit(); });
+    renderCuts();
 });
 async function saveEdit() {
-    const [s, e] = edWindow();
-    if (s == null || e == null || e <= s) {
-        window.roamlyToast('The end must be after the start', { type: 'error' });
-        return;
-    }
+    const [s, e] = ed.win;
     const body = {
         title: ed.el('ed-title').value.trim(),
-        kind: ed.el('ed-kind').value,
+        kind: ed.kind,
         notes: ed.el('ed-notes').value,
-        cuts: ed.cuts.filter(([x, y]) => y > x)
-                     .map(([x, y]) => ({ start: new Date(x).toISOString(), end: new Date(y).toISOString() })),
+        cuts: ed.cuts.map(([x, y]) => ({ start: new Date(x).toISOString(), end: new Date(y).toISOString() })),
     };
-    if (ed.el('ed-start').value !== ed.shown[0]) body.start = new Date(s).toISOString();
-    if (ed.el('ed-end').value !== ed.shown[1]) body.end = new Date(e).toISOString();
+    if (s !== ed.saved[0]) body.start = new Date(s).toISOString();
+    if (e !== ed.saved[1]) body.end = new Date(e).toISOString();
     try {
         const d = await window.roamlyFetch(`/api/activities/${ACTIVITY_ID}/update/`, {
             method: 'POST', json: body, toast: false, busy: ed.el('ed-save'),
@@ -229,8 +295,8 @@ function previewEdit() {
     if (!lastTrack) return;
     const feats = [];
     if (ed.open) {
-        const [s, e] = edWindow();
-        const out = t => (s != null && t * 1000 < s) || (e != null && t * 1000 > e) ||
+        const [s, e] = ed.win;
+        const out = t => t * 1000 < s || t * 1000 > e ||
                          ed.cuts.some(([x, y]) => t * 1000 >= x && t * 1000 <= y);
         (lastTrack.segments || []).forEach((seg, si) => {
             const ts = (lastTrack.times || [])[si] || [];

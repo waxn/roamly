@@ -14,6 +14,9 @@ line, read [docs/upgrading.md](docs/upgrading.md).
   charts floating over it (on a phone, in a sheet you can drag). It has the
   same basemap picker as the main map, looks the same in every layout, and
   shows an activity's notes, which used to be visible only while editing.
+- **Editing an activity** on the web now has the app's tools: type buttons, one
+  slider with two handles for start and end, one-minute nudges, and a slider
+  for each cut section. Exact times can still be typed.
 - **"A year ago today" chip:** the first time you load a page on a new day,
   its popover opens by itself for a few seconds, and the chip keeps an orange
   dot until you look at it. In Chronicle's collapsed sidebar the chip is only
