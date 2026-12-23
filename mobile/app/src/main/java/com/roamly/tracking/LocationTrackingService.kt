@@ -81,14 +81,6 @@ private const val SKIP_ON_STREAM_FRESHNESS = true
  *  produced, which is harmless. Rollback lever: set false to restore per-fix delivery. */
 private const val BATCH_SCREEN_OFF_STREAM = true
 private const val BATCH_WINDOW_MS = 60_000L
-/** Added to the batch window when the backup alarm is relaxed, so it lands just after a
- *  batch rather than racing it. */
-private const val LAZY_ALARM_SLACK_MS = 5_000L
-/** While the stream is delivering, the backup alarm is a dead man's switch: every stream
- *  point pushes it to just past the moment `runFixCycle` would call the stream stale, so it
- *  fires only once the stream has actually gone quiet. This slack keeps it clear of the
- *  freshness boundary itself. */
-private const val STREAM_DEADLINE_SLACK_MS = 500L
 /** A batched delivery saves several points at once; re-arming the backup alarm for each
  *  is the same alarm a few milliseconds apart. */
 private const val BACKUP_REARM_MIN_GAP_MS = 2_000L
@@ -293,6 +285,15 @@ class LocationTrackingService : Service() {
      * which is the origin of the miss -> BALANCED -> no-Doppler cascade.
      */
     @Volatile private var streamArmed = false
+    /** When the stream was armed, last delivered any fix at all, and last produced a saved
+     *  point: the evidence [StreamRules.state] judges it by. Wall clock, like
+     *  [lastAcceptedAtMs]. Points from the backup alarm never touch these. */
+    @Volatile private var streamArmedAtMs = 0L
+    @Volatile private var lastStreamFixAtMs = 0L
+    @Volatile private var lastStreamSaveAtMs = 0L
+    /** The batch window the armed stream was asked for. Read instead of [streamBatchMs]
+     *  when judging the stream, since the screen can change before it is re-armed. */
+    @Volatile private var armedBatchMs = 0L
     /**
      * Whether the CPU wake lock should stay pinned. Exactly the old `streaming`
      * assignment, so battery behaviour is unchanged.
@@ -1140,34 +1141,17 @@ class LocationTrackingService : Service() {
             Log.w(TAG, "Fix cycle wedged for ${wedgedFor}ms — forcing reset")
             fixInProgress = false
         }
-        // A recent point means this interval is already covered, so skip the redundant
-        // (cold, battery-costly) GPS request and just re-arm the alarm. Gated on a
-        // stream being genuinely armed, which is the whole point of streamArmed: the
-        // old flag was false screen-off even though the stream was still running, so
-        // this could never fire there and every alarm burst on top of a healthy stream
-        // -- landing inside the de-dup window, counting as a miss, and degrading the
-        // fix priority. Still evidence-based: if Doze really has suspended the stream,
-        // lastAcceptedAtMs goes stale within one window and the alarm takes over.
+        // A stream that is supplying this interval's points needs no redundant (cold,
+        // battery-costly) GPS request: just re-arm the alarm. Judged by what the stream
+        // itself delivered, never by points this cycle saved, and gated on a stream being
+        // genuinely armed, which is the whole point of streamArmed: the old flag was false
+        // screen-off even though the stream was still running, so every alarm burst on top
+        // of a healthy stream. If Doze really has suspended the stream, its evidence goes
+        // stale within one window and the alarm takes over at its own cadence.
         val now = System.currentTimeMillis()
-        // Computed ONCE for this prologue. effectiveIntervalMs reads the volatile
-        // lastFixSpeedMps, so calling it twice here could compare against one window
-        // and then schedule against another. (The finally block below deliberately
-        // re-reads from currentConfig instead, so a mid-cycle interval change lands.)
-        val floorMs = alarmIntervalMs(cfg)
-        // A batching provider delivers once per window, so between batches the newest
-        // point is legitimately up to a window old. Without allowing for it every alarm
-        // would see "stale" and burst on top of a healthy stream.
-        val batchMs = streamBatchMs(cfg)
-        val freshWindow = effectiveIntervalMs(cfg) + batchMs
-        if (SKIP_ON_STREAM_FRESHNESS && streamArmed &&
-            lastAcceptedAtMs != 0L && now - lastAcceptedAtMs < freshWindow) {
+        if (streamState(cfg, now) == StreamState.COVERED) {
             CaptureStats.bump(CaptureStats.Counter.CYCLE_SKIPPED_FRESH)
-            // The stream is demonstrably delivering, so the backup alarm only has to
-            // notice it stopping (Doze). Aim it at the moment the newest point goes
-            // stale rather than a fixed period from now; each stream point pushes it
-            // further out (pushBackupAlarm), so a healthy stream never lets it fire.
-            val deadlineMs = streamDeadlineMs(floorMs, batchMs, freshWindow)
-            scheduleNextFix(maxOf(lastAcceptedAtMs + deadlineMs - now, MIN_NEXT_FIX_MS))
+            scheduleNextFix(streamDeadlineDelayMs(cfg, now))
             return
         }
         fixInProgress = true
@@ -1452,21 +1436,29 @@ class LocationTrackingService : Service() {
         }
     }
 
-    /** How long after the newest stream point the backup alarm should look: just past the
-     *  point where [runFixCycle] would call the stream stale, and never sooner than the
-     *  cadence the alarm used to check at. At a 10 s interval that is 15 s after the last
-     *  point, against up to 25 s (interval + one 15 s period) under the old fixed check, so
-     *  a stream that stops is noticed no later than before. */
-    private fun streamDeadlineMs(cfg: TrackingConfig): Long {
-        val batchMs = streamBatchMs(cfg)
-        return streamDeadlineMs(alarmIntervalMs(cfg), batchMs, effectiveIntervalMs(cfg) + batchMs)
-    }
+    /** The stream's state right now, for [cfg]'s cadence. */
+    private fun streamState(cfg: TrackingConfig, nowMs: Long): StreamState = StreamRules.state(
+        nowMs = nowMs,
+        armed = SKIP_ON_STREAM_FRESHNESS && streamArmed,
+        armedAtMs = streamArmedAtMs,
+        lastFixMs = lastStreamFixAtMs,
+        lastStreamSaveMs = lastStreamSaveAtMs,
+        lastSaveMs = lastAcceptedAtMs,
+        intervalMs = effectiveIntervalMs(cfg),
+        batchMs = armedBatchMs,
+    )
 
-    /** [runFixCycle] passes the values its prologue already computed once. */
-    private fun streamDeadlineMs(floorMs: Long, batchMs: Long, freshWindow: Long): Long {
-        val base = if (batchMs > 0L) batchMs + LAZY_ALARM_SLACK_MS else floorMs
-        return maxOf(base, freshWindow + STREAM_DEADLINE_SLACK_MS)
-    }
+    private fun streamDeadlineMs(cfg: TrackingConfig): Long =
+        StreamRules.deadlineMs(alarmIntervalMs(cfg), effectiveIntervalMs(cfg), armedBatchMs)
+
+    /** Time from [nowMs] until the stream's newest evidence goes stale. */
+    private fun streamDeadlineDelayMs(cfg: TrackingConfig, nowMs: Long): Long =
+        maxOf(
+            StreamRules.delayUntilDeadline(
+                nowMs, maxOf(lastStreamSaveAtMs, streamArmedAtMs), streamDeadlineMs(cfg), alarmIntervalMs(cfg),
+            ),
+            MIN_NEXT_FIX_MS,
+        )
 
     /** The dead man's switch: a stream point just landed, so push the backup alarm out to
      *  [streamDeadlineMs] from now. Without this the alarm woke the phone every 15 s screen-off
@@ -1504,7 +1496,10 @@ class LocationTrackingService : Service() {
     private fun startLocationUpdates(cfg: TrackingConfig) {
         stopLocationUpdates()
         // Set before arming so the first batch isn't judged against the unbatched age limit.
-        filter.batchAllowanceMs = streamBatchMs(cfg)
+        val batchMs = streamBatchMs(cfg)
+        filter.batchAllowanceMs = batchMs
+        armedBatchMs = batchMs
+        streamArmedAtMs = System.currentTimeMillis()
         locationStream = locationSource.requestUpdates(buildRequest(cfg), callbackLooper) { loc ->
             if (!capturePaused) streamFixes.trySend(loc)
         }
@@ -1516,6 +1511,7 @@ class LocationTrackingService : Service() {
 
     private fun stopLocationUpdates() {
         streamArmed = false
+        armedBatchMs = 0L
         locationStream?.cancel()
         locationStream = null
     }
@@ -1630,8 +1626,10 @@ class LocationTrackingService : Service() {
         streamJob = scope.launch {
             for (loc in streamFixes) {
                 runCatching {
+                    lastStreamFixAtMs = System.currentTimeMillis()
                     if (!capturePaused && filter.accept(loc) &&
                         saveOrDwell(loc, currentConfig?.maxAccuracyM, SaveSource.STREAM)) {
+                        lastStreamSaveAtMs = System.currentTimeMillis()
                         pushBackupAlarm()
                     }
                 }.onFailure { Log.e(TAG, "Stream fix failed", it) }

@@ -1,0 +1,86 @@
+package com.roamly.tracking
+
+/** What the all-day stream is doing, as the backup alarm sees it. */
+enum class StreamState {
+    /** The stream is supplying this interval's points: the alarm has nothing to do. */
+    COVERED,
+
+    /** The stream delivers fixes, but none that could be saved (all worse than the
+     *  user's accuracy limit, with no recent good one to dwell on). */
+    INACCURATE,
+
+    /** Nothing from the stream for a whole window: it is suspended or dead, and the
+     *  alarm cadence has to produce the points itself. */
+    SILENT,
+}
+
+/**
+ * The timing rules that decide between the all-day location stream and the backup
+ * alarm. Pure, so they can be tested without a device; `LocationTrackingService`
+ * supplies the clock readings.
+ */
+object StreamRules {
+
+    /** Added to the batch window for the backup alarm, so it lands just after a batch. */
+    const val BATCH_SLACK_MS = 5_000L
+
+    /** Keeps the backup alarm clear of the freshness boundary itself. */
+    const val DEADLINE_SLACK_MS = 500L
+
+    /** How old the stream's newest evidence may be. A batching provider delivers once per
+     *  [batchMs], so between deliveries the newest fix is legitimately up to that much older. */
+    fun freshWindowMs(intervalMs: Long, batchMs: Long): Long = intervalMs + batchMs
+
+    /**
+     * Judge the stream by **its own** deliveries.
+     *
+     * This used to ask only "was any point saved within the window". Backup, seed and dwell
+     * points answer yes to that too, and once batching stretches the window to a minute or
+     * more, each backup point silenced the alarm for that long: a dead stream produced one
+     * point per window instead of one per alarm period.
+     *
+     * [lastSaveMs] (a point from anywhere) counts in two narrow cases. While the stream is
+     * delivering, a point saved within the last *interval* covers that interval (the stream's
+     * own fix was then rightly skipped as too soon). And for one window after [armedAtMs] the
+     * stream is still warming up: a screen switch re-arms it, and a point saved moments before
+     * does cover the interval in progress.
+     */
+    fun state(
+        nowMs: Long,
+        armed: Boolean,
+        armedAtMs: Long,
+        lastFixMs: Long,
+        lastStreamSaveMs: Long,
+        lastSaveMs: Long,
+        intervalMs: Long,
+        batchMs: Long,
+    ): StreamState {
+        val windowMs = freshWindowMs(intervalMs, batchMs)
+        fun within(atMs: Long, ms: Long) = atMs != 0L && nowMs - atMs < ms
+        fun recent(atMs: Long) = within(atMs, windowMs)
+        return when {
+            !armed -> StreamState.SILENT
+            recent(lastStreamSaveMs) -> StreamState.COVERED
+            recent(armedAtMs) && recent(lastSaveMs) -> StreamState.COVERED
+            recent(lastFixMs) && within(lastSaveMs, intervalMs) -> StreamState.COVERED
+            recent(lastFixMs) -> StreamState.INACCURATE
+            else -> StreamState.SILENT
+        }
+    }
+
+    /** How long after the stream's newest evidence the backup alarm should look: just past
+     *  the point where [state] would stop calling it covered, and never sooner than the
+     *  plain alarm cadence ([floorMs]) or, while batching, the next batch. */
+    fun deadlineMs(floorMs: Long, intervalMs: Long, batchMs: Long): Long = maxOf(
+        if (batchMs > 0L) batchMs + BATCH_SLACK_MS else floorMs,
+        freshWindowMs(intervalMs, batchMs) + DEADLINE_SLACK_MS,
+    )
+
+    /** Time from [nowMs] until evidence from [evidenceMs] is [deadlineMs] old. Evidence that
+     *  is already older falls back to the plain cadence, so a covered interval can never
+     *  re-arm the alarm for right now and spin. */
+    fun delayUntilDeadline(nowMs: Long, evidenceMs: Long, deadlineMs: Long, floorMs: Long): Long {
+        val delay = evidenceMs + deadlineMs - nowMs
+        return if (delay > 0L) delay else floorMs
+    }
+}

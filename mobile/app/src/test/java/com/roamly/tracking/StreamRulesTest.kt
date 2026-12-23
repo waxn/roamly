@@ -1,0 +1,113 @@
+package com.roamly.tracking
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class StreamRulesTest {
+
+    private val t0 = 1_700_000_000_000L
+    private val floor = 15_000L
+
+    private fun state(
+        nowMs: Long,
+        batchMs: Long,
+        intervalMs: Long = 10_000L,
+        armed: Boolean = true,
+        armedAtMs: Long = t0,
+        lastFixMs: Long = 0L,
+        lastStreamSaveMs: Long = 0L,
+        lastSaveMs: Long = 0L,
+    ) = StreamRules.state(nowMs, armed, armedAtMs, lastFixMs, lastStreamSaveMs, lastSaveMs, intervalMs, batchMs)
+
+    @Test
+    fun aDeliveringStreamIsCoveredBetweenBatches() {
+        val batchAt = t0 + 600_000L
+        assertEquals(StreamState.COVERED, state(batchAt + 65_000L, 60_000L, lastFixMs = batchAt, lastStreamSaveMs = batchAt))
+        assertEquals(StreamState.SILENT, state(batchAt + 70_000L, 60_000L, lastFixMs = batchAt, lastStreamSaveMs = batchAt))
+    }
+
+    /** The bug behind "one point a minute": backup points kept a dead stream looking alive. */
+    @Test
+    fun backupPointsNeverMakeASilentStreamLookAlive() {
+        val lastBatch = t0 + 600_000L
+        // The alarm has saved a point every 15 s since the stream went quiet.
+        for (step in 5..40) {
+            val now = lastBatch + step * floor
+            assertEquals(
+                "at +${step * 15}s",
+                StreamState.SILENT,
+                state(now, 60_000L, lastFixMs = lastBatch, lastStreamSaveMs = lastBatch, lastSaveMs = now - floor),
+            )
+        }
+    }
+
+    @Test
+    fun aJustArmedStreamIsCoveredByARecentPointForOneWindowOnly() {
+        for (batch in listOf(0L, 60_000L)) {
+            val window = StreamRules.freshWindowMs(10_000L, batch)
+            assertEquals(StreamState.COVERED, state(t0 + 5_000L, batch, lastSaveMs = t0 - 2_000L))
+            // Points keep coming from elsewhere, but the stream has had its window.
+            assertEquals(StreamState.SILENT, state(t0 + window, batch, lastSaveMs = t0 + window - 1_000L))
+        }
+    }
+
+    @Test
+    fun aFreshStartWithNoPointYetIsNotCovered() {
+        assertEquals(StreamState.SILENT, state(t0 + 1L, 0L))
+    }
+
+    @Test
+    fun fixesThatCannotBeSavedReadAsInaccurateNotSilent() {
+        assertEquals(StreamState.INACCURATE, state(t0 + 900_000L, 0L, lastFixMs = t0 + 895_000L, lastStreamSaveMs = t0))
+    }
+
+    @Test
+    fun noStreamIsSilentHoweverFreshThePoints() {
+        val now = t0 + 1_000L
+        assertEquals(StreamState.SILENT, state(now, 0L, armed = false, lastFixMs = now, lastStreamSaveMs = now, lastSaveMs = now))
+    }
+
+    /** Whatever the cadence (the opt-in 60 s "still" and 60/300 s adaptive ones included),
+     *  the alarm must look after the stream is stale, never while it still reads as covered. */
+    @Test
+    fun theDeadlineAlwaysLandsJustPastTheFreshWindow() {
+        for (interval in listOf(5_000L, 10_000L, 30_000L, 60_000L, 120_000L, 300_000L)) {
+            for (batch in listOf(0L, 60_000L)) {
+                val floorMs = maxOf(interval, floor)
+                val deadline = StreamRules.deadlineMs(floorMs, interval, batch)
+                val window = StreamRules.freshWindowMs(interval, batch)
+                assertTrue("interval=$interval batch=$batch", deadline > window)
+                assertTrue(deadline >= floorMs)
+                assertEquals(
+                    StreamState.SILENT,
+                    state(t0 + deadline, batch, interval, lastFixMs = t0, lastStreamSaveMs = t0, lastSaveMs = t0),
+                )
+            }
+        }
+    }
+
+    @Test
+    fun unbatchedDeadlinesAreWhatTheyWere() {
+        assertEquals(15_000L, StreamRules.deadlineMs(15_000L, 10_000L, 0L))
+        assertEquals(30_500L, StreamRules.deadlineMs(30_000L, 30_000L, 0L))
+        assertEquals(70_500L, StreamRules.deadlineMs(15_000L, 10_000L, 60_000L))
+    }
+
+    /** A stream fix skipped as "too soon" after a backup point must not look like bad accuracy. */
+    @Test
+    fun aPointFromElsewhereCoversOnlyItsOwnIntervalWhileTheStreamDelivers() {
+        val now = t0 + 900_000L
+        for (batch in listOf(0L, 60_000L)) {
+            assertEquals(StreamState.COVERED, state(now, batch, lastFixMs = now - 1_000L, lastSaveMs = now - 9_000L))
+            assertEquals(StreamState.INACCURATE, state(now, batch, lastFixMs = now - 1_000L, lastSaveMs = now - 10_000L))
+        }
+    }
+
+    @Test
+    fun staleEvidenceFallsBackToTheCadenceInsteadOfSpinning() {
+        assertEquals(12_000L, StreamRules.delayUntilDeadline(t0 + 3_000L, t0, 15_000L, floor))
+        assertEquals(floor, StreamRules.delayUntilDeadline(t0 + 15_000L, t0, 15_000L, floor))
+        assertEquals(floor, StreamRules.delayUntilDeadline(t0 + 900_000L, t0, 15_000L, floor))
+    }
+}
