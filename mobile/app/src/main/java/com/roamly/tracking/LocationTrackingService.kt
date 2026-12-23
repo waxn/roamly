@@ -307,6 +307,8 @@ class LocationTrackingService : Service() {
     /** The batch window the armed stream was asked for. Read instead of [streamBatchMs]
      *  when judging the stream, since the screen can change before it is re-armed. */
     @Volatile private var armedBatchMs = 0L
+    /** Goes back to per-fix delivery when batches turn out to bring too few fixes. */
+    private val batchGuard = BatchGuard()
     /**
      * Whether the CPU wake lock should stay pinned. Exactly the old `streaming`
      * assignment, so battery behaviour is unchanged.
@@ -1625,6 +1627,7 @@ class LocationTrackingService : Service() {
         // merges several providers, and waiting out a window that isn't there would only
         // make a stopped stream slower to notice.
         armedBatchMs = locationStream?.batchMs ?: 0L
+        batchGuard.armed(streamArmedAtMs, captureIntervalMs(cfg), armedBatchMs)
         filter.batchAllowanceMs = armedBatchMs
         if (locationStream == null) {
             Log.e(TAG, "Could not arm the ${locationSource.label} stream — relying on the alarm cadence")
@@ -1653,7 +1656,9 @@ class LocationTrackingService : Service() {
      *  Screen-off only: with the screen on the wake lock already pins the CPU, so batching
      *  would just delay the live view for no saving. */
     private fun streamBatchMs(cfg: TrackingConfig): Long =
-        if (BATCH_SCREEN_OFF_STREAM) StreamRules.batchMs(screenOn, captureIntervalMs(cfg)) else 0L
+        if (BATCH_SCREEN_OFF_STREAM && batchGuard.mayBatch(System.currentTimeMillis()))
+            StreamRules.batchMs(screenOn, captureIntervalMs(cfg))
+        else 0L
 
     private fun buildRequest(cfg: TrackingConfig): FixRequest {
         val intervalMs = captureIntervalMs(cfg)
@@ -1762,6 +1767,13 @@ class LocationTrackingService : Service() {
                     }
                     lastStreamFixAtMs = now
                     if (capturePaused) return@runCatching
+                    if (batchGuard.onFix(loc.time, now)) {
+                        Log.w(TAG, "Batches bring too few fixes — back to delivering each one")
+                        CaptureStats.bump(CaptureStats.Counter.BATCH_FALLBACK)
+                        applyCapture()
+                    } else if (!screenOn && batchGuard.retryDue(now)) {
+                        applyCapture()
+                    }
                     val maxAcc = currentConfig?.maxAccuracyM
                     val saved = if (filter.isBehind(loc)) saveLate(loc, maxAcc)
                     else filter.accept(loc) && saveOrDwell(loc, maxAcc, SaveSource.STREAM)

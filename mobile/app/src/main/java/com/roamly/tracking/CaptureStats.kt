@@ -43,10 +43,12 @@ object CaptureStats {
         CYCLE_SKIPPED_FRESH("cycle_skipped", "Fix cycles skipped (stream fresh)"),
         CYCLE_NO_FIX("cycle_no_fix", "Fix cycles: chip gave nothing"),
         CYCLE_FIX_FILTERED("cycle_filtered", "Fix cycles: fix arrived, filtered out"),
-        // Fixes per delivery shows whether this phone really holds fixes back with the
-        // screen off (about 6 at a 10 s interval) or hands them over one by one (1).
+        // Fixes per delivery shows how often this app is woken with the screen off: about 6
+        // at a 10 s interval when fixes are held back, 1 when they come one by one. It does
+        // not show whether the GPS chip or the location service is doing the holding.
         STREAM_FIXES("stream_fixes", "Stream: fixes received"),
-        STREAM_DELIVERIES("stream_deliveries", "Stream: deliveries (wake-ups)"),
+        STREAM_DELIVERIES("stream_deliveries", "Stream: deliveries"),
+        BATCH_FALLBACK("batch_fallback", "Stream: batching stopped, too few fixes"),
         LATE_SAVED("late_saved", "Late fixes saved into a gap"),
         BURST_HELD("burst_held", "GPS bursts held back (last one found nothing)"),
         // Counts SCANS (one per SIM per pass), not rows — the two differ by

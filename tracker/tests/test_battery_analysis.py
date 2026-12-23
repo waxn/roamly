@@ -280,7 +280,7 @@ def test_paused_hours_with_gps_and_screen_on_hours_are_not_baseline():
     assert c['off_hours'] == 0.0 and c['per_h'] is None
 
 
-def test_stream_deliveries_show_whether_the_phone_batches():
+def test_stream_deliveries_show_whether_fixes_arrive_in_batches():
     rows = [sample(m, 80 - m // 60, 3000 - m) for m in (0, 60, 120)]
     for i, r in enumerate(rows):
         r['app']['capture'].update(stream_fixes=360 * i, stream_deliveries=60 * i, late_saved=3 * i)

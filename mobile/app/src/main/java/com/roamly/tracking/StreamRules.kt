@@ -28,8 +28,11 @@ object StreamRules {
      * How long the provider may hold fixes back; 0 = deliver each as produced.
      *
      * Screen off only. The fixes are still taken and time-stamped every [intervalMs], so the
-     * track is the same; the phone just wakes once per window to collect them instead of
-     * once per fix (at 10 s: about 1,400 times a day instead of 8,600). With the screen on
+     * track is the same; this app is just woken once per window to collect them instead of
+     * once per fix (at 10 s: about 1,400 times a day instead of 8,600). Whether the phone's
+     * processor also sleeps in between depends on the GPS chip doing the holding; otherwise
+     * the location service still wakes for each fix. [BatchGuard] steps in if a phone thins
+     * the fixes out instead of holding them. With the screen on
      * the processor is awake anyway and the live map wants each fix at once. An interval
      * that fits less than twice into the window gains nothing from waiting.
      */
