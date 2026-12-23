@@ -31,6 +31,8 @@ data class UpdateUiState(
     val needsInstallPermission: Boolean = false,
     /** The "What's new" dialog is open. */
     val showChangelog: Boolean = false,
+    /** Settings → "Get test builds": test builds are offered as updates too. */
+    val testBuilds: Boolean = false,
 )
 
 private const val CHECK_THROTTLE_MS = 24L * 60 * 60 * 1000  // ~once/day
@@ -45,6 +47,9 @@ class UpdateViewModel @Inject constructor(
     val state: StateFlow<UpdateUiState> = _state
 
     init {
+        viewModelScope.launch {
+            prefs.testBuildsEnabled.collect { on -> _state.update { it.copy(testBuilds = on) } }
+        }
         // The installer reports back to a receiver, not to us; surface its failures.
         // An in-memory flow, so collecting it costs nothing while idle.
         viewModelScope.launch {
@@ -64,7 +69,7 @@ class UpdateViewModel @Inject constructor(
             val now = System.currentTimeMillis()
             if (now - prefs.lastUpdateCheck.first() < CHECK_THROTTLE_MS) return@launch
             prefs.setLastUpdateCheck(now)
-            val r = repo.checkForUpdate()
+            val r = repo.checkForUpdate(prefs.testBuildsEnabled.first())
             if (r is UpdateCheck.Available) {
                 _state.update { it.copy(available = r.info, currentVersion = r.currentVersion) }
             }
@@ -73,17 +78,28 @@ class UpdateViewModel @Inject constructor(
 
     /** Manual check from Settings — always runs and reports the outcome. */
     fun checkNow() {
+        viewModelScope.launch { check() }
+    }
+
+    /** Turn test builds on or off, then check again: what was offered may no longer apply. */
+    fun setTestBuilds(enabled: Boolean) {
         viewModelScope.launch {
-            _state.update { it.copy(checking = true, upToDate = false, error = null) }
-            prefs.setLastUpdateCheck(System.currentTimeMillis())
-            when (val r = repo.checkForUpdate()) {
-                is UpdateCheck.Available ->
-                    _state.update { it.copy(checking = false, available = r.info, currentVersion = r.currentVersion, bannerDismissed = false) }
-                UpdateCheck.UpToDate ->
-                    _state.update { it.copy(checking = false, upToDate = true, available = null) }
-                UpdateCheck.Failed ->
-                    _state.update { it.copy(checking = false, error = "Couldn't check for updates") }
-            }
+            _state.update { it.copy(testBuilds = enabled, available = null, checking = true) }
+            prefs.setTestBuildsEnabled(enabled)
+            check()
+        }
+    }
+
+    private suspend fun check() {
+        _state.update { it.copy(checking = true, upToDate = false, error = null) }
+        prefs.setLastUpdateCheck(System.currentTimeMillis())
+        when (val r = repo.checkForUpdate(prefs.testBuildsEnabled.first())) {
+            is UpdateCheck.Available ->
+                _state.update { it.copy(checking = false, available = r.info, currentVersion = r.currentVersion, bannerDismissed = false) }
+            UpdateCheck.UpToDate ->
+                _state.update { it.copy(checking = false, upToDate = true, available = null) }
+            UpdateCheck.Failed ->
+                _state.update { it.copy(checking = false, error = "Couldn't check for updates") }
         }
     }
 
@@ -101,7 +117,7 @@ class UpdateViewModel @Inject constructor(
         }
         viewModelScope.launch {
             _state.update { it.copy(downloading = true, progress = 0, error = null, needsInstallPermission = false) }
-            val file = repo.downloadApk(info) { pct -> _state.update { s -> s.copy(progress = pct) } }
+            val file = repo.downloadApk(info, prefs.testBuildsEnabled.first()) { pct -> _state.update { s -> s.copy(progress = pct) } }
             if (file == null) {
                 _state.update { it.copy(downloading = false, error = "Download failed") }
             } else if (!repo.verifyApk(file)) {

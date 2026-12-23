@@ -69,15 +69,16 @@ interface RoamlyApi {
 
     // --- In-app update ---
 
-    /** Latest available Android build (server proxies the GitHub release). */
+    /** Latest available Android build (server proxies the GitHub release).
+     *  [test] = 1 includes test builds; null (left out of the URL) does not. */
     @GET("api/mobile/version/")
-    suspend fun getLatestVersion(): Response<VersionInfo>
+    suspend fun getLatestVersion(@Query("test") test: Int? = null): Response<VersionInfo>
 
     /** Download the latest signed APK. `@Streaming` so the body isn't buffered
      *  fully in memory. */
     @Streaming
     @GET("api/mobile/apk/")
-    suspend fun downloadApk(): Response<ResponseBody>
+    suspend fun downloadApk(@Query("test") test: Int? = null): Response<ResponseBody>
 
     // --- Push location (native tracker) ---
 
