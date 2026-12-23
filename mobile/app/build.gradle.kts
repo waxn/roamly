@@ -24,8 +24,8 @@ android {
         applicationId = "com.roamly"
         minSdk = 26
         targetSdk = 37
-        versionCode = 92
-        versionName = "1.55.0-rc1"
+        versionCode = 93
+        versionName = "1.55.1"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

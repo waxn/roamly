@@ -55,15 +55,16 @@ class UpdateRepository @Inject constructor(
         ""
     }
 
-    /** Ask the server for the latest build and compare against what's installed. */
-    suspend fun checkForUpdate(): UpdateCheck = try {
-        val resp = api.getLatestVersion()
+    /** Ask the server for the latest build ([testBuilds]: test builds too) and
+     *  compare against what's installed. */
+    suspend fun checkForUpdate(testBuilds: Boolean): UpdateCheck = try {
+        val resp = api.getLatestVersion(test = if (testBuilds) 1 else null)
         val body = resp.body()
         if (!resp.isSuccessful || body == null || body.versionName.isBlank()) {
             UpdateCheck.Failed
         } else {
             val current = currentVersionName()
-            if (isNewer(body.versionName, current)) {
+            if (isNewerVersion(body.versionName, current)) {
                 UpdateCheck.Available(body, current)
             } else {
                 UpdateCheck.UpToDate
@@ -75,11 +76,12 @@ class UpdateRepository @Inject constructor(
 
     /**
      * Download the APK into cacheDir/updates/, reporting 0..100 progress.
+     * [testBuilds] must be what the check that found [info] used.
      * Returns the downloaded file, or null on failure.
      */
-    suspend fun downloadApk(info: VersionInfo, onProgress: (Int) -> Unit): File? = withContext(Dispatchers.IO) {
+    suspend fun downloadApk(info: VersionInfo, testBuilds: Boolean, onProgress: (Int) -> Unit): File? = withContext(Dispatchers.IO) {
         try {
-            val resp = api.downloadApk()
+            val resp = api.downloadApk(test = if (testBuilds) 1 else null)
             val body = resp.body()
             if (!resp.isSuccessful || body == null) return@withContext null
 
@@ -234,21 +236,30 @@ class UpdateRepository @Inject constructor(
         }
         context.startActivity(intent)
     }.isSuccess
+}
 
-    /** Semver-ish compare: is [remote] a higher version than [local]? */
-    private fun isNewer(remote: String, local: String): Boolean {
-        val r = parseVersion(remote)
-        val l = parseVersion(local)
-        val n = maxOf(r.size, l.size)
-        for (i in 0 until n) {
-            val rv = r.getOrElse(i) { 0 }
-            val lv = l.getOrElse(i) { 0 }
-            if (rv != lv) return rv > lv
-        }
-        return false
+/**
+ * Is [remote] a higher version than [local]? Numbers compare part by part, and a
+ * test build ("1.55.0-rc2") comes after earlier test builds of the same version
+ * and before the finished "1.55.0", so a phone on a test build is offered both
+ * the next one and the final release.
+ */
+internal fun isNewerVersion(remote: String, local: String): Boolean {
+    val (r, rRc) = parseVersion(remote)
+    val (l, lRc) = parseVersion(local)
+    for (i in 0 until maxOf(r.size, l.size)) {
+        val rv = r.getOrElse(i) { 0 }
+        val lv = l.getOrElse(i) { 0 }
+        if (rv != lv) return rv > lv
     }
+    return rRc > lRc
+}
 
-    private fun parseVersion(v: String): List<Int> =
-        v.trim().removePrefix("v").split('.', '-')
-            .mapNotNull { it.takeWhile { c -> c.isDigit() }.toIntOrNull() }
+/** The numeric parts, and the test build number (a finished release counts as the last one). */
+private fun parseVersion(v: String): Pair<List<Int>, Int> {
+    val name = v.trim().removePrefix("v")
+    val numbers = name.substringBefore('-').split('.')
+        .map { part -> part.takeWhile { it.isDigit() }.toIntOrNull() ?: 0 }
+    val rc = if ('-' in name) name.substringAfter('-').filter { it.isDigit() }.toIntOrNull() ?: 0 else Int.MAX_VALUE
+    return numbers to rc
 }

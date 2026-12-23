@@ -17,7 +17,7 @@ class SignOutKeysTest {
     @Test
     fun signOutKeepsWhatBelongsToThePhone() {
         val names = UserPreferences.SIGN_OUT_KEYS.map { it.name }.toSet()
-        for (k in listOf("device_cookie", "tracker_ble_address", "dark_mode")) {
+        for (k in listOf("device_cookie", "tracker_ble_address", "dark_mode", "test_builds_enabled")) {
             assertTrue("$k is per phone, not per account", k !in names)
         }
     }

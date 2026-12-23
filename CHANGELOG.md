@@ -8,6 +8,12 @@ line, read [docs/upgrading.md](docs/upgrading.md).
 
 ## [Unreleased]
 
+### Added
+
+- **Test builds for the Android app:** the app's update check can ask for test
+  builds too (`/api/mobile/version/?test=1`), for its new "Get test builds"
+  switch. Everyone else is still only offered finished releases.
+
 ## [1.8.0] - 2026-12-22
 
 Activities: a map-first page, photos, public links and a place in Journals.

@@ -164,6 +164,7 @@ class UserPreferences @Inject constructor(
 
         // In-app update: epoch millis of the last on-launch update check (throttle).
         private val KEY_LAST_UPDATE_CHECK = longPreferencesKey("last_update_check")
+        private val KEY_TEST_BUILDS = booleanPreferencesKey("test_builds_enabled")
 
         // Health Connect sync. The changes token is Health Connect's own cursor
         // for "what changed since last time"; the backfill cursor is how far back
@@ -316,6 +317,9 @@ class UserPreferences @Inject constructor(
 
     /** Epoch millis of the last on-launch update check (used to throttle to ~24h). */
     val lastUpdateCheck: Flow<Long> = context.dataStore.data.map { it[KEY_LAST_UPDATE_CHECK] ?: 0L }
+
+    /** Opt-in: also offer test builds (`-rc`) as updates. Per phone, so sign-out keeps it. */
+    val testBuildsEnabled: Flow<Boolean> = context.dataStore.data.map { it[KEY_TEST_BUILDS] ?: false }
 
     // ── Health Connect ─────────────────────────────────────────────────────
 
@@ -543,6 +547,10 @@ class UserPreferences @Inject constructor(
 
     suspend fun setLastUpdateCheck(time: Long) {
         context.dataStore.edit { it[KEY_LAST_UPDATE_CHECK] = time }
+    }
+
+    suspend fun setTestBuildsEnabled(enabled: Boolean) {
+        context.dataStore.edit { it[KEY_TEST_BUILDS] = enabled }
     }
 
     suspend fun setSyncResult(time: Long, success: Boolean, count: Int, error: String) {

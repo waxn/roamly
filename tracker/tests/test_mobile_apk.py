@@ -20,7 +20,7 @@ def _env(settings, tmp_path, monkeypatch):
 
 
 def _release(monkeypatch, body, size, digest=''):
-    monkeypatch.setattr(views, '_fetch_latest_mobile_release', lambda force=False: {
+    monkeypatch.setattr(views, '_fetch_latest_mobile_release', lambda force=False, test=False: {
         'version_name': '1.0.0', 'asset_url': 'https://github.com/x/y.apk',
         'size': size, 'digest': digest})
 

@@ -13,6 +13,7 @@ The Django suite, by area (one file each, `tracker/tests/test_<name>.py`):
 
 | Area | Files |
 |---|---|
+| Android updates | `mobile_apk`, `mobile_test_builds` (test builds only reach phones that ask) |
 | Install and runtime | `install` (the image entrypoint, the SQLite guard in settings, `docker/gunicorn.conf.py`, `docker-compose.yml.example`, `.env.example` and the install docs), `healthz`, `scheduler_startup`, `net_utils` |
 | Public site and legal | `site_pages`, `legal` |
 | Location data and the map | `push_api`, `map_transport_filter`, `trip_lines`, `road_match`, `road_providers`, `gapfill`, `transport_incremental`, `water`, `style_layer`, `editor_places`, `place_detail_cache` |
@@ -28,7 +29,7 @@ The Django suite, by area (one file each, `tracker/tests/test_<name>.py`):
 
 The Android JVM tests (`mobile/app/src/test/java/com/roamly/`):
 `data/api/PointRejectionTest`, `data/cache/JournalDraftsTest`,
-`data/prefs/MapLayersTest`, `data/repository/QueueOwnerTest`,
+`data/prefs/MapLayersTest`, `data/repository/QueueOwnerTest`, `data/repository/VersionCompareTest`,
 `di/ServerUrlTest`, `flights/BcbpTest`, `notes/QuickNoteReminderTest`,
 `tracking/BatchGuardTest`, `tracking/CounterTallyTest`, `tracking/PendingWorkTest`, `tracking/StreamRulesTest`
 (stream, batch and backup alarm timing), `ui/journals/JournalEditorStateTest`,

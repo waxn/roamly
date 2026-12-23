@@ -38,6 +38,7 @@ import androidx.compose.material.icons.rounded.PowerSettingsNew
 import androidx.compose.material.icons.rounded.Save
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.Science
 import androidx.compose.material.icons.rounded.Smartphone
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Sync
@@ -340,6 +341,13 @@ fun SettingsScreen(
                     RowDivider()
                     ListRow("View changelog", subtitle = "What's new in ${update.available!!.versionName}", icon = Icons.Rounded.SystemUpdate, iconTint = c.textMuted, onClick = updateViewModel::openChangelog)
                 }
+                RowDivider()
+                ToggleRow(
+                    "Get test builds", update.testBuilds, updateViewModel::setTestBuilds,
+                    subtitle = "Try new versions early. They can have bugs, and going back to an older version means reinstalling",
+                    icon = Icons.Rounded.Science, iconTint = c.textMuted,
+                    enabled = !update.checking && !update.downloading,
+                )
                 RowDivider()
                 ListRow("Diagnostics", subtitle = "Coverage, gaps, the capture log", icon = Icons.Rounded.TouchApp, iconTint = c.textMuted, onClick = onOpenDiagnostics)
             }
