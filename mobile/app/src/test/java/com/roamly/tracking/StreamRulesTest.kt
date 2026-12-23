@@ -162,4 +162,22 @@ class StreamRulesTest {
             assertEquals(0L, StreamRules.batchMs(screenOn = false, intervalMs = interval))
         }
     }
+
+    // ── bursts ───────────────────────────────────────────────────────────────
+
+    @Test
+    fun aFruitlessBurstIsNotRepeatedForAMinuteWhileTheStreamDelivers() {
+        fun hold(sinceMs: Long, state: StreamState = StreamState.INACCURATE, saved: Boolean = false) =
+            StreamRules.holdBurst(state, t0 + sinceMs, t0, saved)
+        assertTrue(hold(15_000L))
+        assertTrue(hold(59_999L))
+        assertFalse(hold(60_000L))
+        // It found a usable fix: keep trying at the full cadence, as before.
+        assertFalse(hold(15_000L, saved = true))
+        // A silent stream is never left waiting.
+        assertFalse(hold(15_000L, state = StreamState.SILENT))
+        // The first burst always runs, and a clock set back cannot hold one for hours.
+        assertFalse(StreamRules.holdBurst(StreamState.INACCURATE, t0, 0L, false))
+        assertFalse(hold(-3_600_000L))
+    }
 }

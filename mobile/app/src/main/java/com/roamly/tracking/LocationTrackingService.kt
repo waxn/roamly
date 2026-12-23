@@ -298,6 +298,10 @@ class LocationTrackingService : Service() {
     @Volatile private var streamArmedAtMs = 0L
     @Volatile private var lastStreamFixAtMs = 0L
     @Volatile private var lastStreamSaveAtMs = 0L
+    /** When the last [acquireBestFix] burst started, and whether it produced a real point
+     *  (see [StreamRules.holdBurst]). */
+    @Volatile private var lastBurstAtMs = 0L
+    @Volatile private var lastBurstSaved = false
     /** The batch window the armed stream was asked for. Read instead of [streamBatchMs]
      *  when judging the stream, since the screen can change before it is re-armed. */
     @Volatile private var armedBatchMs = 0L
@@ -1214,9 +1218,20 @@ class LocationTrackingService : Service() {
         // of a healthy stream. If Doze really has suspended the stream, its evidence goes
         // stale within one window and the alarm takes over at its own cadence.
         val now = System.currentTimeMillis()
-        if (streamState(cfg, now) == StreamState.COVERED) {
+        val state = streamState(cfg, now)
+        if (state == StreamState.COVERED) {
             CaptureStats.bump(CaptureStats.Counter.CYCLE_SKIPPED_FRESH)
             scheduleNextFix(streamDeadlineDelayMs(cfg, now))
+            return
+        }
+        if (StreamRules.holdBurst(state, now, lastBurstAtMs, lastBurstSaved)) {
+            // Look again when the next burst is due, or sooner if the stream would by then
+            // have gone silent, which is a different problem and gets a burst at once.
+            val silentIn = StreamRules.delayUntilDeadline(
+                now, lastStreamFixAtMs, streamDeadlineMs(cfg), alarmIntervalMs(cfg),
+            )
+            val burstIn = lastBurstAtMs + StreamRules.BURST_RETRY_MS - now
+            scheduleNextFix(maxOf(minOf(silentIn, burstIn), MIN_NEXT_FIX_MS))
             return
         }
         fixInProgress = true
@@ -1237,6 +1252,9 @@ class LocationTrackingService : Service() {
                     covered = streamState(cfg, System.currentTimeMillis()) == StreamState.COVERED
                 }
                 if (covered) return@launch
+                val burstAt = System.currentTimeMillis()
+                lastBurstAtMs = burstAt
+                lastBurstSaved = false
                 val loc = acquireBestFix(cfg)
                 // Whether the CHIP produced anything, as distinct from whether we kept
                 // it. Conflating the two is what drove the degrade: a fix rejected by
@@ -1246,6 +1264,8 @@ class LocationTrackingService : Service() {
                 val accepted = loc?.takeIf { !capturePaused && filter.accept(it) }
                 if (!capturePaused) {
                     got = saveOrDwell(accepted, cfg.maxAccuracyM, SaveSource.CYCLE)
+                    // A dwell point is not a find: only a real fix moves this stamp.
+                    lastBurstSaved = lastRealFixAtMs >= burstAt
                     if (!got) {
                         Log.d(TAG, "Fix cycle produced no usable point (null/filtered/imprecise)")
                         CaptureStats.bump(CaptureStats.Counter.CYCLE_MISS)

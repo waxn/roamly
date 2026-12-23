@@ -99,6 +99,24 @@ object StreamRules {
         return if (delay > 0L) delay else floorMs
     }
 
+    /** How long to leave it after a burst that found nothing better than the stream. */
+    const val BURST_RETRY_MS = 60_000L
+
+    /**
+     * Whether to hold back a full-rate GPS burst for now.
+     *
+     * Indoors the stream can keep delivering fixes that are all worse than the user's limit.
+     * The alarm read that as "no points" and ran a burst of up to 10 s, CPU held awake, every
+     * 15 s for as long as it lasted, asking the same chip under the same roof. Once a burst
+     * has come back without a usable fix, the next waits [BURST_RETRY_MS]. A burst that *did*
+     * find one is worth repeating, so then nothing is held back; nor is it ever when the
+     * stream has gone silent. The stream itself runs on throughout, and the first fix it
+     * delivers within the limit is saved as always.
+     */
+    fun holdBurst(state: StreamState, nowMs: Long, lastBurstMs: Long, lastBurstSaved: Boolean): Boolean =
+        state == StreamState.INACCURATE && !lastBurstSaved &&
+            lastBurstMs != 0L && nowMs - lastBurstMs in 0L until BURST_RETRY_MS
+
     /**
      * Whether a stream fix that arrived out of order still fills a hole in the track.
      *
