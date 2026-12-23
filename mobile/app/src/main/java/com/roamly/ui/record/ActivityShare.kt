@@ -107,7 +107,7 @@ fun ActivityShareSheet(id: Int, onClose: () -> Unit, viewModel: ActivityShareVie
     var days by remember { mutableStateOf<Int?>(null) }
     AtlasSheet(onDismiss = onClose, title = "Share this activity") {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("Anyone with the link can see this activity: its route, date, figures, charts and photos, including photos you add later. " +
+            Text("Anyone with the link can see this activity: its name, route, date, figures, charts, photos and captions, including anything you edit or add later. " +
                 "They don't need an account. Notes, health figures, times of day and the rest of your account stay private.",
                 style = MaterialTheme.typography.bodyMedium, color = c.textMuted)
             Text("The route shows exactly where you started and finished. If that is your home, crop both ends in Edit first.",

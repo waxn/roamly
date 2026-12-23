@@ -12,7 +12,7 @@ _Read when: Adventure consent model, LocationShare links._
 - `public_payload` **names every field**; never send the owner's payload minus some keys. Left out: notes, steps/calories, clock times (`times` are seconds from the start, only the local date is sent), device, cuts, crop, versions, username.
 - Photos go through the token route, checked against `share.activity_id`; a viewer never gets a `/media/` URL.
 - It shows the activity **as edited now**, so cropping later also trims an open link. The true start and finish are shown; the dialog says so.
-- Revoked, expired, deleted or deactivated account → 404 on page, data and photos at once (`no-store`; the shared track cache sits behind the check). Not backed up. Openings are not recorded.
+- Revoked, expired, deleted or deactivated account → 404 on page, data and photos at once (`no-store`; the shared track cache sits behind the check). Not backed up. No per-link list of openings is kept; the requests are in the access log like any other.
 - `activity_share.html` extends nothing and loads `activity-view.js` + `activity-share.js`, never `activity-page.js`.
 
 **Location share links** (migrations `0084`, `0097`, `LocationShare`). A link that shows the sharer's live position, and optionally history, to anyone holding it — the token **is** the credential, same trust model as `Adventure.invite_token` and `email_unsub_token`. Managed from Settings → **Sharing** (its own tab; `buildSettingsPages` `sharing` entry).

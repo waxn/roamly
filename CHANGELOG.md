@@ -11,8 +11,8 @@ line, read [docs/upgrading.md](docs/upgrading.md).
 ### Added
 
 - **Share an activity:** a public link to one recorded activity, from its page.
-  Whoever has it sees the route, date, figures, charts and photos without an
-  account; notes, health figures, times of day and the rest of your account
+  Whoever has it sees the name, route, date, figures, charts, photos and
+  captions as they are now, without an account; notes, health figures, times of day and the rest of your account
   stay private. It can end by itself after 1, 7 or 30 days, and you can turn it
   off at any time.
 - **Activities on Journals:** a day's recorded rides, walks and runs show on its
