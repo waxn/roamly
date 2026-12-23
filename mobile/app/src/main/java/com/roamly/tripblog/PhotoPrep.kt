@@ -53,19 +53,20 @@ internal object PhotoPrep {
     /**
      * The file to upload for [src]: its shrunk copy (made once, reused on a
      * retry), or [src] itself when it is already small or can't be decoded.
+     * [reencode] makes the copy whatever the size, for a format the server can't read (HEIC).
      */
-    fun prepare(src: File): File {
+    fun prepare(src: File, reencode: Boolean = false): File {
         val out = File(src.parentFile, src.nameWithoutExtension + ".up.jpg")
         if (out.exists() && out.length() > 0) return out
-        return runCatching { shrink(src, out) }.getOrNull() ?: src
+        return runCatching { shrink(src, out, reencode) }.getOrNull() ?: src
     }
 
-    private fun shrink(src: File, out: File): File? {
+    private fun shrink(src: File, out: File, reencode: Boolean): File? {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeFile(src.path, bounds)
         val w = bounds.outWidth
         val h = bounds.outHeight
-        if (w <= 0 || h <= 0 || !needsShrink(w, h, src.length())) return null
+        if (w <= 0 || h <= 0 || !(reencode || needsShrink(w, h, src.length()))) return null
         val orientation = runCatching {
             ExifInterface(src.path).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)
         }.getOrDefault(ExifInterface.ORIENTATION_NORMAL)

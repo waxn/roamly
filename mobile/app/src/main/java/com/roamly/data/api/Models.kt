@@ -943,7 +943,20 @@ data class ActivityDto(
     val pauses: List<ActivityRangeDto>? = null,
     /** Moves on every edit. */
     val revision: Int = 0,
+    /** Only on the detail response; the list leaves them out. */
+    val photos: List<ActivityPhotoDto> = emptyList(),
 )
+
+data class ActivityPhotoDto(
+    val id: Int = 0,
+    val url: String = "",
+    val thumbnail: String = "",
+    val caption: String = "",
+)
+
+data class ActivityPhotosResponse(val photos: List<ActivityPhotoDto> = emptyList())
+data class ActivityPhotoResponse(val photo: ActivityPhotoDto? = null)
+data class CaptionRequest(val caption: String)
 
 data class ActivityCreateResponse(
     val status: String = "",

@@ -470,6 +470,17 @@ interface RoamlyApi {
     @POST("api/activities/{id}/update/")
     suspend fun updateActivity(@Path("id") id: Int, @Body body: ActivityUpdateRequest): Response<ActivityUpdateResponse>
 
+    /** One photo per call, so a slow connection loses one and not the batch. */
+    @Multipart
+    @POST("api/activities/{id}/photos/")
+    suspend fun uploadActivityPhoto(@Path("id") id: Int, @Part photo: okhttp3.MultipartBody.Part): Response<ActivityPhotosResponse>
+
+    @POST("api/activities/photos/{photoId}/update/")
+    suspend fun captionActivityPhoto(@Path("photoId") photoId: Int, @Body body: CaptionRequest): Response<ActivityPhotoResponse>
+
+    @POST("api/activities/photos/{photoId}/delete/")
+    suspend fun deleteActivityPhoto(@Path("photoId") photoId: Int): Response<Unit>
+
     @GET("api/activities/{id}/versions/")
     suspend fun getActivityVersions(@Path("id") id: Int): Response<ActivityVersionsResponse>
 

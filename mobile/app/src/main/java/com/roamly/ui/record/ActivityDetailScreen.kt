@@ -234,6 +234,14 @@ class ActivityDetailViewModel @Inject constructor(
         )
     }
 
+    /** Photos were added, captioned or removed: show it, and keep it for the next open. */
+    fun changePhotos(id: Int, change: (List<com.roamly.data.api.ActivityPhotoDto>) -> List<com.roamly.data.api.ActivityPhotoDto>) {
+        val act = _state.value.activity?.takeIf { it.id == id } ?: return
+        val next = act.copy(photos = change(act.photos))
+        _state.update { it.copy(activity = next) }
+        viewModelScope.launch { disk.write("activity_$id", next) }
+    }
+
     /** Pull-to-refresh: fetch again, keeping what is on screen meanwhile. */
     fun reload(id: Int) {
         if (pendingJob?.isActive == true) return
@@ -357,14 +365,15 @@ Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(hori
                         StatBlock("%,d".format(act.pointCount), "points", small = true)
                     }
                 }
+                if (act.notes.isNotBlank()) {
+                    Panel(Modifier.fillMaxWidth()) { Text(act.notes, style = MaterialTheme.typography.bodyMedium, color = c.text) }
+                }
+                if (canEdit) ActivityPhotosSection(act.id, act.photos, { viewModel.changePhotos(act.id, it) })
                 if (state.chartSpeeds.count { it != null } > 1) {
                     ChartPanel("Speed", state.chartTimes, state.chartSpeeds.map { v -> v?.let { Units.speed(it) } }, Units.speedUnit, c.accent, floorZero = true)
                 }
                 if (state.chartElev.count { it != null } > 1) {
                     ChartPanel("Elevation", state.chartTimes, state.chartElev.map { v -> v?.let { Units.elev(it) } }, Units.elevUnit, c.lime, floorZero = false)
-                }
-                if (act.notes.isNotBlank()) {
-                    Panel(Modifier.fillMaxWidth()) { Text(act.notes, style = MaterialTheme.typography.bodyMedium, color = c.text) }
                 }
             }
             Spacer(Modifier.height(24.dp))
