@@ -146,4 +146,20 @@ class StreamRulesTest {
         assertFalse(StreamRules.fillsHole(t0 - 60_000L, listOf(t0, t0 + 10_000L), gapFor(10_000L)))
         assertFalse(StreamRules.fillsHole(t0, emptyList(), gapFor(10_000L)))
     }
+
+    // ── batching ─────────────────────────────────────────────────────────────
+
+    @Test
+    fun fixesAreHeldOnlyWithTheScreenOffAndWhenSeveralFitAWindow() {
+        for (interval in listOf(5_000L, 10_000L, 30_000L, 60_000L, 120_000L)) {
+            assertEquals(0L, StreamRules.batchMs(screenOn = true, intervalMs = interval))
+        }
+        for (interval in listOf(5_000L, 10_000L, 30_000L)) {
+            assertEquals(60_000L, StreamRules.batchMs(screenOn = false, intervalMs = interval))
+        }
+        // 60 s is also what "Slow down while still" runs at once parked: delivered one by one, as before.
+        for (interval in listOf(31_000L, 60_000L, 120_000L)) {
+            assertEquals(0L, StreamRules.batchMs(screenOn = false, intervalMs = interval))
+        }
+    }
 }

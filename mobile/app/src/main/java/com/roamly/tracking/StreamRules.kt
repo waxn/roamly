@@ -21,6 +21,21 @@ enum class StreamState {
  */
 object StreamRules {
 
+    /** Screen off, the provider may hold fixes this long and deliver them together. */
+    const val BATCH_WINDOW_MS = 60_000L
+
+    /**
+     * How long the provider may hold fixes back; 0 = deliver each as produced.
+     *
+     * Screen off only. The fixes are still taken and time-stamped every [intervalMs], so the
+     * track is the same; the phone just wakes once per window to collect them instead of
+     * once per fix (at 10 s: about 1,400 times a day instead of 8,600). With the screen on
+     * the processor is awake anyway and the live map wants each fix at once. An interval
+     * that fits less than twice into the window gains nothing from waiting.
+     */
+    fun batchMs(screenOn: Boolean, intervalMs: Long): Long =
+        if (!screenOn && intervalMs * 2 <= BATCH_WINDOW_MS) BATCH_WINDOW_MS else 0L
+
     /** Added to the batch window for the backup alarm, so it lands just after a batch. */
     const val BATCH_SLACK_MS = 5_000L
 

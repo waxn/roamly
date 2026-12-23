@@ -63,11 +63,9 @@ private const val WATCHDOG_CHECK_MS = 60_000L
 // wake) is the ALWAYS-ON, Doze-proof floor — it force-wakes the device to take a fix even in
 // deep Doze, which a continuous stream cannot survive (the OS batches/suspends streamed
 // location updates in Doze no matter how many wake locks we hold — that suspension is what
-// caused the multi-minute screen-off gaps). The continuous warm stream is a *screen-on-only*
-// add-on: while the screen is on, Doze is not engaged, so the stream gives smooth high-rate
-// capture and the alarm idles (each fix cycle is skipped because a stream point already
-// landed); when the screen goes off we drop the stream (Doze would suspend it anyway) and
-// rely entirely on the alarm cadence. So mode is chosen by *screen state*, not by interval.
+// caused the multi-minute screen-off gaps). The continuous warm stream runs on top of it,
+// screen on and off, and supplies nearly every point; screen off its fixes arrive in batches.
+// While it delivers, the alarm only stands by to notice it stopping.
 //
 // Smallest gap between alarm-driven fixes. GPS cold-starts after Doze can take ~15-30s, so
 // scheduling fixes faster than this just guarantees misses; the screen-on stream provides any
@@ -78,13 +76,10 @@ private const val MIN_ALARM_FLOOR_MS = 15_000L
 private const val CATCHUP_MULTIPLIER = 3
 /** Rollback lever for the freshness skip becoming reachable screen-off (streamArmed). */
 private const val SKIP_ON_STREAM_FRESHNESS = true
-/** Screen-off AND Android Battery Saver on, the stream asks the location provider to hold fixes and deliver them together
- *  at most this often. The fixes are still produced (and timestamped) every interval, so the
- *  track is unchanged; the app processor just wakes once per window instead of once per fix.
- *  Only fused hardware batching actually defers delivery; the platform source delivers as
- *  produced, which is harmless. Rollback lever: set false to restore per-fix delivery. */
+/** Screen off, the stream asks the location provider to hold fixes and deliver them together
+ *  (see [StreamRules.batchMs]). Whether it really does depends on the phone's hardware.
+ *  Rollback lever: set false to restore per-fix delivery. */
 private const val BATCH_SCREEN_OFF_STREAM = true
-private const val BATCH_WINDOW_MS = 60_000L
 /** A batched delivery saves several points at once; re-arming the backup alarm for each
  *  is the same alarm a few milliseconds apart. */
 private const val BACKUP_REARM_MIN_GAP_MS = 2_000L
@@ -349,8 +344,6 @@ class LocationTrackingService : Service() {
     private var syncPrefJob: Job? = null
     private var providerReceiver: BroadcastReceiver? = null
     private var screenReceiver: BroadcastReceiver? = null
-    /** Android Battery Saver on. Screen-off stream batching only applies then. */
-    @Volatile private var powerSave = false
     private var wakeLock: PowerManager.WakeLock? = null
 
     /**
@@ -613,7 +606,6 @@ class LocationTrackingService : Service() {
         screenOn = runCatching {
             (getSystemService(Context.POWER_SERVICE) as PowerManager).isInteractive
         }.getOrDefault(true)
-        powerSave = readPowerSave()
         // A pause the user set before this service (or process) was restarted still
         // holds: it used to live only in memory, so a restart quietly resumed capture.
         // One read at start-up, before the first config applies capture.
@@ -769,22 +761,12 @@ class LocationTrackingService : Service() {
 
     // ── Screen on/off (mode selection) ─────────────────────────────────────────
 
-    /** Track screen state. The continuous warm stream is only worthwhile while the screen
-     *  is on (Doze isn't engaged, so streamed updates flow smoothly); screen-off it would
-     *  just be suspended by Doze, so we drop it and let the exact-alarm cadence carry on.
-     *  Switching is done through [applyCapture]. */
+    /** Track screen state: it decides whether the stream delivers each fix at once or in
+     *  batches, and whether the wake lock is pinned. Switching is done through [applyCapture]. */
     private fun registerScreenReceiver() {
         if (screenReceiver != null) return
         val rcv = object : BroadcastReceiver() {
             override fun onReceive(context: Context?, intent: Intent?) {
-                if (intent?.action == PowerManager.ACTION_POWER_SAVE_MODE_CHANGED) {
-                    val ps = readPowerSave()
-                    if (ps == powerSave) return
-                    powerSave = ps
-                    Log.i(TAG, "Battery saver ${if (ps) "on" else "off"} — re-selecting capture mode")
-                    if (captureLive) applyCapture()
-                    return
-                }
                 val on = when (intent?.action) {
                     Intent.ACTION_SCREEN_ON -> true
                     Intent.ACTION_SCREEN_OFF -> false
@@ -802,15 +784,10 @@ class LocationTrackingService : Service() {
         val filterScreen = IntentFilter().apply {
             addAction(Intent.ACTION_SCREEN_ON)
             addAction(Intent.ACTION_SCREEN_OFF)
-            addAction(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED)
         }
         runCatching { registerReceiver(rcv, filterScreen) }
             .onFailure { Log.e(TAG, "Failed to register screen receiver", it) }
     }
-
-    private fun readPowerSave(): Boolean = runCatching {
-        (getSystemService(Context.POWER_SERVICE) as PowerManager).isPowerSaveMode
-    }.getOrDefault(false)
 
     private fun unregisterScreenReceiver() {
         screenReceiver?.let { runCatching { unregisterReceiver(it) } }
@@ -1633,7 +1610,7 @@ class LocationTrackingService : Service() {
      *  Screen-off only: with the screen on the wake lock already pins the CPU, so batching
      *  would just delay the live view for no saving. */
     private fun streamBatchMs(cfg: TrackingConfig): Long =
-        if (BATCH_SCREEN_OFF_STREAM && powerSave && !screenOn && captureIntervalMs(cfg) < BATCH_WINDOW_MS) BATCH_WINDOW_MS else 0L
+        if (BATCH_SCREEN_OFF_STREAM) StreamRules.batchMs(screenOn, captureIntervalMs(cfg)) else 0L
 
     private fun buildRequest(cfg: TrackingConfig): FixRequest {
         val intervalMs = captureIntervalMs(cfg)
