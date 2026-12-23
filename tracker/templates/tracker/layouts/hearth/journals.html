@@ -417,6 +417,7 @@ html[data-layout="hearth"] {
                         <div class="lx-he-jr-mapbox"><div class="lx-he-jr-map" id="jr-map"></div><div class="lx-he-jr-mapmsg" id="jr-mapmsg" hidden>No tracked location for this day.</div></div>
                     </div>
                 </div>
+                {% include 'tracker/_journal_activities.html' %}
                 <textarea class="lx-he-jr-bodyinput" id="jr-body" placeholder="What happened today?" aria-label="Entry text"></textarea>
                 <div class="lx-he-jr-photos" id="jr-photos" aria-label="Photos"></div>
                 <input type="file" id="jr-photo-input" accept="image/*" multiple hidden>
@@ -668,6 +669,7 @@ html[data-layout="hearth"] {
         if (e.word_count) foot.appendChild(el('span', '', e.word_count + (e.word_count === 1 ? ' word' : ' words')));
         if (e.photo_count) foot.appendChild(el('span', '', e.photo_count + (e.photo_count === 1 ? ' photo' : ' photos')));
         if (e.location_name) foot.appendChild(el('span', '', e.location_name));
+        if (e.activities && e.activities.length) foot.appendChild(el('span', '', RoamlyJournalActivities.line(e.activities)));
         if (foot.firstChild) main.appendChild(foot);
         a.appendChild(main);
         return a;
@@ -839,6 +841,7 @@ html[data-layout="hearth"] {
         currentMood = ''; renderMoods(); setFav(false); renderPhotos([]); setPill('');
         sizeBox(fBody); sizeBox(fQuick); updateWordCount();
         dayTrack = null; renderDaySummary();
+        RoamlyJournalActivities.render([]);
         setView('edit');
         showMonthOf(ds);
         markSelected();
@@ -852,6 +855,7 @@ html[data-layout="hearth"] {
             sizeBox(fBody); sizeBox(fQuick); updateWordCount();
             loaded = true; setBusy(false);
             dayTrack = data.track || null; renderDaySummary();
+            RoamlyJournalActivities.render(data.activities);
             fillWeather(ds);
         }).catch(function () {
             if (seq !== openSeq) return;

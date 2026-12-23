@@ -866,6 +866,8 @@ html[data-layout="chronicle"][data-motion="calm"] .lx-ch-j *::after { transition
                                 <textarea id="lx-ch-j-quick" rows="1" maxlength="2000" placeholder="What you did, in a line"></textarea>
                             </div>
 
+                            {% include 'tracker/_journal_activities.html' %}
+
                             <div class="lx-ch-j-bodywrap">
                                 <div class="lx-ch-j-tmirror" id="lx-ch-j-tmirror" aria-hidden="true"></div>
                                 <textarea class="lx-ch-j-body" id="lx-ch-j-body" placeholder="What happened today? Times like 3pm light up your track." aria-label="Entry"></textarea>
@@ -1234,6 +1236,7 @@ html[data-layout="chronicle"][data-motion="calm"] .lx-ch-j *::after { transition
             if (e.word_count) foot.push(e.word_count.toLocaleString() + (e.word_count === 1 ? ' word' : ' words'));
             if (e.photo_count) foot.push(e.photo_count + (e.photo_count === 1 ? ' photo' : ' photos'));
             if (e.location_name) foot.push(e.location_name);
+            if (e.activities && e.activities.length) foot.push(RoamlyJournalActivities.line(e.activities));
             let title;
             if (e.title) title = '<span class="lx-ch-j-item-t">' + esc(e.title) + '</span>';
             else if (ghost) title = '<span class="lx-ch-j-item-t is-pending">' + (e.date === todayStr() ? 'Today, not written yet' : 'Not written yet') + '</span>';
@@ -1839,6 +1842,7 @@ html[data-layout="chronicle"][data-motion="calm"] .lx-ch-j *::after { transition
             $('lx-ch-j-dayerr').hidden = true;
             formEl.hidden = false;
             setWhere(null, true);
+            RoamlyJournalActivities.render([]);
             return fetch('/api/journals/' + date + '/?tz=' + TZ).then(r => { if (!r.ok) throw new Error('day'); return r.json(); }).then(data => {
                 if (seq !== daySeq) return;
                 const en = data.entry || {};
@@ -1859,6 +1863,7 @@ html[data-layout="chronicle"][data-motion="calm"] .lx-ch-j *::after { transition
                 dayEl.removeAttribute('aria-busy');
                 sizeText(bodyEl); sizeText(quickEl);
                 setWhere(data.track || null, false);
+                RoamlyJournalActivities.render(data.activities);
                 fillWeather(date);
             }).catch(() => {
                 if (seq !== daySeq) return;

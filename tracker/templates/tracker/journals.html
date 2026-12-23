@@ -664,6 +664,8 @@
                 <textarea id="j-quick" rows="1" maxlength="2000" placeholder="What you did, in a line"></textarea>
             </div>
 
+            {% include 'tracker/_journal_activities.html' %}
+
             <textarea class="j-body-input" id="j-body" placeholder="What happened today?"></textarea>
 
             <div class="j-photos" id="j-photos"></div>
@@ -820,6 +822,7 @@ function entryCardHtml(e) {
     if (e.word_count) foot.push(`${e.word_count} words`);
     if (e.photo_count) foot.push(`${e.photo_count} 📷`);
     if (e.location_name) foot.push(`📍 ${e.location_name}`);
+    if (e.activities && e.activities.length) foot.push(RoamlyJournalActivities.line(e.activities));
     const quick = (e.quick_note || '').trim().split('\n')[0];
     const titleHtml = e.title
         ? `<div class="j-entry-title">${escapeHtml(e.title)}</div>`
@@ -1071,6 +1074,7 @@ function openEntry(dateStr) {
     document.getElementById('j-save-pill').textContent = '';
     document.getElementById('j-save-pill').onclick = null;
     setFav(false);
+    RoamlyJournalActivities.render([]);
 
     roamlyFetch(`/api/journals/${dateStr}/?tz=${new Date().getTimezoneOffset()}`, {errorMessage: "Couldn't open this entry"}).then(data=>{
         currentEntry = data.entry;
@@ -1085,6 +1089,7 @@ function openEntry(dateStr) {
         renderPhotos(data.entry.photos || []);
         updateWordCount();
         renderDayMap(data.track);
+        RoamlyJournalActivities.render(data.activities);
         fillWeather(dateStr);
     }).catch(()=>{
         // Close rather than leave a blank editor open: typing into it would

@@ -1,0 +1,9 @@
+{% load static %}
+{% comment %} The day's recorded activities, in every Journals layout. Filled by journal-activities.js. {% endcomment %}
+<link rel="stylesheet" href="{% static 'tracker/journal-activities.css' %}">
+<section class="j-acts" id="j-acts" aria-labelledby="j-acts-h" hidden>
+    <h3 class="j-acts-h" id="j-acts-h">Activities</h3>
+    <div class="j-acts-list" id="j-acts-list"></div>
+</section>
+<script src="{% static 'tracker/icons.js' %}"></script>
+<script src="{% static 'tracker/journal-activities.js' %}"></script>

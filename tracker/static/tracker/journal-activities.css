@@ -1,0 +1,15 @@
+/* The day's activities on Journals (_journal_activities.html), the same in every layout. */
+.j-acts { margin: 14px 0; }
+.j-acts[hidden] { display: none; }
+.j-acts-h { margin: 0 0 8px; font-family: var(--font-body); font-size: 13px; font-weight: 500; color: var(--text-muted); }
+.j-acts-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 1fr)); gap: 8px; }
+.j-act { display: flex; align-items: center; gap: 12px; min-width: 0; padding: 8px; background: var(--bg-input); border: 1px solid var(--border); border-radius: var(--r-2, 0px); color: var(--text); text-decoration: none; }
+.j-act:hover { border-color: var(--primary); }
+.j-act:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.j-act-pic { flex: none; display: grid; place-items: center; width: 60px; height: 60px; background: var(--bg-elevated); border-radius: var(--r-1, 0px); color: var(--primary); }
+.j-act-pic > svg:has(polyline) { width: 100%; height: 100%; }
+.j-act-pic polyline { fill: none; stroke: var(--primary); stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; }
+.j-act-body { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.j-act-name { font-family: var(--font-body); font-size: 15px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.j-act-when { font-size: 13px; color: var(--text-muted); }
+.j-act-fig { font-family: var(--font-mono); font-size: 13px; }

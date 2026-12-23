@@ -14311,6 +14311,43 @@ def _journal_day_bounds(d, tz_offset=0):
     return start, end
 
 
+def _journal_day_activities(user, d, tz_offset=0):
+    """The activities that started on a user's calendar day, for its journal page.
+
+    Same day bounds as the day's track, so a late ride is on the day whose map
+    shows it. Unwritten days have them too."""
+    start, end = _journal_day_bounds(d, tz_offset)
+    rows = list(Activity.objects.filter(user=user, start_time__gte=start, start_time__lte=end)
+                .select_related('device').order_by('start_time'))
+    for a in rows:
+        _activity_stats(a)
+    thumbs, _complete = _activity_thumbs(user.id, rows)
+    return [{
+        'id': a.id, 'kind': a.kind, 'title': a.title,
+        'start': a.start_time.isoformat(), 'end': a.end_time.isoformat(),
+        'distance_km': _jf(a.distance_km), 'moving_seconds': a.moving_seconds,
+        'elapsed_seconds': a.elapsed_seconds,
+        'computed_at': a.stats_computed_at.isoformat() if a.stats_computed_at else None,
+        'thumb': thumbs.get(a.id),
+    } for a in rows]
+
+
+def _journal_activity_lines(user, days, tz_offset=0):
+    """``{date: [{kind, distance_km}, ...]}`` for the entries in the feed. One
+    query, and figures as they stand: the feed never waits for a recompute."""
+    if not days:
+        return {}
+    first = _journal_day_bounds(min(days), tz_offset)[0]
+    last = _journal_day_bounds(max(days), tz_offset)[1]
+    out = {}
+    for start, kind, km in (Activity.objects.filter(user=user, start_time__gte=first, start_time__lte=last)
+                            .order_by('start_time').values_list('start_time', 'kind', 'distance_km')):
+        # ``first`` is local midnight, so whole days since then are local days.
+        day = min(days) + timedelta(days=(start - first).days)
+        out.setdefault(day, []).append({'kind': kind, 'distance_km': _jf(km)})
+    return out
+
+
 def _journal_serialize_photo(photo):
     return {
         'id': photo.id,
@@ -14590,6 +14627,8 @@ def journals_list_api(request):
         tz_offset = int(request.GET.get('tz', 0))
     except (TypeError, ValueError):
         tz_offset = 0
+    qs = list(qs)
+    activities = _journal_activity_lines(request.user, [e.date for e in qs], tz_offset)
     entries = []
     # The calendar's month calls don't show covers, so only the unscoped list gets
     # previews: the newest 40 photo-less entries, the rest keep their emoji.
@@ -14614,6 +14653,7 @@ def journals_list_api(request):
             'word_count': len(e.body.split()) if e.body else 0,
             'location_name': e.location_name,
             'track': track,
+            'activities': activities.get(e.date, []),
         })
     return JsonResponse({'entries': entries})
 
@@ -14746,7 +14786,8 @@ def journal_detail_api(request, date_str):
             'is_favorite': False, 'location_name': '', 'pin': None, 'photos': [],
         }
 
-    return JsonResponse({'entry': entry_data, 'track': track})
+    return JsonResponse({'entry': entry_data, 'track': track,
+                         'activities': _journal_day_activities(request.user, d, request.GET.get('tz', 0))})
 
 
 _JOURNAL_AUTOFILL_LIMIT = 40   # per account, per hour: each call spends provider credits

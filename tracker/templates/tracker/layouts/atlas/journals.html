@@ -493,6 +493,8 @@ html[data-layout="atlas"][data-motion="calm"] .lx-at-j * { transition-duration: 
                         <textarea class="lx-at-j-textarea lx-at-j-quick" id="lxj-e-quick" rows="1" maxlength="2000" placeholder="What you did, in a line"></textarea>
                     </div>
 
+                    {% include 'tracker/_journal_activities.html' %}
+
                     <div class="lx-at-j-lbl">
                         <label class="lx-at-kicker" for="lxj-e-body">Entry</label>
                         <textarea class="lx-at-j-textarea lx-at-j-body-in" id="lxj-e-body" placeholder="What happened today?"></textarea>
@@ -814,6 +816,7 @@ html[data-layout="atlas"][data-motion="calm"] .lx-at-j * { transition-duration: 
         if (e.word_count) foot.push(e.word_count.toLocaleString() + (e.word_count === 1 ? ' word' : ' words'));
         if (e.photo_count) foot.push(e.photo_count + (e.photo_count === 1 ? ' photo' : ' photos'));
         if (e.location_name) foot.push(e.location_name);
+        if (e.activities && e.activities.length) foot.push(RoamlyJournalActivities.line(e.activities));
         if (foot.length) { var f = el('span', 'lx-at-row-meta is-foot'); f.appendChild(el('span', null, foot.join('  ·  '))); main.appendChild(f); }
         a.appendChild(main);
 
@@ -1040,6 +1043,7 @@ html[data-layout="atlas"][data-motion="calm"] .lx-at-j * { transition-duration: 
         setView('entry');
         sizeQuick(); sizeBody(); updateWordCount();
         resetDayMap();
+        RoamlyJournalActivities.render([]);
         loadEntry(dateStr);
         var t = document.querySelector('#lxj-v-entry [data-act="back"]');
         if (t) { try { t.focus({ preventScroll: true }); } catch (e) { /* hidden */ } }
@@ -1061,6 +1065,7 @@ html[data-layout="atlas"][data-motion="calm"] .lx-at-j * { transition-duration: 
             renderPhotos(data.entry.photos || []);
             sizeQuick(); sizeBody(); updateWordCount();
             renderDayMap(data.track || {});
+            RoamlyJournalActivities.render(data.activities);
             fillWeather(dateStr);
         }).catch(function () {
             if (currentDate !== dateStr || !entryOpen) return;

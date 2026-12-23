@@ -15,6 +15,9 @@ line, read [docs/upgrading.md](docs/upgrading.md).
   account; notes, health figures, times of day and the rest of your account
   stay private. It can end by itself after 1, 7 or 30 days, and you can turn it
   off at any time.
+- **Activities on Journals:** a day's recorded rides, walks and runs show on its
+  journal page, also when nothing is written yet, and each entry in the list
+  names them. Tap one to open it.
 - **Photos on activities:** add photos to a recorded ride, walk or run, caption
   them, and look through them on its page. They are turned upright and stripped
   of their metadata (location included), only you can open them, and they are in
