@@ -10,6 +10,9 @@ private const val TAG = "LocationFilter"
 // consecutive accepted fixes is a bad jump, not real travel. (Ported from GPSLogger.)
 private const val MAX_PLAUSIBLE_SPEED_MPS = 357.0
 
+/** Saved points remembered for [LocationFilter.acceptLate]: over ten minutes at 10 s. */
+private const val RECENT_KEPT = 64
+
 /**
  * Rejects fixes that are stale, duplicated, or physically impossible, and de-duplicates
  * fixes that arrive faster than the tracking interval. It **never filters by movement** —
@@ -67,6 +70,8 @@ class LocationFilter(
 
     private var lastAcceptedTimeMs: Long = 0L
     private var lastAccepted: Location? = null
+    /** The points most recently saved, on time or late, for [acceptLate]. */
+    private val recent = ArrayDeque<Location>()
 
     /**
      * Whether [loc] is worth saving. **Pure** — call [commit] once the point is actually
@@ -123,11 +128,49 @@ class LocationFilter(
     fun commit(loc: Location) {
         lastAcceptedTimeMs = loc.time
         lastAccepted = loc
+        remember(loc)
+    }
+
+    /** Whether [loc] was taken before the newest saved point, so [accept] would refuse it. */
+    @Synchronized
+    fun isBehind(loc: Location): Boolean = lastAccepted != null && loc.time < lastAcceptedTimeMs
+
+    /**
+     * Whether an out-of-order fix ([isBehind]) is worth saving: it fills a hole of its own in
+     * the recent track (see [StreamRules.fillsHole]) and is physically possible next to the
+     * points on both sides of it. Pure, like [accept]; follow it with [commitLate].
+     */
+    @Synchronized
+    fun acceptLate(loc: Location): Boolean {
+        if (!StreamRules.fillsHole(loc.time, recent.map { it.time }, dedupWindowMs())) {
+            CaptureStats.bump(CaptureStats.Counter.DUPLICATE)
+            return false
+        }
+        val before = recent.filter { it.time < loc.time }.maxByOrNull { it.time }
+        val after = recent.filter { it.time > loc.time }.minByOrNull { it.time }
+        for (near in listOfNotNull(before, after)) {
+            val dtSec = kotlin.math.abs(loc.time - near.time) / 1000.0
+            if (loc.distanceTo(near) / dtSec > MAX_PLAUSIBLE_SPEED_MPS) {
+                CaptureStats.bump(CaptureStats.Counter.TELEPORT)
+                return false
+            }
+        }
+        return true
+    }
+
+    /** Record a late fix as saved, without moving the newest point backwards. */
+    @Synchronized
+    fun commitLate(loc: Location) = remember(loc)
+
+    private fun remember(loc: Location) {
+        recent.addLast(loc)
+        while (recent.size > RECENT_KEPT) recent.removeFirst()
     }
 
     @Synchronized
     fun reset() {
         lastAcceptedTimeMs = 0L
         lastAccepted = null
+        recent.clear()
     }
 }

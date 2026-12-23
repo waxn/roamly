@@ -1,6 +1,7 @@
 package com.roamly.tracking
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -109,5 +110,40 @@ class StreamRulesTest {
         assertEquals(12_000L, StreamRules.delayUntilDeadline(t0 + 3_000L, t0, 15_000L, floor))
         assertEquals(floor, StreamRules.delayUntilDeadline(t0 + 15_000L, t0, 15_000L, floor))
         assertEquals(floor, StreamRules.delayUntilDeadline(t0 + 900_000L, t0, 15_000L, floor))
+    }
+
+    // ── late fixes ───────────────────────────────────────────────────────────
+
+    /** Dedup window at an interval, as [LocationFilter.dedupWindowMs] has it. */
+    private fun gapFor(intervalMs: Long) = intervalMs * 60 / 100
+
+    /** A held batch lands after a backup point: every slot but the one it took is filled. */
+    @Test
+    fun aLateBatchFillsEveryEmptySlot() {
+        for (interval in listOf(5_000L, 10_000L, 30_000L, 120_000L)) {
+            val saved = mutableListOf(t0, t0 + 7 * interval)
+            for (i in 1..6) {
+                val time = t0 + i * interval
+                assertTrue("interval=$interval slot=$i", StreamRules.fillsHole(time, saved, gapFor(interval)))
+                saved += time
+            }
+            assertEquals((0..7).map { t0 + it * interval }, saved.sorted())
+        }
+    }
+
+    @Test
+    fun aSlotIsNeverFilledTwice() {
+        val saved = listOf(t0, t0 + 10_000L, t0 + 20_000L)
+        assertFalse(StreamRules.fillsHole(t0 + 10_000L, saved, gapFor(10_000L)))
+        assertFalse(StreamRules.fillsHole(t0 + 12_000L, saved, gapFor(10_000L)))
+        // With de-dup off (Boost), only the very same instant is a duplicate.
+        assertFalse(StreamRules.fillsHole(t0 + 10_000L, saved, 0L))
+        assertTrue(StreamRules.fillsHole(t0 + 10_001L, saved, 0L))
+    }
+
+    @Test
+    fun aCachedFixFromBeforeThisTrackIsRefused() {
+        assertFalse(StreamRules.fillsHole(t0 - 60_000L, listOf(t0, t0 + 10_000L), gapFor(10_000L)))
+        assertFalse(StreamRules.fillsHole(t0, emptyList(), gapFor(10_000L)))
     }
 }

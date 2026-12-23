@@ -1732,8 +1732,11 @@ class LocationTrackingService : Service() {
                 }
                 runCatching {
                     lastStreamFixAtMs = System.currentTimeMillis()
-                    if (!capturePaused && filter.accept(loc) &&
-                        saveOrDwell(loc, currentConfig?.maxAccuracyM, SaveSource.STREAM)) {
+                    if (capturePaused) return@runCatching
+                    val maxAcc = currentConfig?.maxAccuracyM
+                    val saved = if (filter.isBehind(loc)) saveLate(loc, maxAcc)
+                    else filter.accept(loc) && saveOrDwell(loc, maxAcc, SaveSource.STREAM)
+                    if (saved) {
                         lastStreamSaveAtMs = System.currentTimeMillis()
                         pushBackupAlarm()
                     }
@@ -1846,17 +1849,7 @@ class LocationTrackingService : Service() {
      */
     private fun savePoint(rawLoc: android.location.Location, source: SaveSource): Boolean {
         val isDwell = source == SaveSource.DWELL
-
-        // Battery is a binder call, so it stays outside captureLock. Throttled to
-        // BATTERY_READ_MAX_AGE_MS, so this is a no-op on almost every point.
-        val nowMs = System.currentTimeMillis()
-        if (lastBatteryAtMs == 0L || nowMs - lastBatteryAtMs >= BATTERY_READ_MAX_AGE_MS) {
-            val bm = getSystemService(Context.BATTERY_SERVICE) as BatteryManager
-            lastBatteryPct = bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
-                .takeIf { it >= 0 }
-            lastBatteryAtMs = nowMs
-        }
-        val battery = lastBatteryPct
+        val battery = batteryPct()  // a binder call, so outside captureLock
         var stillChanged = false
 
         synchronized(captureLock) {
@@ -1880,25 +1873,7 @@ class LocationTrackingService : Service() {
                 val dtSec = (loc.time - prev.time) / 1000.0
                 if (dtSec > 0) (loc.distanceTo(prev) / dtSec).toFloat() else null
             }
-            val point = CachedPoint(
-                latitude  = loc.latitude,
-                longitude = loc.longitude,
-                accuracy  = if (loc.hasAccuracy()) loc.accuracy else null,
-                altitude  = if (loc.hasAltitude()) loc.altitude else null,
-                speed     = when {
-                    !loc.hasSpeed()                    -> null
-                    loc.speed < MIN_LOGGED_SPEED_MPS   -> 0f   // stationary: drop GPS jitter speed
-                    // Reported speed dwarfs what our displacement supports → sensor
-                    // glitch (e.g. "walking but 20 mph"); use the displacement speed.
-                    movedSpeed != null &&
-                        loc.speed > movedSpeed * SPEED_SPIKE_FACTOR &&
-                        loc.speed - movedSpeed > SPEED_SPIKE_MIN_DELTA_MPS -> movedSpeed
-                    else                               -> loc.speed
-                },
-                battery   = battery,
-                timestamp = loc.time,
-                provider  = loc.provider,
-            )
+            val point = pointFrom(loc, movedSpeed, battery)
             // Advance the filter and the cadence stamps FIRST, then hand the row to the
             // writer. Committing after the insert meant a slow database widened the
             // window in which arriving fixes were judged against stale state and thrown
@@ -1920,22 +1895,7 @@ class LocationTrackingService : Service() {
                 consecutiveMisses = 0
                 stillChanged = updateStillness(loc, lastAcceptedAtMs)
             }
-                pointWrites.trySend(
-                PendingWrite(
-                    point,
-                    CsvPointLogger.SaveContext(
-                        source = source.csv,
-                        fixAccuracy = if (source == SaveSource.CYCLE) lastCycleAccuracy?.name?.lowercase().orEmpty() else "",
-                        consecutiveMisses = consecutiveMisses,
-                        streaming = streamArmed,
-                        screenOn = screenOn,
-                        // Recordings never pass through this queue (ActivityRecorder
-                        // owns capture then); the column is kept for the CSV format.
-                        recording = false,
-                        fixCount = if (source == SaveSource.CYCLE) lastCycleFixCount else 0,
-                    ),
-                )
-            )
+            enqueueWrite(point, source)
             // Offered, not taken: trySend on a conflated channel is non-blocking
             // and allocation-light, and the scanner decides on its own clock
             // whether this position is worth a reading.
@@ -1957,6 +1917,81 @@ class LocationTrackingService : Service() {
         }
         updateNotification()
         return true
+    }
+
+    /**
+     * Save a stream fix that arrived after a newer point was already saved: a batch that
+     * reached us late. It only fills a hole ([LocationFilter.acceptLate]). Everything that
+     * follows the *newest* point (the filter's window, the drift anchor, the still tracker,
+     * the "last fix" stamps, cell readings) is left alone, so it can never run backwards.
+     */
+    private fun saveLate(loc: android.location.Location, maxAccuracyM: Float?): Boolean {
+        if (maxAccuracyM != null && loc.hasAccuracy() && loc.accuracy > maxAccuracyM) {
+            CaptureStats.bump(CaptureStats.Counter.ACCURACY_DISCARD)
+            return false
+        }
+        val battery = batteryPct()
+        synchronized(captureLock) {
+            if (!filter.acceptLate(loc)) return false
+            filter.commitLate(loc)
+            CaptureStats.bump(CaptureStats.Counter.SAVED)
+            enqueueWrite(pointFrom(loc, movedSpeed = null, battery), SaveSource.STREAM)
+        }
+        return true
+    }
+
+    /** Battery level, read at most every [BATTERY_READ_MAX_AGE_MS] since it is a binder call. */
+    private fun batteryPct(): Int? {
+        val nowMs = System.currentTimeMillis()
+        if (lastBatteryAtMs == 0L || nowMs - lastBatteryAtMs >= BATTERY_READ_MAX_AGE_MS) {
+            val bm = getSystemService(Context.BATTERY_SERVICE) as BatteryManager
+            lastBatteryPct = bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
+                .takeIf { it >= 0 }
+            lastBatteryAtMs = nowMs
+        }
+        return lastBatteryPct
+    }
+
+    /** The row for [loc]. [movedSpeed] is the speed its distance from the previous point
+     *  implies, when that is known. */
+    private fun pointFrom(loc: android.location.Location, movedSpeed: Float?, battery: Int?) = CachedPoint(
+        latitude  = loc.latitude,
+        longitude = loc.longitude,
+        accuracy  = if (loc.hasAccuracy()) loc.accuracy else null,
+        altitude  = if (loc.hasAltitude()) loc.altitude else null,
+        speed     = when {
+            !loc.hasSpeed()                    -> null
+            loc.speed < MIN_LOGGED_SPEED_MPS   -> 0f   // stationary: drop GPS jitter speed
+            // Reported speed dwarfs what our displacement supports → sensor
+            // glitch (e.g. "walking but 20 mph"); use the displacement speed.
+            movedSpeed != null &&
+                loc.speed > movedSpeed * SPEED_SPIKE_FACTOR &&
+                loc.speed - movedSpeed > SPEED_SPIKE_MIN_DELTA_MPS -> movedSpeed
+            else                               -> loc.speed
+        },
+        battery   = battery,
+        timestamp = loc.time,
+        provider  = loc.provider,
+    )
+
+    /** Hand a finished row to the writer (see [pointWrites]). */
+    private fun enqueueWrite(point: CachedPoint, source: SaveSource) {
+        pointWrites.trySend(
+            PendingWrite(
+                point,
+                CsvPointLogger.SaveContext(
+                    source = source.csv,
+                    fixAccuracy = if (source == SaveSource.CYCLE) lastCycleAccuracy?.name?.lowercase().orEmpty() else "",
+                    consecutiveMisses = consecutiveMisses,
+                    streaming = streamArmed,
+                    screenOn = screenOn,
+                    // Recordings never pass through this queue (ActivityRecorder
+                    // owns capture then); the column is kept for the CSV format.
+                    recording = false,
+                    fixCount = if (source == SaveSource.CYCLE) lastCycleFixCount else 0,
+                ),
+            )
+        )
     }
 
     // ── Notification ───────────────────────────────────────────────────────

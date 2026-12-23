@@ -83,4 +83,20 @@ object StreamRules {
         val delay = evidenceMs + deadlineMs - nowMs
         return if (delay > 0L) delay else floorMs
     }
+
+    /**
+     * Whether a stream fix that arrived out of order still fills a hole in the track.
+     *
+     * [savedMs] are the times of recent saved points. The fix is wanted when it lies inside
+     * the stretch they span and no saved point is within [minGapMs] of it. A time before the
+     * oldest of them is refused: that is a cached fix from before tracking (re)started, not
+     * part of this track. Its age does not matter otherwise. A batch can be held up for
+     * minutes, and its fixes are no less real for that.
+     */
+    fun fillsHole(timeMs: Long, savedMs: List<Long>, minGapMs: Long): Boolean {
+        val oldest = savedMs.minOrNull() ?: return false
+        if (timeMs <= oldest) return false
+        val gap = maxOf(minGapMs, 1L)
+        return savedMs.none { kotlin.math.abs(it - timeMs) < gap }
+    }
 }
