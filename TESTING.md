@@ -30,7 +30,7 @@ The Android JVM tests (`mobile/app/src/test/java/com/roamly/`):
 `data/api/PointRejectionTest`, `data/cache/JournalDraftsTest`,
 `data/prefs/MapLayersTest`, `data/repository/QueueOwnerTest`,
 `di/ServerUrlTest`, `flights/BcbpTest`, `notes/QuickNoteReminderTest`,
-`tracking/CounterTallyTest`, `tracking/PendingWorkTest`, `tracking/StreamRulesTest`
+`tracking/BatchGuardTest`, `tracking/CounterTallyTest`, `tracking/PendingWorkTest`, `tracking/StreamRulesTest`
 (stream, batch and backup alarm timing), `ui/journals/JournalEditorStateTest`,
 `ui/notes/QuickNotesUiStateTest`.
 
