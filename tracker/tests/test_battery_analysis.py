@@ -278,3 +278,13 @@ def test_paused_hours_with_gps_and_screen_on_hours_are_not_baseline():
     c = ba.analyse(rows)['tracking_cost']
     assert c['left_out_not_paused'] == 2
     assert c['off_hours'] == 0.0 and c['per_h'] is None
+
+
+def test_stream_deliveries_show_whether_the_phone_batches():
+    rows = [sample(m, 80 - m // 60, 3000 - m) for m in (0, 60, 120)]
+    for i, r in enumerate(rows):
+        r['app']['capture'].update(stream_fixes=360 * i, stream_deliveries=60 * i, late_saved=3 * i)
+    rate = ba.analyse(rows)['overall']['capture_per_h']
+    assert rate['stream_fixes'] / rate['stream_deliveries'] == 6.0
+    assert rate['late_saved'] == 3.0
+    assert rate['burst_held'] == 0.0

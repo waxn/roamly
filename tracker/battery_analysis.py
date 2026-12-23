@@ -38,7 +38,10 @@ POWER_SUFFIX = '_POWER_MAMS'   # milliamp-milliseconds; 0 on phones without a po
 
 # The app's own (CaptureStats) counters worth a per-hour rate on the page.
 CAPTURE_RATES = ('saved', 'dwell', 'cycle_skipped', 'cycle_no_fix', 'cycle_miss', 'cell_scanned', 'cell_recorded',
-                 'boost_saved', 'upload_runs')
+                 'boost_saved', 'upload_runs',
+                 # Fixes per delivery: whether the phone holds screen-off fixes back
+                 # (~6 at 10 s) or wakes for each one (1).
+                 'stream_fixes', 'stream_deliveries', 'late_saved', 'burst_held')
 
 # The modelled Roamly estimate: Roamly's own busy time for each part x a typical
 # current for that part while busy. These are typical phone figures, not this

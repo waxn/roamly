@@ -36,6 +36,10 @@ object StreamRules {
     fun batchMs(screenOn: Boolean, intervalMs: Long): Long =
         if (!screenOn && intervalMs * 2 <= BATCH_WINDOW_MS) BATCH_WINDOW_MS else 0L
 
+    /** Fixes handed over together arrive milliseconds apart; the shortest interval is 5 s. */
+    fun isNewDelivery(nowMs: Long, previousFixMs: Long): Boolean =
+        nowMs - previousFixMs >= 2_000L || nowMs < previousFixMs
+
     /** Added to the batch window for the backup alarm, so it lands just after a batch. */
     const val BATCH_SLACK_MS = 5_000L
 

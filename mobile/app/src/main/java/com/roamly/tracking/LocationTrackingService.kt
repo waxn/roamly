@@ -1226,6 +1226,7 @@ class LocationTrackingService : Service() {
             return
         }
         if (StreamRules.holdBurst(state, now, lastBurstAtMs, lastBurstSaved)) {
+            CaptureStats.bump(CaptureStats.Counter.BURST_HELD)
             // Look again when the next burst is due, or sooner if the stream would by then
             // have gone silent, which is a different problem and gets a burst at once.
             val silentIn = StreamRules.delayUntilDeadline(
@@ -1733,7 +1734,12 @@ class LocationTrackingService : Service() {
                     is StreamItem.Marker -> { item.handled.complete(Unit); continue }
                 }
                 runCatching {
-                    lastStreamFixAtMs = System.currentTimeMillis()
+                    val now = System.currentTimeMillis()
+                    CaptureStats.bump(CaptureStats.Counter.STREAM_FIXES)
+                    if (StreamRules.isNewDelivery(now, lastStreamFixAtMs)) {
+                        CaptureStats.bump(CaptureStats.Counter.STREAM_DELIVERIES)
+                    }
+                    lastStreamFixAtMs = now
                     if (capturePaused) return@runCatching
                     val maxAcc = currentConfig?.maxAccuracyM
                     val saved = if (filter.isBehind(loc)) saveLate(loc, maxAcc)
@@ -1938,6 +1944,7 @@ class LocationTrackingService : Service() {
             if (!filter.acceptLate(loc)) return false
             filter.commitLate(loc)
             CaptureStats.bump(CaptureStats.Counter.SAVED)
+            CaptureStats.bump(CaptureStats.Counter.LATE_SAVED)
             enqueueWrite(pointFrom(loc, movedSpeed = null, battery), SaveSource.STREAM)
         }
         return true

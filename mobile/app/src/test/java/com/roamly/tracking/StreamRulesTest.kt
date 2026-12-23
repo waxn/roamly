@@ -180,4 +180,11 @@ class StreamRulesTest {
         assertFalse(StreamRules.holdBurst(StreamState.INACCURATE, t0, 0L, false))
         assertFalse(hold(-3_600_000L))
     }
+
+    @Test
+    fun aBatchCountsAsOneDelivery() {
+        val arrivals = List(6) { t0 + it } + List(6) { t0 + 60_000L + it } + listOf(t0 + 65_000L)
+        var last = 0L
+        assertEquals(3, arrivals.count { now -> StreamRules.isNewDelivery(now, last).also { last = now } })
+    }
 }

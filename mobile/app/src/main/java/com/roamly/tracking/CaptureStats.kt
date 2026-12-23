@@ -43,6 +43,12 @@ object CaptureStats {
         CYCLE_SKIPPED_FRESH("cycle_skipped", "Fix cycles skipped (stream fresh)"),
         CYCLE_NO_FIX("cycle_no_fix", "Fix cycles: chip gave nothing"),
         CYCLE_FIX_FILTERED("cycle_filtered", "Fix cycles: fix arrived, filtered out"),
+        // Fixes per delivery shows whether this phone really holds fixes back with the
+        // screen off (about 6 at a 10 s interval) or hands them over one by one (1).
+        STREAM_FIXES("stream_fixes", "Stream: fixes received"),
+        STREAM_DELIVERIES("stream_deliveries", "Stream: deliveries (wake-ups)"),
+        LATE_SAVED("late_saved", "Late fixes saved into a gap"),
+        BURST_HELD("burst_held", "GPS bursts held back (last one found nothing)"),
         // Counts SCANS (one per SIM per pass), not rows — the two differ by
         // the gate, and labelling this "readings" made a working phone look
         // like it was losing data on the way to the server.
