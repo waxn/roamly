@@ -707,6 +707,7 @@ class LocationTrackingService : Service() {
                 }
             }
         }
+        CaptureStats.flush()
         scope.cancel()
         callbackThread.quitSafely()
         // scope is cancelled, so use runBlocking to make sure the flags actually land.

@@ -14,9 +14,11 @@ import android.content.SharedPreferences
  *
  * Backed by its own [SharedPreferences] file rather than the DataStore
  * [com.roamly.data.prefs.UserPreferences]: counters are bumped from the location callback
- * thread and from `Dispatchers.IO`, several times per interval, and must survive a process
- * kill — `apply()` is a cheap async write, whereas a DataStore edit is a suspend call that
- * would need a coroutine at every call site.
+ * thread and from `Dispatchers.IO`, several times per interval, and a DataStore edit is a
+ * suspend call that would need a coroutine at every call site. They are tallied in memory
+ * and stored at most once a minute ([CounterTally]): every write rewrites the whole file,
+ * and one per bump meant several for each location fix. [snapshot] always includes what is
+ * not stored yet; a killed process loses at most the last minute's counts.
  *
  * [init] is called from the app and the service; [bump] is a no-op until then, so
  * [LocationFilter] and [DriftAnchor] stay context-free.
@@ -69,7 +71,10 @@ object CaptureStats {
     private const val KEY_EXACT_ALARMS_DENIED = "exact_alarms_denied"
     private const val KEY_CELL_UPLOAD_ERROR = "cell_upload_error"
 
+    private const val FLUSH_EVERY_MS = 60_000L
+
     @Volatile private var prefs: SharedPreferences? = null
+    private val tally = CounterTally<Counter>(FLUSH_EVERY_MS)
 
     fun init(context: Context) {
         if (prefs != null) return
@@ -83,8 +88,19 @@ object CaptureStats {
 
     @Synchronized
     fun bump(counter: Counter, by: Int = 1) {
+        if (prefs == null) return
+        if (tally.add(counter, by.toLong(), System.currentTimeMillis())) flush()
+    }
+
+    /** Store what is only in memory so far. For teardown; otherwise [bump] sees to it. */
+    @Synchronized
+    fun flush() {
         val p = prefs ?: return
-        p.edit().putLong(counter.key, p.getLong(counter.key, 0L) + by).apply()
+        val counts = tally.take(System.currentTimeMillis())
+        if (counts.isEmpty()) return
+        val e = p.edit()
+        for ((counter, n) in counts) e.putLong(counter.key, p.getLong(counter.key, 0L) + n)
+        e.apply()
     }
 
     /** True when the OS has denied exact alarms, which throttles the Doze fix cadence to
@@ -114,14 +130,16 @@ object CaptureStats {
     /** Epoch millis the counters were last cleared — Diagnostics shows totals "since" this. */
     val since: Long get() = prefs?.getLong(KEY_SINCE, 0L) ?: 0L
 
+    @Synchronized
     fun snapshot(): Map<Counter, Long> {
         val p = prefs ?: return Counter.entries.associateWith { 0L }
-        return Counter.entries.associateWith { p.getLong(it.key, 0L) }
+        return Counter.entries.associateWith { p.getLong(it.key, 0L) + tally.pending(it) }
     }
 
     @Synchronized
     fun reset() {
         val p = prefs ?: return
+        tally.take(System.currentTimeMillis())  // discarded with the rest
         val e = p.edit()
         Counter.entries.forEach { e.remove(it.key) }
         e.remove(KEY_CELL_UPLOAD_ERROR)
