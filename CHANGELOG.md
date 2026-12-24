@@ -8,9 +8,10 @@ line, read [docs/upgrading.md](docs/upgrading.md).
 
 ## [Unreleased]
 
-## [1.8.1] - 2026-12-23
+## [1.8.2] - 2026-12-23
 
 Battery use compared by app version, and test builds for the Android app.
+(1.8.1 was tagged but never published as an image.)
 
 ### Added
 
