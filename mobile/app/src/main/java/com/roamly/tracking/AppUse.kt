@@ -85,6 +85,17 @@ object AppUse {
         return UseTally(apps, UseState(front, services, paused, screenOn))
     }
 
+    /**
+     * Whether the phone's clock was set since the last snapshot. Android then moves
+     * every event it has kept by the same amount, so reading on from the old time
+     * would count earlier use a second time. [offset] is wall clock minus time since
+     * boot, so it only compares within one boot; small corrections are ignored.
+     */
+    fun clockMoved(lastOffset: Long, offset: Long, sameBoot: Boolean): Boolean =
+        sameBoot && kotlin.math.abs(offset - lastOffset) > CLOCK_TOLERANCE_MS
+
+    private const val CLOCK_TOLERANCE_MS = 60_000L
+
     /** The finished data blocks after [since]: Android counts data per app in blocks
      *  of [NET_BLOCK_MS], and leaves an unfinished one out of a query. Null when none
      *  is due yet. Also bounded, like the events. */

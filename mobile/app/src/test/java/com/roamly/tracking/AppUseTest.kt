@@ -97,6 +97,14 @@ class AppUseTest {
         assertEquals(emptyMap<String, AppTime>(), run(e(-5, AppUse.RESUMED, "a"), e(100, AppUse.RESUMED, "b")).apps)
     }
 
+    @Test fun aClockSetByHandIsNoticed() {
+        val h = 3_600_000L
+        assertEquals(true, AppUse.clockMoved(0, 3 * h, sameBoot = true))
+        assertEquals(true, AppUse.clockMoved(0, -3 * h, sameBoot = true))
+        assertEquals("a small correction", false, AppUse.clockMoved(0, 5_000, sameBoot = true))
+        assertEquals("a restart changes it anyway", false, AppUse.clockMoved(0, 3 * h, sameBoot = false))
+    }
+
     @Test fun dataIsReadInFinishedBlocksOnly() {
         val h = 3_600_000L
         val now = 1_000 * h + 40 * 60_000L          // 1000 h is a block boundary

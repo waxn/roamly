@@ -11,6 +11,8 @@ import android.content.pm.PackageManager
 import android.net.ConnectivityManager
 import android.os.Build
 import android.os.Process
+import android.os.SystemClock
+import android.provider.Settings
 import android.util.Log
 import org.json.JSONArray
 import org.json.JSONObject
@@ -31,6 +33,8 @@ object AppUseLog {
     private const val KEY_UNTIL = "until"
     private const val KEY_NET_UNTIL = "net_until"
     private const val KEY_STATE = "state"
+    private const val KEY_CLOCK = "clock_offset"
+    private const val KEY_BOOT = "boot"
     /** Android hands events over from its own queue; the last moments may still be on their way. */
     private const val LAG_MS = 1_000L
 
@@ -68,9 +72,13 @@ object AppUseLog {
         }
         val to = now - LAG_MS
         val last = sp.getLong(KEY_UNTIL, 0L)
-        if (last <= 0L || last > to) {     // first run, or the clock went back
+        val clock = System.currentTimeMillis() - SystemClock.elapsedRealtime()
+        val boot = Settings.Global.getInt(app.contentResolver, Settings.Global.BOOT_COUNT, 0)
+        val clockMoved = AppUse.clockMoved(sp.getLong(KEY_CLOCK, clock), clock, sp.getInt(KEY_BOOT, boot) == boot)
+        if (last <= 0L || last > to || clockMoved) {     // first run, or the clock was set
             return Collected(JSONObject().put("access", true)) {
-                sp.edit().putLong(KEY_UNTIL, to).putLong(KEY_NET_UNTIL, AppUse.nextBlock(to)).remove(KEY_STATE).apply()
+                sp.edit().putLong(KEY_UNTIL, to).putLong(KEY_NET_UNTIL, AppUse.nextBlock(to)).remove(KEY_STATE)
+                    .putLong(KEY_CLOCK, clock).putInt(KEY_BOOT, boot).apply()
             }
         }
         val from = maxOf(last, to - AppUse.MAX_LOOKBACK_MS)
@@ -98,6 +106,7 @@ object AppUseLog {
         out.put("names", names(app, packages))
         return Collected(out) {
             val e = sp.edit().putLong(KEY_UNTIL, to).putString(KEY_STATE, json(tally.end).toString())
+                .putLong(KEY_CLOCK, clock).putInt(KEY_BOOT, boot)
             if (span != null && net != null) e.putLong(KEY_NET_UNTIL, span.last)
             e.apply()
         }
