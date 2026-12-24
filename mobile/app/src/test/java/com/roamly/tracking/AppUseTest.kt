@@ -78,6 +78,11 @@ class AppUseTest {
         assertEquals(setOf("music/Main"), r.end.services)
     }
 
+    @Test fun aServiceFromBeforeWeLookedIsPickedUpAtTheRollover() {
+        assertEquals(60, run(e(40, AppUse.SERVICE_CONTINUES, "music")).service("music"))
+        assertEquals("not twice", 90, run(e(10, AppUse.SERVICE_START, "music"), e(40, AppUse.SERVICE_CONTINUES, "music")).service("music"))
+    }
+
     @Test fun twoAppsSideBySideBothCount() {
         val r = run(e(0, AppUse.RESUMED, "a"), e(10, AppUse.RESUMED, "b"), e(50, AppUse.PAUSED, "a"), e(60, AppUse.PAUSED, "b"))
         assertEquals(50, r.screen("a"))

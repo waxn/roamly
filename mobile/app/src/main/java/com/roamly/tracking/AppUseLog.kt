@@ -121,7 +121,7 @@ object AppUseLog {
             it.getNextEvent(e)
             when (e.eventType) {
                 AppUse.RESUMED, AppUse.PAUSED, AppUse.STOPPED, AppUse.SCREEN_ON, AppUse.SCREEN_OFF,
-                AppUse.SERVICE_START, AppUse.SERVICE_STOP, AppUse.SHUTDOWN, AppUse.STARTUP ->
+                AppUse.SERVICE_START, AppUse.SERVICE_CONTINUES, AppUse.SERVICE_STOP, AppUse.SHUTDOWN, AppUse.STARTUP ->
                     out += UseEvent(e.timeStamp, e.eventType, e.packageName ?: "", e.className ?: "")
             }
         }

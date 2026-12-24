@@ -30,6 +30,8 @@ object AppUse {
     const val SCREEN_OFF = 16
     const val SERVICE_START = 19
     const val SERVICE_STOP = 20
+    /** Android repeats a service still running at its daily rollover; it names one that started before we looked. */
+    const val SERVICE_CONTINUES = 21
     const val STOPPED = 23
     const val SHUTDOWN = 26
     const val STARTUP = 27
@@ -74,7 +76,7 @@ object AppUse {
                 STOPPED -> if (!paused.remove(key)) front -= key
                 SCREEN_ON -> screenOn = true
                 SCREEN_OFF -> screenOn = false
-                SERVICE_START -> services += key
+                SERVICE_START, SERVICE_CONTINUES -> services += key
                 SERVICE_STOP -> services -= key
                 SHUTDOWN, STARTUP -> { front.clear(); services.clear(); paused.clear() }
             }
