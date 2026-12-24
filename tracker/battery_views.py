@@ -36,6 +36,9 @@ MAX_EXPORT = 200000
 MAX_CHART_POINTS = 2000
 VERSION_DAYS = 90          # how far back versions are compared
 MAX_JSON_BYTES = {'app': 24000, 'settings': 6000, 'device': 3000}
+MAX_APPS = 150             # packages kept per sample, the most used first
+MAX_USE_MS = 8 * 86400 * 1000
+MAX_NET_BYTES = 10**13
 
 STATUSES = {'charging', 'discharging', 'full', 'not_charging', 'unknown', ''}
 PLUGS = {'ac', 'usb', 'wireless', 'dock', ''}
@@ -76,6 +79,45 @@ def _json_obj(value, name):
     return {}
 
 
+def _pairs(value, hi):
+    """{package: [a, b]} with only well-formed, non-zero entries, the largest first."""
+    out = []
+    for pkg, v in (value.items() if isinstance(value, dict) else ()):
+        if not isinstance(v, list) or len(v) != 2:
+            continue
+        pair = [_num(n, 0, hi, int) for n in v]
+        if pkg and None not in pair and any(pair):
+            out.append((str(pkg)[:150], pair))
+    out.sort(key=lambda e: -sum(e[1]))
+    return dict(out[:MAX_APPS])
+
+
+def _span(value):
+    """(since, until) in epoch ms, or None unless it runs forwards."""
+    since, until = (_num(value.get(k), 1, 10**14, int) for k in ('since', 'until'))
+    return (since, until) if since and until and since < until else None
+
+
+def _apps(value):
+    """Other apps' use as sent by the phone, rebuilt field by field: it is
+    another app's name and numbers, so nothing unexpected is stored."""
+    if not isinstance(value, dict) or not isinstance(value.get('access'), bool):
+        return {}
+    out = {'access': value['access']}
+    span = _span(value)
+    if span:
+        out.update(since=span[0], until=span[1], use=_pairs(value.get('use'), MAX_USE_MS))
+    net = value.get('net')
+    net_span = _span(net) if isinstance(net, dict) else None
+    if net_span:
+        out['net'] = {'since': net_span[0], 'until': net_span[1], 'by': _pairs(net.get('by'), MAX_NET_BYTES)}
+    kept = set(out.get('use', ())) | set((out.get('net') or {}).get('by', ()))
+    names = value.get('names')
+    if isinstance(names, dict):
+        out['names'] = {p: str(names[p])[:60] for p in sorted(kept) if names.get(p)}
+    return out
+
+
 @login_required
 @csrf_exempt
 @require_http_methods(["POST"])
@@ -83,7 +125,7 @@ def battery_push(request):
     """Store a batch of battery samples from the app.
 
     Body: {"samples": [{client_id, device_id, timestamp, battery: {...},
-    device: {...}, app: {...}, settings: {...}}, ...]}. Auth as cell_samples_push:
+    device: {...}, app: {...}, settings: {...}, apps: {...}}, ...]}. Auth as cell_samples_push:
     the Bearer key resolves request.user. Re-sent samples are ignored by
     (user, client_id); rows that do not parse are skipped and counted.
     """
@@ -141,6 +183,7 @@ def battery_push(request):
             device=dev,
             app=_json_obj(row.get('app'), 'app'),
             settings=_json_obj(row.get('settings'), 'settings'),
+            apps=_apps(row.get('apps')),
         ))
 
     accepted = 0
@@ -197,7 +240,7 @@ def _samples(request, limit):
         qs = qs.filter(timestamp__lte=end)
     fields = ['device_id', 'client_id', 'timestamp', 'level', 'status', 'plugged', 'temperature_c',
               'voltage_mv', 'current_now', 'current_avg', 'charge_counter_uah', 'energy_nwh',
-              'screen_on', 'power_save', 'device_idle', 'app_version', 'device', 'app', 'settings']
+              'screen_on', 'power_save', 'device_idle', 'app_version', 'device', 'app', 'settings', 'apps']
     rows = list(qs.order_by('-timestamp').values(*fields)[:limit])
     rows.reverse()
     return rows, len(rows) >= limit
@@ -218,6 +261,7 @@ def battery_api(request):
     result = battery_analysis.analyse(rows)
     result['series'] = _thin(result['series'], MAX_CHART_POINTS)
     result['rates'] = _thin(result['rates'], MAX_CHART_POINTS)
+    result['apps'] = battery_analysis.app_usage(rows)
     result['truncated'] = truncated
     result['latest'] = rows[-1] if rows else None
     names = dict(Device.objects.filter(user=request.user).values_list('device_id', 'name'))
