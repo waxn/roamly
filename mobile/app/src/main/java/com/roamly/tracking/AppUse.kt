@@ -30,8 +30,6 @@ object AppUse {
     const val SCREEN_OFF = 16
     const val SERVICE_START = 19
     const val SERVICE_STOP = 20
-    /** Android repeats a service still running at its daily rollover; it names one that started before we looked. */
-    const val SERVICE_CONTINUES = 21
     const val STOPPED = 23
     const val SHUTDOWN = 26
     const val STARTUP = 27
@@ -76,7 +74,7 @@ object AppUse {
                 STOPPED -> if (!paused.remove(key)) front -= key
                 SCREEN_ON -> screenOn = true
                 SCREEN_OFF -> screenOn = false
-                SERVICE_START, SERVICE_CONTINUES -> services += key
+                SERVICE_START -> services += key
                 SERVICE_STOP -> services -= key
                 SHUTDOWN, STARTUP -> { front.clear(); services.clear(); paused.clear() }
             }
@@ -86,6 +84,13 @@ object AppUse {
         val apps = (screenMs.keys + serviceMs.keys).associateWith { AppTime(screenMs[it] ?: 0L, serviceMs[it] ?: 0L) }
         return UseTally(apps, UseState(front, services, paused, screenOn))
     }
+
+    /** The package to put a uid's data under. Play Services shares its uid with a
+     *  small helper package; any other shared uid names no single app. */
+    fun ownerOf(packages: List<String>): String? =
+        packages.singleOrNull() ?: PLAY_SERVICES.takeIf { it in packages }
+
+    private const val PLAY_SERVICES = "com.google.android.gms"
 
     /**
      * Whether the phone's clock was set since the last snapshot. Android then moves

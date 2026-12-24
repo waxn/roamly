@@ -78,9 +78,18 @@ class AppUseTest {
         assertEquals(setOf("music/Main"), r.end.services)
     }
 
-    @Test fun aServiceFromBeforeWeLookedIsPickedUpAtTheRollover() {
-        assertEquals(60, run(e(40, AppUse.SERVICE_CONTINUES, "music")).service("music"))
-        assertEquals("not twice", 90, run(e(10, AppUse.SERVICE_START, "music"), e(40, AppUse.SERVICE_CONTINUES, "music")).service("music"))
+    @Test fun aServiceAlreadyRunningAtTheStartCountsFromThen() {
+        val ev = listOf(e(10, AppUse.SERVICE_START, "vpn"), e(20, AppUse.RESUMED, "a"), e(30, AppUse.PAUSED, "a"))
+        val open = AppUse.tally(ev, UseState(), 0, 100).end        // the look back when recording starts
+        val r = AppUse.tally(emptyList(), open, 100, 200)
+        assertEquals(mapOf("vpn" to AppTime(0, 100)), r.apps)
+    }
+
+    @Test fun sharedIdsGoToPlayServicesOrNobody() {
+        assertEquals("a", AppUse.ownerOf(listOf("a")))
+        assertEquals("com.google.android.gms", AppUse.ownerOf(listOf("com.google.android.gsf", "com.google.android.gms")))
+        assertNull(AppUse.ownerOf(listOf("a", "b")))
+        assertNull(AppUse.ownerOf(emptyList()))
     }
 
     @Test fun twoAppsSideBySideBothCount() {

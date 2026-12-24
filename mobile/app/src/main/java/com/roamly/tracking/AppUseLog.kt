@@ -76,8 +76,12 @@ object AppUseLog {
         val boot = Settings.Global.getInt(app.contentResolver, Settings.Global.BOOT_COUNT, 0)
         val clockMoved = AppUse.clockMoved(sp.getLong(KEY_CLOCK, clock), clock, sp.getInt(KEY_BOOT, boot) == boot)
         if (last <= 0L || last > to || clockMoved) {     // first run, or the clock was set
+            // Look back only for what is open right now, such as a VPN that started days
+            // ago; the times before this moment are dropped, not kept or sent.
+            val back = to - AppUse.MAX_LOOKBACK_MS
+            val open = AppUse.tally(events(app, back, to) ?: return null, UseState(), back, to).end
             return Collected(JSONObject().put("access", true)) {
-                sp.edit().putLong(KEY_UNTIL, to).putLong(KEY_NET_UNTIL, AppUse.nextBlock(to)).remove(KEY_STATE)
+                sp.edit().putLong(KEY_UNTIL, to).putLong(KEY_NET_UNTIL, AppUse.nextBlock(to)).putString(KEY_STATE, json(open).toString())
                     .putLong(KEY_CLOCK, clock).putInt(KEY_BOOT, boot).apply()
             }
         }
@@ -121,7 +125,7 @@ object AppUseLog {
             it.getNextEvent(e)
             when (e.eventType) {
                 AppUse.RESUMED, AppUse.PAUSED, AppUse.STOPPED, AppUse.SCREEN_ON, AppUse.SCREEN_OFF,
-                AppUse.SERVICE_START, AppUse.SERVICE_CONTINUES, AppUse.SERVICE_STOP, AppUse.SHUTDOWN, AppUse.STARTUP ->
+                AppUse.SERVICE_START, AppUse.SERVICE_STOP, AppUse.SHUTDOWN, AppUse.STARTUP ->
                     out += UseEvent(e.timeStamp, e.eventType, e.packageName ?: "", e.className ?: "")
             }
         }
@@ -129,7 +133,7 @@ object AppUseLog {
     }
 
     /** Bytes received and sent per app over whole blocks, on Wi-Fi and mobile
-     *  together. An id several apps share is left out: it names none of them. */
+     *  together. See [AppUse.ownerOf] for an id several packages share. */
     @Suppress("DEPRECATION")
     private fun net(app: Context, from: Long, to: Long): Map<String, LongArray> {
         val nsm = app.getSystemService(Context.NETWORK_STATS_SERVICE) as NetworkStatsManager
@@ -152,7 +156,7 @@ object AppUseLog {
         val out = HashMap<String, LongArray>()
         for ((uid, sum) in byUid) {
             if (sum[0] + sum[1] <= 0L) continue
-            val pkg = app.packageManager.getPackagesForUid(uid)?.singleOrNull() ?: continue
+            val pkg = app.packageManager.getPackagesForUid(uid)?.let { AppUse.ownerOf(it.asList()) } ?: continue
             out[pkg] = sum
         }
         return out
