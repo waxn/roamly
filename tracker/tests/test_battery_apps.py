@@ -100,6 +100,11 @@ def test_data_is_counted_over_its_own_hours():
     assert by_name(d)['com.x']['bytes'] == 1000 and d['net_hours'] == 2.0
 
 
+def test_roamly_itself_is_not_an_other_app():
+    d = ba.app_usage([sample(0, 4000), sample(5, 3990, apps=use(0, 5, {'com.roamly': [MIN, 5 * MIN], 'com.x': [MIN, 0]}))])
+    assert list(by_name(d)) == ['com.x']
+
+
 def test_nothing_recorded():
     d = ba.app_usage([sample(0, 4000), sample(5, 3990)])
     assert d['seen'] is False and d['apps'] == []
