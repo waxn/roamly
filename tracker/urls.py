@@ -378,6 +378,7 @@ urlpatterns = [
     # Battery logging (opt-in on the phone; Diagnostics → Battery).
     path('api/battery/push/', battery_views.battery_push, name='battery_push'),
     path('api/battery/', battery_views.battery_api, name='battery_api'),
+    path('api/battery/versions/', battery_views.battery_versions, name='battery_versions'),
     path('api/battery/export/', battery_views.battery_export, name='battery_export'),
     path('api/cells/towers/', views.cell_towers_api, name='cell_towers_api'),
     path('api/cells/coverage/', views.cell_coverage_api, name='cell_coverage_api'),

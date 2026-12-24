@@ -2943,6 +2943,10 @@ class BatterySample(models.Model):
     device = models.JSONField(default=dict, blank=True)    # model, Android version, standby bucket, exemption
     app = models.JSONField(default=dict, blank=True)       # Roamly's own cumulative counters
     settings = models.JSONField(default=dict, blank=True)  # tracking settings at sample time
+    # Other apps since the previous snapshot, behind its own switch ("Include
+    # other apps"): {access, since, until, use: {package: [on-screen ms,
+    # service ms]}, names, net: {since, until, by: {package: [rx, tx]}}}.
+    apps = models.JSONField(default=dict, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

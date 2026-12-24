@@ -10,9 +10,30 @@ line, read [docs/upgrading.md](docs/upgrading.md).
 
 ### Added
 
+- **Other apps on the Battery page:** with the Android app's new "Include other
+  apps" switch (off by default, and it needs Android's Usage access),
+  Diagnostics, Battery lists which apps were on screen, ran a background service
+  and used data, and how fast the phone drained meanwhile. The privacy pages
+  describe it.
+
+### Changed
+
+- **Battery use by app version:** a test build is compared with the last finished
+  version, not with the test build before it.
+
+## [1.8.2] - 2026-12-23
+
+Battery use compared by app version, and test builds for the Android app.
+(1.8.1 was tagged but never published as an image.)
+
+### Added
+
 - **Test builds for the Android app:** the app's update check can ask for test
   builds too (`/api/mobile/version/?test=1`), for its new "Get test builds"
   switch. Everyone else is still only offered finished releases.
+- **Battery use by app version:** Diagnostics, Battery now compares how fast your
+  phone drains on each version of the Android app, at your current tracking
+  settings. It uses what the app's "Log battery use" switch already records.
 
 ## [1.8.0] - 2026-12-22
 

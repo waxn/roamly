@@ -184,3 +184,4 @@ def test_privacy_describes_battery_logging(client, settings, use_hosted):
     settings.ROAMLY_HOSTED = use_hosted
     privacy = _page(client, '/privacy/')
     assert 'log battery use' in privacy and 'battery snapshots' in privacy
+    assert 'include other apps' in privacy and 'usage access' in privacy and 'inside an app' in privacy

@@ -163,6 +163,17 @@ def test_fuzz_is_stable_and_bounded():
     assert back == a
 
 
+def _positions(node):
+    """Every (lat, lon) pair anywhere in a payload."""
+    if isinstance(node, dict):
+        if node.get('lat') is not None and node.get('lon') is not None:
+            yield node['lat'], node['lon']
+        node = list(node.values())
+    if isinstance(node, list):
+        for child in node:
+            yield from _positions(child)
+
+
 def test_status_never_contains_raw_fix(client, blog, owner):
     raw = _fix(owner, 35.012345, 135.768765)
     link = TripShareLink.objects.create(blog=blog, created_by=owner)
@@ -171,8 +182,15 @@ def test_status_never_contains_raw_fix(client, blog, owner):
     data = json.loads(body)
     assert data['people'][0]['city'] == 'Kyoto'
     assert data['together'] == 'Linus in Kyoto' or data['together'].endswith('in Kyoto')
-    for frag in ('35.0123', '135.7687', str(raw.latitude), str(raw.longitude)):
-        assert frag not in body
+    for exact in (str(raw.latitude), str(raw.longitude)):
+        assert exact not in body
+    # Every position in the payload is well away from the fix. One coordinate
+    # alone may match it: a dot moved due east keeps its latitude, for about 3%
+    # of blog and user ids. For this fix the dot is never nearer than 60 m.
+    positions = list(_positions(data))
+    assert positions
+    for lat, lon in positions:
+        assert tb._haversine_m(lat, lon, raw.latitude, raw.longitude) > 50
     assert 'JP' in data['countries']
 
 

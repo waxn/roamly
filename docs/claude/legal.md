@@ -26,7 +26,7 @@ _Read when: Terms, privacy policy, notices, signup consent, `ROAMLY_HOSTED`, LIC
 
 **Known gaps** (flagged, not fixed): provenance and licenses of `static/tracker/data/world-countries.json` and `us-states.json` are not recorded in the repo; the Android app shows no in-app link to the privacy policy (Health Connect's rationale screen should point at it); the official APK's Firebase project belongs to the maintainer; no DMCA agent is registered; accounts that predate the hosted checkbox never accepted the current terms.
 
-Battery logging (2026-12-19, same `LEGAL_VERSION` date): both privacy pages describe the opt-in battery snapshots (clause 2.4 self-hosted, 3.3 list hosted), kept until account deletion and shown only to the owner. Tested by `test_privacy_describes_battery_logging`.
+Battery logging (2026-12-19, same `LEGAL_VERSION` date): both privacy pages describe the opt-in battery snapshots (clause 2.4 self-hosted, 3.3 list hosted), kept until account deletion and shown only to the owner. Other apps' use (2026-12-23, `LEGAL_VERSION` bumped; its own switch, "Include other apps", plus Android's Usage access) is part of the same clauses. Tested by `test_privacy_describes_battery_logging`.
 
 Backup server media (2026-12-20, `LEGAL_VERSION` bumped): both privacy pages now say the backup server holds a copy of photos and other uploads by default (media mirroring, `tracker/ha/media.py`), that the copy travels encrypted between the servers, and that the Cloudflare DNS API row applies only to the DNS-switch failover method (the tunnel-connector method uses no Cloudflare API).
 

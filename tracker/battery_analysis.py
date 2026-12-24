@@ -501,12 +501,221 @@ def analyse(samples):
     }
 
 
+# Other apps (BatterySample.apps, its own switch in the app). Each sample carries
+# the use since the sample before it, so a window lines up with an interval.
+APPS_MATCH_S = 30                 # window and interval ends may differ by this much
+APPS_BASELINE_MIN_HOURS = 1.0     # screen-off hours before there is a level to compare with
+APPS_MIN_SCREEN_MS = 10 * 60000   # on-screen time on battery before an app's drain means anything
+
+
+def _window(s):
+    apps = s.get('apps') or {}
+    since, until = apps.get('since'), apps.get('until')
+    return (since, until) if since and until else None
+
+
+def _matches(iv, window):
+    return (abs(window[0] / 1000.0 - iv['start'].timestamp()) <= APPS_MATCH_S
+            and abs(window[1] / 1000.0 - iv['end'].timestamp()) <= APPS_MATCH_S)
+
+
+def app_usage(samples):
+    """What other apps did in these samples: time on screen, time with a running
+    foreground service, and data. ``hours`` is how long is covered and
+    ``gap_hours`` how long is missing between the first and last window.
+
+    ``drain`` is the PHONE's drain above its screen-off level while the app was
+    on screen (screen included), split by on-screen time where several apps
+    shared an interval. Android gives apps no per-app battery figure, so this
+    must never be called what the app used."""
+    by_device = {}
+    for s in samples:
+        by_device.setdefault(s.get('device_id') or '', []).append(s)
+
+    found, names, matched = {}, {}, []
+    covered = gap = net_ms = 0
+    off = {'drain_mah': [0.0, 0.0], 'drain_pct': [0.0, 0.0]}      # [drained, hours] with the screen off
+    seen = access = False
+    newest = None
+
+    def row(pkg):
+        return found.setdefault(pkg, {'screen_ms': 0, 'service_ms': 0, 'rx': 0, 'tx': 0,
+                                      'drain': 0.0, 'drain_ms': 0})
+
+    for rows in by_device.values():
+        rows = sorted(rows, key=lambda s: s['timestamp'])
+        last_until = None
+        for i, s in enumerate(rows):
+            iv = build_interval(rows[i - 1], s)[0] if i else None
+            if iv and iv['screen_off'] is not None and iv['screen_off'] >= SCREEN_OFF_FRACTION:
+                for m, acc in off.items():
+                    if iv[m] is not None:
+                        acc[0] += iv[m]
+                        acc[1] += iv['hours']
+            apps = s.get('apps') or {}
+            if not apps:
+                continue
+            seen = True
+            if newest is None or s['timestamp'] >= newest:
+                newest, access = s['timestamp'], bool(apps.get('access'))
+            names.update(apps.get('names') or {})
+            net = apps.get('net') or {}
+            if net:
+                net_ms += net['until'] - net['since']
+                for pkg, (rx, tx) in net['by'].items():
+                    r = row(pkg)
+                    r['rx'] += rx
+                    r['tx'] += tx
+            window = _window(s)
+            if not window:
+                continue
+            covered += window[1] - window[0]
+            if last_until is not None:
+                gap += max(0, window[0] - last_until)
+            last_until = window[1]
+            use = apps.get('use') or {}
+            for pkg, (screen, service) in use.items():
+                r = row(pkg)
+                r['screen_ms'] += screen
+                r['service_ms'] += service
+            if iv and _matches(iv, window):
+                matched.append((iv, {p: v[0] for p, v in use.items() if v[0] > 0}))
+
+    metric = next((m for m in ('drain_mah', 'drain_pct') if off[m][1] >= APPS_BASELINE_MIN_HOURS), None)
+    if metric:
+        base = off[metric][0] / off[metric][1]
+        for iv, screen in matched:
+            total = sum(screen.values())
+            if not total or iv[metric] is None:
+                continue
+            # Not floored at zero here: the charge counter moves in steps, and
+            # flooring each interval would count its noise as drain.
+            above = iv[metric] - base * iv['hours']
+            for pkg, ms in screen.items():
+                r = row(pkg)
+                r['drain'] += above * ms / total
+                r['drain_ms'] += ms
+
+    out = []
+    for pkg, r in found.items():
+        enough = metric and r['drain_ms'] >= APPS_MIN_SCREEN_MS
+        out.append({
+            'package': pkg, 'name': names.get(pkg) or pkg,
+            'screen_ms': r['screen_ms'], 'service_ms': r['service_ms'], 'bytes': r['rx'] + r['tx'],
+            'drain': round(max(0.0, r['drain']), 1) if enough else None,
+            'drain_per_h': round(max(0.0, r['drain']) / (r['drain_ms'] / 3_600_000.0), 1) if enough else None,
+        })
+    out.sort(key=lambda r: (-r['screen_ms'], -r['service_ms'], -r['bytes'], r['name']))
+    return {
+        'seen': seen, 'access': access, 'apps': out,
+        'hours': round(covered / 3_600_000.0, 1), 'gap_hours': round(gap / 3_600_000.0, 1),
+        'net_hours': round(net_ms / 3_600_000.0, 1),
+        'unit': {'drain_mah': 'mAh', 'drain_pct': '%'}.get(metric),
+    }
+
+
+# Comparing app versions: only everyday tracking at the same setup counts.
+# Settings that change what tracking costs; the rest (and any a version does
+# not send) do not split the comparison.
+COMPARE_KEYS = ('interval_s', 'priority', 'max_accuracy_m', 'min_distance_m', 'adaptive_interval',
+                'slow_when_still', 'suppress_drift', 'cell_logging', 'sync_on_mobile_data',
+                'tracker_paired', 'simple_mode')
+VERSION_MIN_HOURS = 8.0   # screen-off hours before a version's figures are worth comparing
+
+
+def everyday_tracking(settings):
+    """Tracking is running, with no activity being recorded and no Boost."""
+    st = settings or {}
+    return tracking_running(st) and not st.get('recording') and not st.get('boost')
+
+
+def _same_setup(settings, reference):
+    st = settings or {}
+    return everyday_tracking(st) and all(
+        st[k] == reference[k] for k in COMPARE_KEYS if k in st and k in reference)
+
+
+def _change(before, after):
+    return round((after - before) / before, 3) if before and after is not None else None
+
+
+def compare_versions(samples, reference):
+    """Battery use per app version, from ONE device's samples, oldest first (any
+    iterable: only the previous sample is kept). ``reference`` is the settings
+    to compare at, normally the newest everyday ones; intervals at another setup
+    are only counted, as ``other_hours``.
+
+    The figure to judge a version by is the phone's screen-off drain: it is
+    measured, and includes what Google Play Services does on Roamly's behalf,
+    which Roamly's own counters do not see."""
+    reference = {k: v for k, v in (reference or {}).items() if k in COMPARE_KEYS}
+    found, prev = {}, None
+    for s in samples:
+        version = s.get('app_version') or ''
+        if version:
+            v = found.setdefault(version, {'acc': _Acc(), 'other': 0.0, 'first': s['timestamp']})
+            v['last'] = s['timestamp']
+            if prev is not None and prev.get('app_version') == version:
+                iv, _ = build_interval(prev, s)
+                if iv is not None:
+                    if _same_setup(prev.get('settings'), reference) and _same_setup(s.get('settings'), reference):
+                        v['acc'].add(iv)
+                    else:
+                        v['other'] += iv['hours']
+        prev = s
+
+    rows = []
+    for version, v in found.items():
+        r = v['acc'].result()
+        saved = r['capture_per_h'].get('saved')
+        rows.append({
+            'version': version, 'first': v['first'], 'last': v['last'],
+            'hours': r['hours'], 'other_hours': round(v['other'], 2),
+            'screen_off_hours': r['screen_off_hours'],
+            'enough': r['screen_off_hours'] >= VERSION_MIN_HOURS,
+            'screen_off_pct_per_h': r['screen_off_pct_per_h'],
+            'screen_off_mah_per_h': r['screen_off_mah_per_h'],
+            'android': (r['app_mah_per_h'], r['app_share']), 'model': (r['model_mah_per_h'], r['model_share']),
+            'gps_min_per_h': r['app_gps_min_per_h'], 'cpu_s_per_h': r['app_cpu_s_per_h'],
+            'wakelock_min_per_h': r['app_wakelock_min_per_h'],
+            'points_per_h': saved,
+        })
+    rows.sort(key=lambda r: r['last'], reverse=True)
+    # Roamly's own use: Android's estimate where the phone gives one for every
+    # version, else ours. Compared in mAh an hour, never as a share of the drain:
+    # when the whole phone drains less, an unchanged Roamly's share goes up.
+    measured = [r for r in rows if r['hours'] > 0]
+    kind = 'android' if measured and all(r['android'][0] is not None for r in measured) else 'model'
+    for r in rows:
+        pair = {'android': r.pop('android'), 'model': r.pop('model')}[kind]
+        r['roamly_mah_per_h'], r['roamly_share'] = pair
+
+    out = {'versions': rows, 'settings': reference, 'min_hours': VERSION_MIN_HOURS,
+           'estimate': kind, 'baseline': None, 'change': None}
+    if rows:
+        # A test build is judged against the last finished release, so a second
+        # test build does not hide what the first one changed.
+        earlier = [r for r in rows[1:] if r['enough']]
+        finished = [r for r in earlier if '-' not in r['version']] if '-' in rows[0]['version'] else []
+        base = next(iter(finished or earlier), None)
+        out['baseline'] = base['version'] if base else None
+        if base and rows[0]['enough']:
+            now = rows[0]
+            drain = 'screen_off_mah_per_h'
+            if base[drain] is None or now[drain] is None:
+                drain = 'screen_off_pct_per_h'
+            out['change'] = {'drain': _change(base[drain], now[drain])}
+            out['change'].update({k: _change(base[k], now[k]) for k in (
+                'roamly_mah_per_h', 'gps_min_per_h', 'cpu_s_per_h', 'wakelock_min_per_h', 'points_per_h')})
+    return out
+
+
 def flatten(sample):
     """One sample as a flat dict for CSV: columns, then device.*, settings.*,
     app.* and app.health.* keys with dots. Timer pairs become _count / _ms."""
     out = {}
     for k, v in sample.items():
-        if k in ('device', 'app', 'settings'):
+        if k in ('device', 'app', 'settings', 'apps'):
             continue
         out[k] = v.isoformat() if hasattr(v, 'isoformat') else v
     for k, v in (sample.get('device') or {}).items():
@@ -528,4 +737,6 @@ def flatten(sample):
                 out[f'capture.{name}'] = val
         else:
             out[f'app.{k}'] = v if not isinstance(v, (dict, list)) else json.dumps(v)
+    if sample.get('apps'):    # one column: a column per package would be hundreds
+        out['apps'] = json.dumps(sample['apps'], sort_keys=True)
     return out

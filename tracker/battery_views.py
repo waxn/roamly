@@ -3,6 +3,7 @@ Battery tab that reads them.
 
 ``POST /api/battery/push/``    the phone uploads a batch of samples
 ``GET  /api/battery/``         the tab's data (``battery_analysis.analyse``)
+``GET  /api/battery/versions/`` battery use per app version, over the last 90 days
 ``GET  /api/battery/export/``  every sample in the window, as CSV or JSON
 
 Nothing here touches location capture or upload: samples arrive on their own
@@ -33,7 +34,11 @@ MAX_PUSH = 500             # samples per upload
 MAX_ROWS = 20000           # samples one page load reads (~70 days at one per 5 min)
 MAX_EXPORT = 200000
 MAX_CHART_POINTS = 2000
+VERSION_DAYS = 90          # how far back versions are compared
 MAX_JSON_BYTES = {'app': 24000, 'settings': 6000, 'device': 3000}
+MAX_APPS = 150             # packages kept per sample, the most used first
+MAX_USE_MS = 8 * 86400 * 1000
+MAX_NET_BYTES = 10**13
 
 STATUSES = {'charging', 'discharging', 'full', 'not_charging', 'unknown', ''}
 PLUGS = {'ac', 'usb', 'wireless', 'dock', ''}
@@ -74,6 +79,45 @@ def _json_obj(value, name):
     return {}
 
 
+def _pairs(value, hi):
+    """{package: [a, b]} with only well-formed, non-zero entries, the largest first."""
+    out = []
+    for pkg, v in (value.items() if isinstance(value, dict) else ()):
+        if not isinstance(v, list) or len(v) != 2:
+            continue
+        pair = [_num(n, 0, hi, int) for n in v]
+        if pkg and None not in pair and any(pair):
+            out.append((str(pkg)[:150], pair))
+    out.sort(key=lambda e: -sum(e[1]))
+    return dict(out[:MAX_APPS])
+
+
+def _span(value):
+    """(since, until) in epoch ms, or None unless it runs forwards."""
+    since, until = (_num(value.get(k), 1, 10**14, int) for k in ('since', 'until'))
+    return (since, until) if since and until and since < until else None
+
+
+def _apps(value):
+    """Other apps' use as sent by the phone, rebuilt field by field: it is
+    another app's name and numbers, so nothing unexpected is stored."""
+    if not isinstance(value, dict) or not isinstance(value.get('access'), bool):
+        return {}
+    out = {'access': value['access']}
+    span = _span(value)
+    if span:
+        out.update(since=span[0], until=span[1], use=_pairs(value.get('use'), MAX_USE_MS))
+    net = value.get('net')
+    net_span = _span(net) if isinstance(net, dict) else None
+    if net_span:
+        out['net'] = {'since': net_span[0], 'until': net_span[1], 'by': _pairs(net.get('by'), MAX_NET_BYTES)}
+    kept = set(out.get('use', ())) | set((out.get('net') or {}).get('by', ()))
+    names = value.get('names')
+    if isinstance(names, dict):
+        out['names'] = {p: str(names[p])[:60] for p in sorted(kept) if names.get(p)}
+    return out
+
+
 @login_required
 @csrf_exempt
 @require_http_methods(["POST"])
@@ -81,7 +125,7 @@ def battery_push(request):
     """Store a batch of battery samples from the app.
 
     Body: {"samples": [{client_id, device_id, timestamp, battery: {...},
-    device: {...}, app: {...}, settings: {...}}, ...]}. Auth as cell_samples_push:
+    device: {...}, app: {...}, settings: {...}, apps: {...}}, ...]}. Auth as cell_samples_push:
     the Bearer key resolves request.user. Re-sent samples are ignored by
     (user, client_id); rows that do not parse are skipped and counted.
     """
@@ -139,6 +183,7 @@ def battery_push(request):
             device=dev,
             app=_json_obj(row.get('app'), 'app'),
             settings=_json_obj(row.get('settings'), 'settings'),
+            apps=_apps(row.get('apps')),
         ))
 
     accepted = 0
@@ -195,7 +240,7 @@ def _samples(request, limit):
         qs = qs.filter(timestamp__lte=end)
     fields = ['device_id', 'client_id', 'timestamp', 'level', 'status', 'plugged', 'temperature_c',
               'voltage_mv', 'current_now', 'current_avg', 'charge_counter_uah', 'energy_nwh',
-              'screen_on', 'power_save', 'device_idle', 'app_version', 'device', 'app', 'settings']
+              'screen_on', 'power_save', 'device_idle', 'app_version', 'device', 'app', 'settings', 'apps']
     rows = list(qs.order_by('-timestamp').values(*fields)[:limit])
     rows.reverse()
     return rows, len(rows) >= limit
@@ -216,12 +261,39 @@ def battery_api(request):
     result = battery_analysis.analyse(rows)
     result['series'] = _thin(result['series'], MAX_CHART_POINTS)
     result['rates'] = _thin(result['rates'], MAX_CHART_POINTS)
+    result['apps'] = battery_analysis.app_usage(rows)
     result['truncated'] = truncated
     result['latest'] = rows[-1] if rows else None
     names = dict(Device.objects.filter(user=request.user).values_list('device_id', 'name'))
     seen = (BatterySample.objects.filter(user=request.user).values_list('device_id', flat=True)
             .order_by().distinct())
     result['devices'] = [{'device_id': d, 'name': names.get(d) or d} for d in seen]
+    return JsonResponse(result, encoder=DjangoJSONEncoder)
+
+
+@login_required
+def battery_versions(request):
+    """Battery use per app version on one phone (?device_id=, else the one that
+    reported last), at that phone's current everyday settings. Its own window,
+    not the page's: a version comparison needs weeks, not the last day."""
+    qs = BatterySample.objects.filter(user=request.user,
+                                      timestamp__gte=timezone.now() - timedelta(days=VERSION_DAYS))
+    device_id = request.GET.get('device_id') or ''
+    if not device_id:
+        device_id = qs.order_by('-timestamp').values_list('device_id', flat=True).first() or ''
+    qs = qs.filter(device_id=device_id)
+    # The newest everyday settings. Bounded: a phone paused or recording for its
+    # last 1,000 samples (days) falls back to whatever it reported last.
+    recent = list(qs.order_by('-timestamp').values_list('settings', flat=True)[:1000])
+    reference = next((s for s in recent if battery_analysis.everyday_tracking(s)), recent[0] if recent else {})
+    fields = ['timestamp', 'level', 'status', 'plugged', 'charge_counter_uah', 'screen_on',
+              'app_version', 'app', 'settings']
+    result = battery_analysis.compare_versions(
+        qs.order_by('timestamp').values(*fields).iterator(chunk_size=500), reference)
+    result['device_id'] = device_id
+    result['device_name'] = (Device.objects.filter(user=request.user, device_id=device_id)
+                             .values_list('name', flat=True).first()) or device_id
+    result['days'] = VERSION_DAYS
     return JsonResponse(result, encoder=DjangoJSONEncoder)
 
 

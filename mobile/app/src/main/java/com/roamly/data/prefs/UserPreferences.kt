@@ -114,6 +114,8 @@ class UserPreferences @Inject constructor(
         private val KEY_CELL_LOGGING            = booleanPreferencesKey("cell_logging_enabled")
         // Battery logging (tracking/BatteryLog): a snapshot per upload run, for Diagnostics → Battery.
         private val KEY_BATTERY_LOGGING         = booleanPreferencesKey("battery_logging_enabled")
+        // Other apps' use in those snapshots (tracking/AppUseLog). Its own consent, per account.
+        private val KEY_APP_USE_LOGGING         = booleanPreferencesKey("app_use_logging_enabled")
         // Drop to one point a minute after a few minutes parked; see LocationTrackingService.
         private val KEY_SLOW_WHEN_STILL         = booleanPreferencesKey("slow_when_still")
         // Boost: 1 Hz capture until this epoch-ms (0 = off, com.roamly.tracking.Boost.UNTIL_STOPPED = no end).
@@ -201,7 +203,7 @@ class UserPreferences @Inject constructor(
             KEY_HEALTH_LAST_SYNC_SUCCESS, KEY_HEALTH_LAST_SYNC_COUNT, KEY_HEALTH_LAST_SYNC_ERROR,
             KEY_ACTIVITY_ID, KEY_ACTIVITY_STARTED_AT, KEY_ACTIVITY_KIND,
             KEY_ACTIVITY_PAUSED_AT, KEY_ACTIVITY_PAUSES,
-            KEY_BOOST_UNTIL_MS,
+            KEY_BOOST_UNTIL_MS, KEY_APP_USE_LOGGING,
         )
     }
 
@@ -246,6 +248,7 @@ class UserPreferences @Inject constructor(
     val cellLoggingEnabled: Flow<Boolean> = context.dataStore.data.map { it[KEY_CELL_LOGGING] ?: false }
     /** Record battery and settings snapshots for the web Diagnostics → Battery tab. Off by default. */
     val batteryLoggingEnabled: Flow<Boolean> = context.dataStore.data.map { it[KEY_BATTERY_LOGGING] ?: false }
+    val appUseLoggingEnabled: Flow<Boolean> = context.dataStore.data.map { it[KEY_APP_USE_LOGGING] ?: false }
     /** Record once a minute after ~5 minutes parked, back to the normal interval on moving. */
     val slowWhenStill: Flow<Boolean> = context.dataStore.data.map { it[KEY_SLOW_WHEN_STILL] ?: false }
     /** When Boost ends, as epoch ms: 0 = off, [com.roamly.tracking.Boost.UNTIL_STOPPED] = until the user ends it.
@@ -492,6 +495,10 @@ class UserPreferences @Inject constructor(
 
     suspend fun setBatteryLoggingEnabled(enabled: Boolean) {
         context.dataStore.edit { it[KEY_BATTERY_LOGGING] = enabled }
+    }
+
+    suspend fun setAppUseLoggingEnabled(enabled: Boolean) {
+        context.dataStore.edit { it[KEY_APP_USE_LOGGING] = enabled }
     }
 
     /** Turning Simple Mode on also forces adaptive interval on at its fixed

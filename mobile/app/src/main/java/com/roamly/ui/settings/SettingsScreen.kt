@@ -23,6 +23,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Alarm
+import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.BatteryChargingFull
 import androidx.compose.material.icons.rounded.CellTower
 import androidx.compose.material.icons.rounded.Cloud
@@ -55,6 +56,7 @@ import androidx.compose.material3.TimePicker
 import androidx.compose.material3.TimePickerDefaults
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -118,6 +120,17 @@ fun SettingsScreen(
     var editing by remember { mutableStateOf<Edit?>(null) }
     var showReminderTime by remember { mutableStateOf(false) }
     var showPhoneRationale by remember { mutableStateOf(false) }
+    var showUsageAccess by remember { mutableStateOf(false) }
+    // Usage access is granted in Android's settings: look again on the way back.
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, e ->
+            if (e == androidx.lifecycle.Lifecycle.Event.ON_RESUME) viewModel.refreshUsageAccess()
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+    LaunchedEffect(state.usageAccess) { if (state.usageAccess) showUsageAccess = false }
     // Held in state: checkSelfPermission() isn't observable, so a row reading it
     // directly would never update once the permission is granted.
     var phoneStatePermitted by remember {
@@ -132,6 +145,15 @@ fun SettingsScreen(
     }
     fun requestExemption() {
         for (intent in context.batteryExemptionIntents()) if (runCatching { batteryLauncher.launch(intent) }.isSuccess) return
+    }
+    fun openUsageAccess() {
+        val list = Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)
+        // Straight to Roamly's own page where Android has one, else the list of apps.
+        runCatching { context.startActivity(Intent(list).setData(Uri.parse("package:${context.packageName}"))) }
+            .onFailure { runCatching { context.startActivity(list) } }
+    }
+    fun openAppInfo() {
+        runCatching { context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).setData(Uri.parse("package:${context.packageName}"))) }
     }
     // Android 12+: no dialog for exact alarms, only the per-app settings screen.
     fun requestExactAlarms() {
@@ -196,6 +218,20 @@ fun SettingsScreen(
                     subtitle = "Drain, Roamly's own GPS and radio use, and these settings, every 5 min — see the website's Diagnostics → Battery",
                     icon = Icons.Rounded.BatteryChargingFull, iconTint = c.cyan,
                 )
+                if (state.batteryLoggingEnabled) {
+                    RowDivider()
+                    ToggleRow(
+                        "Include other apps", state.appUseLoggingEnabled,
+                        { on -> viewModel.setAppUseLoggingEnabled(on); if (on && !state.usageAccess) showUsageAccess = true },
+                        subtitle = if (state.appUseLoggingEnabled && !state.usageAccess) "Waiting for Usage access — tap below"
+                        else "Which apps were on screen or ran a service, for how long, and their data. Sent to your Roamly server, never what you do in them",
+                        icon = Icons.Rounded.Apps, iconTint = c.cyan,
+                    )
+                    if (state.appUseLoggingEnabled && !state.usageAccess) {
+                        AtlasButton("Allow Usage access", { showUsageAccess = true },
+                            Modifier.padding(start = 66.dp, bottom = 10.dp), kind = ButtonKind.Ghost, compact = true)
+                    }
+                }
             }
 
             // ── Sync ─────────────────────────────────────────────────────
@@ -375,6 +411,28 @@ fun SettingsScreen(
             icon = Icons.Rounded.CellTower,
             body = {
                 Text("Roamly uses this only to tell your SIMs apart when logging towers. It never reads your number, IMEI, SIM serial or call history, and never places calls.\n\nSkip it and tower logging still works — for your default SIM only.")
+            },
+        )
+    }
+    if (showUsageAccess) {
+        AtlasDialog(
+            title = "Allow Usage access",
+            onDismiss = { showUsageAccess = false },
+            confirmText = "Open Usage access",
+            onConfirm = { openUsageAccess() },
+            dismissText = "Not now",
+            icon = Icons.Rounded.Apps,
+            body = {
+                Column {
+                    Text("Android only shares which apps you use once you allow it: find Roamly in the list and turn it on.")
+                    // Android 15 blocks this for apps not installed from a store,
+                    // and only offers the way round after it was tried once.
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
+                        Spacer(Modifier.height(10.dp))
+                        Text("If Android says it is a restricted setting, open App info, tap ⋮ at the top, choose “Allow restricted settings”, then try again.")
+                        AtlasButton("Open App info", { openAppInfo() }, Modifier.padding(top = 8.dp), kind = ButtonKind.Ghost, compact = true)
+                    }
+                }
             },
         )
     }

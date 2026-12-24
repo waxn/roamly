@@ -60,6 +60,7 @@ def test_only_a_phone_that_asks_is_offered_a_test_build(rf, github):
             assert got['download_url'] == '/api/mobile/apk/' + q
 
 
+@pytest.mark.django_db   # closing the response sends request_finished, which checks the connection
 def test_the_download_matches_the_offer(rf, github, settings, tmp_path, monkeypatch):
     settings.MEDIA_ROOT = str(tmp_path)
     fetched = []

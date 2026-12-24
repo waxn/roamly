@@ -233,6 +233,10 @@ fun DiagnosticsScreen(viewModel: SettingsViewModel, onBack: () -> Unit) {
                 Line("Cell logging", if (state.cellLoggingEnabled) cellSource else "Off")
                 if (cellUploadError.isNotBlank()) Line("Cell upload", cellUploadError, c.danger)
                 Line("Battery logging", if (state.batteryLoggingEnabled) "On" else "Off")
+                if (state.batteryLoggingEnabled && state.appUseLoggingEnabled) {
+                    val usageAccess = remember { com.roamly.tracking.AppUseLog.hasAccess(context) }
+                    Line("Other apps", if (usageAccess) "On" else "No Usage access", if (usageAccess) c.text else c.danger)
+                }
                 val batteryUploadError = remember { com.roamly.tracking.BatteryLog.lastUploadError(context) }
                 if (batteryUploadError.isNotBlank()) Line("Battery upload", batteryUploadError, c.danger)
                 Line("Accuracy filter", "${state.maxAccuracyM} m")
