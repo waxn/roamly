@@ -55,6 +55,13 @@ def test_a_calmer_phone_does_not_make_roamly_look_worse():
     assert new['roamly_mah_per_h'] == old['roamly_mah_per_h'] and d['change']['roamly_mah_per_h'] == 0
 
 
+def test_a_test_build_is_compared_with_the_last_finished_release():
+    a, b = stretch('1.55.1', 0, 10, 50), stretch('1.56.0-rc1', 12, 10, 40)
+    assert compare(a, b, stretch('1.56.0-rc2', 24, 10, 40))['baseline'] == '1.55.1'
+    assert compare(b, stretch('1.56.0-rc2', 24, 10, 40))['baseline'] == '1.56.0-rc1'   # nothing finished to use
+    assert compare(a, b, stretch('1.56.0', 24, 10, 40))['baseline'] == '1.56.0-rc1'
+
+
 def test_the_half_hour_of_the_update_itself_belongs_to_neither():
     d = compare(stretch('1.54.0', 0, 10, 50), stretch('1.56.0', 10.5, 10, 40))
     assert [v['hours'] for v in d['versions']] == [10.0, 10.0]

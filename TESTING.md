@@ -13,7 +13,7 @@ The Django suite, by area (one file each, `tracker/tests/test_<name>.py`):
 
 | Area | Files |
 |---|---|
-| Battery logging | `battery_analysis`, `battery_api`, `battery_versions` |
+| Battery logging | `battery_analysis`, `battery_api`, `battery_versions`, `battery_apps` |
 | Android updates | `mobile_apk`, `mobile_test_builds` (test builds only reach phones that ask) |
 | Install and runtime | `install` (the image entrypoint, the SQLite guard in settings, `docker/gunicorn.conf.py`, `docker-compose.yml.example`, `.env.example` and the install docs), `healthz`, `scheduler_startup`, `net_utils` |
 | Public site and legal | `site_pages`, `legal` |

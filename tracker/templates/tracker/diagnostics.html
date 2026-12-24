@@ -373,6 +373,10 @@
 .batt-cost-parts { margin-top:0.6rem; }
 .batt-verdict { font-size:1.05rem; font-weight:600; line-height:1.45; margin:0.25rem 0 0.2rem; max-width:62ch; text-wrap:pretty; }
 .batt-versions-note { line-height:1.5; margin:0 0 0.75rem; max-width:75ch; }
+.batt-apps-warn { margin:0 0 0.75rem; font-size:0.85rem; line-height:1.5; max-width:75ch; }
+.batt-apps-extra { display:none; }
+.batt-apps-all .batt-apps-extra { display:table-row; }
+.batt-apps-all .batt-apps-toggle { display:none; }
 .batt-thin td.num { color:var(--text-muted); font-weight:500; }
 
 </style>
@@ -1577,6 +1581,7 @@ function renderBattery(d) {
     </div>`;
 
     html += renderBattCost(d);
+    html += renderBattApps(d.apps);
 
     // Charts
     html += `<div class="card diag-card" style="margin-bottom:1rem;">
@@ -1661,6 +1666,51 @@ function renderBattCost(d) {
         <div class="card-header"><span>What Roamly costs</span><span class="diag-sub">${battHasEstimate(d) ? 'Two checks beside Android’s own estimate' : 'This phone doesn’t give apps their own battery use, so two ways round it'}</span></div>
         <div class="batt-cost"><div><h3>Modelled</h3>${model}</div><div><h3>Measured: tracking on vs paused</h3>${meas}</div></div>
     </div>`;
+}
+// Other apps, from the app's "Include other apps" switch. The drain column is
+// the whole phone while that app was on screen, never "what the app used".
+const BATT_APPS_SHOWN = 12;
+function battDur(ms) {
+    if (!ms) return '—';
+    const m = Math.round(ms / 60000);
+    return m < 1 ? '<1 min' : m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`;
+}
+function battBytes(b) {
+    if (!b) return '—';
+    const mb = b / 1048576;
+    return mb >= 1024 ? `${(mb / 1024).toFixed(1)} GB` : mb >= 10 ? `${Math.round(mb)} MB` : mb >= 0.1 ? `${mb.toFixed(1)} MB` : '<0.1 MB';
+}
+const battNum = v => v >= 10 ? Math.round(v) : v;
+function renderBattApps(a) {
+    if (!a) return '';
+    const card = (sub, inner) => `<div class="card diag-card" style="margin-bottom:1rem;">
+        <div class="card-header"><span>Other apps</span><span class="diag-sub">${sub}</span></div>${inner}</div>`;
+    if (!a.seen) return card('Not recorded', `<p class="diag-sub batt-versions-note" style="margin-bottom:0;">To see which other apps were on
+        screen, ran in the background and used data, turn on <strong>Settings → GPS → Include other apps</strong> in the Android app,
+        under Log battery use. It needs an app version that has the switch. Only app names, times and amounts of data are sent, never what you do in an app.</p>`);
+    const warn = a.access ? '' : `<p class="batt-apps-warn batt-worst">Android is not letting Roamly see other apps right now. In the app, open
+        <strong>Settings → GPS</strong> and tap <strong>Allow Usage access</strong>.</p>`;
+    const gap = a.gap_hours >= 0.1 ? ` · ${a.gap_hours} h missing` : '';
+    if (!a.apps.length) return card(`${a.hours} h covered${gap}`, warn || '<p class="diag-sub">No other app was used in this range.</p>');
+    const drain = a.apps.some(x => x.drain != null), data = a.net_hours > 0;
+    const rows = a.apps.map((x, i) => `<tr class="${i >= BATT_APPS_SHOWN ? 'batt-apps-extra' : ''}">
+        <td title="${esc(x.package)}"><strong>${esc(x.name)}</strong></td>
+        <td class="num">${battDur(x.screen_ms)}</td>
+        ${drain ? `<td class="num">${x.drain != null ? `≈ ${battNum(x.drain)} ${esc(a.unit)}<div class="diag-sub">${battNum(x.drain_per_h)} ${esc(a.unit)}/h</div>` : '—'}</td>` : ''}
+        <td class="num">${battDur(x.service_ms)}</td>
+        ${data ? `<td class="num">${battBytes(x.bytes)}</td>` : ''}</tr>`).join('');
+    const more = a.apps.length > BATT_APPS_SHOWN
+        ? `<button class="batt-more batt-apps-toggle" style="margin-top:0.75rem;" onclick="this.parentElement.classList.add('batt-apps-all')">Show all ${a.apps.length} apps</button>` : '';
+    return card(`${a.hours} h covered${gap}`, `${warn}<div>
+        <div class="batt-table-wrap"><table class="batt-table">
+            <thead><tr><th>App</th><th class="num">On screen</th>${drain ? '<th class="num">Phone drain meanwhile</th>' : ''}
+                <th class="num">Background service</th>${data ? '<th class="num">Data</th>' : ''}</tr></thead>
+            <tbody>${rows}</tbody></table></div>${more}</div>
+        <p class="diag-sub batt-versions-note" style="margin:0.75rem 0 0;">${drain ? `Phone drain meanwhile is the whole phone, screen included, above its
+            screen-off level while the app was on screen on battery. Android does not tell apps what another app used. ` : ''}Background service
+            is time with a running service that shows a notification, such as music or navigation; Android does not report other background work.
+            ${data ? `Data comes in blocks of about two hours, so the newest is not in yet (${a.net_hours} h covered).` : ''}
+            ${gap ? 'Missing time is when the phone could not read or send its record.' : ''}</p>`);
 }
 function battHasKey(d, k) { return (d.rates || []).some(x => x[k] != null); }
 function battHasEstimate(d) {

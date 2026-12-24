@@ -690,7 +690,11 @@ def compare_versions(samples, reference):
     out = {'versions': rows, 'settings': reference, 'min_hours': VERSION_MIN_HOURS,
            'estimate': kind, 'baseline': None, 'change': None}
     if rows:
-        base = next((r for r in rows[1:] if r['enough']), None)
+        # A test build is judged against the last finished release, so a second
+        # test build does not hide what the first one changed.
+        earlier = [r for r in rows[1:] if r['enough']]
+        finished = [r for r in earlier if '-' not in r['version']] if '-' in rows[0]['version'] else []
+        base = next(iter(finished or earlier), None)
         out['baseline'] = base['version'] if base else None
         if base and rows[0]['enough']:
             now = rows[0]
