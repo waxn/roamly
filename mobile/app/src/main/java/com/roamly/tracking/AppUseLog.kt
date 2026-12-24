@@ -1,11 +1,13 @@
 package com.roamly.tracking
 
+import android.Manifest
 import android.app.AppOpsManager
 import android.app.usage.NetworkStats
 import android.app.usage.NetworkStatsManager
 import android.app.usage.UsageEvents
 import android.app.usage.UsageStatsManager
 import android.content.Context
+import android.content.pm.PackageManager
 import android.net.ConnectivityManager
 import android.os.Build
 import android.os.Process
@@ -42,7 +44,11 @@ object AppUseLog {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) ops.unsafeCheckOpNoThrow(AppOpsManager.OPSTR_GET_USAGE_STATS, uid, context.packageName)
             else @Suppress("DEPRECATION") ops.checkOpNoThrow(AppOpsManager.OPSTR_GET_USAGE_STATS, uid, context.packageName)
         }.getOrDefault(AppOpsManager.MODE_ERRORED)
-        return mode == AppOpsManager.MODE_ALLOWED
+        // "Default" is the state before the switch in Android's settings was ever touched:
+        // the permission itself then decides (it can be granted over adb).
+        return if (mode == AppOpsManager.MODE_DEFAULT)
+            context.checkSelfPermission(Manifest.permission.PACKAGE_USAGE_STATS) == PackageManager.PERMISSION_GRANTED
+        else mode == AppOpsManager.MODE_ALLOWED
     }
 
     /** Forget where the record stopped, so the next one starts at that moment:

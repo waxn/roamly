@@ -519,6 +519,11 @@ def _matches(iv, window):
             and abs(window[1] / 1000.0 - iv['end'].timestamp()) <= APPS_MATCH_S)
 
 
+# Counted with the rest, so its time on screen is not charged to another app,
+# but not listed as an "other" app: "What Roamly costs" covers it.
+OWN_PACKAGE = 'com.roamly'
+
+
 def app_usage(samples):
     """What other apps did in these samples: time on screen, time with a running
     foreground service, and data. ``hours`` is how long is covered and
@@ -598,6 +603,8 @@ def app_usage(samples):
 
     out = []
     for pkg, r in found.items():
+        if pkg == OWN_PACKAGE:
+            continue
         enough = metric and r['drain_ms'] >= APPS_MIN_SCREEN_MS
         out.append({
             'package': pkg, 'name': names.get(pkg) or pkg,
