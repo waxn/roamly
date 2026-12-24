@@ -13,6 +13,9 @@ line, read [docs/upgrading.md](docs/upgrading.md).
 - **Test builds for the Android app:** the app's update check can ask for test
   builds too (`/api/mobile/version/?test=1`), for its new "Get test builds"
   switch. Everyone else is still only offered finished releases.
+- **Battery use by app version:** Diagnostics, Battery now compares how fast your
+  phone drains on each version of the Android app, at your current tracking
+  settings. It uses what the app's "Log battery use" switch already records.
 
 ## [1.8.0] - 2026-12-22
 

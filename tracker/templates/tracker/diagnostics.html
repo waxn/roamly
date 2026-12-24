@@ -181,6 +181,7 @@
                 <button class="btn btn-outline btn-sm" onclick="exportBattery('json')">Export JSON</button>
             </div>
         </div>
+        <div id="batt-versions"></div>
         <div id="batt-results"></div>
     </div>
 
@@ -370,6 +371,9 @@
 .batt-part-bar i { display:block; height:100%; border-radius:4px; background:var(--link); }
 .batt-part .num { text-align:right; font-variant-numeric:tabular-nums; font-weight:600; }
 .batt-cost-parts { margin-top:0.6rem; }
+.batt-verdict { font-size:1.05rem; font-weight:600; line-height:1.45; margin:0.25rem 0 0.2rem; max-width:62ch; text-wrap:pretty; }
+.batt-versions-note { line-height:1.5; margin:0 0 0.75rem; max-width:75ch; }
+.batt-thin td.num { color:var(--text-muted); font-weight:500; }
 
 </style>
 {% endblock %}
@@ -1424,8 +1428,9 @@ function initBattery() {
         document.getElementById('batt-custom').style.display = custom ? 'inline-flex' : 'none';
         if (!custom) loadBattery();
     });
-    document.getElementById('batt-device').addEventListener('change', loadBattery);
+    document.getElementById('batt-device').addEventListener('change', () => { loadBattery(); loadBattVersions(); });
     loadBattery();
+    loadBattVersions();
 }
 function battParams() {
     const p = new URLSearchParams();
@@ -1451,6 +1456,73 @@ function loadBattery() {
         .then(r => { if (!r.ok) throw new Error(r.status); return r.json(); })
         .then(d => { battData = d; fillBattDevices(d.devices); renderBattery(d); })
         .catch(() => { box.innerHTML = `<div class="card" style="text-align:center;color:var(--danger);padding:2rem;">Could not load battery data.</div>`; });
+}
+// Per app version: its own request, because it looks back 90 days whatever the range above says.
+function loadBattVersions() {
+    const box = document.getElementById('batt-versions');
+    const dev = document.getElementById('batt-device').value;
+    fetch('/api/battery/versions/' + (dev ? '?device_id=' + encodeURIComponent(dev) : ''))
+        .then(r => { if (!r.ok) throw new Error(r.status); return r.json(); })
+        .then(d => { if (document.getElementById('batt-device').value === dev) box.innerHTML = renderBattVersions(d); })
+        .catch(() => { box.innerHTML = ''; });
+}
+function battChange(c, lessIsBetter) {
+    if (c == null) return '';
+    const n = Math.round(c * 100);
+    if (Math.abs(n) < 5) return '<div class="diag-sub">about the same</div>';
+    const cls = lessIsBetter == null ? '' : (n < 0) === lessIsBetter ? 'batt-best' : 'batt-worst';
+    return `<div class="diag-sub ${cls}">${Math.abs(n)}% ${n < 0 ? 'less' : 'more'}</div>`;
+}
+function renderBattVersions(d) {
+    const rows = d.versions || [];
+    if (!rows.length) return '';
+    const now = rows[0], base = rows.find(r => r.version === d.baseline), c = d.change;
+    const drain = r => r.screen_off_pct_per_h == null ? '—' : r.screen_off_pct_per_h.toFixed(2) + ' %/h';
+    const day = t => new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+    const days = r => day(r.first) === day(r.last) ? day(r.first) : `${day(r.first)} – ${day(r.last)}`;
+    const need = r => `${Math.floor(r.screen_off_hours * 10) / 10} of ${d.min_hours} hours`;
+    let verdict;
+    if (c && c.drain != null) {
+        const n = Math.round(c.drain * 100);
+        verdict = Math.abs(n) < 5
+            ? `With the screen off, ${esc(now.version)} drains your phone about as fast as ${esc(base.version)}.`
+            : `With the screen off, ${esc(now.version)} drains your phone <span class="${n < 0 ? 'batt-best' : 'batt-worst'}">${Math.abs(n)}% ${n < 0 ? 'slower' : 'faster'}</span> than ${esc(base.version)}.`;
+    } else if (!now.enough) {
+        verdict = `Still measuring ${esc(now.version)}: ${need(now)} with the screen off so far.`;
+    } else {
+        verdict = `${esc(now.version)} is measured. The next version you install is compared with it here.`;
+    }
+    const setup = [];
+    const st = d.settings || {};
+    if (st.interval_s != null) setup.push(`a point every ${st.interval_s} s`);
+    if (st.max_accuracy_m != null) setup.push(`${st.max_accuracy_m} m accuracy`);
+    if (st.priority) setup.push(`${st.priority} GPS priority`);
+    const other = rows.some(r => r.other_hours >= 0.1);
+    const ch = (r, k, less) => c && r === now ? battChange(c[k], less) : '';
+    const body = rows.map(r => `<tr class="${r.enough ? '' : 'batt-thin'}">
+            <td><strong>${esc(r.version)}</strong>${r === now ? ' <span class="diag-sub">latest</span>' : ''}
+                <div class="diag-sub">${esc(days(r))}</div></td>
+            <td class="num">${r.screen_off_hours.toFixed(1)} h${r.enough ? '' : '<div class="diag-sub">too little yet</div>'}</td>
+            <td class="num">${drain(r)}${r.screen_off_mah_per_h != null ? `<div class="diag-sub">${r.screen_off_mah_per_h} mAh/h</div>` : ''}${ch(r, 'drain', true)}</td>
+            <td class="num">${r.roamly_mah_per_h != null ? '≈ ' + bNum(r.roamly_mah_per_h, 'mAh/h') : '—'}${r.roamly_share != null ? `<div class="diag-sub">${Math.round(r.roamly_share * 100)}% of the drain</div>` : ''}${ch(r, 'roamly_mah_per_h', true)}</td>
+            <td class="num">${bNum(r.gps_min_per_h, 'min/h')}${ch(r, 'gps_min_per_h', true)}</td>
+            <td class="num">${bNum(r.cpu_s_per_h, 's/h')}${ch(r, 'cpu_s_per_h', true)}</td>
+            <td class="num">${bNum(r.wakelock_min_per_h, 'min/h')}${ch(r, 'wakelock_min_per_h', true)}</td>
+            <td class="num">${bNum(r.points_per_h == null ? null : Math.round(r.points_per_h), '/h')}${ch(r, 'points_per_h', false)}</td>
+        </tr>`).join('');
+    return `<div class="card diag-card" style="margin-bottom:1rem;">
+        <div class="card-header"><span>By app version</span>
+            <span class="diag-sub">${esc(d.device_name)} · last ${d.days} days</span></div>
+        <p class="batt-verdict">${verdict}</p>
+        <p class="diag-sub batt-versions-note">${setup.length ? `Only normal tracking at your current settings counts: ${esc(setup.join(', '))}.` : 'Only normal tracking at your current settings counts.'}
+            ${other ? 'Time with other settings, an activity or Boost is left out.' : ''} A version needs ${d.min_hours} hours unplugged with the screen off.</p>
+        <div class="batt-table-wrap"><table class="batt-table">
+            <thead><tr><th>Version</th><th class="num">Measured</th><th class="num" title="The whole phone, screen off">Screen-off drain</th>
+            <th class="num">Roamly itself</th><th class="num">GPS</th><th class="num">CPU</th><th class="num">Kept awake</th><th class="num">Points</th></tr></thead>
+            <tbody>${body}</tbody></table></div>
+        <div class="diag-sub" style="margin-top:0.5rem;max-width:75ch;line-height:1.5;">Screen-off drain is measured for the whole phone, so other apps can shift it from day to day.
+        Roamly itself is ${d.estimate === 'android' ? 'Android’s own estimate' : 'worked out from its busy time, and can be off by up to 2× either way'}. The percentage in Android’s battery settings is not shown here: apps cannot read it.</div>
+    </div>`;
 }
 function fillBattDevices(devices) {
     const sel = document.getElementById('batt-device');

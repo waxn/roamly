@@ -498,6 +498,98 @@ def analyse(samples):
     }
 
 
+# Comparing app versions: only everyday tracking at the same setup counts.
+# Settings that change what tracking costs; the rest (and any a version does
+# not send) do not split the comparison.
+COMPARE_KEYS = ('interval_s', 'priority', 'max_accuracy_m', 'min_distance_m', 'adaptive_interval',
+                'slow_when_still', 'suppress_drift', 'cell_logging', 'sync_on_mobile_data',
+                'tracker_paired', 'simple_mode')
+VERSION_MIN_HOURS = 8.0   # screen-off hours before a version's figures are worth comparing
+
+
+def everyday_tracking(settings):
+    """Tracking is running, with no activity being recorded and no Boost."""
+    st = settings or {}
+    return tracking_running(st) and not st.get('recording') and not st.get('boost')
+
+
+def _same_setup(settings, reference):
+    st = settings or {}
+    return everyday_tracking(st) and all(
+        st[k] == reference[k] for k in COMPARE_KEYS if k in st and k in reference)
+
+
+def _change(before, after):
+    return round((after - before) / before, 3) if before and after is not None else None
+
+
+def compare_versions(samples, reference):
+    """Battery use per app version, from ONE device's samples, oldest first (any
+    iterable: only the previous sample is kept). ``reference`` is the settings
+    to compare at, normally the newest everyday ones; intervals at another setup
+    are only counted, as ``other_hours``.
+
+    The figure to judge a version by is the phone's screen-off drain: it is
+    measured, and includes what Google Play Services does on Roamly's behalf,
+    which Roamly's own counters do not see."""
+    reference = {k: v for k, v in (reference or {}).items() if k in COMPARE_KEYS}
+    found, prev = {}, None
+    for s in samples:
+        version = s.get('app_version') or ''
+        if version:
+            v = found.setdefault(version, {'acc': _Acc(), 'other': 0.0, 'first': s['timestamp']})
+            v['last'] = s['timestamp']
+            if prev is not None and prev.get('app_version') == version:
+                iv, _ = build_interval(prev, s)
+                if iv is not None:
+                    if _same_setup(prev.get('settings'), reference) and _same_setup(s.get('settings'), reference):
+                        v['acc'].add(iv)
+                    else:
+                        v['other'] += iv['hours']
+        prev = s
+
+    rows = []
+    for version, v in found.items():
+        r = v['acc'].result()
+        saved = r['capture_per_h'].get('saved')
+        rows.append({
+            'version': version, 'first': v['first'], 'last': v['last'],
+            'hours': r['hours'], 'other_hours': round(v['other'], 2),
+            'screen_off_hours': r['screen_off_hours'],
+            'enough': r['screen_off_hours'] >= VERSION_MIN_HOURS,
+            'screen_off_pct_per_h': r['screen_off_pct_per_h'],
+            'screen_off_mah_per_h': r['screen_off_mah_per_h'],
+            'android': (r['app_mah_per_h'], r['app_share']), 'model': (r['model_mah_per_h'], r['model_share']),
+            'gps_min_per_h': r['app_gps_min_per_h'], 'cpu_s_per_h': r['app_cpu_s_per_h'],
+            'wakelock_min_per_h': r['app_wakelock_min_per_h'],
+            'points_per_h': saved,
+        })
+    rows.sort(key=lambda r: r['last'], reverse=True)
+    # Roamly's own use: Android's estimate where the phone gives one for every
+    # version, else ours. Compared in mAh an hour, never as a share of the drain:
+    # when the whole phone drains less, an unchanged Roamly's share goes up.
+    measured = [r for r in rows if r['hours'] > 0]
+    kind = 'android' if measured and all(r['android'][0] is not None for r in measured) else 'model'
+    for r in rows:
+        pair = {'android': r.pop('android'), 'model': r.pop('model')}[kind]
+        r['roamly_mah_per_h'], r['roamly_share'] = pair
+
+    out = {'versions': rows, 'settings': reference, 'min_hours': VERSION_MIN_HOURS,
+           'estimate': kind, 'baseline': None, 'change': None}
+    if rows:
+        base = next((r for r in rows[1:] if r['enough']), None)
+        out['baseline'] = base['version'] if base else None
+        if base and rows[0]['enough']:
+            now = rows[0]
+            drain = 'screen_off_mah_per_h'
+            if base[drain] is None or now[drain] is None:
+                drain = 'screen_off_pct_per_h'
+            out['change'] = {'drain': _change(base[drain], now[drain])}
+            out['change'].update({k: _change(base[k], now[k]) for k in (
+                'roamly_mah_per_h', 'gps_min_per_h', 'cpu_s_per_h', 'wakelock_min_per_h', 'points_per_h')})
+    return out
+
+
 def flatten(sample):
     """One sample as a flat dict for CSV: columns, then device.*, settings.*,
     app.* and app.health.* keys with dots. Timer pairs become _count / _ms."""

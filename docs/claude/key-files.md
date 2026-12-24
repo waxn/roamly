@@ -52,7 +52,7 @@ _Read when: Locating which file owns a feature._
 | `tracker/log_writer.py` | Batched background writer for AccessLog/ActionLog/UploadBatch |
 | `tracker/client_classify.py` | Pure request classifier: bot/app/script/browser, referrer domain + category, probe paths, browser/OS family |
 | `tracker/admin_diag_views.py` | Admin panel Bots / Traffic sources / Uploads / Security / Performance endpoints |
-| `tracker/battery_views.py` | Battery logging: `POST /api/battery/push/`, the Diagnostics → Battery feed `GET /api/battery/`, CSV/JSON export |
+| `tracker/battery_views.py` | Battery logging: `POST /api/battery/push/`, the Diagnostics → Battery feed `GET /api/battery/`, the per-version comparison `GET /api/battery/versions/`, CSV/JSON export |
 | `tracker/battery_analysis.py` | Pure maths for the Battery tab: drain intervals between samples, resets, grouping by settings |
 | `tracker/log_cleanup_tasks.py` | Hourly log rollup + retention-pruning scheduler |
 | `tracker/error_log_handler.py` | Logging handler that records 500s into ActionLog |

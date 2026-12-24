@@ -3,6 +3,7 @@ Battery tab that reads them.
 
 ``POST /api/battery/push/``    the phone uploads a batch of samples
 ``GET  /api/battery/``         the tab's data (``battery_analysis.analyse``)
+``GET  /api/battery/versions/`` battery use per app version, over the last 90 days
 ``GET  /api/battery/export/``  every sample in the window, as CSV or JSON
 
 Nothing here touches location capture or upload: samples arrive on their own
@@ -33,6 +34,7 @@ MAX_PUSH = 500             # samples per upload
 MAX_ROWS = 20000           # samples one page load reads (~70 days at one per 5 min)
 MAX_EXPORT = 200000
 MAX_CHART_POINTS = 2000
+VERSION_DAYS = 90          # how far back versions are compared
 MAX_JSON_BYTES = {'app': 24000, 'settings': 6000, 'device': 3000}
 
 STATUSES = {'charging', 'discharging', 'full', 'not_charging', 'unknown', ''}
@@ -222,6 +224,32 @@ def battery_api(request):
     seen = (BatterySample.objects.filter(user=request.user).values_list('device_id', flat=True)
             .order_by().distinct())
     result['devices'] = [{'device_id': d, 'name': names.get(d) or d} for d in seen]
+    return JsonResponse(result, encoder=DjangoJSONEncoder)
+
+
+@login_required
+def battery_versions(request):
+    """Battery use per app version on one phone (?device_id=, else the one that
+    reported last), at that phone's current everyday settings. Its own window,
+    not the page's: a version comparison needs weeks, not the last day."""
+    qs = BatterySample.objects.filter(user=request.user,
+                                      timestamp__gte=timezone.now() - timedelta(days=VERSION_DAYS))
+    device_id = request.GET.get('device_id') or ''
+    if not device_id:
+        device_id = qs.order_by('-timestamp').values_list('device_id', flat=True).first() or ''
+    qs = qs.filter(device_id=device_id)
+    # The newest everyday settings. Bounded: a phone paused or recording for its
+    # last 1,000 samples (days) falls back to whatever it reported last.
+    recent = list(qs.order_by('-timestamp').values_list('settings', flat=True)[:1000])
+    reference = next((s for s in recent if battery_analysis.everyday_tracking(s)), recent[0] if recent else {})
+    fields = ['timestamp', 'level', 'status', 'plugged', 'charge_counter_uah', 'screen_on',
+              'app_version', 'app', 'settings']
+    result = battery_analysis.compare_versions(
+        qs.order_by('timestamp').values(*fields).iterator(chunk_size=500), reference)
+    result['device_id'] = device_id
+    result['device_name'] = (Device.objects.filter(user=request.user, device_id=device_id)
+                             .values_list('name', flat=True).first()) or device_id
+    result['days'] = VERSION_DAYS
     return JsonResponse(result, encoder=DjangoJSONEncoder)
 
 
