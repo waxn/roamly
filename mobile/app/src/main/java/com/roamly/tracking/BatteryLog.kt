@@ -85,7 +85,12 @@ object BatteryLog {
             .put("device", device(app))
             .put("app", appUsage(app))
             .put("settings", settings(app, prefs, now))
+        // Its own try: other apps' use is an extra, and must not cost the snapshot.
+        val apps = if (!prefs.appUseLoggingEnabled.first()) null else
+            runCatching { AppUseLog.collect(app, now) }.onFailure { Log.w(TAG, "App use unavailable", it) }.getOrNull()
+        apps?.let { sample.put("apps", it.json) }
         append(app, sample.toString())
+        apps?.commit?.invoke()     // only once it is in the file
         sp.edit().putLong(KEY_LAST_SAMPLE, now).apply()
     }
 
@@ -128,6 +133,7 @@ object BatteryLog {
     /** Sign-out: the waiting snapshots belong to the account that is leaving. */
     fun clear(context: Context) {
         synchronized(lock) { file(context.applicationContext).delete() }
+        AppUseLog.clear(context.applicationContext)
         context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().clear().apply()
     }
 

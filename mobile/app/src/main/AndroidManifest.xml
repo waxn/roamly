@@ -76,6 +76,12 @@
          asked for only when picking photos. -->
     <uses-permission android:name="android.permission.ACCESS_MEDIA_LOCATION" />
 
+    <!-- Usage access, for the battery log's "Include other apps" switch (off by
+         default, tracking/AppUseLog): which apps were on screen or ran a
+         foreground service, and how much data they used. Never granted by a
+         dialog: the user turns it on in Android's own settings. -->
+    <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS" tools:ignore="ProtectedPermissions" />
+
     <!-- Health Connect (read-only; Roamly never writes back).
          READ_HEALTH_DATA_HISTORY is load-bearing: without it Health Connect only
          ever returns the trailing 30 days, so a deeper backfill silently comes
@@ -96,6 +102,14 @@
          where it is an installable app rather than part of the platform. -->
     <queries>
         <package android:name="com.google.android.apps.healthdata" />
+        <!-- Names for the battery log's other apps: the ones with a launcher
+             icon, not QUERY_ALL_PACKAGES, plus Play Services, which does the
+             GPS work for most of them. -->
+        <package android:name="com.google.android.gms" />
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
     </queries>
 
     <application

@@ -50,6 +50,9 @@ data class SettingsUiState(
     val trackingPaused: Boolean = false,
     val cellLoggingEnabled: Boolean = false,
     val batteryLoggingEnabled: Boolean = false,
+    val appUseLoggingEnabled: Boolean = false,
+    /** Android's Usage access, which only its own settings screen can grant. */
+    val usageAccess: Boolean = false,
     val simpleModeEnabled: Boolean = false,
     val mapLayout: com.roamly.data.prefs.MapLayout = com.roamly.data.prefs.MapLayout.CLASSIC,
     val batteryOptimizationDisabled: Boolean = false,
@@ -109,6 +112,7 @@ class SettingsViewModel @Inject constructor(
         collect(prefs.activitySession) { v -> _state.update { it.copy(activityRecording = v != null && !v.paused) } }
         collect(prefs.cellLoggingEnabled) { v -> _state.update { it.copy(cellLoggingEnabled = v) } }
         collect(prefs.batteryLoggingEnabled) { v -> _state.update { it.copy(batteryLoggingEnabled = v) } }
+        collect(prefs.appUseLoggingEnabled) { v -> _state.update { it.copy(appUseLoggingEnabled = v) } }
         collect(prefs.simpleModeEnabled)       { v -> _state.update { it.copy(simpleModeEnabled = v) } }
         collect(prefs.mapLayout)               { v -> _state.update { it.copy(mapLayout = v) } }
         collect(prefs.noteReminderEnabled)     { v -> _state.update { it.copy(noteReminderEnabled = v) } }
@@ -284,7 +288,18 @@ class SettingsViewModel @Inject constructor(
     }
 
     fun setBatteryLoggingEnabled(enabled: Boolean) {
+        // Time while the log is off is not recorded later either.
+        com.roamly.tracking.AppUseLog.clear(context)
         viewModelScope.launch { prefs.setBatteryLoggingEnabled(enabled) }
+    }
+
+    fun setAppUseLoggingEnabled(enabled: Boolean) {
+        com.roamly.tracking.AppUseLog.clear(context)
+        viewModelScope.launch { prefs.setAppUseLoggingEnabled(enabled) }
+    }
+
+    fun refreshUsageAccess() {
+        _state.update { it.copy(usageAccess = com.roamly.tracking.AppUseLog.hasAccess(context)) }
     }
 
     fun setSuppressStationaryDrift(enabled: Boolean) {
