@@ -24,6 +24,8 @@ data class AskUiState(
     val input: String = "",
     val sending: Boolean = false,
     val error: String? = null,
+    /** The last answer needed a journal and journals are locked: offer the unlock. */
+    val journalLocked: Boolean = false,
 )
 
 @HiltViewModel
@@ -62,14 +64,33 @@ class AskViewModel @Inject constructor(
 
         val history = _state.value.messages + ChatMessage("user", text)
         _state.update { it.copy(messages = history, input = "", sending = true, error = null) }
+        ask(history)
+    }
 
+    /** After an unlock: answer the last question again, now with the journals. */
+    fun retryAfterUnlock() {
+        val msgs = _state.value.messages
+        if (_state.value.sending || msgs.isEmpty()) return
+        val history = if (msgs.last().role == "assistant") msgs.dropLast(1) else msgs
+        _state.update { it.copy(messages = history, sending = true, error = null, journalLocked = false) }
+        ask(history)
+    }
+
+    fun dismissJournalLock() {
+        _state.update { it.copy(journalLocked = false) }
+    }
+
+    private fun ask(history: List<ChatMessage>) {
         viewModelScope.launch {
             val payload = history.map { AskMessage(it.role, it.content) }
             when (val result = repo.sendMessage(payload, localTzOffsetMinutes())) {
                 is Result.Success -> {
                     val reply = result.data.reply
                     if (reply != null) {
-                        _state.update { it.copy(messages = it.messages + ChatMessage("assistant", reply), sending = false) }
+                        _state.update {
+                            it.copy(messages = it.messages + ChatMessage("assistant", reply), sending = false,
+                                journalLocked = result.data.journalLocked)
+                        }
                     } else {
                         _state.update { it.copy(sending = false, error = result.data.error ?: "Something went wrong.") }
                     }

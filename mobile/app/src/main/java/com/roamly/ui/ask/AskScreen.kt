@@ -152,6 +152,15 @@ fun AskScreen(
             modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = bottom + 10.dp),
         )
     }
+
+    // The answer needed a journal and journals are locked here: unlock, then ask again.
+    if (state.journalLocked) {
+        com.roamly.ui.kit.AtlasSheet(onDismiss = viewModel::dismissJournalLock) {
+            val lockVm: com.roamly.ui.journals.JournalLockViewModel = hiltViewModel()
+            LaunchedEffect(Unit) { lockVm.lock.refresh() }
+            com.roamly.ui.journals.JournalUnlockPanel(lockVm, Modifier.fillMaxWidth()) { viewModel.retryAfterUnlock() }
+        }
+    }
 }
 
 @Composable
