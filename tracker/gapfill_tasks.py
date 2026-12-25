@@ -11,8 +11,10 @@ gets ``round(T / cadence) - 1`` points at even times. Their speeds ramp in a
 straight line from the fix before to the fix after: a 30 s gap at a 10 s
 cadence going from 40 to 10 mph gets two points, at 30 and 20 mph. Their
 positions follow the same ramp along the routed road, so a slowing car's points
-bunch up towards the end. When either fix has no believable speed, the points
-are spaced evenly at the route's average speed instead.
+bunch up towards the end. A fix with no speed, or 0 while the track shows the
+car moving (a degraded or stale fix), ramps from the speed the track itself
+implies (``anchor_speed``). When either fix still has no believable speed, the
+points are spaced evenly at the route's average speed instead.
 
 **Inferred only.** The points go to ``InferredLocation`` (an ``EditBatch`` of
 kind ``auto``), with their speed. The track on every map draws them in line
@@ -58,6 +60,8 @@ GAP_MAX_S = 90
 MIN_HOP_M = 25              # closer than this and there is nothing to fill
 MAX_PLAUSIBLE_MPS = 45      # above any road speed (matches roads._SNAP_MAX_PLAUSIBLE_ROAD_MPS)
 MAX_ACCURACY_M = 100
+STILL_MPS = 0.5             # a Doppler speed below this beside a gap is read as "none"...
+MOVING_MPS = 2.0            # ...when the track itself moved at least this fast
 MAX_DETOUR = 1.5            # route length vs the straight line between the anchors
 CONTEXT_ROWS = 3            # neighbours snappable() needs on each side
 CADENCE_ROWS = 6            # intervals each side the cadence is read from
@@ -173,6 +177,32 @@ def find_candidates(rows, reasons=None):
 
 def _good_speed(v):
     return v is not None and 0 <= v <= MAX_PLAUSIBLE_MPS
+
+
+def anchor_speed(rows, i, j):
+    """The speed to ramp from at ``rows[i]``, a fix beside a gap; ``rows[j]`` is
+    its neighbour on the side away from the gap (or out of range).
+
+    Its Doppler speed, unless that is missing, or zero while the fix and its
+    neighbour show the car moving: a phone that degrades to a network fix reports
+    no speed, and a stale fix reports 0 at 40 mph. Then distance over time to the
+    neighbour, if that is believable, else the Doppler value as it was.
+    """
+    a = rows[i]
+    v = a.get('speed')
+    if v is not None and v >= STILL_MPS:
+        return v
+    if not 0 <= j < len(rows):
+        return v
+    from . import roads
+    q = rows[j]
+    dt = abs((a['timestamp'] - q['timestamp']).total_seconds())
+    if not 0 < dt <= GAP_MAX_S:
+        return v
+    derived = roads._haversine_m(a['lng'], a['lat'], q['lng'], q['lat']) / dt
+    if not _good_speed(derived) or (v is not None and derived < MOVING_MPS):
+        return v
+    return derived
 
 
 def ramp(va, vb, n, gap_s, length_m):
@@ -298,7 +328,8 @@ def fill_window(profile, rows, existing_ts, reasons=None):
             _note(reasons, 'route too long for the time', a, b)
             continue
         _note(reasons, 'filled', a, b)
-        for k, (frac, speed) in enumerate(ramp(a.get('speed'), b.get('speed'), n, gap_s, length), 1):
+        va, vb = anchor_speed(rows, i, i - 1), anchor_speed(rows, i + 1, i + 2)
+        for k, (frac, speed) in enumerate(ramp(va, vb, n, gap_s, length), 1):
             lng, lat = point_along(route, cum, frac)
             out.append((lng, lat, a['timestamp'] + gap * k / (n + 1), round(speed, 2)))
     return out

@@ -80,11 +80,31 @@ def test_speed_ramps_between_the_real_fixes(road):
 
 
 def test_missing_speed_spreads_points_evenly(road):
-    rows = [row(1, 0, -69.000), row(2, 10, -68.999), row(3, 40, -68.995), row(4, 50, -68.994)]
-    rows[1]['speed'] = None
+    # No speed and no fix before it to read one from.
+    rows = [row(2, 10, -68.999), row(3, 40, -68.995), row(4, 50, -68.994)]
+    rows[0]['speed'] = None
     out = gapfill_tasks.fill_window(None, rows, [])
     assert len(out) == 2
     assert out[0][0] - (-68.999) == pytest.approx(out[1][0] - out[0][0])
+
+
+@pytest.mark.parametrize('bad', [None, 0.0])
+def test_speedless_fix_beside_a_gap_ramps_from_the_tracks_own_speed(road, bad):
+    """A fix with no speed (or 0 at driving pace) before a gap: the ramp starts
+    from distance over time to the fix before it, not from 0."""
+    rows = [row(1, 0, -69.000), row(2, 10, -68.999), row(3, 30, -68.997), row(4, 40, -68.996)]
+    rows[1]['speed'] = bad
+    derived = roads._haversine_m(-69.000, 44.0, -68.999, 44.0) / 10
+    assert gapfill_tasks.anchor_speed(rows, 1, 0) == pytest.approx(derived)
+    (_lng, _lat, _when, speed), = gapfill_tasks.fill_window(None, rows, [])
+    assert speed == pytest.approx((derived + 15.0) / 2, abs=0.01)
+
+
+def test_a_real_stop_keeps_its_zero(road):
+    # Stopped at a light: the fix before is a metre away, so 0 is believed.
+    rows = [row(1, 0, -69.00001), row(2, 10, -69.000), row(3, 30, -68.999)]
+    rows[1]['speed'] = 0.0
+    assert gapfill_tasks.anchor_speed(rows, 1, 0) == 0.0
 
 
 def test_steady_slow_recording_gets_nothing(road):
