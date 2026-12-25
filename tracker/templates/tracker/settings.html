@@ -47,6 +47,31 @@
             color: var(--text-muted);
         }
         .pref-form-group select { width: 100%; }
+        /* Preference rows: label and help on the left, the control on the
+           right; stacked on narrow screens. One hairline between rows. */
+        .set-rows { display: flex; flex-direction: column; }
+        .set-row {
+            display: grid;
+            grid-template-columns: minmax(0, 1fr) minmax(11rem, 15rem);
+            gap: 0.5rem 1.5rem;
+            align-items: center;
+            padding: 0.85rem 0;
+            border-top: 1px solid var(--border);
+        }
+        .set-rows > .set-row:first-child { border-top: 0; padding-top: 0.25rem; }
+        .set-row-text { min-width: 0; }
+        .set-row-label { font-size: 0.9rem; font-weight: 500; color: var(--text); }
+        .set-row > :not(.set-row-text) { min-width: 0; }
+        .set-row > select, .set-row > input { width: 100%; }
+        /* RoamlyForms wraps a select in .rly-select and may size it inline-block. */
+        .set-row > .rly-select { display: block !important; min-width: 0 !important; }
+        .set-row > .btn { justify-self: start; }
+        /* A long text field and its note take the full width under the label. */
+        .set-row:has(> input[type="text"]) { grid-template-columns: minmax(0, 1fr); }
+        .set-row:has(> input[type="text"]) > .set-muted { font-size: 0.78rem; }
+        @media (max-width: 560px) {
+            .set-row { grid-template-columns: minmax(0, 1fr); }
+        }
         .info-icon {
             display: inline-flex;
             align-items: center;
@@ -674,39 +699,43 @@
         <!-- Preferences -->
         <div class="card">
             <div class="card-header">General preferences</div>
-            <div class="pref-grid">
-                <div class="pref-form-group">
-                    <label for="theme-select" class="pref-label">Theme</label>
+            <div class="set-rows">
+                <div class="set-row">
+                    <div class="set-row-text">
+                        <label for="theme-select" class="set-row-label">Theme</label>
+                    </div>
                     <select id="theme-select" class="form-control" onchange="saveTheme(this.value); prefSaved()">
                         <option value="dark">Dark</option>
                         <option value="light">Light</option>
                     </select>
                 </div>
 
-                <div class="pref-form-group">
-                    <label for="year-ago-pref" class="pref-label">
-                        A year ago today
-                        <div class="info-icon" data-tooltip="A one-line AI note about this date last year in the top bar (needs AI set up). Written once a day; shows nothing when you recorded nothing that day.">?</div>
-                    </label>
+                <div class="set-row">
+                    <div class="set-row-text">
+                        <label for="year-ago-pref" class="set-row-label">A year ago today</label>
+                        <span class="set-help">A one-line AI note about this date last year in the top bar (needs AI set up). Written once a day; shows nothing when you recorded nothing that day.</span>
+                    </div>
                     <select id="year-ago-pref" class="form-control" onchange="savePref('roamly_year_ago', this.value)">
                         <option value="on">Show in top bar</option>
                         <option value="off">Hidden</option>
                     </select>
                 </div>
 
-                <div class="pref-form-group">
-                    <label for="speed-unit" class="pref-label">Distance Unit</label>
+                <div class="set-row">
+                    <div class="set-row-text">
+                        <label for="speed-unit" class="set-row-label">Distance unit</label>
+                    </div>
                     <select id="speed-unit" class="form-control" onchange="saveSpeedUnit(this.value); prefSaved()">
                         <option value="kmh">Kilometers</option>
                         <option value="mph">Miles</option>
                     </select>
                 </div>
 
-                <div class="pref-form-group">
-                    <label for="default-time-range" class="pref-label">
-                        Default Map Time Range
-                        <div class="info-icon" data-tooltip="Sets initial time range when opening the map">?</div>
-                    </label>
+                <div class="set-row">
+                    <div class="set-row-text">
+                        <label for="default-time-range" class="set-row-label">Default map time range</label>
+                        <span class="set-help">Sets initial time range when opening the map</span>
+                    </div>
                     <select id="default-time-range" class="form-control" onchange="savePref('roamly_default_time_range', this.value)">
                         <option value="24">Last 24 hours</option>
                         <option value="72">Last 3 days</option>
@@ -716,11 +745,11 @@
                     </select>
                 </div>
 
-                <div class="pref-form-group">
-                    <label class="pref-label">
-                        Welcome Tour
-                        <div class="info-icon" data-tooltip="Replays the guided walkthrough of Roamly's main pages">?</div>
-                    </label>
+                <div class="set-row">
+                    <div class="set-row-text">
+                        <span class="set-row-label">Welcome tour</span>
+                        <span class="set-help">Replays the guided walkthrough of Roamly's main pages</span>
+                    </div>
                     <button type="button" class="btn btn-outline btn-sm" onclick="window.RoamlyIntro && window.RoamlyIntro.start()">Replay intro</button>
                 </div>
             </div>
@@ -729,13 +758,13 @@
         <!-- Main map settings -->
         <div class="card">
             <div class="card-header">Main map settings</div>
-            <div class="pref-grid">
+            <div class="set-rows">
                 {% if has_postgis %}
-                <div class="pref-form-group">
-                    <label for="map-renderer" class="pref-label">
-                        Map Rendering
-                        <div class="info-icon" data-tooltip="Vector tiles load all data progressively. Classic uses clustered points with a limit.">?</div>
-                    </label>
+                <div class="set-row">
+                    <div class="set-row-text">
+                        <label for="map-renderer" class="set-row-label">Map rendering</label>
+                        <span class="set-help">Vector tiles load all data progressively. Classic uses clustered points with a limit.</span>
+                    </div>
                     <select id="map-renderer" class="form-control" onchange="saveMapRenderer(this.value)">
                         <option value="vector">Vector Tiles (faster)</option>
                         <option value="classic">Classic (clustered)</option>
@@ -743,44 +772,44 @@
                 </div>
                 {% endif %}
 
-                <div class="pref-form-group">
-                    <label for="speed-gradient" class="pref-label">
-                        Speed Color Gradient
-                        <div class="info-icon" data-tooltip="Color dots by speed: device color when stationary, blue→green→orange→red as speed increases">?</div>
-                    </label>
+                <div class="set-row">
+                    <div class="set-row-text">
+                        <label for="speed-gradient" class="set-row-label">Speed color gradient</label>
+                        <span class="set-help">Color dots by speed: device color when stationary, blue→green→orange→red as speed increases</span>
+                    </div>
                     <select id="speed-gradient" class="form-control" onchange="savePref('roamly_speed_gradient', this.value)">
                         <option value="off">Off</option>
                         <option value="on">On</option>
                     </select>
                 </div>
 
-                <div class="pref-form-group">
-                    <label for="connect-lines" class="pref-label">
-                        Trip Lines Mode
-                        <div class="info-icon" data-tooltip="Replace individual points on the main map with a selective, road-snapped travel line plus dwell blobs at your stops — a Google Timeline-style view instead of a point cloud. Reload the map page after changing this.">?</div>
-                    </label>
+                <div class="set-row">
+                    <div class="set-row-text">
+                        <label for="connect-lines" class="set-row-label">Trip lines mode</label>
+                        <span class="set-help">Replace individual points on the main map with a selective, road-snapped travel line plus dwell blobs at your stops — a Google Timeline-style view instead of a point cloud. Reload the map page after changing this.</span>
+                    </div>
                     <select id="connect-lines" class="form-control" onchange="onTripLinesModeChange(this.value)">
                         <option value="off">Off (show individual points)</option>
                         <option value="on">On (trip lines + dwell blobs)</option>
                     </select>
                 </div>
 
-                <div class="pref-form-group">
-                    <label for="dwell-blobs" class="pref-label">
-                        Dwell Blobs
-                        <div class="info-icon" data-tooltip="In Trip Lines mode, draw stops as a circle sized to how far you actually wandered while there instead of a squiggly tangle of lines. Click a blob to expand it into the raw points. Only applies when Trip Lines Mode is on.">?</div>
-                    </label>
+                <div class="set-row">
+                    <div class="set-row-text">
+                        <label for="dwell-blobs" class="set-row-label">Dwell blobs</label>
+                        <span class="set-help">In Trip Lines mode, draw stops as a circle sized to how far you actually wandered while there instead of a squiggly tangle of lines. Click a blob to expand it into the raw points. Only applies when Trip Lines Mode is on.</span>
+                    </div>
                     <select id="dwell-blobs" class="form-control" onchange="savePref('roamly_dwell_blobs', this.value)">
                         <option value="off">Off</option>
                         <option value="on">On</option>
                     </select>
                 </div>
 
-                <div class="pref-form-group">
-                    <label for="dwell-min-minutes" class="pref-label">
-                        Dwell Minimum Duration
-                        <div class="info-icon" data-tooltip="How long you need to stay somewhere before it counts as a dwell blob at all. Higher = fewer, more meaningful blobs (a coffee stop won't get one; an overnight stay will).">?</div>
-                    </label>
+                <div class="set-row">
+                    <div class="set-row-text">
+                        <label for="dwell-min-minutes" class="set-row-label">Dwell minimum duration</label>
+                        <span class="set-help">How long you need to stay somewhere before it counts as a dwell blob at all. Higher = fewer, more meaningful blobs (a coffee stop won't get one; an overnight stay will).</span>
+                    </div>
                     <select id="dwell-min-minutes" class="form-control" onchange="savePref('roamly_dwell_min_minutes', this.value)">
                         <option value="5">5 minutes</option>
                         <option value="15">15 minutes</option>
@@ -789,11 +818,11 @@
                     </select>
                 </div>
 
-                <div class="pref-form-group">
-                    <label for="dwell-min-points" class="pref-label">
-                        Dwell Minimum Points
-                        <div class="info-icon" data-tooltip="An additional, independent floor: a stay must also have at least this many recorded points, not just clear the duration bar. Catches a long-but-sparse stretch (e.g. a device that only pings every few minutes) that duration alone wouldn't filter out. Off = duration alone decides.">?</div>
-                    </label>
+                <div class="set-row">
+                    <div class="set-row-text">
+                        <label for="dwell-min-points" class="set-row-label">Dwell minimum points</label>
+                        <span class="set-help">An additional, independent floor: a stay must also have at least this many recorded points, not just clear the duration bar. Catches a long-but-sparse stretch (e.g. a device that only pings every few minutes) that duration alone wouldn't filter out. Off = duration alone decides.</span>
+                    </div>
                     <select id="dwell-min-points" class="form-control" onchange="savePref('roamly_dwell_min_points', this.value)">
                         <option value="0">Off (default)</option>
                         <option value="100">100 points</option>
@@ -802,11 +831,11 @@
                     </select>
                 </div>
 
-                <div class="pref-form-group">
-                    <label for="dwell-radius" class="pref-label">
-                        Dwell Cluster Radius
-                        <div class="info-icon" data-tooltip="How close together points need to be to count as the same stop. Wider merges nearby stops (e.g. wandering around a large parking lot or campus) into one blob instead of several.">?</div>
-                    </label>
+                <div class="set-row">
+                    <div class="set-row-text">
+                        <label for="dwell-radius" class="set-row-label">Dwell cluster radius</label>
+                        <span class="set-help">How close together points need to be to count as the same stop. Wider merges nearby stops (e.g. wandering around a large parking lot or campus) into one blob instead of several.</span>
+                    </div>
                     <select id="dwell-radius" class="form-control" onchange="savePref('roamly_dwell_radius_m', this.value)">
                         <option value="150">150m (default)</option>
                         <option value="250">250m</option>
@@ -814,20 +843,20 @@
                     </select>
                 </div>
 
-                <div class="pref-form-group" style="grid-column: 1 / -1;">
-                    <label for="mapbox-token" class="pref-label">
-                        Mapbox Access Token
-                        <div class="info-icon" data-tooltip="Optional. Paste a Mapbox public token (pk.…) to unlock Mapbox Streets, Outdoors & Satellite basemaps on the main map. Leave blank to keep using the built-in free basemaps — nothing else changes.">?</div>
-                    </label>
+                <div class="set-row">
+                    <div class="set-row-text">
+                        <label for="mapbox-token" class="set-row-label">Mapbox access token</label>
+                        <span class="set-help">Optional. Paste a Mapbox public token (pk.…) to unlock Mapbox Streets, Outdoors & Satellite basemaps on the main map. Leave blank to keep using the built-in free basemaps — nothing else changes.</span>
+                    </div>
                     <input type="text" id="mapbox-token" class="form-control" placeholder="pk.…" autocomplete="off" spellcheck="false" onchange="saveMapboxToken(this.value)">
                     <div class="set-muted">Synced to your account — used on every device, including the mobile app. Leave blank to use the built-in free basemaps.</div>
                 </div>
 
-                <div class="pref-form-group classic-only" style="display: none;">
-                    <label for="point-limit" class="pref-label">
-                        Map Point Limit
-                        <div class="info-icon" data-tooltip="Higher values may affect performance">?</div>
-                    </label>
+                <div class="set-row classic-only" style="display: none;">
+                    <div class="set-row-text">
+                        <label for="point-limit" class="set-row-label">Map point limit</label>
+                        <span class="set-help">Higher values may affect performance</span>
+                    </div>
                     <select id="point-limit" class="form-control" onchange="savePref('roamly_point_limit', this.value)">
                         <option value="2000">2,000 (faster)</option>
                         <option value="5000">5,000 (default)</option>
@@ -836,11 +865,11 @@
                     </select>
                 </div>
 
-                <div class="pref-form-group classic-only" style="display: none;">
-                    <label for="cluster-radius" class="pref-label">
-                        Cluster Radius
-                        <div class="info-icon" data-tooltip="How aggressively nearby points group">?</div>
-                    </label>
+                <div class="set-row classic-only" style="display: none;">
+                    <div class="set-row-text">
+                        <label for="cluster-radius" class="set-row-label">Cluster radius</label>
+                        <span class="set-help">How aggressively nearby points group</span>
+                    </div>
                     <select id="cluster-radius" class="form-control" onchange="savePref('roamly_cluster_radius', this.value)">
                         <option value="30">30px (tight)</option>
                         <option value="50">50px (default)</option>
@@ -853,23 +882,23 @@
         <!-- Map Display Settings -->
         <div class="card">
             <div class="card-header">Map point display</div>
-            <div class="pref-grid">
-                <div class="pref-form-group">
-                    <label for="show-heatmap" class="pref-label">
-                        Heatmap Layer
-                        <div class="info-icon" data-tooltip="Show a density heatmap overlaid on location data">?</div>
-                    </label>
+            <div class="set-rows">
+                <div class="set-row">
+                    <div class="set-row-text">
+                        <label for="show-heatmap" class="set-row-label">Heatmap layer</label>
+                        <span class="set-help">Show a density heatmap overlaid on location data</span>
+                    </div>
                     <select id="show-heatmap" class="form-control" onchange="savePref('roamly_show_heatmap', this.value)">
                         <option value="on">Visible</option>
                         <option value="off">Hidden</option>
                     </select>
                 </div>
 
-                <div class="pref-form-group">
-                    <label for="heatmap-intensity" class="pref-label">
-                        Heatmap Intensity
-                        <div class="info-icon" data-tooltip="How strongly individual points contribute to the heatmap">?</div>
-                    </label>
+                <div class="set-row">
+                    <div class="set-row-text">
+                        <label for="heatmap-intensity" class="set-row-label">Heatmap intensity</label>
+                        <span class="set-help">How strongly individual points contribute to the heatmap</span>
+                    </div>
                     <select id="heatmap-intensity" class="form-control" onchange="savePref('roamly_heatmap_intensity', this.value)">
                         <option value="low">Low</option>
                         <option value="medium">Medium (default)</option>
@@ -877,11 +906,11 @@
                     </select>
                 </div>
 
-                <div class="pref-form-group">
-                    <label for="dot-size" class="pref-label">
-                        Detail Point Size
-                        <div class="info-icon" data-tooltip="Radius of individual GPS points when zoomed in">?</div>
-                    </label>
+                <div class="set-row">
+                    <div class="set-row-text">
+                        <label for="dot-size" class="set-row-label">Detail point size</label>
+                        <span class="set-help">Radius of individual GPS points when zoomed in</span>
+                    </div>
                     <select id="dot-size" class="form-control" onchange="savePref('roamly_dot_size', this.value)">
                         <option value="small">Small (2–4px)</option>
                         <option value="medium">Medium (3–6px)</option>
@@ -889,11 +918,11 @@
                     </select>
                 </div>
 
-                <div class="pref-form-group">
-                    <label for="line-gap" class="pref-label">
-                        Line Gap Threshold
-                        <div class="info-icon" data-tooltip="Gap in minutes that splits a connected line into separate segments">?</div>
-                    </label>
+                <div class="set-row">
+                    <div class="set-row-text">
+                        <label for="line-gap" class="set-row-label">Line gap threshold</label>
+                        <span class="set-help">Gap in minutes that splits a connected line into separate segments</span>
+                    </div>
                     <select id="line-gap" class="form-control" onchange="savePref('roamly_line_gap_minutes', this.value)">
                         <option value="5">5 minutes</option>
                         <option value="10">10 minutes</option>
@@ -902,11 +931,11 @@
                     </select>
                 </div>
 
-                <div class="pref-form-group">
-                    <label for="detail-zoom" class="pref-label">
-                        Detail Zoom Level
-                        <div class="info-icon" data-tooltip="Minimum zoom level to start loading individual GPS points">?</div>
-                    </label>
+                <div class="set-row">
+                    <div class="set-row-text">
+                        <label for="detail-zoom" class="set-row-label">Detail zoom level</label>
+                        <span class="set-help">Minimum zoom level to start loading individual GPS points</span>
+                    </div>
                     <select id="detail-zoom" class="form-control" onchange="savePref('roamly_detail_zoom', this.value)">
                         <option value="6">6 (always)</option>
                         <option value="8">8 (default)</option>
