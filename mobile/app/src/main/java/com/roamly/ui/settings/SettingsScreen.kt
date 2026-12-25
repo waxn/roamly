@@ -274,6 +274,9 @@ fun SettingsScreen(
                     icon = Icons.Rounded.PanTool, iconTint = c.accent)
             }
 
+            // ── Privacy ──────────────────────────────────────────────────
+            PrivacySettings()
+
             // ── Daily note ───────────────────────────────────────────────
             SectionTitle("Daily note", Modifier.padding(top = 22.dp))
             RowGroup {
