@@ -25,6 +25,11 @@ class QuickNotesUiStateTest {
         assertFalse(state(today.minusDays(7), today).hidden)
     }
 
+    @Test fun hiddenWhenTheUserHidQuickNotes() {
+        assertFalse(state(today.minusDays(7), today).hidden)
+        assertTrue(state(today.minusDays(7), today).copy(hiddenByUser = true).hidden)
+    }
+
     @Test fun oneDayRangeShowsThatDaysNote() {
         val s = state(d(20), d(20), day = d(20), notes = listOf(QuickNote("2026-11-20", "Long walk")))
         assertEquals(d(20), s.focus)

@@ -39,10 +39,12 @@ data class QuickNotesUiState(
     /** Set when the range is about one day (6h, 24h, or a stepped-to day): that day. */
     val day: LocalDate? = null,
     val notes: List<QuickNote> = emptyList(),
+    /** Settings → Privacy → "Hide quick notes on the map". */
+    val hiddenByUser: Boolean = false,
 ) {
     val dirty: Boolean get() = draft.trim() != saved
-    /** No pill for all time or anything longer than a month. */
-    val hidden: Boolean get() = range == null ||
+    /** No pill for all time or anything longer than a month, or when the user hid it. */
+    val hidden: Boolean get() = hiddenByUser || range == null ||
         ChronoUnit.DAYS.between(range.first, range.second) + 1 > NOTES_MAX_DAYS
     /** The day the composer opens on: the range's day, else today when the range
      *  reaches it, else the range's last day. */
@@ -74,6 +76,12 @@ class QuickNotesViewModel @Inject constructor(
     private val known = HashMap<String, String>()
     private var rangeJob: Job? = null
     private var rangeSet = false
+
+    init {
+        viewModelScope.launch {
+            prefs.hideQuickNotes.collect { hide -> _state.update { it.copy(hiddenByUser = hide) } }
+        }
+    }
 
     /**
      * Called by the map whenever its time range changes. [day] is the one day
