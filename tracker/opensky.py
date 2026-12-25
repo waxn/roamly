@@ -45,6 +45,14 @@ MAX_ATTEMPTS = 6
 RETRY_AFTER = timedelta(hours=6)
 MAX_POINTS = 20000
 
+# What a flight too recent for OpenSky says. Both promise the automatic
+# retry, which the sweep really does make: `due` retries a pending flight
+# without waiting RETRY_AFTER, and a pending result is never counted as a try.
+PENDING_LANDING = ("The flight hasn't landed long enough ago for OpenSky to have its track. "
+                   "Roamly will check again by itself and add it as soon as it's available.")
+PENDING_DEPARTURES = ("OpenSky publishes each day's flights overnight, so this track isn't available yet. "
+                      "Roamly will check again by itself and add it as soon as it is.")
+
 
 class OpenSkyError(Exception):
     pass
@@ -225,13 +233,18 @@ def compute(flight, cfg=None, force=False):
     if now - when > MAX_AGE:
         return 'too_old', 'OpenSky only keeps tracks for 30 days. Upload a KML instead.', None, False
     if now - when < SETTLE:
-        return 'pending', 'Waiting for the flight to land before asking OpenSky.', None, False
+        return 'pending', PENDING_LANDING, None, False
     try:
         if not flight.icao24:
-            if now - (dep or when) < DEPARTURES_SETTLE and not force:
-                return ('pending', "OpenSky's departure lists are published the next day; will retry.",
-                        None, False)
+            too_soon = now - (dep or when) < DEPARTURES_SETTLE
+            if too_soon and not force:
+                return 'pending', PENDING_DEPARTURES, None, False
             flight.icao24 = find_icao24(cfg, flight)
+            if not flight.icao24 and too_soon:
+                # Asked early (Find track) and the departures list isn't out
+                # yet: that is "not yet", not "no such aircraft". Not counted
+                # as a try, so the sweep's retries are all still to come.
+                return 'pending', PENDING_DEPARTURES, None, False
             if not flight.icao24:
                 return ('no_aircraft', "OpenSky has no aircraft matching this flight. Add the "
                         "aircraft's Mode S hex under Advanced, or upload a KML.", None, True)
