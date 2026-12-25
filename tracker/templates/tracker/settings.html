@@ -7,22 +7,26 @@
 {% block content %}
 <div class="container settings-container">
     <style>
+        /* One column of sections. Cards keep .card so the component skins
+           style them; search reorders them with CSS `order`, which flex honours. */
         .settings-grid {
-            display: grid;
-            grid-template-columns: repeat(12, minmax(0, 1fr));
+            display: flex;
+            flex-direction: column;
             gap: 1rem;
-            align-items: stretch;
         }
         .settings-grid > .card {
             margin-bottom: 0;
             min-width: 0;
-            height: 100%;
         }
-        .settings-span-12 { grid-column: 1 / -1; }
-        .settings-span-6 { grid-column: 1 / -1; }
-        @media (min-width: 720px) {
-            .settings-span-6 { grid-column: span 6; }
+        .settings-grid > .card > .card-header {
+            display: flex;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 0.4rem 0.6rem;
         }
+        .settings-grid > .card.settings-danger { border-color: color-mix(in srgb, var(--danger) 55%, var(--border)); box-shadow: inset 3px 0 0 var(--danger); }
+        .settings-danger > .card-header { color: var(--danger); }
+        .settings-grid > .card > .card-header .badge { font-size: 0.65rem; white-space: nowrap; }
         .pref-grid {
             display: grid;
             grid-template-columns: repeat(auto-fill, minmax(min(100%, 11rem), 1fr));
@@ -395,7 +399,7 @@
     <div class="settings-grid">
         {% include 'tracker/_appearance_settings.html' %}
         <!-- Profile picture -->
-        <div class="card settings-span-12">
+        <div class="card">
             <div class="card-header">Profile picture</div>
             <div class="profile-row">
                 <div id="profile-pic-preview" style="width: 80px; height: 80px; border-radius: 50%; overflow: hidden; background: var(--bg-input); display: flex; align-items: center; justify-content: center; font-size: 2rem; color: var(--primary); flex-shrink: 0;">
@@ -421,10 +425,10 @@
         </div>
 
         <!-- Two-factor authentication (TOTP, per-user) -->
-        <div class="card settings-span-12">
-            <div class="card-header" style="display:flex;align-items:center;gap:0.4rem;">
+        <div class="card">
+            <div class="card-header">
                 Two-factor authentication
-                <span class="badge" style="font-size:0.65rem;white-space:nowrap;">per-account</span>
+                <span class="badge">per-account</span>
             </div>
             <p class="settings-section-desc">
                 Add an authenticator app (Google Authenticator, Authy, 1Password, …) as an alternate second login
@@ -494,7 +498,7 @@
         </div>
 
         <!-- Devices -->
-        <div class="card settings-span-6">
+        <div class="card">
             <div class="card-header">Devices</div>
             <div class="settings-table-wrap">
             <table style="min-width:0;table-layout:auto;">
@@ -521,7 +525,7 @@
 
 
         <!-- Devices & Sessions — trusted browsers/apps and live sign-ins -->
-        <div class="card settings-span-6" id="devices-sessions-card">
+        <div class="card" id="devices-sessions-card">
             <div class="card-header">Devices &amp; sessions</div>
             <p style="font-size:0.8125rem;color:var(--text-muted);margin-bottom:0.75rem;">
                 Browsers and apps you've signed in from. A trusted device skips the emailed
@@ -553,7 +557,7 @@
 
 
         <!-- Location sharing -->
-        <div class="card settings-span-6" id="sharing-card">
+        <div class="card" id="sharing-card">
             <div class="card-header">Location sharing</div>
             <p style="font-size:0.8125rem;color:var(--text-muted);margin-bottom:0.9rem;">
                 Create a link that shows your live location on a map, with optional history, to anyone who
@@ -630,7 +634,7 @@
         </div>
 
         <!-- Preferences -->
-        <div class="card settings-span-6">
+        <div class="card">
             <div class="card-header">General preferences</div>
             <div class="pref-grid">
                 <div class="pref-form-group">
@@ -685,7 +689,7 @@
         </div>
 
         <!-- Main map settings -->
-        <div class="card settings-span-6">
+        <div class="card">
             <div class="card-header">Main map settings</div>
             <div class="pref-grid">
                 {% if has_postgis %}
@@ -809,7 +813,7 @@
         </div>
 
         <!-- Map Display Settings -->
-        <div class="card settings-span-6">
+        <div class="card">
             <div class="card-header">Map point display</div>
             <div class="pref-grid">
                 <div class="pref-form-group">
@@ -876,7 +880,7 @@
         </div>
 
         <!-- Data management -->
-        <div class="card settings-span-6">
+        <div class="card">
             <div class="card-header">Data management</div>
 
             <div class="settings-subsection">
@@ -953,7 +957,7 @@
         </div>
 
         <!-- Background jobs -->
-        <div class="card settings-span-6">
+        <div class="card">
             <div class="card-header">Background jobs</div>
             <p class="settings-section-desc">Long-running tasks that process your location history. All run in the background — you can navigate away while they run.</p>
             <p class="settings-section-desc" style="color:var(--text-muted);">
@@ -1075,8 +1079,8 @@
         </div>
 
         <!-- Roads & Gap Filling (per-user) -->
-        <div class="card settings-span-12">
-            <div class="card-header">Road snapping <span class="badge" style="font-size:0.65rem;white-space:nowrap;">per-account</span></div>
+        <div class="card">
+            <div class="card-header">Road snapping <span class="badge">per-account</span></div>
             <p class="settings-section-desc">
                 GPS scatter puts recorded points beside the road instead of on it. Snapping
                 draws them where they belong, and is what makes <strong>Trip Lines Mode</strong>
@@ -1141,10 +1145,10 @@
         </div>
 
         <!-- Health (Zepp + file import) -->
-        <div class="card settings-span-12">
-            <div class="card-header" style="display:flex;align-items:center;gap:0.4rem;">
+        <div class="card">
+            <div class="card-header">
                 Health Data
-                <span class="badge" style="font-size:0.65rem;white-space:nowrap;">per-account</span>
+                <span class="badge">per-account</span>
             </div>
             <p class="settings-section-desc">
                 Steps, distance and calories shown on the <a href="/health/">Health</a> page. The Android app
@@ -1209,10 +1213,10 @@
         </div>
 
         <!-- AI Ask (per-user) -->
-        <div class="card settings-span-12">
-            <div class="card-header" style="display:flex;align-items:center;gap:0.4rem;">
+        <div class="card">
+            <div class="card-header">
                 AI Ask
-                <span class="badge" style="font-size:0.65rem;white-space:nowrap;">per-account</span>
+                <span class="badge">per-account</span>
             </div>
             <p class="settings-section-desc">
                 Adds an <strong>Ask</strong> tab where you can ask questions about your location history in plain language
@@ -1266,10 +1270,10 @@
 
 
         <!-- Summary emails (per-user) -->
-        <div class="card settings-span-12">
-            <div class="card-header" style="display:flex;align-items:center;gap:0.4rem;">
+        <div class="card">
+            <div class="card-header">
                 Summary emails
-                <span class="badge" style="font-size:0.65rem;white-space:nowrap;">per-account</span>
+                <span class="badge">per-account</span>
             </div>
             <p class="settings-section-desc">
                 Get an <strong>AI-written recap</strong> of where you've been, with headline stats, emailed to you on a
@@ -1313,10 +1317,10 @@
 
 
         <!-- Tracking alerts (per-user) -->
-        <div class="card settings-span-12">
-            <div class="card-header" style="display:flex;align-items:center;gap:0.4rem;">
+        <div class="card">
+            <div class="card-header">
                 Tracking alerts
-                <span class="badge" style="font-size:0.65rem;white-space:nowrap;">per-account</span>
+                <span class="badge">per-account</span>
             </div>
             <p class="settings-section-desc">
                 Get an email if Roamly <strong>stops receiving location data</strong> — a good way to catch a phone
@@ -1366,7 +1370,7 @@
 
 
         <!-- GPSLogger Setup -->
-        <div class="card settings-span-12">
+        <div class="card">
             <div class="card-header">GPSLogger for Android setup</div>
             <p class="settings-section-desc">
                 <a href="https://gpslogger.app" target="_blank" style="color: var(--primary);">GPSLogger</a> is a free, open-source Android app for logging GPS data. Here's how to set it up with Roamly:
@@ -1397,7 +1401,7 @@
         </div>
 
         <!-- Hardware trackers (/trackerhw) -->
-        <div class="card settings-span-12" id="hw-card">
+        <div class="card" id="hw-card">
             <div class="card-header">Hardware trackers</div>
             <p class="settings-section-desc">
                 A Roamly tracker is a small GPS logger you can carry instead of your phone. It records a point
@@ -1427,7 +1431,7 @@
         </div>
 
         <!-- Automatic backups -->
-        <div class="card settings-span-12">
+        <div class="card">
             <div class="card-header">Automatic backups</div>
             <p class="settings-section-desc">
                 Automatically back up all your data to any S3-compatible storage (AWS S3, Backblaze B2, Cloudflare R2, MinIO, Wasabi, etc.).
@@ -1501,7 +1505,7 @@
         </div>
 
         <!-- API keys -->
-        <div class="card settings-span-12">
+        <div class="card">
             <div class="card-header">API keys</div>
             <p class="settings-section-desc">
                 Use API keys to push location data from mobile apps like GPSLogger.
@@ -1556,7 +1560,7 @@
         </div>
 
         <!-- API usage -->
-        <div class="card settings-span-12">
+        <div class="card">
             <div class="card-header">API usage</div>
             <p class="settings-section-desc">
                 Push location data using any HTTP client. Example:
@@ -1580,7 +1584,7 @@ curl -X POST {{ request.scheme }}://{{ request.get_host }}/api/push/ \
         </div>
 
         <!-- Diagnostics -->
-        <div class="card settings-span-12">
+        <div class="card">
             <div class="card-header">Diagnostics</div>
             <p class="settings-section-desc">
                 Inspect tracking health for a device and time range — gaps between points
@@ -1592,8 +1596,8 @@ curl -X POST {{ request.scheme }}://{{ request.get_host }}/api/push/ \
         </div>
 
         <!-- Danger zone -->
-        <div class="card settings-span-12" style="border-color: var(--danger);">
-            <div class="card-header" style="color: var(--danger);">Danger zone</div>
+        <div class="card settings-danger">
+            <div class="card-header">Danger zone</div>
 
             <div class="settings-subsection">
                 <h4>Delete location data</h4>
