@@ -1226,7 +1226,7 @@
          notes they hold, and longer ranges hide it. When Map layout puts the
          load-more prompt up top it joins this column, so the two never overlap. -->
     <div class="map-top-center" id="map-top-center">
-        <div class="day-notes" id="day-notes">
+        <div class="day-notes" id="day-notes"{% if hide_quick_notes %} data-off="1" hidden{% endif %}>
             <button class="day-notes-pill" id="day-notes-pill" type="button" aria-expanded="false" aria-controls="day-notes-panel">
                 <span class="dn-pill-icon" aria-hidden="true"><svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10.5 2.5l3 3L6 13H3v-3z"/><path d="M9 4l3 3"/></svg></span>
                 <span class="dn-pill-text" id="day-notes-pill-text">What did you do today?</span>
@@ -2994,6 +2994,8 @@ document.getElementById('addplace-cancel').addEventListener('click', closeAddPla
     const $ = id => document.getElementById(id);
     const root = $('day-notes');
     if (!root) return;
+    // Settings → Privacy → "Hide quick notes on the map".
+    if (root.dataset.off) { root.remove(); return; }
     const pill = $('day-notes-pill'), pillText = $('day-notes-pill-text'), pillShort = $('day-notes-pill-short');
     const panel = $('day-notes-panel'), ta = $('day-notes-input'), dayLabel = $('day-notes-day');
     const backToday = $('day-notes-today'), saveBtn = $('day-notes-save'), statusEl = $('day-notes-status');

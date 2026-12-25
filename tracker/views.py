@@ -2072,6 +2072,8 @@ def map_view(request):
         'devices': devices,
         'has_postgis': HAS_POSTGIS,
         'basemaps': _user_basemaps(request),
+        'hide_quick_notes': UserProfile.objects.filter(
+            user=request.user, hide_quick_notes=True).exists(),
     })
 
 
@@ -14853,6 +14855,8 @@ _JOURNAL_SETTINGS = ('journal_auto_title', 'journal_auto_mood', 'journal_auto_we
 def _journal_settings_payload(profile):
     out = {k.replace('journal_', ''): getattr(profile, k) for k in _JOURNAL_SETTINGS}
     out['ai_available'] = profile.ai_configured
+    out['hide_quick_notes'] = profile.hide_quick_notes
+    out['lock_enabled'] = profile.journal_lock_enabled
     return out
 
 
@@ -14873,6 +14877,10 @@ def journal_settings_api(request):
             if key in data:
                 setattr(profile, field, bool(data[key]))
                 changed.append(field)
+        if 'hide_quick_notes' in data:
+            # Settings → Privacy: keep the day's quick note off the map.
+            profile.hide_quick_notes = bool(data['hide_quick_notes'])
+            changed.append('hide_quick_notes')
         if changed:
             profile.save(update_fields=changed)
     return JsonResponse(_journal_settings_payload(profile))
