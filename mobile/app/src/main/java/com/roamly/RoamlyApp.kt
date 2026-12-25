@@ -114,6 +114,7 @@ class RoamlyApp : Application(), Configuration.Provider, ImageLoaderFactory {
         )
         QuickNoteReminder.createChannel(manager)
         com.roamly.notify.AppNotices.createChannel(manager)
+        com.roamly.security.JournalApprovals.createChannel(manager)
     }
 
     companion object {

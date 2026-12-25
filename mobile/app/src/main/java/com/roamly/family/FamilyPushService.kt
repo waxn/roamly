@@ -63,6 +63,12 @@ class FamilyPushService : FirebaseMessagingService() {
      *  intercepting a mixed notification+data payload directly. */
     override fun onMessageReceived(message: RemoteMessage) {
         super.onMessageReceived(message)
+        if (message.data["type"] == "journal_unlock") {
+            // A browser asking to unlock journals (tracker/journal_lock_views.py).
+            val id = message.data["request_id"]?.toIntOrNull() ?: return
+            com.roamly.security.JournalApprovals.notify(this, id, message.data["label"].orEmpty().ifBlank { "A browser" })
+            return
+        }
         val title = message.data["title"] ?: "Family Circle"
         val body = message.data["body"] ?: return
 

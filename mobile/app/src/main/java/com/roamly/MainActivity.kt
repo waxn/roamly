@@ -36,6 +36,7 @@ class MainActivity : FragmentActivity() {
     @Inject lateinit var prefs: UserPreferences
     @Inject lateinit var locationStore: LocationStore
     @Inject lateinit var db: TrackingDatabase
+    @Inject lateinit var journalLock: com.roamly.security.JournalLock
 
     /** True when the user tapped "Stop" in the tracking notification — drives the
      *  in-app confirmation dialog so the notification stop is gated too. */
@@ -64,6 +65,7 @@ class MainActivity : FragmentActivity() {
             RoamlyTheme(darkTheme = darkMode) {
                 Box(modifier = Modifier.fillMaxSize()) {
                     RoamlyNavHost()
+                    com.roamly.ui.journals.JournalApprovalHost()
 
                     if (confirmStop.value) {
                         com.roamly.ui.kit.AtlasDialog(
@@ -123,6 +125,20 @@ class MainActivity : FragmentActivity() {
         // which is enough to start it. A repeat start of a running service is a
         // cheap no-op. (tracking_active is no guide: a killed process never clears it.)
         lifecycleScope.launch { TrackingCoordinator.resumeTrackingIfNeeded(this@MainActivity, prefs) }
+        // A browser waiting for this phone to approve its journal unlock. The
+        // push normally brings it; this covers a server without push set up.
+        lifecycleScope.launch {
+            if (prefs.sessionId.first().isNullOrBlank()) return@launch
+            if (journalLock.status.value == com.roamly.security.JournalLock.Status.UNKNOWN) journalLock.refresh()
+            if (journalLock.status.value != com.roamly.security.JournalLock.Status.LOCKED &&
+                journalLock.status.value != com.roamly.security.JournalLock.Status.UNLOCKED) return@launch
+            journalLock.pendingRequests().firstOrNull()?.let {
+                if (com.roamly.security.JournalApprovals.pending.value == null) {
+                    com.roamly.security.JournalApprovals.offer(
+                        com.roamly.security.JournalApprovals.Request(it.id, it.label.ifBlank { "a browser" }))
+                }
+            }
+        }
         lifecycleScope.launch {
             if (db.pointDao().unsyncedCount() > 0) {
                 UploadWorker.scheduleNow(this@MainActivity, prefs.syncOnMobileData.first(), replace = true)
@@ -140,6 +156,7 @@ class MainActivity : FragmentActivity() {
     private fun handleIntent(intent: Intent?) {
         // A home-screen widget was tapped: RoamlyNavHost opens its screen.
         com.roamly.widget.WidgetLaunch.offer(intent)
+        com.roamly.security.JournalApprovals.offer(intent)
         if (intent?.getBooleanExtra(EXTRA_CONFIRM_STOP, false) == true) {
             confirmStop.value = true
         }
