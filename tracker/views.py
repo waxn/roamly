@@ -12369,6 +12369,12 @@ def _require_destructive_reauth(request, body, phrase):
             {'error': f'Type "{phrase}" exactly to confirm.', 'need': 'confirm_text'},
             status=400)
 
+    return _require_password_and_2fa(user, body)
+
+
+def _require_password_and_2fa(user, body):
+    """The account password, then a TOTP or backup code when 2FA is on.
+    Returns an error response naming the missing piece ('need'), or None."""
     password = str(body.get('password') or '')
     if not password or not user.check_password(password):
         return JsonResponse({'error': 'That password is not correct.', 'need': 'password'},
