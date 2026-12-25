@@ -314,6 +314,7 @@ html[data-layout="hearth"] {
 {% endblock %}
 
 {% block content %}
+{% include 'tracker/_journal_lock.html' with lock_page='journals' %}
 <div class="lx-he-page is-wide lx-he-jr">
     <header class="lx-he-pagehead">
         <div>

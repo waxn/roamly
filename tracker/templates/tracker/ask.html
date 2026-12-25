@@ -442,6 +442,7 @@ body:has(.ask-app) #main-content + div { display: none; }
 {% endblock %}
 
 {% block content %}
+{% include 'tracker/_journal_lock.html' with lock_page='ask' %}
 {{ ai_models|json_script:"ask-models" }}
 <div class="ask-app" id="ask-app">
     <aside class="ask-side" id="ask-side" aria-label="Chats">
@@ -1214,7 +1215,7 @@ async function run(body, ctx) {
     const ctl = new AbortController();
     streaming = lastCtl = ctl;
     setStreaming(true);
-    let openedMap = false, failed = false, finalText = null;
+    let openedMap = false, failed = false, finalText = null, journalLocked = false;
     try {
         const resp = await fetch('/api/ask/send/', {
             method: 'POST', signal: ctl.signal,
@@ -1247,6 +1248,7 @@ async function run(body, ctx) {
                 else if (ev.type === 'delta') { setStatus(turn, ''); turn.text += ev.text; renderText(turn, true); }
                 else if (ev.type === 'map') { addCard(turn, ev.card, !openedMap); openedMap = true; }
                 else if (ev.type === 'proposal') addProposal(turn, ev.proposal);
+                else if (ev.type === 'journal_locked') journalLocked = true;
                 else if (ev.type === 'done') {
                     finalText = turn.text = ev.text;
                     turn.links = new Set(ev.web_links || []);
@@ -1307,6 +1309,12 @@ async function run(body, ctx) {
         if (mine || streaming === null) setStreaming(false);
         if (window.matchMedia('(min-width: 861px)').matches) elInput.focus();
         scrollDown();
+    }
+    // The answer needed a journal and journals are locked: offer the unlock,
+    // then answer the same question again with access.
+    if (journalLocked && !failed && window.RoamlyJournalLock) {
+        const ok = await window.RoamlyJournalLock.open({ cancellable: true });
+        if (ok && !streaming) regenerate();
     }
 }
 // ── Export ───────────────────────────────────────────────────────────────

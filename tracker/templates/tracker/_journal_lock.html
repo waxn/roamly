@@ -1,0 +1,2 @@
+{% load static %}{# Journal lock overlay (static/tracker/journal-lock.js). Inside {% block content %}, before the page's scripts, so it sees their first fetch. page: "journals" or "ask". #}
+<script src="{% static 'tracker/journal-lock.js' %}" data-page="{{ lock_page }}"{% if journal_locked %} data-locked="1"{% endif %}></script>

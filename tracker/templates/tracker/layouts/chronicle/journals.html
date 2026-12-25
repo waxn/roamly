@@ -698,6 +698,7 @@ html[data-layout="chronicle"][data-motion="calm"] .lx-ch-j *::after { transition
 {% endblock %}
 
 {% block content %}
+{% include 'tracker/_journal_lock.html' with lock_page='journals' %}
 {% load static %}<script src="{% static 'tracker/day-map.js' %}"></script>
 {% if basemaps %}{{ basemaps|json_script:"roamly-basemaps" }}{% endif %}
 <div class="lx-ch-j" id="lx-ch-j" data-mode="split" data-info="open" data-sheet="list" data-tile-qs="{{ CARTO_TILE_QS }}">

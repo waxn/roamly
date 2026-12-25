@@ -372,6 +372,7 @@ html[data-layout="atlas"][data-motion="calm"] .lx-at-j * { transition-duration: 
 {% endblock %}
 
 {% block content %}
+{% include 'tracker/_journal_lock.html' with lock_page='journals' %}
 <div class="lx-at-page lx-at-j" id="lxj" data-view="list" data-mode="entries">
 
     <!-- ═════ List ═════ -->

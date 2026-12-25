@@ -529,6 +529,7 @@
 {% endblock %}
 
 {% block content %}
+{% include 'tracker/_journal_lock.html' with lock_page='journals' %}
 <div class="container journal-wrap">
     <div class="page-toolbar j-toolbar">
         <h1>Journals</h1>
