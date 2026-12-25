@@ -8,6 +8,27 @@ line, read [docs/upgrading.md](docs/upgrading.md).
 
 ## [Unreleased]
 
+### Changed
+
+- **Filling in missed GPS points is now a setting, off by default.** Turn on
+  "Fill in missed GPS points while driving" in Settings → Road snapping. While
+  it is on, each point your phone skips mid-drive is put back along the road
+  every hour, and turning it on fills the last 30 days. If your drives were
+  already being filled, they are hidden until you turn it on (nothing is
+  deleted).
+
+### Fixed
+
+- **Filled-in points no longer start from a standstill** when the point
+  before a gap shows no speed, or 0 mph while you were driving. Their speeds
+  now follow how fast the track itself was moving.
+
+### Added
+
+- **`manage.py gapfill_diagnose <username>`** lists every gap of 15–90 s in
+  the last week (or `--days N`) and says whether it was filled or which check
+  stopped it, so you can see why a drive is not being filled in.
+
 ## [1.9.1] - 2026-12-24
 
 A tidier Settings page.
