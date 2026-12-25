@@ -75,6 +75,7 @@ from .flight_points import exclude_flight_import, FLIGHT_KML_DEVICE
 from .tz_utils import aware_local
 from . import cell_utils
 from . import json_body
+from .journal_lock import journal_unlock_required
 from .layouts import layout_templates
 from . import activity_track
 from . import health_calc
@@ -924,8 +925,14 @@ def serve_media(request, path):
         raise Http404
     name = os.path.relpath(full, root).replace(os.sep, '/')
     public = name.startswith('profiles/')
-    if not (public or _media_sig_ok(request, name) or _media_allowed_cached(request, name)):
+    signed = not public and _media_sig_ok(request, name)
+    if not (public or signed or _media_allowed_cached(request, name)):
         raise Http404
+    if name.startswith('journals/') and not signed:
+        # A journal photo URL seen before the lock closed must not keep working.
+        from . import journal_lock
+        if not journal_lock.is_unlocked(request):
+            raise Http404
 
     st = os.stat(full)
     size = st.st_size
@@ -14533,10 +14540,17 @@ _YEAR_AGO_LIMIT = 20        # provider calls per account per hour; cache hits do
 
 @login_required
 def journals_view(request):
-    return render(request, layout_templates(request, 'journals'), {'basemaps': _user_basemaps(request)})
+    from . import journal_lock
+    return render(request, layout_templates(request, 'journals'), {
+        'basemaps': _user_basemaps(request),
+        # The page still renders; its scripts show the lock panel and fetch
+        # nothing until the unlock (the APIs answer 423 until then).
+        'journal_locked': not journal_lock.is_unlocked(request),
+    })
 
 
 @login_required
+@journal_unlock_required
 def journal_search_api(request):
     q = request.GET.get('q', '').strip()
     if not q:
@@ -14627,6 +14641,7 @@ def _journal_day_preview(user, d, tz_offset=0, n=150):
 
 
 @login_required
+@journal_unlock_required
 def journals_list_api(request):
     """List journal entries, optionally scoped to a year+month, for calendar rendering."""
     qs = JournalEntry.objects.filter(user=request.user)
@@ -14678,6 +14693,7 @@ def journals_list_api(request):
 
 @login_required
 @require_POST
+@journal_unlock_required
 def journal_recap_api(request):
     """Write an AI recap of the past few days for the Journals side panel.
 
@@ -14746,6 +14762,7 @@ def _no_store(response):
 
 
 @login_required
+@journal_unlock_required
 def journal_stats_api(request):
     """Streaks + lifetime journaling stats."""
     dates = list(JournalEntry.objects.filter(user=request.user).values_list('date', flat=True))
@@ -14771,6 +14788,7 @@ def journal_stats_api(request):
 
 
 @login_required
+@journal_unlock_required
 def journal_detail_api(request, date_str):
     """Return one entry (or an empty shell) plus that day's track + map stats."""
     d = _journal_parse_date(date_str)
@@ -14842,6 +14860,7 @@ def journal_settings_api(request):
 
 
 @login_required
+@journal_unlock_required
 def journal_weather_api(request, date_str):
     """A day's weather for a blank field. Reads only: the value is saved with the
     entry, so opening a day and leaving creates nothing."""
@@ -14860,6 +14879,7 @@ def journal_weather_api(request, date_str):
 
 @login_required
 @require_POST
+@journal_unlock_required
 def journal_autofill_api(request, date_str):
     """Fill a saved entry's blank title / mood / daily note with the user's AI
     provider. ``?note=0`` leaves the note alone: the editor sends it when the
@@ -14887,6 +14907,7 @@ def journal_autofill_api(request, date_str):
 
 @login_required
 @require_POST
+@journal_unlock_required
 def journal_title_missing_api(request):
     """Give untitled days a title (a few per call, newest first). Gated by the
     same "AI title" toggle as the on-close autofill, since it sends the entry
@@ -14907,6 +14928,7 @@ def journal_title_missing_api(request):
 
 @login_required
 @require_POST
+@journal_unlock_required
 def journal_move_api(request, date_str):
     """Move an entry, with its photos, to another day. There is one entry per
     day, so a taken day is refused rather than merged."""
@@ -14944,6 +14966,7 @@ def journal_move_api(request, date_str):
 @login_required
 @csrf_exempt
 @require_http_methods(["POST"])
+@journal_unlock_required
 def journal_save_api(request, date_str):
     """Create or update the entry for a day (idempotent upsert)."""
     err = _require_api_intent(request)
@@ -14992,6 +15015,7 @@ def journal_save_api(request, date_str):
 @login_required
 @csrf_exempt
 @require_http_methods(["POST", "DELETE"])
+@journal_unlock_required
 def journal_delete_api(request, date_str):
     err = _require_api_intent(request)
     if err:
@@ -15006,6 +15030,7 @@ def journal_delete_api(request, date_str):
 @login_required
 @csrf_exempt
 @require_http_methods(["POST"])
+@journal_unlock_required
 def journal_photos_api(request, date_str):
     """Upload one or more photos to a day's entry (creates the entry if needed)."""
     err = _require_api_intent(request)
@@ -15039,6 +15064,7 @@ def journal_photos_api(request, date_str):
 @login_required
 @csrf_exempt
 @require_http_methods(["POST", "DELETE"])
+@journal_unlock_required
 def journal_photo_delete_api(request, photo_id):
     err = _require_api_intent(request)
     if err:
