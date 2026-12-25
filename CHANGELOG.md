@@ -8,6 +8,17 @@ line, read [docs/upgrading.md](docs/upgrading.md).
 
 ## [Unreleased]
 
+## [1.8.3] - 2026-12-24
+
+OpenSky tracks for flights you just took, and imported points on the app's map.
+
+### Added
+
+- **Locations API by insertion order:** `/api/locations/?sort_key=id` pages by
+  id. The Android app (1.55.2) syncs its map history this way, so points
+  imported with older dates (a flight's Flightradar24 KML, a CSV, a restore)
+  reach the phone. Older apps keep using the time order.
+
 ### Fixed
 
 - **OpenSky tracks for flights you just took:** Find track on a flight that
