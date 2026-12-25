@@ -622,7 +622,7 @@
 
         <!-- Devices -->
         <div class="card">
-            <div class="card-header">Devices</div>
+            <div class="card-header">Tracking devices</div>
             <div class="settings-table-wrap">
             <table style="min-width:0;table-layout:auto;">
                 <thead>
@@ -1274,7 +1274,7 @@
         <!-- Health (Zepp + file import) -->
         <div class="card">
             <div class="card-header">
-                Health Data
+                Health data
                 <span class="badge">per-account</span>
             </div>
             <p class="settings-section-desc">
@@ -4411,7 +4411,7 @@ loadHwTrackers();
             icon: 'account',
             label: 'Account & Security',
             description: 'Your profile, sign-in protection, connected devices, and account controls.',
-            cards: ['Profile picture', 'Two-factor authentication', 'Devices', 'Devices & Sessions', 'Danger zone']
+            cards: ['Profile picture', 'Two-factor authentication', 'Devices & sessions', 'Tracking devices', 'Danger zone']
         },
         appearance: {
             icon: 'appearance',
@@ -4441,7 +4441,7 @@ loadHwTrackers();
             icon: 'data',
             label: 'Data & Tracking',
             description: 'Import, export, process, diagnose, and automatically back up your location history.',
-            cards: ['Data management', 'Background jobs', 'Hardware trackers', 'GPSLogger for Android setup', 'Automatic backups', 'Diagnostics']
+            cards: ['Data management', 'Automatic backups', 'Background jobs', 'Health data', 'Hardware trackers', 'GPSLogger for Android setup', 'Diagnostics']
         },
         api: {
             icon: 'api',
@@ -4468,10 +4468,16 @@ loadHwTrackers();
         const textNode = Array.from(header.childNodes).find(n => n.nodeType === Node.TEXT_NODE && n.textContent.trim());
         return (textNode ? textNode.textContent : header.textContent).trim();
     };
+    // Header text is matched without case, so "Devices & sessions" can't
+    // silently fall through to the Data page again. A card's place in its
+    // page's list is its order on that page (CSS order; the DOM stays put).
+    const sameLabel = (a, b) => a.toLowerCase() === b.toLowerCase();
     cards.forEach(card => {
         const label = cardLabel(card);
-        const page = Object.entries(pages).find(([, config]) => config.cards.includes(label));
+        const page = Object.entries(pages).find(([, config]) => config.cards.some(c => sameLabel(c, label)));
         card.dataset.settingsPage = page ? page[0] : 'data';
+        const rank = page ? page[1].cards.findIndex(c => sameLabel(c, label)) : -1;
+        card.dataset.settingsRank = String(rank < 0 ? 99 : rank);
     });
 
     let currentKey = 'account';
@@ -4479,8 +4485,13 @@ loadHwTrackers();
         if (!pages[key]) key = 'account';
         stopSearch();
         currentKey = key;
-        cards.forEach(card => { card.hidden = card.dataset.settingsPage !== key; card.classList.remove('is-first'); });
-        const firstCard = cards.find(card => !card.hidden);
+        let firstCard = null;
+        cards.forEach(card => {
+            card.hidden = card.dataset.settingsPage !== key;
+            card.style.order = card.hidden ? '' : card.dataset.settingsRank;
+            card.classList.remove('is-first');
+            if (!card.hidden && (!firstCard || +card.dataset.settingsRank < +firstCard.dataset.settingsRank)) firstCard = card;
+        });
         if (firstCard) firstCard.classList.add('is-first');
         nav.querySelectorAll('button').forEach(button => {
             const active = button.dataset.page === key;
@@ -4511,7 +4522,8 @@ loadHwTrackers();
     const keywords = {
         'Profile picture': 'avatar photo image',
         'Two-factor authentication': '2fa mfa totp authenticator one-time code otp security',
-        'Devices & Sessions': 'sign out log out logout browser phone',
+        'Devices & sessions': 'sign out log out logout browser phone',
+        'Tracking devices': 'device colour color phone tracker',
         'Danger zone': 'delete account remove close',
         'Layout': 'ui frame navigation atlas chronicle hearth classic home dashboard timeline map first beta',
         'Presets': 'theme look style',
@@ -4627,12 +4639,12 @@ loadHwTrackers();
             .map(t => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|'), 'gi');
         const counts = {};
         let total = 0;
-        cards.forEach((card, i) => {
+        cards.forEach(card => {
             const index = indexOf.get(card) || '';
             const hit = terms.every(t => index.includes(t));
             const key = card.dataset.settingsPage;
             card.hidden = !hit;
-            card.style.order = hit ? String((pageKeys.indexOf(key) + 1) * 1000 + 1 + i) : '';
+            card.style.order = hit ? String((pageKeys.indexOf(key) + 1) * 1000 + 1 + Number(card.dataset.settingsRank)) : '';
             if (hit) { counts[key] = (counts[key] || 0) + 1; total++; mark(card, re); }
             else unmark(card);
         });
