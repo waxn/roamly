@@ -236,6 +236,10 @@ class FlightsViewModel @Inject constructor(
                         _state.update { st -> st.copy(pendingTrack = p, pendingRemove = false,
                             draft = st.draft.copy(icao24 = st.draft.icao24.ifBlank { p.icao24 })) }
                         setStatus("${p.message} Save to keep it.")
+                    } else if (p.status == "pending") {
+                        // Too soon after the flight, not a failure: the message
+                        // says the track is added once OpenSky publishes it.
+                        setStatus(p.message)
                     } else setStatus(p.message.ifBlank { "No track found." }, error = true)
                 }
                 is Result.Error -> setStatus(r.message, error = true)

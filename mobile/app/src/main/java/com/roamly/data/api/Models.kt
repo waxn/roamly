@@ -1269,6 +1269,8 @@ data class FlightTrackPreview(
     val token: String? = null,
     val message: String = "",
     val icao24: String = "",
+    /** OpenSky previews with no track: why ("pending" = too soon, not a failure). */
+    val status: String = "",
     val km: Double? = null,
     /** What a Flightradar24 file says the flight is, for an empty form. */
     val flight: FlightDto? = null,

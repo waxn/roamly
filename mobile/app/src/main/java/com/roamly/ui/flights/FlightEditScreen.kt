@@ -301,7 +301,9 @@ private fun TrackCard(
                     "recorded" -> "Recorded track, from your own points or an uploaded KML" + (d.trackDistanceKm?.let { " · %,d %s flown".format(Units.dist(it).toLong(), Units.distUnit) } ?: "")
                     "opensky" -> "OpenSky track · ${d.openskyMessage} Upload a KML to replace it."
                     else -> "No track yet — showing the great-circle route. " + when (d.openskyStatus) {
-                        "pending" -> "OpenSky: waiting for the flight to land."
+                        // The server's message says why it's waiting and that the
+                        // track is added by itself once OpenSky has it.
+                        "pending" -> d.openskyMessage.ifBlank { "OpenSky: waiting for the flight to land." }
                         "none" -> "OpenSky has no track for this flight."
                         "too_old" -> "Older than OpenSky's 30 days. Upload a KML from Flightradar24."
                         "no_aircraft", "error" -> d.openskyMessage
