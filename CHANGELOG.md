@@ -8,6 +8,19 @@ line, read [docs/upgrading.md](docs/upgrading.md).
 
 ## [Unreleased]
 
+## [1.9.0] - 2026-12-24
+
+Window, middle or aisle filled in for your flights.
+
+### Added
+
+- **Seat type guessed from the seat and aircraft:** a flight with a seat
+  number and an aircraft type now gets window, middle or aisle filled in when
+  you save it, from that aircraft type's usual cabin layout. A seat type you
+  picked yourself is never changed. Flights already in your log are filled in
+  once when you upgrade. Some aircraft (the 767 among them) and premium
+  economy are left blank, since their layouts vary too much to guess.
+
 ## [1.8.3] - 2026-12-24
 
 OpenSky tracks for flights you just took, and imported points on the app's map.
