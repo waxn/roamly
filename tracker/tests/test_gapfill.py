@@ -179,3 +179,36 @@ def test_filled_rows_never_share_an_id_with_a_location(road, monkeypatch):
     assert len(rows) == 1                      # the editor's own point is not merged
     assert rows[0]['id'] < 0 and rows[0]['id'] != loc.id
     assert rows[0]['filled'] and rows[0]['speed'] == 12.0
+
+
+def test_reasons_name_the_gate_that_turned_a_gap_down(monkeypatch):
+    monkeypatch.setattr(roads, 'snap_points', fake_snap)
+    monkeypatch.setattr(roads, 'route_between', lambda *a, **k: None)
+    reasons = gapfill_tasks.Reasons()
+    gapfill_tasks.fill_window(None, ctx([row(1, 0, -69.0), row(2, 30, -68.996)]), [], reasons)
+    assert reasons.counts == {'no route': 1}
+    assert reasons.samples['no route'] == [(T0, T0 + timedelta(seconds=30))]
+
+
+def test_reasons_tell_a_non_drive_from_an_off_road_fix(monkeypatch):
+    monkeypatch.setattr(roads, 'snap_points', lambda p, pts: {})
+    monkeypatch.setattr(roads, 'route_between', fake_route)
+    rows = ctx([row(1, 0, -69.0), row(2, 30, -68.996)])
+    reasons = gapfill_tasks.Reasons()
+    gapfill_tasks.fill_window(None, rows, [], reasons)
+    assert reasons.counts == {'no road near a neighbour': 1}
+    for r in rows:
+        r['transport_mode'] = 'walk'
+    reasons = gapfill_tasks.Reasons()
+    gapfill_tasks.fill_window(None, rows, [], reasons)
+    assert reasons.counts == {'not read as a drive': 1}
+
+
+def test_reasons_count_fills_and_cadence_misses(road):
+    reasons = gapfill_tasks.Reasons()
+    rows = [row(1, 0, -69.000), row(2, 10, -68.999), row(3, 30, -68.997), row(4, 40, -68.996)]
+    assert len(gapfill_tasks.fill_window(None, rows, [], reasons)) == 1
+    assert reasons.counts == {'filled': 1}
+    reasons = gapfill_tasks.Reasons()
+    gapfill_tasks.fill_window(None, [row(1, 0, -69.0), row(2, 30, -68.996)], [], reasons)
+    assert reasons.counts == {'no cadence around it': 1}

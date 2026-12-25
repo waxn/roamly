@@ -114,10 +114,33 @@ def missed_count(gap_s, cadence_s):
     return max(1, min(MAX_FILL, math.ceil(gap_s / cadence_s - 0.5) - 1))
 
 
-def find_candidates(rows):
+class Reasons:
+    """What became of each gap, for ``gapfill_diagnose``: a count per outcome
+    and the first few gaps of each, as ``(start, end)`` timestamps."""
+
+    SAMPLES = 3
+
+    def __init__(self):
+        self.counts = {}
+        self.samples = {}
+
+    def note(self, key, a, b):
+        self.counts[key] = self.counts.get(key, 0) + 1
+        s = self.samples.setdefault(key, [])
+        if len(s) < self.SAMPLES:
+            s.append((a['timestamp'], b['timestamp']))
+
+
+def _note(reasons, key, a, b):
+    if reasons is not None:
+        reasons.note(key, a, b)
+
+
+def find_candidates(rows, reasons=None):
     """``[(i, n)]``: ``rows[i]``→``rows[i+1]`` looks like ``n`` missed fixes.
 
     ``rows`` are dicts (``lat``, ``lng``, ``timestamp``) in timestamp order.
+    ``reasons`` (a ``Reasons``) records why each gap in range was turned down.
     """
     from . import roads
 
@@ -127,11 +150,18 @@ def find_candidates(rows):
         dt = (b['timestamp'] - a['timestamp']).total_seconds()
         if not GAP_MIN_S <= dt <= GAP_MAX_S:
             continue
-        n = missed_count(dt, cadence_at(rows, i))
+        cadence = cadence_at(rows, i)
+        n = missed_count(dt, cadence)
         if n < 1:
+            _note(reasons, 'no cadence around it' if cadence is None
+                  else 'not a miss at this cadence', a, b)
             continue
         d = roads._haversine_m(a['lng'], a['lat'], b['lng'], b['lat'])
-        if d < MIN_HOP_M or d > MAX_PLAUSIBLE_MPS * dt:
+        if d < MIN_HOP_M:
+            _note(reasons, 'hop under 25 m', a, b)
+            continue
+        if d > MAX_PLAUSIBLE_MPS * dt:
+            _note(reasons, 'hop faster than 45 m/s', a, b)
             continue
         out.append((i, n))
     return out
@@ -192,15 +222,16 @@ def _cumulative(route):
     return cum
 
 
-def fill_window(profile, rows, existing_ts):
+def fill_window(profile, rows, existing_ts, reasons=None):
     """Points ``[(lng, lat, when, speed)]`` for the fillable gaps in ``rows``.
 
     ``existing_ts`` is a sorted list of timestamps of inferred points already on
-    this device; a gap with one strictly inside is skipped.
+    this device; a gap with one strictly inside is skipped. ``reasons`` (a
+    ``Reasons``) records what became of every gap; nothing else changes.
     """
     from . import roads
 
-    cands = find_candidates(rows)
+    cands = find_candidates(rows, reasons)
     if not cands:
         return []
 
@@ -221,33 +252,48 @@ def fill_window(profile, rows, existing_ts):
         cur.append(j)
     if cur:
         slices.append(cur)
+    journey = {}
     for sl in slices:
-        snapped.update(roads.snap_points(profile, [rows[j] for j in sl]) or {})
+        part = [rows[j] for j in sl]
+        snapped.update(roads.snap_points(profile, part) or {})
+        if reasons is not None:
+            journey.update((p['id'], ok) for p, ok in zip(part, roads.snappable(part)))
 
     out = []
     for i, n in cands:
         a, b = rows[i], rows[i + 1]
         sa, sb = snapped.get(a['id']), snapped.get(b['id'])
         if not sa or not sb:
-            continue                      # not on a snapped road: do nothing
+            # Not on a snapped road: do nothing.
+            if reasons is not None:
+                _note(reasons, 'not read as a drive' if not (journey.get(a['id'])
+                                                            and journey.get(b['id']))
+                      else 'no road near a neighbour', a, b)
+            continue
         k = bisect_right(existing_ts, a['timestamp'])
         if k < len(existing_ts) and existing_ts[k] < b['timestamp']:
-            continue                      # already filled
+            _note(reasons, 'already filled', a, b)
+            continue
         try:
             route = roads.route_between(profile, sa, sb, a.get('transport_mode') or '')
         except roads.RoadProviderError:
+            _note(reasons, 'road provider error', a, b)
             return out
         if not route or len(route) < 2:
+            _note(reasons, 'no route', a, b)
             continue
         straight = roads._haversine_m(sa[0], sa[1], sb[0], sb[1])
         cum = _cumulative(route)
         length = cum[-1]
         if straight <= 0 or length <= 0 or length > straight * MAX_DETOUR:
+            _note(reasons, 'route is a detour', a, b)
             continue
         gap = b['timestamp'] - a['timestamp']
         gap_s = gap.total_seconds()
         if length > MAX_PLAUSIBLE_MPS * gap_s:
+            _note(reasons, 'route too long for the time', a, b)
             continue
+        _note(reasons, 'filled', a, b)
         for k, (frac, speed) in enumerate(ramp(a.get('speed'), b.get('speed'), n, gap_s, length), 1):
             lng, lat = point_along(route, cum, frac)
             out.append((lng, lat, a['timestamp'] + gap * k / (n + 1), round(speed, 2)))
@@ -287,11 +333,42 @@ def _initial_cursor():
     return last or 0
 
 
+def device_rows(device_id, start, end):
+    """``(rows, dropped)``: one device's fixes in ``[start, end]`` as ``fill_window``
+    reads them, and how many were left out as suspect or too inaccurate."""
+    from .models import Location
+
+    qs = (Location.objects.filter(device_id=device_id, timestamp__gte=start, timestamp__lte=end)
+          .order_by('timestamp', 'id')
+          .values('id', 'latitude', 'longitude', 'accuracy', 'speed', 'flag',
+                  'transport_mode', 'timestamp'))
+    rows, dropped = [], 0
+    for r in qs:
+        if r['flag'] == 'suspect' or (r['accuracy'] is not None
+                                      and r['accuracy'] > MAX_ACCURACY_M):
+            dropped += 1
+            continue
+        rows.append({'id': r['id'], 'lat': r['latitude'], 'lng': r['longitude'],
+                     'accuracy': r['accuracy'], 'speed': r['speed'],
+                     'transport_mode': r['transport_mode'], 'timestamp': r['timestamp']})
+    return rows, dropped
+
+
+def existing_fill_times(device_id, start, end):
+    """Sorted timestamps of inferred points in effect on a device in ``[start, end]``."""
+    from .models import InferredLocation
+
+    return sorted(InferredLocation.objects
+                  .filter(device_id=device_id, batch__undone=False,
+                          timestamp__gte=start, timestamp__lte=end)
+                  .values_list('timestamp', flat=True))
+
+
 def scan_user(user_id):
     """Fill missed single fixes among a user's new points. Returns points added."""
     from django.db.models import Max
     from . import editor_tasks
-    from .models import Device, InferredLocation, Location, UserProfile
+    from .models import Device, Location, UserProfile
 
     profile = UserProfile.objects.filter(user_id=user_id).select_related('user').first()
     if profile is None:
@@ -325,21 +402,10 @@ def scan_user(user_id):
             s[1] = max(s[1], ts)
         win = timedelta(seconds=GAP_MAX_S + 60)
         for dev, (t0, t1) in span.items():
-            qs = (Location.objects.filter(device_id=dev, timestamp__gte=t0 - win,
-                                          timestamp__lte=t1 + win)
-                  .exclude(flag='suspect').order_by('timestamp', 'id')
-                  .values('id', 'latitude', 'longitude', 'accuracy', 'speed',
-                          'transport_mode', 'timestamp'))
-            rows = [{'id': r['id'], 'lat': r['latitude'], 'lng': r['longitude'],
-                     'accuracy': r['accuracy'], 'speed': r['speed'],
-                     'transport_mode': r['transport_mode'], 'timestamp': r['timestamp']}
-                    for r in qs if r['accuracy'] is None or r['accuracy'] <= MAX_ACCURACY_M]
+            rows, _dropped = device_rows(dev, t0 - win, t1 + win)
             if len(rows) < 2:
                 continue
-            existing = sorted(InferredLocation.objects
-                              .filter(device_id=dev, batch__undone=False,
-                                      timestamp__gte=t0 - win, timestamp__lte=t1 + win)
-                              .values_list('timestamp', flat=True))
+            existing = existing_fill_times(dev, t0 - win, t1 + win)
             pts = fill_window(profile, rows, existing)
             if pts:
                 editor_tasks.create_batch(profile.user, devices[dev], 'auto', pts,
