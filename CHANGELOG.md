@@ -8,6 +8,16 @@ line, read [docs/upgrading.md](docs/upgrading.md).
 
 ## [Unreleased]
 
+### Fixed
+
+- **OpenSky tracks for flights you just took:** Find track on a flight that
+  landed less than a day ago no longer says OpenSky has no matching aircraft.
+  OpenSky publishes each day's flights overnight, so the flight form now says
+  the track isn't available yet and will be added by itself once it is.
+- **OpenSky tracks for scanned boarding passes:** a flight with only the
+  two-letter airline code (what a boarding pass carries) can now be found in
+  OpenSky's departure lists, which use the three-letter code.
+
 ## [1.8.2] - 2026-12-23
 
 Battery use compared by app version, and test builds for the Android app.
