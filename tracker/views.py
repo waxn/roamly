@@ -21239,6 +21239,9 @@ def _clean_flight_airport(data, side, f):
 
 def _apply_flight(f, data):
     """Validate the request onto `f`. Returns an error string, or None."""
+    from .seat_layout import seat_type as _guess_seat_type
+    before = (f.seat, f.aircraft_model, f.seat_class)
+    guessed_before = _guess_seat_type(*before)
     num = re.sub(r'\s+', '', (data.get('flight_number') or '').upper())
     if num and not _FLIGHT_NO_RE.match(num):
         return 'That does not look like a flight number (e.g. UA123).'
@@ -21295,6 +21298,13 @@ def _apply_flight(f, data):
         f.icao24 = hexid
     if data.get('source') in dict(Flight.SOURCE_CHOICES):
         f.source = data['source']
+    # Window/middle/aisle from the seat letter and the aircraft type, when the
+    # user hasn't picked one. A type that is only the previous guess is
+    # guessed again when the seat or aircraft changes, so it can't go stale;
+    # a type the user chose is never touched.
+    now = (f.seat, f.aircraft_model, f.seat_class)
+    if not f.seat_type or (now != before and guessed_before and f.seat_type == guessed_before):
+        f.seat_type = _guess_seat_type(*now)
     return None
 
 
