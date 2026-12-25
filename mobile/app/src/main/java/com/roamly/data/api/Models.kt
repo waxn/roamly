@@ -48,6 +48,8 @@ data class LocationsResponse(
     @SerializedName("has_more")          val hasMore: Boolean = false,
     @SerializedName("next_before_value") val nextBeforeValue: String? = null,
     @SerializedName("next_before_id")    val nextBeforeId: Int? = null,
+    /** Echoed back; an older server answers "timestamp" to `sort_key=id`. */
+    @SerializedName("sort_key") val sortKey: String? = null,
 )
 
 // Flat, one-row-per-point shape backing the raw Location Data table (mirrors the

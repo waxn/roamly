@@ -1,10 +1,12 @@
 package com.roamly.data.local
 
+import android.content.Context
 import android.util.Log
 import com.roamly.data.api.LocationPoint
 import com.roamly.data.api.RoamlyApi
 import com.roamly.tracking.SyncedLocation
 import com.roamly.tracking.SyncedLocationDao
+import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -33,6 +35,13 @@ private const val MAX_PAGES = 2_000
 private const val OVERLAP_MS = 2_000L
 /** Don't re-run a sync more often than this from the convenience entry point. */
 private const val SYNC_THROTTLE_MS = 30_000L
+/** How long an id has to have been the newest before the sync stops re-reading
+ *  past it. Ids are handed out when a row is inserted but become visible when
+ *  its transaction commits, so a slow import can commit lower ids *after* a
+ *  phone point with a higher one has already been synced. Re-reading the last
+ *  few minutes of ids each time (upsert dedups them) catches those. */
+private const val ID_SETTLE_MS = 10 * 60_000L
+private const val PREFS = "location_store"
 /** Speed (m/s) at or above which an overview point is treated as "moving" and
  *  always kept. The tracker floors stationary jitter to exactly 0, so any positive
  *  speed means real motion — this just has to sit above 0. */
@@ -46,21 +55,54 @@ data class SyncState(
 )
 
 /**
+ * Where the id-ordered sync resumes. [safe] is what the next sync starts after;
+ * [latest] is the newest id seen as of [latestAt], promoted to [safe] once it has
+ * been the newest for [ID_SETTLE_MS] (see that constant for why).
+ */
+internal data class IdCursor(val safe: Long = 0L, val latest: Long = 0L, val latestAt: Long = 0L) {
+    /** The cursor to start a sync from, at [now]. */
+    fun settled(now: Long): IdCursor =
+        if (now - latestAt >= ID_SETTLE_MS) copy(safe = maxOf(safe, latest)) else this
+
+    /** After a sync that saw ids up to [maxId]: only a settled cursor takes a new
+     *  `latest`, so `latestAt` always says when *that* value was the newest. */
+    fun after(maxId: Long, now: Long): IdCursor =
+        if (now - latestAt >= ID_SETTLE_MS) copy(latest = maxOf(latest, maxId, safe), latestAt = now) else this
+}
+
+/**
  * Local-first mirror of the user's location history.
  *
  * The app keeps a full copy of every point on-device (Room) and only ever asks
- * the server for the *delta* since the newest point it already holds. The map,
- * "have I been here?", and any history view then read straight from the local DB
- * — instant, offline-capable, and without hammering the server on every screen.
+ * the server for the *delta* since the last sync. The map, "have I been here?",
+ * and any history view then read straight from the local DB — instant,
+ * offline-capable, and without hammering the server on every screen.
  *
- * Sync is incremental and idempotent: points are keyed by their server id, paged
- * in ascending time order via the cursor the locations API already exposes.
+ * Sync is incremental and idempotent: points are keyed by their server id and
+ * paged in **id order** (`sort_key=id`), not time order. A time cursor only ever
+ * asked for points newer than the newest one held, so anything inserted later
+ * with an older date — a flight's Flightradar24 KML, a CSV import, a restore —
+ * never reached the phone. An older server ignores `sort_key=id`; that is seen
+ * from the echoed `sort_key` and the time-ordered sync runs instead.
  */
 @Singleton
 class LocationStore @Inject constructor(
     private val dao: SyncedLocationDao,
     private val api: RoamlyApi,
+    @ApplicationContext private val context: Context,
 ) {
+    private val prefs by lazy { context.getSharedPreferences(PREFS, Context.MODE_PRIVATE) }
+
+    private fun loadCursor() = IdCursor(
+        safe = prefs.getLong("id_safe", 0L),
+        latest = prefs.getLong("id_latest", 0L),
+        latestAt = prefs.getLong("id_latest_at", 0L),
+    )
+
+    private fun saveCursor(c: IdCursor) = prefs.edit()
+        .putLong("id_safe", c.safe).putLong("id_latest", c.latest).putLong("id_latest_at", c.latestAt)
+        .apply()
+
     private val syncMutex = Mutex()
 
     private val _state = MutableStateFlow(SyncState())
@@ -88,6 +130,55 @@ class LocationStore @Inject constructor(
 
     private suspend fun syncLocked(): Result<Int> {
         _state.value = _state.value.copy(syncing = true, error = null)
+        try {
+            val now = System.currentTimeMillis()
+            val cursor = loadCursor().settled(now)
+            var after = cursor.safe
+            var maxId = cursor.safe
+            var added = 0
+            var page = 0
+            while (page++ < MAX_PAGES) {
+                val resp = api.getLocations(
+                    all = 1,
+                    limit = SYNC_BATCH,
+                    sortKey = "id",
+                    sortDir = "asc",
+                    beforeValue = after.toString(),
+                )
+                if (!resp.isSuccessful) {
+                    val msg = "sync failed: HTTP ${resp.code()}"
+                    // Partial progress still counts as a win, and the cursor
+                    // keeps it: maxId is only what actually arrived.
+                    if (added > 0) saveCursor(cursor.after(maxId, now))
+                    return finish(added, if (added > 0) null else msg)
+                }
+                val body = resp.body() ?: break
+                // An older server doesn't know sort_key=id and answers in time
+                // order: fall back to the time-ordered sync.
+                if (body.sortKey != "id") return syncByTimestamp()
+                val rows = body.devices.flatMap { dev ->
+                    dev.locations.mapNotNull { it.toRow(dev.deviceId) }
+                }
+                if (rows.isNotEmpty()) {
+                    dao.upsertAll(rows)
+                    added += rows.size
+                }
+                body.devices.forEach { d -> d.locations.forEach { if (it.id > maxId) maxId = it.id.toLong() } }
+                if (!body.hasMore || body.nextBeforeValue == null) break
+                after = body.nextBeforeValue.toLongOrNull() ?: break
+                delay(PAGE_PAUSE_MS)
+            }
+            saveCursor(cursor.after(maxId, now))
+            return finish(added, null)
+        } catch (e: Exception) {
+            Log.w(TAG, "sync error", e)
+            return finish(0, e.message ?: "sync error")
+        }
+    }
+
+    /** The time-ordered sync, for a server without `sort_key=id`. It cannot see
+     *  points inserted with an older date than the newest one held. */
+    private suspend fun syncByTimestamp(): Result<Int> {
         try {
             val haveAny = dao.count() > 0
             var cursorVal: String? =
@@ -249,7 +340,10 @@ class LocationStore @Inject constructor(
     /** Drop a point from the local mirror after it's been deleted on the server. */
     suspend fun deletePoint(id: Int) = withContext(Dispatchers.IO) { dao.deleteById(id) }
 
-    suspend fun clear() = dao.deleteAll()
+    suspend fun clear() {
+        dao.deleteAll()
+        prefs.edit().clear().apply()
+    }
 
     // ── Mapping / helpers ────────────────────────────────────────────────────
 
