@@ -1283,6 +1283,10 @@ _OWN_ACTIVITY_ACTIONS = (
     'totp_enable', 'totp_disable', 'totp_regen_backup',
     'device_revoke', 'delete_data', 'import',
     'trip_invite', 'trip_join',
+    'journal_lock_enable', 'journal_lock_disable', 'journal_pin_change',
+    'journal_pin_reset', 'journal_pin_reset_request', 'journal_unlock_fail',
+    'journal_unlock_password', 'journal_unlock_approve',
+    'journal_device_add', 'journal_device_remove',
 )
 
 _ACTIVITY_LABELS = {
@@ -1300,6 +1304,16 @@ _ACTIVITY_LABELS = {
     'import': 'Data imported',
     'trip_invite': 'Invited someone to an adventure',
     'trip_join': 'Joined an adventure',
+    'journal_lock_enable': 'Journal lock turned on',
+    'journal_lock_disable': 'Journal lock turned off',
+    'journal_pin_change': 'Journal PIN changed',
+    'journal_pin_reset': 'Journal PIN reset',
+    'journal_pin_reset_request': 'Journal PIN reset link sent',
+    'journal_unlock_fail': 'Failed journal unlock',
+    'journal_unlock_password': 'Journals unlocked with the password',
+    'journal_unlock_approve': 'Journals unlocked from a phone',
+    'journal_device_add': 'Phone set up to unlock journals',
+    'journal_device_remove': 'Phone removed from the journal lock',
 }
 
 

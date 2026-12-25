@@ -551,6 +551,26 @@ def send_password_reset_email(to_email, reset_url, username=''):
     return _send(subject, text, html, to_email)
 
 
+def send_journal_pin_reset_email(to_email, reset_url, username=''):
+    """Email a link to set a new journal-lock PIN."""
+    subject = 'Reset your Roamly journal PIN'
+    heading = 'Reset your journal PIN'
+    text = (
+        f"We got a request to reset the journal PIN for your Roamly account"
+        f"{f' ({username})' if username else ''}.\n\n"
+        f"Open this link, confirm your password, and choose a new PIN:\n{reset_url}\n\n"
+        f"If you didn't ask for this, you can ignore this email — your PIN stays the same."
+    )
+    html = _shell(heading,
+                  _p('We got a request to reset the journal PIN for your Roamly account'
+                     + (' (<b style="color:%s;">%s</b>)' % (_TEXT, escape(username)) if username else '') + '.') +
+                  _p('Confirm your password and choose a new PIN:') +
+                  _button('Reset journal PIN', reset_url) +
+                  _p('If you didn\'t ask for this, ignore this email — your PIN won\'t change.'),
+                  preheader='Reset your Roamly journal PIN')
+    return _send(subject, text, html, to_email)
+
+
 def send_contact_email(to_email, sender_name, sender_email, message):
     """Deliver a public contact-form submission to the instance contact address.
 

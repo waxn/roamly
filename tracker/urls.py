@@ -6,6 +6,7 @@ from . import activity_share
 from . import achievement_stats
 from . import intro_outlines
 from . import trip_blog_views as tbv
+from . import journal_lock_views as jlv
 from . import ask_views
 from . import layout_views
 from . import admin_diag_views
@@ -315,6 +316,23 @@ urlpatterns = [
     path('api/trip/<slug:slug>/timeline/', views.trip_public_timeline_api, name='trip_public_timeline_api'),
     path('api/trip/<slug:slug>/blurbs/<int:blurb_id>/comments/', views.trip_public_blurb_comments, name='trip_public_blurb_comments'),
     path('api/trip/<slug:slug>/blurbs/<int:blurb_id>/comments/create/', views.trip_public_create_comment, name='trip_public_create_comment'),
+
+    # Journal lock (tracker/journal_lock_views.py). Above the journals block:
+    # api/journals/<str:date_str>/ would otherwise take 'lock'.
+    path('api/journals/lock/', jlv.lock_state_api, name='journal_lock_state_api'),
+    path('api/journals/lock/setup/', jlv.lock_setup_api, name='journal_lock_setup_api'),
+    path('api/journals/lock/disable/', jlv.lock_disable_api, name='journal_lock_disable_api'),
+    path('api/journals/lock/unlock/', jlv.lock_unlock_api, name='journal_lock_unlock_api'),
+    path('api/journals/lock/relock/', jlv.lock_relock_api, name='journal_lock_relock_api'),
+    path('api/journals/lock/devices/enroll/', jlv.lock_device_enroll_api, name='journal_lock_enroll_api'),
+    path('api/journals/lock/devices/<int:device_id>/remove/', jlv.lock_device_remove_api, name='journal_lock_device_remove_api'),
+    path('api/journals/lock/request/', jlv.lock_request_create_api, name='journal_lock_request_api'),
+    path('api/journals/lock/request/<int:req_id>/', jlv.lock_request_status_api, name='journal_lock_request_status_api'),
+    path('api/journals/lock/request/<int:req_id>/approve/', jlv.lock_request_approve_api, name='journal_lock_request_approve_api'),
+    path('api/journals/lock/request/<int:req_id>/deny/', jlv.lock_request_deny_api, name='journal_lock_request_deny_api'),
+    path('api/journals/lock/requests/', jlv.lock_requests_list_api, name='journal_lock_requests_api'),
+    path('api/journals/pin-reset/', jlv.pin_reset_request_api, name='journal_pin_reset_request_api'),
+    path('journals/pin-reset/<uidb64>/<token>/', jlv.pin_reset_confirm, name='journal_pin_reset'),
 
     # Journals API
     path('api/journals/', views.journals_list_api, name='journals_list_api'),
