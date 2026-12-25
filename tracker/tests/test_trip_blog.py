@@ -518,7 +518,7 @@ def test_backup_round_trip(client, blog, owner, django_user_model, tmp_path):
     import zipfile
     with zipfile.ZipFile(out) as zf:
         doc = json.loads(zf.read('backup.json'))
-        assert doc['meta']['version'] == 32
+        assert doc['meta']['version'] == 33
         tbd = doc['trip_blogs'][0]
         assert tbd['doc'] == '## Bookings\n- [ ] Ryokan' and 'doc_updated_by' not in tbd
         assert tbd['posts'][0]['text'] == 'Kyoto!' and 'share_links' not in tbd

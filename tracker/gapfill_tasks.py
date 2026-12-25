@@ -25,6 +25,10 @@ anything with no road inside its tight tolerance), a road route must exist
 between the snapped positions, and that route must not be a detour. Anything
 else is left exactly as recorded.
 
+**Opt-in** (``UserProfile.fill_missed_fixes``, Settings → Road snapping), and
+it also needs road snapping on with a usable provider. Turning it on resets the
+cursor so the last ``FIRST_SCAN_DAYS`` fill on the next pass.
+
 **Incremental, by Location id** (``UserProfile.gapfill_scan_last_id``), like
 ``overlap_tasks``. A first scan starts ``FIRST_SCAN_DAYS`` back rather than
 rewriting a whole history. A gap that already has an inferred point strictly
@@ -306,13 +310,15 @@ def filled_rows(device_ids, start=None, end=None, bbox=None):
     Dicts with ``id`` (negative, so it can never collide with a Location id),
     ``device_id``, ``latitude``, ``longitude``, ``timestamp``, ``speed`` and
     ``filled: True``, in timestamp order. Only ``auto`` batches still in
-    effect: an editor-made point stays on the map's own generated-points layer.
+    effect, and only for owners with ``fill_missed_fixes`` on: an editor-made
+    point stays on the map's own generated-points layer.
     ``bbox`` is ``(min_lng, min_lat, max_lng, max_lat)``.
     """
     from .models import InferredLocation
 
     qs = InferredLocation.objects.filter(device_id__in=list(device_ids), batch__kind='auto',
-                                         batch__undone=False)
+                                         batch__undone=False,
+                                         device__user__profile__fill_missed_fixes=True)
     if start is not None:
         qs = qs.filter(timestamp__gte=start)
     if end is not None:
@@ -382,9 +388,10 @@ def scan_user(user_id):
         cursor = _initial_cursor()
     if hi is None or hi <= cursor:
         return 0
-    if not profile.snap_to_roads or not profile.road_provider_resolved:
-        # Nothing to snap with. Leave the cursor so enabling it later fills
-        # recent gaps rather than skipping everything seen meanwhile.
+    if (not profile.fill_missed_fixes or not profile.snap_to_roads
+            or not profile.road_provider_resolved):
+        # Off, or nothing to snap with. Leave the cursor so enabling it later
+        # fills recent gaps rather than skipping everything seen meanwhile.
         return 0
 
     total = 0

@@ -7,7 +7,7 @@ from django.contrib.auth.models import User
 from django.core.cache import cache
 
 from tracker import editor_tasks, roads, views
-from tracker.models import Adventure, Device, Location
+from tracker.models import Adventure, Device, Location, UserProfile
 
 pytestmark = pytest.mark.django_db
 
@@ -28,7 +28,9 @@ def _clean(monkeypatch):
 
 @pytest.fixture
 def user():
-    return User.objects.create_user('filler', password='pw-filler-1')
+    u = User.objects.create_user('filler', password='pw-filler-1')
+    UserProfile.objects.create(user=u, fill_missed_fixes=True)
+    return u
 
 
 @pytest.fixture

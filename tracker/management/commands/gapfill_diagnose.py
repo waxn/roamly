@@ -35,7 +35,7 @@ class Command(BaseCommand):
             raise CommandError('That account has no profile yet')
         out = self.stdout.write
 
-        out(f"fill_missed_fixes:   {getattr(profile, 'fill_missed_fixes', 'n/a')}")
+        out(f"fill_missed_fixes:   {profile.fill_missed_fixes}")
         out(f"snap_to_roads:       {profile.snap_to_roads}")
         out(f"road provider:       {profile.road_provider_resolved or '(none usable)'}")
         devices = list(Device.objects.filter(user=user))

@@ -231,6 +231,8 @@ def test_a_town_track_follows_filled_in_fixes_inside_the_outline(django_user_mod
     user = _user(django_user_model, 'tw5')
     town = Boundary.objects.create(name='Waldo', state='Maine', country_code='US', kind='place',
                                    geom=_square(44.40, -69.20, 44.50, -69.00))
+    from tracker.models import UserProfile
+    UserProfile.objects.create(user=user, fill_missed_fixes=True)
     dev = Device.objects.create(user=user, device_id='phone')
     t = datetime(2025, 7, 1, 12, 0, tzinfo=dt_timezone.utc)
     for i, lat in enumerate([44.41, 44.44]):

@@ -141,7 +141,7 @@ def test_already_filled_gap_is_skipped(road):
 def test_scan_user_creates_inferred_batch_once(road, monkeypatch):
     monkeypatch.setattr(UserProfile, 'road_provider_resolved', property(lambda s: 'local'))
     user = User.objects.create_user('gf', password='pw-gapfill-1')
-    UserProfile.objects.get_or_create(user=user)
+    UserProfile.objects.create(user=user, fill_missed_fixes=True)
     dev = Device.objects.create(user=user, device_id='gf1', name='Phone')
     now = datetime.now(dt_timezone.utc) - timedelta(hours=1)
     for secs, lng in [(0, -69.0), (10, -68.999), (40, -68.995), (50, -68.994)]:
@@ -159,7 +159,7 @@ def test_scan_user_creates_inferred_batch_once(road, monkeypatch):
 def test_scan_user_without_snapping_does_nothing(road, monkeypatch):
     monkeypatch.setattr(UserProfile, 'road_provider_resolved', property(lambda s: ''))
     user = User.objects.create_user('gf2', password='pw-gapfill-1')
-    UserProfile.objects.get_or_create(user=user)
+    UserProfile.objects.create(user=user, fill_missed_fixes=True)
     dev = Device.objects.create(user=user, device_id='gf2', name='Phone')
     now = datetime.now(dt_timezone.utc) - timedelta(hours=1)
     for secs, lng in [(0, -69.0), (30, -68.996)]:
@@ -171,6 +171,7 @@ def test_scan_user_without_snapping_does_nothing(road, monkeypatch):
 def test_filled_rows_never_share_an_id_with_a_location(road, monkeypatch):
     from tracker import editor_tasks
     user = User.objects.create_user('gf3', password='pw-gapfill-1')
+    UserProfile.objects.create(user=user, fill_missed_fixes=True)
     dev = Device.objects.create(user=user, device_id='gf3', name='Phone')
     loc = Location.objects.create(device=dev, latitude=44.0, longitude=-69.0, timestamp=T0)
     editor_tasks.create_batch(user, dev, 'auto', [(-69.0, 44.0, T0 + timedelta(seconds=5), 12.0)])
@@ -212,3 +213,50 @@ def test_reasons_count_fills_and_cadence_misses(road):
     reasons = gapfill_tasks.Reasons()
     gapfill_tasks.fill_window(None, [row(1, 0, -69.0), row(2, 30, -68.996)], [], reasons)
     assert reasons.counts == {'no cadence around it': 1}
+
+
+def _drive(user, name):
+    dev = Device.objects.create(user=user, device_id=name, name='Phone')
+    now = datetime.now(dt_timezone.utc) - timedelta(hours=1)
+    for secs, lng in [(0, -69.0), (10, -68.999), (40, -68.995), (50, -68.994)]:
+        Location.objects.create(device=dev, latitude=44.0, longitude=lng, accuracy=5,
+                                speed=15.0, transport_mode='vehicle',
+                                timestamp=now + timedelta(seconds=secs))
+    return dev
+
+
+def test_scan_user_does_nothing_until_turned_on(road, monkeypatch):
+    monkeypatch.setattr(UserProfile, 'road_provider_resolved', property(lambda s: 'local'))
+    user = User.objects.create_user('gf4', password='pw-gapfill-1')
+    UserProfile.objects.create(user=user)
+    _drive(user, 'gf4')
+    assert gapfill_tasks.scan_user(user.id) == 0
+    assert UserProfile.objects.get(user=user).gapfill_scan_last_id is None
+    UserProfile.objects.filter(user=user).update(fill_missed_fixes=True)
+    assert gapfill_tasks.scan_user(user.id) == 2
+
+
+def test_turning_it_off_hides_the_fills(road, monkeypatch):
+    from tracker import editor_tasks
+    user = User.objects.create_user('gf5', password='pw-gapfill-1')
+    UserProfile.objects.create(user=user)
+    dev = Device.objects.create(user=user, device_id='gf5', name='Phone')
+    editor_tasks.create_batch(user, dev, 'auto', [(-69.0, 44.0, T0, 12.0)])
+    assert gapfill_tasks.filled_rows([dev.id]) == []
+    UserProfile.objects.filter(user=user).update(fill_missed_fixes=True)
+    assert len(gapfill_tasks.filled_rows([dev.id])) == 1
+
+
+def test_turning_it_on_rescans_recent_history(client):
+    user = User.objects.create_user('gf6', password='pw-gapfill-1')
+    UserProfile.objects.create(user=user, gapfill_scan_last_id=12345)
+    client.force_login(user)
+    r = client.post('/api/profile/roads-config/', {'snap_to_roads': True, 'fill_missed_fixes': True},
+                    content_type='application/json')
+    assert r.json()['fill_missed_fixes'] is True
+    profile = UserProfile.objects.get(user=user)
+    assert profile.fill_missed_fixes and profile.gapfill_scan_last_id is None
+    # A save that leaves it out (an older page) does not turn it off.
+    client.post('/api/profile/roads-config/', {'snap_to_roads': True},
+                content_type='application/json')
+    assert UserProfile.objects.get(user=user).fill_missed_fixes

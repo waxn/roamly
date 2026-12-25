@@ -5450,7 +5450,8 @@ def _render_tile(user_id, z, x, y, get):
     # (_filled_points). Ids are negated so they never match a Location.
     filled_cte = filled_rows = ""
     modes = _mode_filter(get)
-    if get.get("filled") == "1" and not _place_filter(get) and (modes is None or "vehicle" in modes):
+    if (get.get("filled") == "1" and not _place_filter(get) and (modes is None or "vehicle" in modes)
+            and UserProfile.objects.filter(user_id=user_id, fill_missed_fixes=True).exists()):
         fill_where = "\n          ".join(
             w.replace("l.timestamp", "i.timestamp") for w in extra_where if "l.timestamp" in w)
         filled_cte = f"""
@@ -9311,7 +9312,7 @@ def _write_backup_json(user, f, progress=None):
     loc_total += hidden_qs.count()
 
     report('Collecting devices')
-    meta = {'version': 32, 'exported_at': timezone.now().isoformat(), 'username': user.username}
+    meta = {'version': 33, 'exported_at': timezone.now().isoformat(), 'username': user.username}
     devices = [{'device_id': d.device_id, 'name': d.name}
                for d in Device.objects.filter(user=user)]
     # The single backup builder: the scheduled S3 backup calls this too, so the
@@ -16053,6 +16054,7 @@ def profile_roads_config_api(request):
             'resolved': profile.road_provider_resolved,
             'osrm_url': profile.osrm_url,
             'snap_to_roads': profile.snap_to_roads,
+            'fill_missed_fixes': profile.fill_missed_fixes,
             'has_postgis': HAS_POSTGIS,
             'has_local_roads': RoadSegment.objects.exists() if HAS_POSTGIS else False,
             # Surfaced in the card: if snapping or the editor's road routing
@@ -16078,14 +16080,24 @@ def profile_roads_config_api(request):
             return JsonResponse({'error': str(exc)}, status=400)
     profile.osrm_url = _osrm
     profile.snap_to_roads = bool(data.get('snap_to_roads'))
+    fields = ['road_provider', 'osrm_url', 'snap_to_roads']
+    if 'fill_missed_fixes' in data:
+        fill = bool(data.get('fill_missed_fixes'))
+        if fill and not profile.fill_missed_fixes:
+            # Rescan from FIRST_SCAN_DAYS back, so turning it on fills recent drives.
+            profile.gapfill_scan_last_id = None
+            fields.append('gapfill_scan_last_id')
+        if fill != profile.fill_missed_fixes:
+            profile.fill_missed_fixes = fill
+            fields.append('fill_missed_fixes')
+            _bust_user_cache(request.user.id)    # filled points join or leave every map
 
-    profile.save(update_fields=[
-        'road_provider', 'osrm_url', 'snap_to_roads',
-    ])
+    profile.save(update_fields=fields)
     return JsonResponse({
         'ok': True,
         'resolved': profile.road_provider_resolved,
         'snap_to_roads': profile.snap_to_roads,
+        'fill_missed_fixes': profile.fill_missed_fixes,
     })
 
 
@@ -16235,8 +16247,10 @@ def inferred_locations_api(request):
         request,
         InferredLocation.objects.filter(device__user=request.user, batch__undone=False)
     )
-    if request.GET.get('filled') == '1':
-        # The map already draws the gap filler's points in the track itself.
+    if request.GET.get('filled') == '1' or not UserProfile.objects.filter(
+            user=request.user, fill_missed_fixes=True).exists():
+        # The map already draws the gap filler's points in the track itself, and
+        # with "Fill in missed GPS points" off they are not drawn anywhere.
         qs = qs.exclude(batch__kind='auto')
 
     # Optional viewport bbox — same parameter names the map already sends.

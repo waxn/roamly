@@ -37,7 +37,7 @@ INTERVAL_DELTAS = {
 PROFILE_BACKUP_FLAGS = (
     'journal_auto_title', 'journal_auto_mood', 'journal_auto_weather',
     'summary_daily', 'summary_weekly', 'summary_monthly', 'summary_yearly',
-    'alert_no_data_enabled', 'snap_to_roads', 'intro_seen',
+    'alert_no_data_enabled', 'snap_to_roads', 'fill_missed_fixes', 'intro_seen',
 )
 PROFILE_BACKUP_VALUES = ('distance_unit', 'road_provider', 'alert_no_data_hours',
                          'health_preferred_source', 'appearance')

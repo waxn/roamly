@@ -1230,6 +1230,20 @@
             </label>
             <div class="set-result" id="roads-config-status"></div>
 
+            <label class="road-master set-mt-lg">
+                <input type="checkbox" id="fill-missed-fixes" onchange="onFillMissedChange()">
+                <span>
+                    <span class="road-master-title">Fill in missed GPS points while driving</span>
+                    <span class="road-master-sub">
+                        When your phone skips a point or a few mid-drive, puts one back for each
+                        it missed, along the road between the real points either side. They show
+                        in the track, marked "Filled in (estimated)" when tapped, and never count
+                        towards distance or stats. Needs road snapping. Runs hourly; turning it on
+                        fills the last 30 days on the next pass, and turning it off hides them.
+                    </span>
+                </span>
+            </label>
+
             <p class="settings-section-desc set-mt-lg">
                 Only road journeys are snapped — walking is left exactly as recorded, so a
                 garden or footpath keeps its detail. Running <strong>Detect Transport Modes</strong>
@@ -2497,6 +2511,7 @@ function _roadsConfigPayload() {
         road_provider: document.getElementById('road-provider').value,
         osrm_url: document.getElementById('osrm-url').value.trim(),
         snap_to_roads: document.getElementById('snap-to-roads').checked,
+        fill_missed_fixes: document.getElementById('fill-missed-fixes').checked,
     };
 }
 
@@ -2559,6 +2574,7 @@ function _applyRoadsConfig(d) {
     document.getElementById('road-provider').value = d.road_provider || '';
     document.getElementById('osrm-url').value = d.osrm_url || '';
     document.getElementById('snap-to-roads').checked = !!d.snap_to_roads;
+    document.getElementById('fill-missed-fixes').checked = !!d.fill_missed_fixes;
     _renderRoadProviders(d);
     _roadsResolvedNote(d);
 }
@@ -2570,6 +2586,7 @@ function _loadRoadsConfig() {
             if (!d) return;
             _applyRoadsConfig(d);
             document.getElementById('snap-to-roads').disabled = false;
+            document.getElementById('fill-missed-fixes').disabled = false;
             document.getElementById('road-provider').disabled = false;
             _roadsConfigLoaded = true;
         });
@@ -2607,6 +2624,12 @@ function onSnapMasterChange() {
         : 'Road snapping off.');
 }
 
+function onFillMissedChange() {
+    _saveRoadsConfig(() => document.getElementById('fill-missed-fixes').checked
+        ? 'Missed points will be filled in on the next hourly pass.'
+        : 'Filled-in points hidden.');
+}
+
 function onRoadProviderChange() {
     document.getElementById('osrm-url-row').style.display =
         document.getElementById('road-provider').value === 'osrm' ? '' : 'none';
@@ -2618,6 +2641,7 @@ function saveRoadsConfig() {
 }
 
 document.getElementById('snap-to-roads').disabled = true;
+document.getElementById('fill-missed-fixes').disabled = true;
 document.getElementById('road-provider').disabled = true;
 _loadRoadsConfig().catch(() => {});
 

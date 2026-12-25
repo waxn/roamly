@@ -1432,6 +1432,10 @@ class UserProfile(models.Model):
     # no downloaded roads and no external provider behaves exactly as before and
     # starts snapping by itself the moment a provider becomes available.
     snap_to_roads = models.BooleanField(default=True)
+    # Opt-in: gapfill_tasks puts back the fixes the phone missed mid-drive, along
+    # the road. Off by default, and while off its existing auto fills are not
+    # drawn either (they stay stored, so turning it back on brings them back).
+    fill_missed_fixes = models.BooleanField(default=False)
 
     # TOTP two-factor auth — an alternate 2FA method to the emailed new-device
     # code above, and independent of it: works with no SMTP configured, and
