@@ -3427,14 +3427,19 @@ def ask_api(request):
     if not isinstance(messages, list):
         return JsonResponse({'error': 'Invalid request.'}, status=400)
 
+    from . import journal_lock
+    info = {}
     try:
-        reply = ai_tasks.run_ask(request.user, messages, profile, tz_offset=tz_offset)
+        reply = ai_tasks.run_ask(request.user, messages, profile, tz_offset=tz_offset,
+                                 journals_unlocked=journal_lock.is_unlocked(request, profile),
+                                 info=info)
     except ai_tasks.AIProviderError as e:
         return JsonResponse({'error': str(e)}, status=502)
     except Exception:
         logger.exception('ask_api failed')
         return JsonResponse({'error': 'Something went wrong answering that.'}, status=500)
-    return JsonResponse({'reply': reply})
+    # journal_locked: the app shows its unlock sheet, then asks again.
+    return JsonResponse({'reply': reply, 'journal_locked': bool(info.get('journal_locked'))})
 
 
 # ---------------------------------------------------------------------------

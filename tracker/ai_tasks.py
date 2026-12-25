@@ -213,6 +213,25 @@ JOURNAL_TOOL_SCHEMAS = [
 
 _JOURNAL_TOOL_NAMES = {"search_journals", "read_journal_entry"}
 
+# ``journals_allowed`` when the user opted in but this session has not unlocked
+# the journal lock (tracker/journal_lock.py): the tools stay offered, so the
+# model asks for them, and each call answers LOCKED_RESULT instead of reading.
+JOURNALS_LOCKED = "locked"
+LOCKED_RESULT = {
+    "locked": True,
+    "error": "The user's journals are locked. Do not guess what they say: tell "
+             "the user their journals are locked and that they can unlock them "
+             "to let you read them.",
+}
+
+
+def journal_access(profile, unlocked=True):
+    """What to pass as ``journals_allowed``: False (not opted in), True, or
+    JOURNALS_LOCKED (opted in, but this session is locked)."""
+    if not getattr(profile, "ai_allow_journals", False):
+        return False
+    return True if unlocked else JOURNALS_LOCKED
+
 from .ask_tools import DATA_TOOL_SCHEMAS, MAP_EXTRA_SCHEMAS  # noqa: E402
 
 TOOL_SCHEMAS = TOOL_SCHEMAS + DATA_TOOL_SCHEMAS
@@ -827,6 +846,9 @@ def _run_one_tool(user, call, tz_offset, journals_allowed, maps=False, edits=Fal
         # Defense in depth: never read journals unless opted in, even if a
         # model hallucinates the tool name.
         return {"error": "Journal access is not enabled for this account."}
+    if journals_allowed == JOURNALS_LOCKED and (
+            name in _JOURNAL_TOOL_NAMES or name == "propose_journal_entry"):
+        return dict(LOCKED_RESULT)
     if name in _MAP_TOOL_NAMES and not maps:
         return {"error": "Maps can't be shown here."}
     from . import ask_edits
@@ -879,17 +901,19 @@ def _run_tool_calls(user, tool_calls, tz_offset, journals_allowed, maps=False, e
         return list(pool.map(work, tool_calls))
 
 
-def run_ask(user, client_messages, profile, tz_offset=0):
+def run_ask(user, client_messages, profile, tz_offset=0, journals_unlocked=True, info=None):
     """Run the tool-calling loop and return the assistant's final text answer.
     ``tz_offset`` (browser Date.getTimezoneOffset() minutes) anchors "today" and
-    per-day lookups to the user's local time, not the server's UTC day."""
+    per-day lookups to the user's local time, not the server's UTC day.
+    ``info``, when given, gets ``journal_locked = True`` if a journal tool was
+    refused because the session has not unlocked journals."""
     messages = [{"role": "system", "content": _system_prompt(user, profile, tz_offset)}]
     messages.extend(_sanitize_client_messages(client_messages))
     if len(messages) == 1:
         raise AIProviderError("No question was provided.")
 
     tools = build_tool_schemas(profile)
-    journals_allowed = bool(getattr(profile, "ai_allow_journals", False))
+    journals_allowed = journal_access(profile, journals_unlocked)
 
     for _ in range(_MAX_TOOL_ITERATIONS):
         started = time.monotonic()
@@ -910,6 +934,8 @@ def run_ask(user, client_messages, profile, tz_offset=0):
         })
         results = _run_tool_calls(user, tool_calls, tz_offset, journals_allowed)
         for call, result in zip(tool_calls, results):
+            if info is not None and isinstance(result, dict) and result.get("locked"):
+                info["journal_locked"] = True
             result, _card = _lift_card(result)
             messages.append({
                 "role": "tool",
@@ -1151,7 +1177,7 @@ def _provider_stream(profile, messages, tools=None):
 _CHAT_MAX_ROUNDS = 8
 
 
-def ask_events(user, history, profile, tz_offset=0, mode=None, web_links=()):
+def ask_events(user, history, profile, tz_offset=0, mode=None, web_links=(), journals_unlocked=True):
     """The Ask chat's tool loop as a stream of events (dicts):
 
     ``{"type": "status", "text"}``  – what it is doing now
@@ -1162,6 +1188,9 @@ def ask_events(user, history, profile, tz_offset=0, mode=None, web_links=()):
 
     ``{"type": "proposal", "draft"}`` – a change for the user to approve; the
     caller stores it (nothing here writes)
+
+    ``{"type": "journal_locked"}`` – a journal tool was refused because this
+    session has not unlocked the journal lock (once per turn)
 
     ``history`` is user/assistant turns, newest last. Reads only: every tool
     here is a read-only query scoped to ``user``, and a propose tool's result
@@ -1176,7 +1205,8 @@ def ask_events(user, history, profile, tz_offset=0, mode=None, web_links=()):
         raise AIProviderError("No question was provided.")
 
     tools = build_tool_schemas(profile, maps=True, edits=True, web=web_on)
-    journals_allowed = bool(getattr(profile, "ai_allow_journals", False))
+    journals_allowed = journal_access(profile, journals_unlocked)
+    locked_sent = False
     # Pages this chat may read: links the user typed, URLs earlier turns'
     # searches returned (``web_links``, from saved message meta, never from
     # assistant text), then every URL a web_search returns now. Nothing a page
@@ -1240,6 +1270,10 @@ def ask_events(user, history, profile, tz_offset=0, mode=None, web_links=()):
                     if u:
                         web.add(u)
                         cite.update((u, row["url"]))
+            if isinstance(result, dict) and result.get("locked") and not locked_sent:
+                # The page shows its unlock card; after an unlock it regenerates.
+                locked_sent = True
+                yield {"type": "journal_locked"}
             result, card = _lift_card(result)
             if card:
                 cards.append(card)

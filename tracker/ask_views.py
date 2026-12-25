@@ -14,7 +14,7 @@ from django.http import JsonResponse, StreamingHttpResponse
 from django.utils import timezone
 from django.views.decorators.http import require_GET, require_POST
 
-from . import ai_tasks, ask_edits, ask_map
+from . import ai_tasks, ask_edits, ask_map, journal_lock
 from .models import AskChat, AskMessage, AskProposal, UserProfile
 
 logger = logging.getLogger(__name__)
@@ -228,6 +228,8 @@ def send_api(request):
         web_links += [u for u in (meta_ or {}).get('web_links') or [] if isinstance(u, str)]
     user = request.user
     tz = timezone.get_current_timezone()
+    # Read now: the session belongs to the request, not the streamed body.
+    journals_unlocked = journal_lock.is_unlocked(request)
 
     def stream():
         parts, cards, meta = [], [], {}
@@ -259,7 +261,8 @@ def send_api(request):
             # lifetime, which can end before a streamed body does.
             with timezone.override(tz):
                 for ev in ai_tasks.ask_events(user, history, run_profile, tz_offset, mode=mode,
-                                              web_links=web_links[-300:]):
+                                              web_links=web_links[-300:],
+                                              journals_unlocked=journals_unlocked):
                     if ev['type'] == 'delta':
                         parts.append(ev['text'])
                     elif ev['type'] == 'map':
