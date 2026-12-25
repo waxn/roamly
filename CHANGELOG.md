@@ -8,6 +8,20 @@ line, read [docs/upgrading.md](docs/upgrading.md).
 
 ## [Unreleased]
 
+### Changed
+
+- **A tidier Settings page:** the pages are now listed in a sidebar beside
+  one column of settings (a tab row on phones), and in the default Chronicle
+  layout Settings has the same flat look as the rest of the site. Map and
+  general preferences show their explanation under each label instead of
+  behind a "?" you had to hover.
+
+### Fixed
+
+- **Devices & sessions on the wrong Settings page:** it showed up under Data
+  & Tracking instead of Account & Security. The API device list next to it is
+  now called "Tracking devices" so the two are easier to tell apart.
+
 ## [1.9.0] - 2026-12-24
 
 Window, middle or aisle filled in for your flights.
