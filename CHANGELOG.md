@@ -8,6 +8,10 @@ line, read [docs/upgrading.md](docs/upgrading.md).
 
 ## [Unreleased]
 
+## [1.9.1] - 2026-12-24
+
+A tidier Settings page.
+
 ### Changed
 
 - **A tidier Settings page:** the pages are now listed in a sidebar beside
