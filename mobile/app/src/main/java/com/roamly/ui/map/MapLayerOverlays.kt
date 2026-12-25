@@ -177,6 +177,7 @@ internal class MeOverlay(private val density: Float) : Overlay() {
     private val out2 = android.graphics.Point()
 
     fun set(lat: Double, lng: Double, accuracy: Float) { at = GeoPoint(lat, lng); accuracyM = accuracy.toDouble() }
+    val shown: Boolean get() = at != null
 
     override fun draw(canvas: Canvas, mapView: MapView, shadow: Boolean) {
         val p = at ?: return

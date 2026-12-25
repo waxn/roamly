@@ -176,6 +176,10 @@ class MapViewModel @Inject constructor(
     // Reset wherever the dataset itself changes (below).
     internal var didAutoFit: Boolean = false
 
+    /** The last [com.roamly.AppReturns] count the map acted on. Each return
+     *  past it refits the camera once, the next time the map is shown. */
+    internal var seenAppReturns: Int = com.roamly.AppReturns.count.value
+
     override fun onCleared() {
         super.onCleared()
         mapHolder?.detach()

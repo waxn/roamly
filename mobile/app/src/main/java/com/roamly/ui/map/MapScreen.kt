@@ -351,27 +351,28 @@ fun MapScreen(
         holder.points.setPoints(visible)
         mapView.invalidate()
     }
-    LaunchedEffect(state.locations) {
-        if (!viewModel.didAutoFit && state.focus == null && state.locations.isNotEmpty()) {
-            val pts = state.locations
-            var minLat = Double.MAX_VALUE; var maxLat = -Double.MAX_VALUE
-            var minLng = Double.MAX_VALUE; var maxLng = -Double.MAX_VALUE
-            for (i in pts.indices) {
-                val la = pts[i].lat; val lo = pts[i].lng
-                if (la < minLat) minLat = la
-                if (la > maxLat) maxLat = la
-                if (lo < minLng) minLng = lo
-                if (lo > maxLng) maxLng = lo
-            }
-            val fit = {
-                if (pts.size == 1) {
-                    mapView.controller.animateTo(GeoPoint(minLat, minLng))
-                    mapView.controller.setZoom(13.0)
-                } else {
-                    mapView.zoomToBoundingBox(BoundingBox(maxLat, maxLng, minLat, minLng), false, 120)
+    // Opening the app again (not a tab switch) starts from the whole picture:
+    // the camera otherwise reopened wherever it was left, typically on a
+    // locate from hours ago, with the dot still where the phone was then.
+    val appReturns by com.roamly.AppReturns.count.collectAsState()
+    LaunchedEffect(appReturns) {
+        if (appReturns == viewModel.seenAppReturns) return@LaunchedEffect
+        viewModel.seenAppReturns = appReturns
+        if (state.locations.isNotEmpty()) fitAll(mapView, state.locations)
+        else viewModel.didAutoFit = false   // fit when the data lands
+        if (holder.me.shown) runCatching {
+            // Move the dot to where the phone is now, without moving the camera.
+            com.roamly.tracking.LocationSource.get(context).lastKnown { l ->
+                if (l != null) {
+                    holder.me.set(l.latitude, l.longitude, if (l.hasAccuracy()) l.accuracy else 0f)
+                    mapView.invalidate()
                 }
             }
-            if (mapView.width > 0 && mapView.height > 0) fit() else mapView.post { fit() }
+        }
+    }
+    LaunchedEffect(state.locations) {
+        if (!viewModel.didAutoFit && state.focus == null && state.locations.isNotEmpty()) {
+            fitAll(mapView, state.locations)
             viewModel.didAutoFit = true
         }
         mapView.invalidate()
@@ -980,4 +981,28 @@ private fun formatDuration(seconds: Int): String {
         m > 0 -> "${m}m"
         else -> "<1m"
     }
+}
+
+/** Frame every loaded point. A single min/max pass rather than a GeoPoint per
+ *  point (see BoundingBox's (north, east, south, west) order). */
+private fun fitAll(mapView: org.osmdroid.views.MapView, pts: List<com.roamly.data.api.LocationPoint>) {
+    if (pts.isEmpty()) return
+    var minLat = Double.MAX_VALUE; var maxLat = -Double.MAX_VALUE
+    var minLng = Double.MAX_VALUE; var maxLng = -Double.MAX_VALUE
+    for (i in pts.indices) {
+        val la = pts[i].lat; val lo = pts[i].lng
+        if (la < minLat) minLat = la
+        if (la > maxLat) maxLat = la
+        if (lo < minLng) minLng = lo
+        if (lo > maxLng) maxLng = lo
+    }
+    val fit = {
+        if (pts.size == 1) {
+            mapView.controller.animateTo(GeoPoint(minLat, minLng))
+            mapView.controller.setZoom(13.0)
+        } else {
+            mapView.zoomToBoundingBox(BoundingBox(maxLat, maxLng, minLat, minLng), false, 120)
+        }
+    }
+    if (mapView.width > 0 && mapView.height > 0) fit() else mapView.post { fit() }
 }

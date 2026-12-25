@@ -91,6 +91,17 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onStart() {
+        super.onStart()
+        AppReturns.started()
+    }
+
+    override fun onStop() {
+        super.onStop()
+        // A rotation isn't leaving the app.
+        if (!isChangingConfigurations) AppReturns.stopped()
+    }
+
     override fun onResume() {
         super.onResume()
         // Every time the app comes to the foreground, pull the delta from the
