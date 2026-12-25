@@ -987,7 +987,7 @@ async function renderTrack() {
     }
     F('f-trk-map').hidden = false;
     F('f-trk-unlink').hidden = !f.track_source;
-    const osk = { ok: '', pending: 'OpenSky: waiting for the flight to land.', none: 'OpenSky has no track for this flight.',
+    const osk = { ok: '', pending: f.opensky_message || 'OpenSky: waiting for the flight to land.', none: 'OpenSky has no track for this flight.',
                   too_old: 'Older than OpenSky\'s 30 days. Upload a KML from Flightradar24.', no_aircraft: f.opensky_message,
                   removed: '', error: 'OpenSky: ' + (f.opensky_message || 'error.') }[f.opensky_status] || '';
     F('f-trk-src').innerHTML = f.track_source === 'recorded'
@@ -1015,7 +1015,8 @@ async function previewTrack(action) {
             body: JSON.stringify({ action, flight, id: editing ? editing.id : null }) });
         const d = await r.json().catch(() => ({}));
         if (!r.ok) { roamlyToast(d.error || 'Could not search for a track.', { type: 'error' }); return; }
-        if (!d.token) { roamlyToast(d.message || 'No track found.', { type: 'error' }); return; }
+        // 'pending' is "too soon, it's added by itself later", not a failure.
+        if (!d.token) { roamlyToast(d.message || 'No track found.', { type: d.status === 'pending' ? 'success' : 'error', duration: d.status === 'pending' ? 8000 : undefined }); return; }
         if (d.other_day) {
             // The recording is on another day. Either the flight's date is
             // wrong or the file was; only the user knows which.
