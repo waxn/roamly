@@ -228,7 +228,8 @@ fun FlightEditScreen(viewModel: FlightsViewModel, onDone: () -> Unit) {
 }
 
 private val SEAT_CLASSES = listOf("" to "Not set", "economy" to "Economy", "premium" to "Premium", "business" to "Business", "first" to "First", "private" to "Private")
-private val SEAT_TYPES = listOf("" to "Not set", "window" to "Window", "middle" to "Middle", "aisle" to "Aisle")
+// "" is filled in on save from the seat letter and aircraft type (tracker/seat_layout.py).
+private val SEAT_TYPES = listOf("" to "Guess from seat", "window" to "Window", "middle" to "Middle", "aisle" to "Aisle")
 private val REASONS = listOf("" to "Not set", "leisure" to "Leisure", "business" to "Business", "crew" to "Crew", "other" to "Other")
 
 @Composable
