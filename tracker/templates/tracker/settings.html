@@ -1353,6 +1353,203 @@
             </div>
         </div>
 
+        <!-- Privacy: journal lock and quick notes (tracker/journal_lock.py) -->
+        {% include 'tracker/_journal_lock.html' with lock_page='settings' %}
+        <div class="card" id="privacy-card">
+            <div class="card-header">
+                Privacy
+                <span class="badge">per-account</span>
+            </div>
+            <div class="set-rows">
+                <div class="set-row">
+                    <div class="set-row-text">
+                        <span class="set-row-label">Journal lock</span>
+                        <span class="set-help" id="jl-status">Loading…</span>
+                    </div>
+                    <div class="jl-actions" id="jl-actions"></div>
+                </div>
+                <form class="jl-form" id="jl-form" hidden autocomplete="off">
+                    <p class="set-help" id="jl-form-help"></p>
+                    <div class="pref-grid">
+                        <div data-jl="pin">
+                            <label class="set-field-label" for="jl-pin1">New PIN (4–8 digits)</label>
+                            <input type="password" id="jl-pin1" class="form-control" inputmode="numeric" pattern="[0-9]*" maxlength="8" autocomplete="new-password">
+                        </div>
+                        <div data-jl="pin">
+                            <label class="set-field-label" for="jl-pin2">Repeat the PIN</label>
+                            <input type="password" id="jl-pin2" class="form-control" inputmode="numeric" pattern="[0-9]*" maxlength="8" autocomplete="new-password">
+                        </div>
+                        <div>
+                            <label class="set-field-label" for="jl-password">Account password</label>
+                            <input type="password" id="jl-password" class="form-control" autocomplete="current-password">
+                        </div>
+                        <div data-jl="totp">
+                            <label class="set-field-label" for="jl-totp">Authenticator or backup code</label>
+                            <input type="text" id="jl-totp" class="form-control" inputmode="numeric" autocomplete="one-time-code">
+                        </div>
+                    </div>
+                    <div class="jl-actions set-mt">
+                        <button type="submit" class="btn btn-primary btn-sm" id="jl-submit">Save</button>
+                        <button type="button" class="btn btn-outline btn-sm" id="jl-cancel">Cancel</button>
+                        <span class="set-status" id="jl-form-status" role="status"></span>
+                    </div>
+                </form>
+                <div class="set-row" id="jl-phones" hidden>
+                    <div class="set-row-text">
+                        <span class="set-row-label">Phones that can unlock</span>
+                        <span class="set-help">Set up from the Roamly app: Settings → Privacy → Journal lock → Phone lock. These phones unlock with fingerprint, face or the phone's own PIN, and can approve unlocking this browser.</span>
+                        <ul class="jl-phone-list" id="jl-phone-list"></ul>
+                    </div>
+                </div>
+                <div class="set-row">
+                    <div class="set-row-text">
+                        <label for="hide-quick-notes" class="set-row-label">Quick notes on the map</label>
+                        <span class="set-help">The "what I did today" pill at the top of the map, here and in the app. Hiding it doesn't delete any notes.</span>
+                    </div>
+                    <select id="hide-quick-notes" class="form-control">
+                        <option value="show">Shown</option>
+                        <option value="hide">Hidden</option>
+                    </select>
+                </div>
+            </div>
+            <style>
+                .jl-actions { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
+                .jl-form { padding: .25rem 0 1rem; }
+                .jl-form[hidden], #jl-phones[hidden], .jl-form [hidden] { display: none; }
+                .jl-phone-list { list-style: none; margin: .6rem 0 0; padding: 0; display: flex; flex-direction: column; gap: .4rem; }
+                .jl-phone-list li { display: flex; align-items: center; justify-content: space-between; gap: .75rem; font-size: .875rem; }
+                .jl-phone-list .set-muted { font-size: .8rem; }
+            </style>
+            <script>
+            (function () {
+                const $ = id => document.getElementById(id);
+                const status = $('jl-status'), actions = $('jl-actions'), form = $('jl-form');
+                const formHelp = $('jl-form-help'), formStatus = $('jl-form-status');
+                let st = null, mode = null;
+
+                function api() { return window.RoamlyJournalLock; }
+
+                // A change that needs an unlocked session: unlock first, then retry once.
+                async function withUnlock(fn) {
+                    let r = await fn();
+                    if (r.status === 423 && api()) {
+                        if (!(await api().open({ cancellable: true }))) return r;
+                        r = await fn();
+                    }
+                    return r;
+                }
+
+                function btn(label, onClick, danger) {
+                    const b = document.createElement('button');
+                    b.type = 'button';
+                    b.className = 'btn btn-outline btn-sm';
+                    if (danger) { b.style.color = 'var(--danger)'; b.style.borderColor = 'var(--danger)'; }
+                    b.textContent = label;
+                    b.addEventListener('click', onClick);
+                    return b;
+                }
+
+                function fmtDate(iso) {
+                    return iso ? new Date(iso).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' }) : 'never';
+                }
+
+                function render() {
+                    actions.replaceChildren();
+                    if (!st) return;
+                    $('hide-quick-notes').value = st.hide_quick_notes ? 'hide' : 'show';
+                    if (!st.enabled) {
+                        status.textContent = 'Off. Turn it on to ask for a PIN (or your phone) before Journals open, here and in the app, and before Ask reads a journal.';
+                        actions.append(btn('Turn on', () => showForm('enable')));
+                    } else {
+                        const how = [st.has_pin ? 'your journal PIN' : null,
+                                     st.devices.length ? 'an approved phone' : null].filter(Boolean).join(' or ');
+                        status.textContent = `On. Journals unlock with ${how}, and lock again after ${st.idle_minutes} minutes without use`
+                            + ' (in the app: when you leave it).' + (st.unlocked ? ' Unlocked in this browser now.' : '');
+                        actions.append(btn(st.has_pin ? 'Change PIN' : 'Set a PIN', () => showForm('pin')));
+                        if (st.unlocked) actions.append(btn('Lock now', async () => {
+                            await api().post('/api/journals/lock/relock/');
+                            load();
+                        }));
+                        actions.append(btn('Turn off', () => showForm('disable'), true));
+                    }
+                    const list = $('jl-phone-list');
+                    list.replaceChildren();
+                    $('jl-phones').hidden = !st.enabled || !st.devices.length;
+                    for (const d of st.devices || []) {
+                        const li = document.createElement('li');
+                        const t = document.createElement('span');
+                        t.innerHTML = '<strong></strong> <span class="set-muted"></span>';
+                        t.querySelector('strong').textContent = d.label || 'Phone';
+                        t.querySelector('.set-muted').textContent = `added ${fmtDate(d.created_at)}, last used ${fmtDate(d.last_used)}`;
+                        li.append(t, btn('Remove', async () => {
+                            if (!(await roamlyConfirm(`Remove ${d.label || 'this phone'}? It will no longer unlock journals, and every browser and phone is locked again.`,
+                                { title: 'Remove phone', danger: true, confirmText: 'Remove' }))) return;
+                            const r = await withUnlock(() => api().post(`/api/journals/lock/devices/${d.id}/remove/`));
+                            if (!r.ok && r.status !== 423) roamlyToast(r.data.error || 'Could not remove it.', { type: 'error' });
+                            load();
+                        }, true));
+                        list.append(li);
+                    }
+                }
+
+                function showForm(m) {
+                    mode = m;
+                    form.hidden = false;
+                    formStatus.textContent = '';
+                    form.querySelectorAll('input').forEach(i => { i.value = ''; });
+                    form.querySelectorAll('[data-jl="pin"]').forEach(el => { el.hidden = m === 'disable'; });
+                    form.querySelectorAll('[data-jl="totp"]').forEach(el => { el.hidden = !(m === 'disable' && st.totp_enabled); });
+                    formHelp.textContent = {
+                        enable: 'Choose a PIN for your journals. You can also set up your phone from the app to unlock with fingerprint or face.',
+                        pin: 'A new PIN locks every browser and phone again.',
+                        disable: 'Turning the lock off removes the PIN and every approved phone.',
+                    }[m];
+                    $('jl-submit').textContent = { enable: 'Turn on', pin: 'Save PIN', disable: 'Turn off' }[m];
+                    $('jl-submit').classList.toggle('btn-danger', m === 'disable');
+                    (form.querySelector('[data-jl="pin"]:not([hidden]) input') || $('jl-password')).focus();
+                }
+
+                $('jl-cancel').addEventListener('click', () => { form.hidden = true; });
+                form.addEventListener('submit', async e => {
+                    e.preventDefault();
+                    const password = $('jl-password').value;
+                    let r;
+                    if (mode === 'disable') {
+                        r = await api().post('/api/journals/lock/disable/', { password, totp_code: $('jl-totp').value.trim() });
+                    } else {
+                        const pin = $('jl-pin1').value.trim();
+                        if (pin !== $('jl-pin2').value.trim()) { formStatus.textContent = 'The two PINs do not match.'; return; }
+                        r = await withUnlock(() => api().post('/api/journals/lock/setup/', { password, pin }));
+                    }
+                    if (!r.ok) {
+                        formStatus.textContent = r.status === 423 ? 'Unlock journals first.' : (r.data.error || 'That did not work.');
+                        return;
+                    }
+                    form.hidden = true;
+                    st = r.data;
+                    render();
+                    roamlyToast({ enable: 'Journal lock is on.', pin: 'PIN saved.', disable: 'Journal lock is off.' }[mode]);
+                });
+
+                $('hide-quick-notes').addEventListener('change', async e => {
+                    const r = await fetch('/api/journals/settings/', {
+                        method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRFToken': (document.cookie.match(/(?:^|;\s*)csrftoken=([^;]*)/) || [])[1] || '' },
+                        body: JSON.stringify({ hide_quick_notes: e.target.value === 'hide' }),
+                    });
+                    if (r.ok && typeof prefSaved === 'function') prefSaved();
+                });
+
+                async function load() {
+                    if (!api()) return;
+                    const r = await api().getJSON('/api/journals/lock/');
+                    if (r.ok) { st = r.data; render(); }
+                    else status.textContent = 'Could not load the journal lock settings.';
+                }
+                if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', load); else load();
+            })();
+            </script>
+        </div>
+
         <!-- AI Ask (per-user) -->
         <div class="card">
             <div class="card-header">
@@ -4435,7 +4632,7 @@ loadHwTrackers();
             icon: 'account',
             label: 'Account & Security',
             description: 'Your profile, sign-in protection, connected devices, and account controls.',
-            cards: ['Profile picture', 'Two-factor authentication', 'Devices & sessions', 'Tracking devices', 'Danger zone']
+            cards: ['Profile picture', 'Two-factor authentication', 'Privacy', 'Devices & sessions', 'Tracking devices', 'Danger zone']
         },
         appearance: {
             icon: 'appearance',
@@ -4549,6 +4746,7 @@ loadHwTrackers();
         'Devices & sessions': 'sign out log out logout browser phone',
         'Tracking devices': 'device colour color phone tracker',
         'Danger zone': 'delete account remove close',
+        'Privacy': 'journal lock pin biometric fingerprint face unlock quick notes hide',
         'Layout': 'ui frame navigation atlas chronicle hearth classic home dashboard timeline map first beta',
         'Presets': 'theme look style',
         'Mix and Match': 'theme dark light mode palette colour color font typography shape corners background extras motion size',
