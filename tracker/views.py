@@ -5032,6 +5032,11 @@ def _locations_api_inner(request):
 
     sort_config = {
         'timestamp': {'field': 'timestamp', 'kind': 'datetime'},
+        # Insertion order. The app's local mirror syncs on this rather than on
+        # timestamp: an import, a restore or a flight's track file inserts
+        # points dated before the newest one the phone already holds, and a
+        # timestamp cursor never goes back for them.
+        'id': {'field': 'id', 'kind': 'id'},
         'speed': {'field': 'sort_value', 'kind': 'number', 'source': 'speed'},
         'battery': {'field': 'sort_value', 'kind': 'number', 'source': 'battery'},
         'lat': {'field': 'sort_value', 'kind': 'number', 'source': 'latitude'},
@@ -5052,6 +5057,8 @@ def _locations_api_inner(request):
     def _cursor_value_for_loc(loc):
         if sort_key == 'timestamp':
             return loc.timestamp.isoformat()
+        if sort_key == 'id':
+            return str(loc.id)
         value = getattr(loc, sort_source, None)
         if sort_key == 'device':
             value = loc.device.name or loc.device.device_id
@@ -5067,6 +5074,8 @@ def _locations_api_inner(request):
         try:
             if config['kind'] == 'number':
                 return float(raw)
+            if config['kind'] == 'id':
+                return int(raw)
             if sort_key == 'timestamp':
                 dt = datetime.fromisoformat(raw)
                 if timezone.is_naive(dt):
@@ -5195,7 +5204,7 @@ def _locations_api_inner(request):
     except (ValueError, TypeError):
         before_id_int = None
 
-    sort_lookup = 'timestamp' if sort_key == 'timestamp' else 'sort_value'
+    sort_lookup = sort_key if sort_key in ('timestamp', 'id') else 'sort_value'
     if sort_dir == 'asc':
         order_prefix = ''
         cursor_cmp = 'gt'
@@ -5213,6 +5222,8 @@ def _locations_api_inner(request):
         locations = locations.filter(cursor_filter)
 
     order_fields = [f'{order_prefix}{sort_lookup}', f'{order_prefix}id']
+    if sort_lookup == 'id':
+        order_fields = order_fields[:1]
 
     locations = locations.select_related('device').order_by(*order_fields)
     page = list(locations[: limit + 1])
