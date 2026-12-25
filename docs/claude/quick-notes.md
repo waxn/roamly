@@ -2,6 +2,8 @@
 
 _Read when: Quick notes on the map, the notes API, the evening reminder on Android._
 
+**Hide on the map.** `UserProfile.hide_quick_notes` (Settings → Privacy, web and app) leaves the pill off the map; the notes and the evening reminder are unchanged. Quick notes are deliberately **not** behind the journal lock. See [journal-lock.md](journal-lock.md).
+
 **Stored on the day's `JournalEntry` (`quick_note`, migration `0117`).** There is no separate model: a quick note is a field of that day's one journal entry, so Journals shows it on the day (detail, list, search, Ask, the recap all read it). **The reverse is deliberately not true:** the notes endpoints and the map only ever return `quick_note`, never the journal's title or body. That one-way rule is what the user asked for ("notes display in the journal but journal posts don't display in notes"); `test_list_never_includes_journal_body` pins it. **The exception is an AI-written note:** with Journals' "AI title" toggle on, a day with a diary body and an empty note gets a one-line note written from the body (on closing the editor and in the nightly run; see models.md, AI daily note). It is an ordinary `quick_note` once written, so it shows on the map, can be edited or removed (a removed note is never refilled), and counts for the Android reminder's "today has a note" check.
 
 **API** (`views.quick_notes_list_api` / `views.quick_note_api`):

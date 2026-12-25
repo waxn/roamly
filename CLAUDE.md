@@ -95,6 +95,7 @@ The detailed architecture notes live in `docs/claude/`, one file per area. **Rea
 | [`docs/claude/import-export.md`](docs/claude/import-export.md) — Import and export formats | CSV/GPX/JSON/KML import, streamed export. |
 | [`docs/claude/infra.md`](docs/claude/infra.md) — Infrastructure and runtime | DB/cache behaviour, gunicorn, schedulers/threads, indexes, compression, outbound URL rules. |
 | [`docs/claude/key-files.md`](docs/claude/key-files.md) — Key files | Locating which file owns a feature. |
+| [`docs/claude/journal-lock.md`](docs/claude/journal-lock.md) — Journal lock | Journal PIN / biometric unlock, approve-on-phone, journal 423 gate, hide quick notes. |
 | [`docs/claude/legal.md`](docs/claude/legal.md) — Legal pages and signup consent | Terms, privacy policy, notices, `ROAMLY_HOSTED` editions, signup checkbox, LICENSE; and the checklist of what to update when a feature collects data, sets a cookie or calls an outside service. |
 | [`docs/claude/local-time.md`](docs/claude/local-time.md) — Local time | Timezone derivation and activation, DST handling. |
 | [`docs/claude/logging.md`](docs/claude/logging.md) — Logging and monitoring | AccessLog/ActionLog, rollups, retention, admin log endpoints, country breakdown. |

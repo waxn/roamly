@@ -2,6 +2,8 @@
 
 _Read when: Family circles, geofences, FCM push, Simple Mode._
 
+**Push types.** `FamilyPushService.onMessageReceived` switches on `data["type"]`: `journal_unlock` (a browser asking to unlock journals, see [journal-lock.md](journal-lock.md)) gets its own Security channel; everything else is a Family Circle alert.
+
 ## Family Circle
 
 A self-hosted answer to Life360/Paralino — a mutual location-sharing group where every accepted, sharing member sees every other member's live location and shared places, and gets notified when someone arrives at or leaves one. Nothing like this existed before: `CustomPlace` is private/per-user with no enter/exit detection at all (membership is always computed lazily, never by watching a transition), and the only prior cross-user location-sharing precedent was `AdventureMember`'s time-boxed, owner-chosen-window sharing — Family Circle borrows that model's hard-won consent shape (below) but is otherwise a new, open-ended, peer-to-peer feature (migration `0086`).
