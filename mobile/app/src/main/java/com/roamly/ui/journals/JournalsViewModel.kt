@@ -21,6 +21,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -125,6 +126,7 @@ class JournalsViewModel @Inject constructor(
     private val disk: DiskCache,
     private val drafts: JournalDrafts,
     @ApplicationContext private val context: Context,
+    journalLock: com.roamly.security.JournalLock,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(JournalsUiState())
@@ -148,6 +150,16 @@ class JournalsViewModel @Inject constructor(
             refresh()
         }
         viewModelScope.launch { _state.update { it.copy(serverUrl = prefs.serverUrl.first() ?: "") } }
+        // The journal lock closed: let go of every entry held in memory. Typing
+        // not yet saved is kept as a draft and comes back with the day.
+        viewModelScope.launch { journalLock.relocks.drop(1).collect { clearForLock() } }
+    }
+
+    fun clearForLock() {
+        autosaveJob?.cancel()
+        val ed = _state.value.editor
+        if (ed != null && ed.editable && ed.dirty.isNotEmpty()) drafts.put(ed.date.toString(), ed.changes())
+        _state.value = JournalsUiState(serverUrl = _state.value.serverUrl)
     }
 
     fun refresh() {

@@ -123,6 +123,14 @@ class UserPreferences @Inject constructor(
         // non-technical family member. Local-only, per device -- not synced to
         // the server, so a reinstall resets it, same tier as darkMode.
         private val KEY_SIMPLE_MODE             = booleanPreferencesKey("simple_mode_enabled")
+        // Journal lock (security/JournalLock.kt): how this phone unlocks
+        // ("phone" or "pin"), and, for "phone", the token the server gave at
+        // enrollment, only ever sent after a BiometricPrompt passed.
+        private val KEY_JOURNAL_UNLOCK_METHOD   = stringPreferencesKey("journal_unlock_method")
+        private val KEY_JOURNAL_DEVICE_TOKEN    = stringPreferencesKey("journal_device_token")
+        private val KEY_JOURNAL_DEVICE_ID       = intPreferencesKey("journal_device_id")
+        // Settings → Privacy, mirrored from the account so the map knows at once.
+        private val KEY_HIDE_QUICK_NOTES        = booleanPreferencesKey("hide_quick_notes")
 
         // Main map layout (MapLayout.key): classic, or the beta one-handed layout.
         // Per device, kept across sign-out like the theme.
@@ -202,6 +210,8 @@ class UserPreferences @Inject constructor(
             KEY_ACTIVITY_ID, KEY_ACTIVITY_STARTED_AT, KEY_ACTIVITY_KIND,
             KEY_ACTIVITY_PAUSED_AT, KEY_ACTIVITY_PAUSES,
             KEY_BOOST_UNTIL_MS,
+            KEY_JOURNAL_UNLOCK_METHOD, KEY_JOURNAL_DEVICE_TOKEN, KEY_JOURNAL_DEVICE_ID,
+            KEY_HIDE_QUICK_NOTES,
         )
     }
 
@@ -255,6 +265,26 @@ class UserPreferences @Inject constructor(
     // ── Simple Mode ────────────────────────────────────────────────────────
 
     val simpleModeEnabled: Flow<Boolean> = context.dataStore.data.map { it[KEY_SIMPLE_MODE] ?: false }
+
+    // ── Journal lock ───────────────────────────────────────────────────────
+
+    /** "phone", "pin", or null when this phone has not chosen yet. */
+    val journalUnlockMethod: Flow<String?> = context.dataStore.data.map { it[KEY_JOURNAL_UNLOCK_METHOD] }
+    val journalDeviceToken: Flow<String?> = context.dataStore.data.map { it[KEY_JOURNAL_DEVICE_TOKEN] }
+    val journalDeviceId: Flow<Int?> = context.dataStore.data.map { it[KEY_JOURNAL_DEVICE_ID] }
+    val hideQuickNotes: Flow<Boolean> = context.dataStore.data.map { it[KEY_HIDE_QUICK_NOTES] ?: false }
+
+    suspend fun setJournalUnlock(method: String?, deviceToken: String? = null, deviceId: Int? = null) {
+        context.dataStore.edit {
+            if (method == null) it.remove(KEY_JOURNAL_UNLOCK_METHOD) else it[KEY_JOURNAL_UNLOCK_METHOD] = method
+            if (deviceToken == null) it.remove(KEY_JOURNAL_DEVICE_TOKEN) else it[KEY_JOURNAL_DEVICE_TOKEN] = deviceToken
+            if (deviceId == null) it.remove(KEY_JOURNAL_DEVICE_ID) else it[KEY_JOURNAL_DEVICE_ID] = deviceId
+        }
+    }
+
+    suspend fun setHideQuickNotes(hide: Boolean) {
+        context.dataStore.edit { it[KEY_HIDE_QUICK_NOTES] = hide }
+    }
 
     // ── Map layout (beta one-handed map) ───────────────────────────────────
 

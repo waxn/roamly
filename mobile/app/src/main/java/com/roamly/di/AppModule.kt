@@ -156,6 +156,7 @@ object AppModule {
         return OkHttpClient.Builder()
             .addInterceptor(baseUrlInterceptor)       // rewrite URL first
             .addInterceptor(authInterceptor)          // then add auth header
+            .addInterceptor(com.roamly.security.JournalLockInterceptor()) // re-unlock or relock on a 423
             .addInterceptor(sessionGuardInterceptor)  // catch expired-session redirects
             .addInterceptor(gzipUploadInterceptor)    // compress uploads for a server that takes gzip
             .addInterceptor(logging)

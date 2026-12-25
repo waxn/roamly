@@ -489,6 +489,54 @@ data class AskRequest(
 data class AskResponse(
     val reply: String? = null,
     val error: String? = null,
+    /** A journal tool was refused because journals are locked on this phone. */
+    @SerializedName("journal_locked") val journalLocked: Boolean = false,
+)
+
+// --- Journal lock ---
+
+data class JournalLockState(
+    val enabled: Boolean = false,
+    val unlocked: Boolean = true,
+    @SerializedName("has_pin") val hasPin: Boolean = false,
+    val devices: List<JournalLockDeviceDto> = emptyList(),
+    @SerializedName("pin_locked_out") val pinLockedOut: Boolean = false,
+    @SerializedName("email_available") val emailAvailable: Boolean = false,
+    @SerializedName("totp_enabled") val totpEnabled: Boolean = false,
+    @SerializedName("idle_minutes") val idleMinutes: Int = 15,
+    @SerializedName("hide_quick_notes") val hideQuickNotes: Boolean = false,
+)
+
+data class JournalLockDeviceDto(
+    val id: Int,
+    val label: String = "",
+    @SerializedName("created_at") val createdAt: String? = null,
+    @SerializedName("last_used") val lastUsed: String? = null,
+)
+
+/** Every journal-lock POST takes some of these; nulls are left out. */
+data class JournalLockBody(
+    val pin: String? = null,
+    val password: String? = null,
+    @SerializedName("totp_code") val totpCode: String? = null,
+    @SerializedName("device_token") val deviceToken: String? = null,
+    val label: String? = null,
+)
+
+data class JournalUnlockRequestDto(
+    val id: Int,
+    val label: String = "",
+    val ip: String? = null,
+    @SerializedName("created_at") val createdAt: String? = null,
+    @SerializedName("expires_at") val expiresAt: String? = null,
+)
+
+data class JournalUnlockRequestsResponse(
+    val requests: List<JournalUnlockRequestDto> = emptyList(),
+)
+
+data class JournalSettingsBody(
+    @SerializedName("hide_quick_notes") val hideQuickNotes: Boolean? = null,
 )
 
 // --- In-app update ---

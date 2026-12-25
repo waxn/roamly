@@ -412,6 +412,41 @@ interface RoamlyApi {
     @POST("api/journals/photos/{id}/delete/")
     suspend fun deleteJournalPhoto(@Path("id") id: Int): Response<ResponseBody>
 
+    // --- Journal lock (tracker/journal_lock_views.py) ---
+
+    @GET("api/journals/lock/")
+    suspend fun journalLockState(): Response<JournalLockState>
+
+    @POST("api/journals/lock/setup/")
+    suspend fun journalLockSetup(@Body body: JournalLockBody): Response<ResponseBody>
+
+    @POST("api/journals/lock/disable/")
+    suspend fun journalLockDisable(@Body body: JournalLockBody): Response<ResponseBody>
+
+    @POST("api/journals/lock/unlock/")
+    suspend fun journalUnlock(@Body body: JournalLockBody): Response<ResponseBody>
+
+    @POST("api/journals/lock/relock/")
+    suspend fun journalRelock(@Body body: JournalLockBody = JournalLockBody()): Response<ResponseBody>
+
+    @POST("api/journals/lock/devices/enroll/")
+    suspend fun journalLockEnroll(@Body body: JournalLockBody): Response<ResponseBody>
+
+    @GET("api/journals/lock/requests/")
+    suspend fun journalUnlockRequests(): Response<JournalUnlockRequestsResponse>
+
+    @POST("api/journals/lock/request/{id}/approve/")
+    suspend fun journalUnlockApprove(@Path("id") id: Int, @Body body: JournalLockBody): Response<ResponseBody>
+
+    @POST("api/journals/lock/request/{id}/deny/")
+    suspend fun journalUnlockDeny(@Path("id") id: Int, @Body body: JournalLockBody = JournalLockBody()): Response<ResponseBody>
+
+    @POST("api/journals/pin-reset/")
+    suspend fun journalPinReset(@Body body: JournalLockBody = JournalLockBody()): Response<ResponseBody>
+
+    @POST("api/journals/settings/")
+    suspend fun journalSettings(@Body body: JournalSettingsBody): Response<ResponseBody>
+
     // --- Quick notes ("what I did today") ---
 
     /** Days with a note between [start] and [end] (inclusive yyyy-MM-dd, both optional), newest first. */

@@ -329,9 +329,11 @@ fun RoamlyNavHost() {
                             GroupsScreen(tripsViewModel = vm, onTripClick = { id -> open("trips/$id") })
                         },
                         journal = {
-                            val jvm = hiltViewModel<JournalsViewModel>(activityOwner)
-                            LaunchedEffect(Unit) { jvm.refresh() }
-                            JournalsScreen(viewModel = jvm, onOpenMap = toMapDate, onOpenActivity = { id -> open("activity/$id") })
+                            com.roamly.ui.journals.JournalLockGate {
+                                val jvm = hiltViewModel<JournalsViewModel>(activityOwner)
+                                LaunchedEffect(Unit) { jvm.refresh() }
+                                JournalsScreen(viewModel = jvm, onOpenMap = toMapDate, onOpenActivity = { id -> open("activity/$id") })
+                            }
                         },
                     )
                 }
