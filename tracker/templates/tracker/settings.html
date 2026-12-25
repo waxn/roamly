@@ -217,6 +217,8 @@
         body > .container.settings-container {
             max-width: 1150px;
         }
+        /* Sidebar (title, search, page list) beside one content column; on
+           narrower screens the page list becomes a scrolling underline tab row. */
         .settings-layout {
             display: flex;
             flex-direction: column;
@@ -224,7 +226,21 @@
             align-items: stretch;
         }
         .settings-side { min-width: 0; }
+        .settings-main { min-width: 0; }
         .settings-side .page-header { margin-bottom: 1rem; }
+        @media (min-width: 900px) {
+            .settings-layout {
+                display: grid;
+                grid-template-columns: 220px minmax(0, 1fr);
+                gap: 2.5rem;
+                align-items: start;
+            }
+            .settings-side { position: sticky; top: 1.5rem; }
+            .settings-main { max-width: 800px; }
+            .settings-head { flex-direction: column; align-items: stretch; }
+            .settings-head .settings-search,
+            .settings-head .settings-search:is(:focus-within, .has-query) { flex-basis: auto; }
+        }
         /* Settings search: one field filters every page's cards at once. */
         .settings-head {
             display: flex;
@@ -271,7 +287,7 @@
         .settings-search-clear[hidden] { display: none; }
         .settings-layout.is-searching .settings-nav button.active { color: var(--text-muted); background: transparent; }
         .settings-layout.is-searching .settings-nav button.active::after { background: transparent; }
-        .settings-grid.is-searching > .settings-page-heading { order: -1; }
+        .settings-layout.is-searching .settings-nav button.active .settings-nav-icon { color: inherit; opacity: 0.8; }
         .settings-search-group {
             grid-column: 1 / -1;
             display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap;
@@ -294,37 +310,71 @@
         }
         .settings-nav {
             display: flex;
-            gap: 0.35rem;
+            gap: 1.25rem;
             overflow-x: auto;
-            padding: 0.35rem;
-            border: 1px solid var(--border);
-            background: var(--bg-card);
-            scrollbar-width: thin;
+            border-bottom: 1px solid var(--border);
+            scrollbar-width: none;
         }
+        .settings-nav::-webkit-scrollbar { display: none; }
         .settings-nav button {
             appearance: none;
             border: 0;
             position: relative;
+            flex: none;
+            display: inline-flex;
+            align-items: center;
+            gap: 0.55rem;
             background: transparent;
-            padding: 0.7rem 0.9rem;
+            padding: 0.6rem 0 0.7rem;
             font: inherit;
-            font-size: 0.84rem;
-            font-weight: 600;
+            font-size: 0.875rem;
+            font-weight: 500;
             color: var(--text-muted);
             white-space: nowrap;
             cursor: pointer;
-            transition: color .12s, border-color .12s, background .12s;
+            transition: color .12s, background .12s;
         }
-        .settings-nav button:hover { color: var(--text); background: var(--bg-input); }
+        .settings-nav-icon { flex: none; opacity: 0.8; }
+        .settings-nav button:hover { color: var(--text); }
+        /* An ::after bar, not a border: a border follows the shape facet's radius. */
         .settings-nav button::after {
             content: ''; position: absolute; left: 0; right: 0; bottom: 0;
             height: 2px; background: transparent; border-radius: 0; transition: background .12s;
         }
-        .settings-nav button.active { color: var(--primary); background: var(--bg-input); }
+        .settings-nav button.active { color: var(--text); }
+        .settings-nav button.active .settings-nav-icon { color: var(--primary); opacity: 1; }
         .settings-nav button.active::after { background: var(--primary); }
-        .settings-page-heading { grid-column: 1 / -1; margin: 0.25rem 0 0; }
-        .settings-page-heading h2 { margin: 0; font-size: clamp(1.2rem, 2vw, 1.55rem); }
-        .settings-page-heading p { margin: 0.3rem 0 0; color: var(--text-muted); font-size: 0.875rem; }
+        .settings-nav button:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
+        @media (min-width: 900px) {
+            .settings-nav {
+                flex-direction: column;
+                gap: 2px;
+                overflow: visible;
+                border-bottom: 0;
+            }
+            .settings-nav button {
+                width: 100%;
+                padding: 0.55rem 0.75rem;
+                border-radius: var(--r-2, var(--r-auto, 0));
+                text-align: left;
+            }
+            .settings-nav button:hover { background: var(--bg-input); }
+            .settings-nav button::after { top: 0.45rem; bottom: 0.45rem; left: 0; right: auto; width: 2px; height: auto; }
+            .settings-nav button.active { background: var(--bg-input); }
+        }
+        .settings-page-heading {
+            margin: 0 0 1.25rem;
+            padding: 0 0 1rem;
+            border-bottom: 1px solid var(--border);
+        }
+        .settings-page-heading h2 {
+            margin: 0;
+            font-family: var(--font-display);
+            font-size: clamp(1.35rem, 2.2vw, 1.7rem);
+            font-weight: 500;
+            line-height: 1.2;
+        }
+        .settings-page-heading p { margin: 0.35rem 0 0; color: var(--text-muted); font-size: 0.875rem; max-width: 60ch; }
         .settings-grid > .card[hidden] { display: none; }
     </style>
     <div class="settings-layout">
@@ -340,9 +390,10 @@
         </div>
         <nav class="settings-nav" id="settings-nav" aria-label="Settings pages"></nav>
     </div>
+    <div class="settings-main">
+    <div class="settings-page-heading" id="settings-page-heading" aria-live="polite"></div>
     <div class="settings-grid">
         {% include 'tracker/_appearance_settings.html' %}
-        <div class="settings-page-heading" id="settings-page-heading" aria-live="polite"></div>
         <!-- Profile picture -->
         <div class="card settings-span-12">
             <div class="card-header">Profile picture</div>
@@ -1570,6 +1621,7 @@ curl -X POST {{ request.scheme }}://{{ request.get_host }}/api/push/ \
                 <button class="btn btn-danger btn-sm" onclick="deleteAccount()">Delete account</button>
             </div>
         </div>
+    </div>
     </div>
     </div>
 </div>
@@ -4225,41 +4277,59 @@ loadHwTrackers();
     if (!nav || !heading) return;
     const pages = {
         account: {
+            icon: 'account',
             label: 'Account & Security',
             description: 'Your profile, sign-in protection, connected devices, and account controls.',
             cards: ['Profile picture', 'Two-factor authentication', 'Devices', 'Devices & Sessions', 'Danger zone']
         },
         appearance: {
+            icon: 'appearance',
             label: 'Appearance',
             description: 'Pick a layout, then a preset or your own look built from palettes, components, shapes, type, backgrounds and extras.',
             cards: ['Layout', 'Presets', 'Mix and Match', 'Map Layout', 'Preview']
         },
         sharing: {
+            icon: 'sharing',
             label: 'Sharing',
             description: 'Share your live location with people by link, with a PIN or sign-in, a history limit and an expiry.',
             cards: ['Location sharing']
         },
         maps: {
+            icon: 'map',
             label: 'Maps',
             description: 'Choose how your maps look, load, and connect recorded points.',
             cards: ['General preferences', 'Main map settings', 'Map point display', 'Road snapping']
         },
         notifications: {
+            icon: 'bell',
             label: 'Email & Notifications',
             description: 'Configure summaries, tracking alerts, and the AI service used to create insights.',
             cards: ['Summary emails', 'Tracking alerts', 'AI Ask']
         },
         data: {
+            icon: 'data',
             label: 'Data & Tracking',
             description: 'Import, export, process, diagnose, and automatically back up your location history.',
             cards: ['Data management', 'Background jobs', 'Hardware trackers', 'GPSLogger for Android setup', 'Automatic backups', 'Diagnostics']
         },
         api: {
+            icon: 'api',
             label: 'API',
             description: 'Create API credentials and connect other location-tracking clients.',
             cards: ['API keys', 'API usage']
         }
     };
+    // Same 24-grid, 1.75px line glyphs as layouts/chronicle/_icon.html.
+    const ICON_PATHS = {
+        account: '<circle cx="12" cy="8.5" r="4"/><path d="M4.5 20.5c.9-3.9 3.9-6 7.5-6s6.6 2.1 7.5 6"/>',
+        appearance: '<circle cx="12" cy="12" r="8.5"/><path d="M12 3.5a8.5 8.5 0 0 0 0 17z" fill="currentColor" stroke="none"/>',
+        sharing: '<circle cx="6.5" cy="12" r="2.5"/><circle cx="17.5" cy="6" r="2.5"/><circle cx="17.5" cy="18" r="2.5"/><path d="m8.7 10.8 6.6-3.6M8.7 13.2l6.6 3.6"/>',
+        map: '<path d="M9 4 3.5 6v14L9 18l6 2 5.5-2V4L15 6z"/><path d="M9 4v14M15 6v14"/>',
+        bell: '<path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/>',
+        data: '<ellipse cx="12" cy="6" rx="7.5" ry="2.5"/><path d="M4.5 6v12c0 1.4 3.4 2.5 7.5 2.5s7.5-1.1 7.5-2.5V6M4.5 12c0 1.4 3.4 2.5 7.5 2.5s7.5-1.1 7.5-2.5"/>',
+        api: '<path d="m8.5 7-5 5 5 5M15.5 7l5 5-5 5M13.5 4.5l-3 15"/>',
+    };
+    const navIcon = name => '<svg class="settings-nav-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">' + (ICON_PATHS[name] || '') + '</svg>';
     const cards = Array.from(document.querySelectorAll('.settings-grid > .card'));
     const cardLabel = card => {
         const header = card.querySelector('.card-header');
@@ -4283,6 +4353,10 @@ loadHwTrackers();
             const active = button.dataset.page === key;
             button.classList.toggle('active', active);
             button.setAttribute('aria-selected', active ? 'true' : 'false');
+            // On phones the nav is a scrolling row: keep the current page's tab in view.
+            if (active && nav.scrollWidth > nav.clientWidth) {
+                nav.scrollLeft = button.offsetLeft - (nav.clientWidth - button.offsetWidth) / 2;
+            }
         });
         heading.innerHTML = `<h2>${pages[key].label}</h2><p>${pages[key].description}</p>`;
         if (updateUrl) history.replaceState(null, '', '#' + key);
@@ -4295,7 +4369,7 @@ loadHwTrackers();
     // wrapping the header's title text node in a <span> with <mark>s, undone
     // on every new query and when the search ends.
     const layout = nav.closest('.settings-layout');
-    const grid = heading.closest('.settings-grid');
+    const grid = document.querySelector('.settings-grid');
     const input = document.getElementById('settings-search');
     const clearBtn = document.getElementById('settings-search-clear');
     const searchBox = input ? input.closest('.settings-search') : null;
@@ -4448,8 +4522,15 @@ loadHwTrackers();
         button.type = 'button';
         button.dataset.page = key;
         button.setAttribute('role', 'tab');
-        button.textContent = page.label;
-        button.addEventListener('click', () => showPage(key));
+        button.innerHTML = navIcon(page.icon);
+        const navLabel = document.createElement('span');
+        navLabel.textContent = page.label;
+        button.appendChild(navLabel);
+        button.addEventListener('click', () => {
+            showPage(key);
+            // A sidebar click far down a long page starts the new page at its top.
+            if (layout.getBoundingClientRect().top < 0) layout.scrollIntoView({block: 'start'});
+        });
         nav.appendChild(button);
 
         // Result group header for this page, shown only while searching.
