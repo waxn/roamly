@@ -1445,6 +1445,18 @@ class UserProfile(models.Model):
     totp_secret = models.CharField(max_length=32, blank=True, default='')
     totp_enabled = models.BooleanField(default=False)
 
+    # Journal lock (opt-in, see tracker/journal_lock.py). The PIN is one per
+    # account, used on the web and by any phone set to "Roamly PIN"; blank
+    # when the user only unlocks with an enrolled phone. The version is part
+    # of every session's unlock marker, so bumping it (PIN change, phone
+    # removed, lock turned off) relocks every browser and app at once.
+    # Security config, so none of these travel in a backup.
+    journal_lock_enabled = models.BooleanField(default=False)
+    journal_pin_hash = models.CharField(max_length=256, blank=True, default='')
+    journal_lock_version = models.PositiveIntegerField(default=0)
+    # Privacy: leave the day's quick note off the map (web and app).
+    hide_quick_notes = models.BooleanField(default=False)
+
     # First-run welcome tour (see RoamlyIntro in base.html). Defaults True so
     # existing accounts are never interrupted by a tour added after they
     # signed up — signup_view explicitly sets this False for a brand new
@@ -1566,6 +1578,44 @@ class KnownDevice(models.Model):
 
     def __str__(self):
         return f"Device for {self.user.username}"
+
+
+class JournalLockDevice(models.Model):
+    """A phone enrolled to unlock journals with its own lock (fingerprint,
+    face, or the phone's PIN/pattern), and to approve a browser's unlock.
+
+    The app keeps the raw token and only sends it after its BiometricPrompt
+    passed; only the SHA-256 is stored, as for KnownDevice."""
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='journal_lock_devices')
+    token_hash = models.CharField(max_length=64, unique=True)
+    label = models.CharField(max_length=200, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    last_used = models.DateTimeField(null=True, blank=True)
+
+    def __str__(self):
+        return f"Journal lock phone for {self.user.username}"
+
+
+class JournalUnlockRequest(models.Model):
+    """A browser asking one of the user's phones to unlock its journals.
+
+    Short-lived: it expires after two minutes, and an approval unlocks only
+    the session that polls it, once (consumed_at)."""
+    STATUS_CHOICES = [('pending', 'Pending'), ('approved', 'Approved'), ('denied', 'Denied')]
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='journal_unlock_requests')
+    # Which session asked, hashed: only that session may take the approval.
+    session_hash = models.CharField(max_length=64)
+    requester_label = models.CharField(max_length=200, blank=True)
+    ip = models.GenericIPAddressField(null=True, blank=True)
+    status = models.CharField(max_length=10, choices=STATUS_CHOICES, default='pending')
+    approved_by = models.ForeignKey(JournalLockDevice, null=True, blank=True,
+                                    on_delete=models.SET_NULL, related_name='+')
+    created_at = models.DateTimeField(auto_now_add=True)
+    expires_at = models.DateTimeField()
+    consumed_at = models.DateTimeField(null=True, blank=True)
+
+    def __str__(self):
+        return f"Journal unlock request {self.id} for {self.user.username}"
 
 
 class TOTPBackupCode(models.Model):
