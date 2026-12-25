@@ -155,21 +155,39 @@ def _times(flight):
     return dep, arr
 
 
-def _callsigns(flight):
-    """Callsigns the flight is likely to have flown under: ICAO airline
-    designator + number (`UAL123`), with the IATA form as a fallback."""
+def _flight_num(flight):
+    """The number part of the flight number, without the airline or leading
+    zeros: `UA0123` -> `123`, `B623` -> `623`. '' when it can't be read."""
     import re
     fn = (flight.flight_number or '').replace(' ', '').upper()
     # Strip the airline: three letters (ICAO, `UAL123`) or two characters
     # (IATA, which may include a digit: `B623`).
     m = re.match(r'^(?:[A-Z]{3}|[A-Z0-9]{2})(\d{1,4}[A-Z]?)$', fn)
-    num = (m.group(1).lstrip('0') or m.group(1)) if m else ''
+    return (m.group(1).lstrip('0') or m.group(1)) if m else ''
+
+
+def _callsigns(flight):
+    """Callsigns the flight is likely to have flown under: ICAO airline
+    designator + number (`UAL123`), with the IATA form as a fallback."""
+    fn = (flight.flight_number or '').replace(' ', '').upper()
+    num = _flight_num(flight)
     out = set()
     if flight.airline_icao and num:
         out.add(f'{flight.airline_icao}{num}')
     if fn:
         out.add(fn)
     return out
+
+
+def _number_matches(callsign, num):
+    """Whether an OpenSky callsign is some airline's designator + this number
+    (`UAL123` for 123). The fallback when the flight has no ICAO airline code
+    — a scanned boarding pass only carries the IATA one, and `UA123` is never
+    what OpenSky lists. Safe enough because the rows are already one
+    airport's departures within two hours of this flight."""
+    import re
+    m = re.match(r'^[A-Z]{3}0*(\d{1,4}[A-Z]?)$', callsign)
+    return bool(num) and bool(m) and m.group(1) == num
 
 
 def find_icao24(cfg, flight):
@@ -181,10 +199,11 @@ def find_icao24(cfg, flight):
     end = int((dep + timedelta(hours=2)).timestamp())
     rows = _get(cfg, '/flights/departure', {'airport': flight.dep_icao, 'begin': begin, 'end': end}) or []
     want = _callsigns(flight)
+    num = '' if flight.airline_icao else _flight_num(flight)
     best, best_key = '', None
     for row in rows if isinstance(rows, list) else []:
         cs = (row.get('callsign') or '').strip().upper()
-        hit_cs = cs in want
+        hit_cs = cs in want or _number_matches(cs, num)
         hit_arr = bool(flight.arr_icao) and row.get('estArrivalAirport') == flight.arr_icao
         if not (hit_cs or hit_arr):
             continue
