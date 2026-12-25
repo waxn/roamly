@@ -443,6 +443,66 @@
             background: var(--bg-input); color: var(--primary); font-size: 2rem;
         }
         .profile-avatar img { width: 100%; height: 100%; object-fit: cover; }
+        /* ══ Chronicle flat page grammar (as layouts/chronicle/data.html): no card
+           plates, hairlines between sections, serif titles, quiet controls. Every rule
+           hangs off main#main-content so it outranks the component skins. ══ */
+        html[data-layout="chronicle"] main#main-content .settings-container { max-width: 1120px; padding: 32px 24px 64px; }
+        html[data-layout="chronicle"] main#main-content .settings-head h1 {
+            margin: 0; font-family: var(--font-display); font-size: 34px; line-height: 1.1;
+            font-weight: 500; letter-spacing: -0.015em; color: var(--text);
+        }
+        html[data-layout="chronicle"] main#main-content .settings-page-heading h2 { font-size: 26px; letter-spacing: -0.01em; }
+        html[data-layout="chronicle"] main#main-content .settings-grid { gap: 0; }
+        html[data-layout="chronicle"] main#main-content .settings-grid > .card,
+        html[data-layout="chronicle"] main#main-content .settings-grid > .card:hover {
+            background: transparent; border: 0; border-radius: 0; box-shadow: none; backdrop-filter: none;
+            color: var(--text); padding: 28px 0; margin: 0; transform: none; filter: none;
+            border-top: 1px solid var(--border);
+        }
+        /* The page heading already ends in a hairline; showPage() marks the page's first card. */
+        html[data-layout="chronicle"] main#main-content .settings-grid:not(.is-searching) > .card.is-first { border-top: 0; padding-top: 4px; }
+        html[data-layout="chronicle"] main#main-content .settings-search-group { border-top: 0; margin-top: 20px; padding-top: 0; }
+        html[data-layout="chronicle"] main#main-content .settings-grid > .card::before,
+        html[data-layout="chronicle"] main#main-content .settings-grid > .card::after { display: none; }
+        html[data-layout="chronicle"] main#main-content .settings-grid > .card.settings-danger { box-shadow: inset 3px 0 0 var(--danger); padding-left: 18px; }
+        html[data-layout="chronicle"] main#main-content .settings-grid > .card > .card-header {
+            width: auto; border-radius: 0; box-shadow: none; background: none;
+            margin: 0 0 12px; padding: 0; border: 0;
+            font-family: var(--font-display); font-size: 20px; line-height: 1.25; font-weight: 500;
+            letter-spacing: 0; text-transform: none; color: var(--text);
+        }
+        html[data-layout="chronicle"] main#main-content .settings-grid > .card.settings-danger > .card-header { color: var(--danger); }
+        html[data-layout="chronicle"] main#main-content .card-header::before,
+        html[data-layout="chronicle"] main#main-content .card-header::after { display: none; }
+        html[data-layout="chronicle"] main#main-content .settings-grid .btn {
+            min-height: 34px; padding: 0 14px; justify-content: center;
+            border-radius: var(--r-2, 0px); box-shadow: none; text-shadow: none;
+            font-family: var(--font-body); font-size: 13px; font-weight: 500; letter-spacing: 0; text-transform: none;
+        }
+        html[data-layout="chronicle"] main#main-content .settings-grid .btn-sm { min-height: 32px; padding: 0 12px; }
+        html[data-layout="chronicle"] main#main-content .settings-grid .btn-outline { background: transparent; border: 1px solid var(--border-strong); color: var(--text); }
+        html[data-layout="chronicle"] main#main-content .settings-grid .btn-outline:hover { background: var(--lx-ch-tint); border-color: var(--border-strong); color: var(--text); }
+        html[data-layout="chronicle"] main#main-content .settings-grid .btn-primary { background: var(--primary); border: 1px solid var(--primary); color: var(--on-primary, #fff); }
+        html[data-layout="chronicle"] main#main-content .settings-grid .btn-primary:hover { background: var(--primary-hover); border-color: var(--primary-hover); }
+        html[data-layout="chronicle"] main#main-content .settings-grid .form-control,
+        html[data-layout="chronicle"] main#main-content .settings-grid .rly-select-trigger,
+        html[data-layout="chronicle"] main#main-content .settings-grid .rly-date-trigger,
+        html[data-layout="chronicle"] main#main-content .settings-head .form-control {
+            background: transparent; border: 1px solid var(--border); border-radius: var(--r-2, 0px);
+            box-shadow: none; color: var(--text); font-family: var(--font-body); font-size: 13px;
+        }
+        html[data-layout="chronicle"] main#main-content .settings-grid .form-control:hover,
+        html[data-layout="chronicle"] main#main-content .settings-grid .rly-select-trigger:hover,
+        html[data-layout="chronicle"] main#main-content .settings-head .form-control:hover { border-color: var(--border-strong); }
+        html[data-layout="chronicle"] main#main-content .settings-grid :is(.btn, .form-control, .rly-select-trigger, .rly-date-trigger):focus-visible,
+        html[data-layout="chronicle"] main#main-content .settings-nav button:focus-visible { outline: 2px solid var(--lx-ch-ring); outline-offset: 2px; }
+        html[data-layout="chronicle"] main#main-content .settings-nav button:hover,
+        html[data-layout="chronicle"] main#main-content .settings-nav button.active { background: var(--lx-ch-tint); }
+        @media (max-width: 899px) {
+            html[data-layout="chronicle"] main#main-content .settings-nav button:hover,
+            html[data-layout="chronicle"] main#main-content .settings-nav button.active { background: none; }
+        }
+        html[data-layout="chronicle"] main#main-content .settings-layout.is-searching .settings-nav button.active { background: transparent; }
     </style>
     <div class="settings-layout">
     <div class="settings-side">
@@ -4419,7 +4479,9 @@ loadHwTrackers();
         if (!pages[key]) key = 'account';
         stopSearch();
         currentKey = key;
-        cards.forEach(card => { card.hidden = card.dataset.settingsPage !== key; });
+        cards.forEach(card => { card.hidden = card.dataset.settingsPage !== key; card.classList.remove('is-first'); });
+        const firstCard = cards.find(card => !card.hidden);
+        if (firstCard) firstCard.classList.add('is-first');
         nav.querySelectorAll('button').forEach(button => {
             const active = button.dataset.page === key;
             button.classList.toggle('active', active);
