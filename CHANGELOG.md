@@ -8,6 +8,27 @@ line, read [docs/upgrading.md](docs/upgrading.md).
 
 ## [Unreleased]
 
+## [1.11.0] - 2026-12-24
+
+An optional lock for your journals.
+
+### Added
+
+- **Lock your journals (optional):** turn it on in Settings → Account &
+  Security → Privacy. Journals then ask for your journal PIN before they open,
+  and lock again after 15 minutes without use. In the Android app (1.58.1 or
+  newer) each phone can use its fingerprint, face or screen lock instead of
+  the PIN, and lock again when you leave the app. On the website you can also
+  unlock by approving the request on your phone, or with your password (plus
+  your 2FA code). A forgotten PIN can be reset from an emailed link that also
+  asks for your password.
+- **Ask asks first:** with the lock on, the assistant can't read a journal
+  until you unlock it; Ask shows the unlock and then answers again. The
+  "a year ago today" chip, "on this day", AI titles and summary emails keep
+  working as before.
+- **Hide quick notes on the map:** a switch in Settings → Privacy (and in the
+  app) leaves the "what I did today" pill off the map. Your notes are kept.
+
 ### Changed
 
 - **Filling in missed GPS points is now a setting, off by default.** Turn on
