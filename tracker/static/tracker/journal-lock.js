@@ -5,14 +5,19 @@
 //   window.RoamlyJournalLock.open({cancellable}) → Promise<boolean>
 // On Journals the page's own fetches answer 423 while locked: the first one
 // opens the overlay. A page that loaded locked reloads after the unlock; one
-// that locked while open (15 idle minutes) just closes it, so text being typed
-// survives and the user saves again.
+// that locked while open just closes it, so text being typed survives and the
+// user saves again.
+//
+// Like the app, Journals locks again when you leave: the tab hidden for
+// AWAY_MS, or the page closed or left (the server also forgets an unlock after
+// 15 idle minutes).
 (function () {
     'use strict';
     const script = document.currentScript;
     const PAGE = (script && script.dataset.page) || '';
     const LOADED_LOCKED = !!(script && script.dataset.locked);
     const API = '/api/journals/lock/';
+    const AWAY_MS = 30000;
 
     function csrf() {
         const m = document.cookie.match(/(?:^|;\s*)csrftoken=([^;]*)/);
@@ -265,6 +270,46 @@
 
     // Journals: any journal API answering 423 means this session is locked.
     let prompting = false;
+    let reloading = false;      // our own reload after an unlock: not "leaving"
+
+    function relockNow() {
+        // keepalive, so it still goes out while the page is being torn down.
+        try {
+            nativeFetch(API + 'relock/', {
+                method: 'POST', credentials: 'same-origin', keepalive: true,
+                headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrf() }, body: '{}',
+            }).catch(() => {});
+        } catch (e) {}
+    }
+
+    function prompt() {
+        if (prompting) return;
+        prompting = true;
+        open().then(ok => {
+            prompting = false;
+            if (ok && LOADED_LOCKED) { reloading = true; location.reload(); }
+        });
+    }
+
+    let hiddenAt = 0;
+    document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'hidden') { hiddenAt = Date.now(); return; }
+        // Away to approve on the phone (same device): the overlay is still up.
+        if (hiddenAt && Date.now() - hiddenAt >= AWAY_MS && !pending) {
+            hiddenAt = 0;
+            // Lock first, then ask: the overlay reads the state the relock left.
+            nativeFetch(API + 'relock/', {
+                method: 'POST', credentials: 'same-origin',
+                headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrf() }, body: '{}',
+            }).catch(() => {}).then(prompt);
+        }
+        hiddenAt = 0;
+    });
+    // Leaving the page (closing the tab, going elsewhere) locks too.
+    window.addEventListener('pagehide', () => { if (!reloading) relockNow(); });
+    // Back/forward cache: the page comes back as it was left, journal text and
+    // all, though the server locked it on the way out.
+    window.addEventListener('pageshow', e => { if (e.persisted) prompt(); });
     window.fetch = async function (input, init) {
         const resp = await nativeFetch(input, init);
         if (resp.status === 423) {
@@ -274,7 +319,7 @@
                 open().then(ok => {
                     prompting = false;
                     if (!ok) return;
-                    if (LOADED_LOCKED) location.reload();
+                    if (LOADED_LOCKED) { reloading = true; location.reload(); }
                     else if (window.roamlyToast) window.roamlyToast('Unlocked. Try that again.');
                 });
             }
@@ -283,10 +328,7 @@
     };
 
     function start() {
-        if (LOADED_LOCKED && !prompting) {
-            prompting = true;
-            open().then(ok => { prompting = false; if (ok) location.reload(); });
-        }
+        if (LOADED_LOCKED) prompt();
     }
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);
     else start();
