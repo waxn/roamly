@@ -17,6 +17,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import org.json.JSONObject
 import retrofit2.Response
 import javax.inject.Inject
@@ -64,11 +66,22 @@ class JournalLock @Inject constructor(
 
     // ── State ──────────────────────────────────────────────────────────────
 
-    suspend fun refresh(): JournalLockState? {
+    /** True until the first refresh of this app run (see [refresh]). */
+    private var freshRun = true
+    private val refreshMutex = Mutex()
+
+    suspend fun refresh(): JournalLockState? = refreshMutex.withLock {
+        if (freshRun) {
+            // A new app run: the server may still hold the unlock from before
+            // the app was swiped away or killed. Opening the app is coming
+            // back to it, so lock first.
+            freshRun = false
+            runCatching { api.journalRelock() }
+        }
         val r = runCatching { api.journalLockState() }.getOrNull() ?: return _server.value
         val s = r.body().takeIf { r.isSuccessful } ?: return _server.value
         apply(s)
-        return s
+        s
     }
 
     private suspend fun apply(s: JournalLockState) {
@@ -99,7 +112,15 @@ class JournalLock @Inject constructor(
     /** Lock now, here and in this app's server session. */
     fun lock() {
         markLocked()
-        scope.launch { runCatching { api.journalRelock() } }
+        relockJob = scope.launch { runCatching { api.journalRelock() } }
+    }
+
+    /** The relock still on its way to the server. An unlock waits for it, or
+     *  the relock could land after the unlock and undo it. */
+    @Volatile private var relockJob: kotlinx.coroutines.Job? = null
+
+    private suspend fun relockSent() {
+        relockJob?.join()
     }
 
     // ── Unlocking ──────────────────────────────────────────────────────────
@@ -112,17 +133,22 @@ class JournalLock @Inject constructor(
             BiometricGate.Outcome.Cancelled -> return Failure("")
             is BiometricGate.Outcome.Failed -> return Failure(o.message)
         }
+        relockSent()
         val fail = post { api.journalUnlock(JournalLockBody(deviceToken = token)) }
         if (fail?.need == "enroll") prefs.setJournalUnlock(null)
         return fail ?: run { refresh(); null }
     }
 
-    suspend fun unlockWithPin(pin: String): Failure? =
-        post { api.journalUnlock(JournalLockBody(pin = pin)) } ?: run { refresh(); null }
+    suspend fun unlockWithPin(pin: String): Failure? {
+        relockSent()
+        return post { api.journalUnlock(JournalLockBody(pin = pin)) } ?: run { refresh(); null }
+    }
 
-    suspend fun unlockWithPassword(password: String, totp: String?): Failure? =
-        post { api.journalUnlock(JournalLockBody(password = password, totpCode = totp?.ifBlank { null })) }
+    suspend fun unlockWithPassword(password: String, totp: String?): Failure? {
+        relockSent()
+        return post { api.journalUnlock(JournalLockBody(password = password, totpCode = totp?.ifBlank { null })) }
             ?: run { refresh(); null }
+    }
 
     suspend fun emailPinReset(): Failure? = post { api.journalPinReset() }
 
