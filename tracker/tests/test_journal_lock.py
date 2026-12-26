@@ -7,7 +7,6 @@ session, a phone approval unlocks only the browser that asked (once), and the
 Ask tools never read a journal while the session is locked.
 """
 import json
-import time
 from datetime import date, timedelta
 from unittest import mock
 
@@ -18,8 +17,8 @@ from django.test import Client
 from django.utils import timezone
 
 from tracker import journal_lock as jl
-from tracker.models import (JournalEntry, JournalLockDevice, JournalUnlockRequest,
-                            UserProfile)
+from tracker.models import (JournalEntry, JournalLockDevice, JournalUnlockGrant,
+                            JournalUnlockRequest, UserProfile)
 
 pytestmark = pytest.mark.django_db
 
@@ -106,21 +105,56 @@ def test_pin_unlocks_and_wrong_pin_does_not(client_in):
     assert client_in.get('/api/journals/2026-11-20/').status_code == 200
 
 
-def test_unlock_lapses_after_idle(client_in):
+def _age_grants(user, seconds):
+    JournalUnlockGrant.objects.filter(user=user).update(
+        last_seen=timezone.now() - timedelta(seconds=seconds))
+
+
+def test_unlock_lapses_after_idle(client_in, user):
     _lock(client_in)
     assert client_in.get('/api/journals/').status_code == 200
-    later = time.time() + jl.IDLE_S + 5
-    with mock.patch('tracker.journal_lock.time.time', return_value=later):
-        assert client_in.get('/api/journals/').status_code == 423
+    _age_grants(user, jl.IDLE_S + 5)
+    assert client_in.get('/api/journals/').status_code == 423
 
 
-def test_use_keeps_unlock_alive(client_in):
+def test_use_keeps_unlock_alive(client_in, user):
     _lock(client_in)
-    now = time.time()
-    with mock.patch('tracker.journal_lock.time.time', return_value=now + jl.IDLE_S - 60):
-        assert client_in.get('/api/journals/').status_code == 200
-    with mock.patch('tracker.journal_lock.time.time', return_value=now + jl.IDLE_S + 60):
-        assert client_in.get('/api/journals/').status_code == 200
+    _age_grants(user, jl.IDLE_S - 60)
+    assert client_in.get('/api/journals/').status_code == 200
+    # That request slid the window: the unlock is fresh again.
+    assert JournalUnlockGrant.objects.get(user=user).last_seen > timezone.now() - timedelta(seconds=5)
+
+
+def test_unlock_lives_outside_the_session(client_in):
+    """Every request writes the whole session back, so a request that was
+    already running when the unlock landed would save its stale copy over it.
+    The unlock must survive the session data being replaced wholesale."""
+    _lock(client_in)
+    session = client_in.session
+    for k in [k for k in session.keys() if not k.startswith('_auth')]:
+        del session[k]
+    session.save()
+    assert client_in.get('/api/journals/').status_code == 200
+    _post(client_in, '/api/journals/lock/relock/')
+    assert client_in.get('/api/journals/').status_code == 423
+
+
+def test_app_on_its_api_key_alone_stays_unlocked(user):
+    """An app whose session expired is authenticated by its Bearer key, with
+    a throwaway session per request: the unlock is kept on the key."""
+    from tracker.models import APIKey
+    key = APIKey.objects.create(user=user, name='Pixel')
+    setup = Client()
+    setup.force_login(user)
+    _lock(setup)
+    app = Client(HTTP_AUTHORIZATION=f'Bearer {key.key}', HTTP_X_ROAMLY_CLIENT='app')
+    assert app.get('/api/journals/').status_code == 423
+    assert _post(app, '/api/journals/lock/unlock/', {'pin': PIN}).status_code == 200
+    app.cookies.clear()
+    assert app.get('/api/journals/').status_code == 200
+    # The browser that set the lock up is a different client.
+    _post(setup, '/api/journals/lock/relock/')
+    assert app.get('/api/journals/').status_code == 200
 
 
 def test_pin_change_relocks_other_sessions(user):

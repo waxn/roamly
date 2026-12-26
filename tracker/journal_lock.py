@@ -1,13 +1,14 @@
 """Journal lock: an opt-in PIN / phone unlock in front of the user's journals.
 
-The lock is per account (UserProfile.journal_lock_enabled). An unlock is
-remembered per Django session, so a browser and the app each unlock on their
-own: ``session['journal_unlock'] = {'at': unix time, 'm': marker}``. The marker
-is derived from the PIN hash and ``journal_lock_version`` (the same idea as the
-Adventure PIN's _adventure_pin_marker), so changing the PIN, removing a phone or
-turning the lock off revokes every earlier unlock without touching other
-sessions' rows. An unlock lapses after IDLE_S without a journal request; each
-journal request slides it forward.
+The lock is per account (UserProfile.journal_lock_enabled). An unlock is held
+per client (a session, or an app's API key) in a JournalUnlockGrant row, never
+in the session itself: every request rewrites the whole session
+(SESSION_SAVE_EVERY_REQUEST), so a request in flight when the unlock landed
+saved its stale copy over it. The row's marker is derived from the PIN hash
+and ``journal_lock_version`` (the same idea as the Adventure PIN's
+_adventure_pin_marker), so changing the PIN, removing a phone or turning the
+lock off revokes every earlier unlock. An unlock lapses after IDLE_S without a
+journal request; each journal request slides it forward.
 
 Ways to unlock (the endpoints are in journal_lock_views):
 
@@ -23,14 +24,12 @@ the decorator without a cycle.
 """
 import hashlib
 import secrets
-import time
 from functools import wraps
 
 from django.contrib.auth.tokens import PasswordResetTokenGenerator
 from django.core.cache import cache
 from django.http import JsonResponse
 
-SESSION_KEY = 'journal_unlock'
 # An unlock lapses after this long without a journal request.
 IDLE_S = 15 * 60
 # Re-stamp the session at most this often, so a page of journal requests does
@@ -62,43 +61,70 @@ def _marker(profile):
     return hashlib.sha256(raw.encode()).hexdigest()[:24]
 
 
+def client_hash(request):
+    """Who holds an unlock: this session, or, for an app request authenticated
+    by its API key alone (its session expired, so every request gets a new
+    throwaway one), that key. Saves a session that has no key yet."""
+    key_id = getattr(request, 'api_key_auth_id', None)
+    if key_id:
+        raw = f"jlock:apikey:{key_id}"
+    else:
+        if not request.session.session_key:
+            request.session.save()
+        raw = f"jlock:session:{request.session.session_key}"
+    return hashlib.sha256(raw.encode()).hexdigest()
+
+
 def is_unlocked(request, profile=None, touch=False):
-    """Whether this request's session may read journals now. Always True while
-    the account has no lock. touch=True slides the idle window."""
+    """Whether this client may read journals now. Always True while the
+    account has no lock. touch=True slides the idle window."""
+    from datetime import timedelta
+    from django.utils import timezone
+    from .models import JournalUnlockGrant
     user = getattr(request, 'user', None)
     if user is None or not user.is_authenticated:
         return False
     profile = profile or profile_of(user)
     if profile is None or not profile.journal_lock_enabled:
         return True
-    grant_ = request.session.get(SESSION_KEY)
-    if not isinstance(grant_, dict) or grant_.get('m') != _marker(profile):
+    row = JournalUnlockGrant.objects.filter(user=user, client_hash=client_hash(request)).first()
+    if row is None or row.marker != _marker(profile):
         return False
-    try:
-        at = float(grant_.get('at') or 0)
-    except (TypeError, ValueError):
+    now = timezone.now()
+    if now - row.last_seen > timedelta(seconds=IDLE_S):
+        row.delete()
         return False
-    now = time.time()
-    if now - at > IDLE_S:
-        request.session.pop(SESSION_KEY, None)
-        return False
-    if touch and now - at > _TOUCH_EVERY_S:
-        request.session[SESSION_KEY] = {'at': now, 'm': grant_['m']}
+    if touch and now - row.last_seen > timedelta(seconds=_TOUCH_EVERY_S):
+        # A plain UPDATE, so a concurrent relock (a DELETE) is never undone.
+        JournalUnlockGrant.objects.filter(pk=row.pk).update(last_seen=now)
     return True
 
 
 def grant(request, profile):
-    request.session[SESSION_KEY] = {'at': time.time(), 'm': _marker(profile)}
+    from datetime import timedelta
+    from django.utils import timezone
+    from .models import JournalUnlockGrant
+    now = timezone.now()
+    JournalUnlockGrant.objects.update_or_create(
+        client_hash=client_hash(request),
+        defaults={'user': profile.user, 'marker': _marker(profile), 'last_seen': now})
+    # Lapsed rows of this account (logged-out sessions, old app keys).
+    JournalUnlockGrant.objects.filter(
+        user=profile.user, last_seen__lt=now - timedelta(seconds=IDLE_S)).delete()
 
 
 def revoke(request):
-    request.session.pop(SESSION_KEY, None)
+    from .models import JournalUnlockGrant
+    if getattr(request, 'user', None) is not None and request.user.is_authenticated:
+        JournalUnlockGrant.objects.filter(user=request.user, client_hash=client_hash(request)).delete()
 
 
 def bump_version(profile):
-    """Relock every session of this account (their markers stop matching)."""
+    """Relock every client of this account."""
+    from .models import JournalUnlockGrant
     profile.journal_lock_version = (profile.journal_lock_version or 0) + 1
     profile.save(update_fields=['journal_lock_version'])
+    JournalUnlockGrant.objects.filter(user=profile.user).delete()
 
 
 def locked_response():
@@ -191,11 +217,8 @@ def device_for_token(user, token):
 
 
 def session_hash(request):
-    """A stable hash of this session's key, saving the session first if it has
-    none yet (an unlock request must be picked up by the session that made it)."""
-    if not request.session.session_key:
-        request.session.save()
-    return hashlib.sha256(f"jlockreq:{request.session.session_key}".encode()).hexdigest()
+    """The client an unlock request belongs to (only it may take the approval)."""
+    return client_hash(request)
 
 
 # --- PIN reset link --------------------------------------------------------

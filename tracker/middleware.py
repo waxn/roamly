@@ -195,6 +195,9 @@ class ApiKeyAuthMiddleware:
                                 last_used=timezone.now()
                             )
                         request.user = api_key.user
+                        # Which key, for state that must outlive this request's
+                        # throwaway session (journal_lock keys its unlock on it).
+                        request.api_key_auth_id = api_key.id
                     except Exception:
                         pass
 

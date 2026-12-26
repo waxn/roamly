@@ -1596,6 +1596,24 @@ class JournalLockDevice(models.Model):
         return f"Journal lock phone for {self.user.username}"
 
 
+class JournalUnlockGrant(models.Model):
+    """One client's journal unlock (tracker/journal_lock.py).
+
+    Not in the session: SESSION_SAVE_EVERY_REQUEST makes every request write
+    the whole session back, so a request already running when the unlock (or
+    the relock) landed saved its stale copy over it. The client is a session,
+    or an API key for an app request that has no session; only a hash of it is
+    stored. marker carries the lock version and PIN hash, so a PIN change or
+    the lock being turned off voids every row."""
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='journal_unlock_grants')
+    client_hash = models.CharField(max_length=64, unique=True)
+    marker = models.CharField(max_length=24)
+    last_seen = models.DateTimeField()
+
+    def __str__(self):
+        return f"Journal unlock for {self.user.username}"
+
+
 class JournalUnlockRequest(models.Model):
     """A browser asking one of the user's phones to unlock its journals.
 
