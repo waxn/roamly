@@ -2,12 +2,12 @@
 
 _Read when: the journal lock (PIN / biometric unlock for Journals), its endpoints, the web overlay, the Android gate or approve-on-phone, or "hide quick notes"._
 
-**What it is.** An opt-in lock in front of a user's journals, on the web and in the Android app. It is per account (`UserProfile.journal_lock_enabled`, migration `0142`). An unlock is per Django session, so a browser and the app each unlock on their own. **Covered:** every `api/journals/*` endpoint except the settings cog (`journal_settings_api`), journal photo files in `serve_media`, the Journals page, and the Ask chat's journal tools. **Deliberately not covered** (the user asked for these to keep working): the year-ago chip, Hearth "on this day", nightly AI titles, recap/summary emails, and quick notes (`api/notes/`). Quick notes get their own switch (below).
+**What it is.** An opt-in lock in front of a user's journals, on the web and in the Android app. It is per account (`UserProfile.journal_lock_enabled`, migration `0142`). An unlock is per client (a session, or an app's API key), so a browser and the app each unlock on their own. **Covered:** every `api/journals/*` endpoint except the settings cog (`journal_settings_api`), journal photo files in `serve_media`, the Journals page, and the Ask chat's journal tools. **Deliberately not covered** (the user asked for these to keep working): the year-ago chip, Hearth "on this day", nightly AI titles, recap/summary emails, and quick notes (`api/notes/`). Quick notes get their own switch (below).
 
 **Rules (`tracker/journal_lock.py`, no views, never imports `tracker.views`).**
-- **Session grant:** `session['journal_unlock'] = {'at', 'm'}`. The marker `m` is `sha256(user id, journal_lock_version, journal_pin_hash)[:24]`, the same idea as `_adventure_pin_marker`.
-  - A PIN change, PIN reset, phone removal or turning the lock off bumps `journal_lock_version`, which relocks every session at once.
-  - `is_unlocked(request, touch=True)` lapses after `IDLE_S` (15 min) without a journal request. A request that passes slides `at` forward, rewriting the session at most every 30 s.
+- **Grant, never in the session:** a `JournalUnlockGrant` row (migration `0143`) per client: `client_hash` = sha256 of the session key, or of the API key id when the request was authenticated by its Bearer key alone (`ApiKeyAuthMiddleware` sets `request.api_key_auth_id`; such an app gets a throwaway session per request). It started out in `request.session` and failed both ways: `SESSION_SAVE_EVERY_REQUEST` makes every request write the whole session back, so with 3 workers × 8 threads a request already running when the unlock (or the relock) landed saved its stale copy over it. Don't move it back, and don't put it in the cache (without `REDIS_URL` each worker has its own LocMem). `test_unlock_lives_outside_the_session` guards this.
+  - `marker` is `sha256(user id, journal_lock_version, journal_pin_hash)[:24]`, the same idea as `_adventure_pin_marker`. A PIN change, PIN reset, phone removal or turning the lock off bumps `journal_lock_version` (`bump_version` also deletes the account's rows), which relocks every client at once.
+  - `is_unlocked(request, touch=True)` lapses after `IDLE_S` (15 min) without a journal request. A request that passes slides `last_seen` forward with a plain UPDATE, at most every 30 s, so it can't resurrect a relocked (deleted) row. `grant()` also deletes the account's lapsed rows.
   - With the lock off, every request counts as unlocked.
 - **Gate:** `@journal_unlock_required` (under `@login_required`) answers `423 {"error": "journal_locked"}`.
 - **PIN:** one per account, 4–8 digits, stored with `make_password` (blank when only phones unlock).
@@ -55,6 +55,7 @@ Each step goes to the user's own activity log (`journal_*` actions in `_OWN_ACTI
 - On `journals` it wraps `window.fetch`: the first 423 from `/api/journals/` opens it.
   - A page rendered locked (`journal_locked` from `journals_view`) reloads after the unlock.
   - A page that locked while open (idle) only closes the overlay, so typed text survives.
+  - **Locks when you leave**, like the app: the tab hidden for 30 s or more relocks on return and shows the overlay (not while the overlay is already up, so going to the phone to approve doesn't undo it); `pagehide` sends a `keepalive` relock (not for its own reload after an unlock); a page restored from the back/forward cache prompts again.
 - **Settings → Account & Security → Privacy** (`#privacy-card`) has: turn on with a PIN, change the PIN, lock now, turn off (password + 2FA), the enrolled phones with Remove, and "Quick notes on the map".
 
 **Hide quick notes.** `UserProfile.hide_quick_notes` is saved through `api/journals/settings/` (`hide_quick_notes` key, returned in its payload).
@@ -64,7 +65,8 @@ Each step goes to the user's own activity log (`journal_*` actions in `_OWN_ACTI
 
 **Android (`com.roamly.security`).**
 - **`JournalLock`** (Hilt singleton) holds `status` (UNKNOWN/OFF/LOCKED/UNLOCKED, mirrored from the server's state for this app's session), `server`, and `relocks`. Each phone picks a method in `UserPreferences`: `journal_unlock_method` (`phone`/`pin`), `journal_device_token` and `journal_device_id`, all in `SIGN_OUT_KEYS`.
-- **Relock:** when `AppReturns.count` ticks (back after 30 s away), it calls `lock()`, which also POSTs `relock/`.
+- **Relock:** when `AppReturns.count` ticks (back after 30 s away), it calls `lock()`, which also POSTs `relock/`; unlocks wait for that POST (`relockSent()`), or it could land after the unlock and undo it. The first `refresh()` of an app run POSTs `relock/` first, since a swiped-away or killed app never got to relock and the server would otherwise still hold its unlock.
+- **Push token:** `PushRegistration.ensure` (from `MainActivity.onResume`, once per run) registers the FCM token. `FamilyPushService.onNewToken` alone wasn't enough: it only fires on a new token and skips registering when nobody is signed in then (a fresh install), so most phones never got pushes. Turning the lock on in Settings asks for the notification permission (Android 13+).
 - **`BiometricGate`** uses `BIOMETRIC_STRONG | DEVICE_CREDENTIAL` on Android 11+, and `BIOMETRIC_WEAK | DEVICE_CREDENTIAL` before that (strong + credential isn't supported there). `MainActivity` is a `FragmentActivity` for it (`androidx.biometric` + `fragment-ktx`).
 - **`JournalLockInterceptor`** (OkHttp, after auth) handles a 423 on `/api/journals/`:
   - If the app is unlocked in phone mode (`JournalLockSession.silentToken`), it quietly re-unlocks with the device token and retries. This covers the server's 15-minute idle during a long edit.
