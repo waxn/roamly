@@ -37,6 +37,7 @@ class MainActivity : FragmentActivity() {
     @Inject lateinit var locationStore: LocationStore
     @Inject lateinit var db: TrackingDatabase
     @Inject lateinit var journalLock: com.roamly.security.JournalLock
+    @Inject lateinit var familyRepository: com.roamly.data.repository.FamilyRepository
 
     /** True when the user tapped "Stop" in the tracking notification — drives the
      *  in-app confirmation dialog so the notification stop is gated too. */
@@ -129,6 +130,7 @@ class MainActivity : FragmentActivity() {
         // push normally brings it; this covers a server without push set up.
         lifecycleScope.launch {
             if (prefs.sessionId.first().isNullOrBlank()) return@launch
+            com.roamly.security.PushRegistration.ensure(this@MainActivity, familyRepository, lifecycleScope)
             if (journalLock.status.value == com.roamly.security.JournalLock.Status.UNKNOWN) journalLock.refresh()
             if (journalLock.status.value != com.roamly.security.JournalLock.Status.LOCKED &&
                 journalLock.status.value != com.roamly.security.JournalLock.Status.UNLOCKED) return@launch

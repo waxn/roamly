@@ -68,6 +68,15 @@ fun PrivacySettings() {
     LaunchedEffect(Unit) { vm.lock.refresh() }
 
     val enabled = server?.enabled == true
+    // Approving a browser's unlock arrives as a notification.
+    val notifPermission = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { }
+    fun askForNotifications() {
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU &&
+            androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.POST_NOTIFICATIONS) !=
+            android.content.pm.PackageManager.PERMISSION_GRANTED
+        ) notifPermission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+    }
     val phoneReason = remember(context) { BiometricGate.unavailableReason(context) }
 
     /** Run [then] now if journals are unlocked here, else after an unlock. */
@@ -89,6 +98,7 @@ fun PrivacySettings() {
         ToggleRow(
             "Lock journals", enabled, { on ->
                 error = null
+                if (on) askForNotifications()
                 form = if (on) LockForm.CHOOSE else LockForm.DISABLE
             },
             subtitle = if (enabled) "Ask before Journals open, and before Ask reads a journal. Locks again when you leave the app."
