@@ -8,6 +8,21 @@ line, read [docs/upgrading.md](docs/upgrading.md).
 
 ## [Unreleased]
 
+## [1.11.1] - 2026-12-26
+
+The journal lock, made dependable.
+
+### Fixed
+
+- **Journal unlocks now stick, and locking now holds.** An unlock or a lock
+  could be undone a moment later by another request that was already running,
+  so Journals sometimes stayed locked after the right PIN, or stayed open
+  after locking. In the Android app this was worse after a long time signed
+  in. Everyone has to unlock once more after the upgrade.
+- **The website locks Journals again when you leave**: after the tab has been
+  in the background for 30 seconds, or when you close or leave the page. It
+  used to lock only after 15 minutes without use.
+
 ## [1.11.0] - 2026-12-24
 
 An optional lock for your journals.
