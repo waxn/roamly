@@ -14,6 +14,8 @@ line, read [docs/upgrading.md](docs/upgrading.md).
   recap now shows the HTTP status and the provider's own message (OpenRouter's
   upstream error included) instead of a fixed line, and a 403 is no longer
   reported as a rejected API key.
+- **Ask no longer ends in a blank answer** when OpenRouter reports an error
+  partway through a streamed reply; the error is shown instead.
 
 ## [1.11.3] - 2026-12-29
 

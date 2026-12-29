@@ -1153,6 +1153,13 @@ def _provider_stream(profile, messages, tools=None):
                     continue
                 if not isinstance(chunk, dict):
                     continue
+                if chunk.get("error"):
+                    # OpenRouter reports an upstream failure after the 200 has
+                    # gone out, as an ``error`` chunk; skipping it left an empty
+                    # answer with no word on why.
+                    detail = _error_text(chunk["error"])
+                    raise AIProviderError("The AI provider stopped with an error"
+                                          + (f": {detail}" if detail else "."))
                 if chunk.get("usage"):
                     usage = chunk["usage"]
                 choices = chunk.get("choices") or []

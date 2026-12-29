@@ -51,3 +51,27 @@ def test_no_json_body_still_names_the_status():
 def test_tool_calling_refusal():
     msg = _message(400, {'error': {'message': 'No endpoints found that support tool use.'}})
     assert msg.startswith('This model does not support tool calling (HTTP 400)')
+
+
+def test_error_chunk_mid_stream_is_raised(monkeypatch):
+    class R:
+        status_code = 200
+        headers = {'Content-Type': 'text/event-stream'}
+
+        def iter_lines(self):
+            yield b'data: {"choices":[{"delta":{"content":"Hi"}}]}'
+            yield b'data: {"error":{"message":"Provider returned error","metadata":{"raw":"overloaded"}}}'
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr(ai_tasks, '_stream_post', lambda *a, **k: R())
+    monkeypatch.setattr(ai_tasks, 'validate_outbound_url', lambda *a, **k: None)
+
+    class P:
+        ai_base_url, ai_model, ai_effort = 'https://or.example/v1', 'm', ''
+    events = ai_tasks._provider_stream(P(), [])
+    assert next(events) == ('delta', 'Hi')
+    with pytest.raises(ai_tasks.AIProviderError) as e:
+        next(events)
+    assert str(e.value) == 'The AI provider stopped with an error: Provider returned error — overloaded'
