@@ -73,11 +73,20 @@
 .rjl-link:hover{text-decoration:underline;}
 .rjl-or{display:flex;align-items:center;gap:10px;color:var(--text-dim,#706e5d);font-size:.75rem;margin:14px 0;}
 .rjl-or::before,.rjl-or::after{content:"";flex:1;height:1px;background:var(--border,#30352a);}
-.rjl-wait{display:flex;flex-direction:column;gap:12px;align-items:center;}
-.rjl-spin{width:28px;height:28px;border:3px solid var(--border,#30352a);border-top-color:var(--primary,#e8763d);
-  border-radius:50%;animation:rjl-spin 1s linear infinite;}
-@keyframes rjl-spin{to{transform:rotate(360deg);}}
-@media (prefers-reduced-motion:reduce){.rjl-spin{animation:none;}}
+.rjl-wait{display:flex;flex-direction:column;gap:14px;align-items:center;}
+.rjl-phone{position:relative;width:96px;height:96px;display:flex;align-items:center;justify-content:center;
+  color:var(--primary,#e8763d);}
+.rjl-phone svg{position:relative;width:40px;height:40px;}
+.rjl-phone::before,.rjl-phone::after{content:"";position:absolute;inset:18px;border-radius:50%;
+  border:1.5px solid currentColor;opacity:0;animation:rjl-ping 2.4s cubic-bezier(.2,.6,.3,1) infinite;}
+.rjl-phone::after{animation-delay:1.2s;}
+.rjl-phone.rjl-done::before,.rjl-phone.rjl-done::after{animation:none;opacity:0;}
+@keyframes rjl-ping{0%{transform:scale(.7);opacity:.55;}100%{transform:scale(1.35);opacity:0;}}
+.rjl-timer{width:100%;display:flex;flex-direction:column;gap:6px;}
+.rjl-bar{height:3px;border-radius:2px;background:var(--border,#30352a);overflow:hidden;}
+.rjl-bar>i{display:block;height:100%;width:100%;background:var(--primary,#e8763d);transform-origin:left;}
+.rjl-left{font-family:var(--font-mono,ui-monospace,monospace);font-size:.75rem;color:var(--text-dim,#706e5d);}
+@media (prefers-reduced-motion:reduce){.rjl-phone::before,.rjl-phone::after{animation:none;opacity:0;}}
 `;
 
     const LOCK_SVG = '<svg class="rjl-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" '
@@ -116,6 +125,7 @@
 
     function finish(ok) {
         stopPoll();
+        dropRequest();   // closes the dialog on the phone too
         el.hidden = true;
         const p = pending;
         pending = null;
@@ -200,31 +210,62 @@
         wireActions();
     }
 
+    const PHONE_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" '
+        + 'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="2.5" width="12" height="19" rx="2.5"/>'
+        + '<path d="M10.5 18.5h3"/></svg>';
+
+    let openRequest = null;   // this browser's request, denied when the user gives up on it
+
+    function dropRequest() {
+        if (openRequest) post(API + 'request/' + openRequest + '/deny/').catch(() => {});
+        openRequest = null;
+    }
+
     async function renderPhone() {
-        card().innerHTML = LOCK_SVG + '<h2 class="rjl-title">Check your phone</h2>'
-            + '<div class="rjl-wait"><div class="rjl-spin" aria-hidden="true"></div>'
-            + '<p class="rjl-sub">Open the Roamly notification on your phone and confirm it\'s you. '
-            + 'No notification? Open the Roamly app: it shows the request there too.</p>'
+        card().innerHTML = '<h2 class="rjl-title">Approve on your phone</h2>'
+            + '<div class="rjl-wait"><div class="rjl-phone">' + PHONE_SVG + '</div>'
+            + '<p class="rjl-sub">Open Roamly on your phone and confirm it\'s you. '
+            + 'The request shows up in the app within a few seconds.</p>'
+            + '<div class="rjl-timer" hidden><div class="rjl-bar"><i></i></div><span class="rjl-left"></span></div>'
             + '<p class="rjl-err" role="alert"></p></div>'
             + '<div class="rjl-links"><button class="rjl-link" type="button" data-a="back">Use another way</button></div>';
         wireActions();
         const err = card().querySelector('.rjl-err');
-        const r = await post(API + 'request/');
-        if (!r.ok) { err.textContent = r.data.error || 'Could not reach your phone.'; return; }
-        const id = r.data.id;
-        const until = Date.now() + (r.data.expires_in || 120) * 1000;
-        const tick = async () => {
-            if (el.hidden) return;
-            const s = await getJSON(API + 'request/' + id + '/');
-            if (s.data.status === 'approved') return finish(true);
-            if (s.data.status === 'denied') { err.textContent = 'The request was declined on your phone.'; return; }
-            if (s.data.status === 'expired' || Date.now() > until) {
-                err.textContent = 'The request timed out. Try again.';
-                return;
-            }
-            pollTimer = setTimeout(tick, 2000);
+        const ring = card().querySelector('.rjl-phone');
+        const timer = card().querySelector('.rjl-timer');
+        const bar = timer.querySelector('i');
+        const left = timer.querySelector('.rjl-left');
+        const stop = msg => {
+            ring.classList.add('rjl-done');
+            timer.hidden = true;
+            openRequest = null;
+            err.innerHTML = esc(msg) + ' <button class="rjl-link" type="button" data-a="phone">Send again</button>';
+            wireActions();
         };
-        pollTimer = setTimeout(tick, 2000);
+        const r = await post(API + 'request/');
+        if (!r.ok) return stop(r.data.error || 'Could not reach your phone.');
+        const id = openRequest = r.data.id;
+        const total = (r.data.expires_in || 120) * 1000;
+        const until = Date.now() + total;
+        timer.hidden = false;
+        const draw = () => {
+            const ms = Math.max(0, until - Date.now());
+            bar.style.transform = 'scaleX(' + (ms / total) + ')';
+            const s = Math.ceil(ms / 1000);
+            left.textContent = 'Expires in ' + Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+        };
+        draw();
+        const tick = async () => {
+            if (el.hidden || openRequest !== id) return;
+            draw();
+            const s = await getJSON(API + 'request/' + id + '/');
+            if (openRequest !== id) return;
+            if (s.data.status === 'approved') { openRequest = null; return finish(true); }
+            if (s.data.status === 'denied') return stop('It was declined on your phone.');
+            if (s.data.status === 'expired' || Date.now() > until) return stop('The request expired.');
+            pollTimer = setTimeout(tick, 1000);
+        };
+        pollTimer = setTimeout(tick, 1000);
     }
 
     async function sendEmail() {
@@ -243,6 +284,7 @@
         card().querySelectorAll('[data-a]').forEach(b => b.addEventListener('click', () => {
             stopPoll();
             const a = b.dataset.a;
+            if (a !== 'phone') dropRequest();
             if (a === 'phone') renderPhone();
             else if (a === 'password') renderPassword();
             else if (a === 'email') sendEmail();
