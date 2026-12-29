@@ -797,7 +797,6 @@ function renderGrid() {
 let feedEntries = [];
 let feedShown = 12;
 const FEED_STEP = 12;
-let titleBackfillDone = false;
 
 // A tile-free map snapshot of the day: the route fitted into a small SVG.
 function trackSnapshot(pts) {
@@ -871,34 +870,11 @@ function loadRecent() {
     fetch('/api/journals/?tz=' + new Date().getTimezoneOffset()).then(r=>{ if(!r.ok) throw new Error('recent entries failed'); return r.json(); }).then(data=>{
         feedEntries = data.entries;
         renderFeed();
-        backfillTitles();
     }).catch(()=>{
         const el = document.getElementById('j-recent');
         el.removeAttribute('aria-busy');
         el.innerHTML = '<div class="j-empty-state" style="color:var(--danger);">Failed to load entries. <button type="button" class="rly-linkbtn" onclick="loadRecent()">Retry</button></div>';
     });
-}
-
-// Untitled days with something written get an AI title, a few at a time, once per
-// page load. Only runs when the account switched "AI title" on (it sends text out).
-function backfillTitles() {
-    if (titleBackfillDone || !journalSettings || !journalSettings.ai_available || !journalSettings.auto_title) return;
-    if (!feedEntries.some(e => !e.title && (e.snippet || (e.quick_note || '').trim()))) return;
-    titleBackfillDone = true;
-    const round = () => fetch('/api/journals/title-missing/', {method:'POST', headers:{'X-CSRFToken':csrfToken}})
-        .then(r => r.ok ? r.json() : null)
-        .then(d => {
-            if (!d) return;
-            const dates = Object.keys(d.titled || {});
-            dates.forEach(ds => {
-                const e = feedEntries.find(x => x.date === ds);
-                if (e) e.title = d.titled[ds];
-                if (monthEntries[ds]) monthEntries[ds].title = d.titled[ds];
-            });
-            if (dates.length) renderFeed();
-            if (dates.length && d.remaining > 0) round();
-        }).catch(()=>{});
-    round();
 }
 
 function escapeHtml(s){ return window.escHtml(s); }
@@ -1203,7 +1179,7 @@ function saveJournalSetting(box) {
         method:'POST', headers:{'Content-Type':'application/json','X-CSRFToken':csrfToken},
         body: JSON.stringify({[box.dataset.setting]: box.checked}),
     }).then(r=>{ if (!r.ok) throw new Error('settings'); return r.json(); }).then(s=>{
-        journalSettings = s; renderJournalSettings(); backfillTitles();
+        journalSettings = s; renderJournalSettings();
     }).catch(()=>{
         box.checked = !box.checked;
         if (window.roamlyToast) window.roamlyToast('Could not save that setting.', {type:'error'});
@@ -1220,7 +1196,7 @@ document.addEventListener('click', e=>{
     if (!cog.contains(e.target)) { cog.classList.remove('open'); cogBtn.setAttribute('aria-expanded', 'false'); }
 });
 fetch('/api/journals/settings/').then(r=>r.ok ? r.json() : null).then(s=>{
-    if (s) { journalSettings = s; renderJournalSettings(); backfillTitles(); }
+    if (s) { journalSettings = s; renderJournalSettings(); }
 }).catch(()=>{});
 
 const dateBtn = document.getElementById('j-edit-date');

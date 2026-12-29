@@ -1000,7 +1000,6 @@ html[data-layout="chronicle"][data-motion="calm"] .lx-ch-j *::after { transition
         let onlyStarred = false;
         let searchState = null;           // {q, entries, count} while a search is showing
         let searchTimer = 0, searchSeq = 0;
-        let titleBackfillDone = false;
         let statsData = null;
 
         // ── Popovers (one open at a time) ─────────────────────────────
@@ -1372,7 +1371,6 @@ html[data-layout="chronicle"][data-motion="calm"] .lx-ch-j *::after { transition
                 feedEntries = data.entries || [];
                 feedLoaded = true;
                 if (!searchState) renderIndex();
-                backfillTitles();
             }).catch(() => {
                 feedFailed = true;
                 if (!searchState) renderIndex();
@@ -1388,28 +1386,6 @@ html[data-layout="chronicle"][data-motion="calm"] .lx-ch-j *::after { transition
             renderIndex();
             scrollEl.scrollTop = 0;
         });
-
-        // Untitled days with something written get an AI title, a few at a time,
-        // once per page load, and only when "AI title" is on (it sends text out).
-        function backfillTitles() {
-            if (titleBackfillDone || !journalSettings || !journalSettings.ai_available || !journalSettings.auto_title) return;
-            if (!feedEntries.some(e => !e.title && (e.snippet || (e.quick_note || '').trim()))) return;
-            titleBackfillDone = true;
-            const round = () => fetch('/api/journals/title-missing/', { method: 'POST', headers: { 'X-CSRFToken': csrfToken } })
-                .then(r => r.ok ? r.json() : null)
-                .then(d => {
-                    if (!d) return;
-                    const dates = Object.keys(d.titled || {});
-                    dates.forEach(ds => {
-                        const e = feedEntries.find(x => x.date === ds);
-                        if (e) e.title = d.titled[ds];
-                        if (ds === currentDate && loaded && !dirty && !titleEl.value) titleEl.value = d.titled[ds];
-                    });
-                    if (dates.length && !searchState) { renderIndex(); }
-                    if (dates.length && d.remaining > 0) round();
-                }).catch(() => {});
-            round();
-        }
 
         // Search ──
         const searchInput = $('lx-ch-j-search'), searchClear = $('lx-ch-j-searchclear');
@@ -1467,14 +1443,14 @@ html[data-layout="chronicle"][data-motion="calm"] .lx-ch-j *::after { transition
                 method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrfToken },
                 body: JSON.stringify({ [box.dataset.setting]: box.checked }),
             }).then(r => { if (!r.ok) throw new Error('settings'); return r.json(); }).then(s => {
-                journalSettings = s; renderJournalSettings(); backfillTitles();
+                journalSettings = s; renderJournalSettings();
             }).catch(() => {
                 box.checked = !box.checked;
                 toast('Could not save that setting.', 'error');
             });
         }));
         fetch('/api/journals/settings/').then(r => r.ok ? r.json() : null).then(s => {
-            if (s) { journalSettings = s; renderJournalSettings(); backfillTitles(); }
+            if (s) { journalSettings = s; renderJournalSettings(); }
         }).catch(() => {});
         // "+" : pick any past day and open its page, written or not (saving happens as you type).
         (function () {

@@ -8,6 +8,14 @@ line, read [docs/upgrading.md](docs/upgrading.md).
 
 ## [Unreleased]
 
+### Changed
+
+- **Untitled journal days are titled in the background, gently:** once an
+  hour the server titles them one at a time, newest first, and stops for an
+  hour as soon as the AI provider answers 429 (rate-limited). Opening Journals
+  no longer fires bursts of title requests. Titles you wrote and ones the AI
+  wrote before are never replaced, and old days get a title only, no note.
+
 ## [1.11.4] - 2026-12-29
 
 ### Fixed

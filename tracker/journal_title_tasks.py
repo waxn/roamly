@@ -23,7 +23,13 @@ Safety, all of it deliberate:
   * an entry edited in the last ``SETTLE_MINUTES`` is skipped so a title is never
     written under someone who is still typing.
 
-The click-to-generate button on Journals still works as a manual run.
+Older untitled days are titled by an hourly backlog run (``backlog_for``): one
+entry at a time, newest first, across the whole history, until none are left or
+the provider answers 429. A 429 (or any other provider error, such as a rejected
+key, which would fail every call) ends the run, and the next one starts an hour
+later. It only writes titles, never notes or moods, under the same blank-title
+rule, so a title typed by hand or written by the AI before is never replaced.
+A rate limit hit by either run pauses both for ``BACKLOG_INTERVAL_S``.
 """
 import logging
 import threading
@@ -46,6 +52,9 @@ MAX_FAILURES_PER_NIGHT = 3
 SETTLE_MINUTES = 15
 CALL_PAUSE_S = 1.0
 CHECK_INTERVAL_S = 30 * 60
+BACKLOG_INTERVAL_S = 60 * 60   # between backlog runs, and the pause after a 429
+BACKLOG_PAUSE_S = 2.0          # between calls inside a run, so it never bursts
+UNUSABLE_SKIP_S = 7 * 24 * 3600   # a day whose reply was unusable waits this long
 _LOCK_NAMESPACE = 0x524a544c   # 'RJTL'
 
 _scheduler_thread = None
@@ -84,11 +93,20 @@ def _cache_get(key):
         return 0
 
 
-def _cache_set(key, value):
+def _cache_set(key, value, ttl=24 * 3600):
     try:
-        cache.set(key, value, 24 * 3600)
+        cache.set(key, value, ttl)
     except Exception:
         pass
+
+
+def _pause_key(user_id):
+    return f'jtitle:paused:{user_id}'
+
+
+def _rate_limited(e):
+    """A 429: pause this account's runs for an hour."""
+    return getattr(e, 'status', None) == 429
 
 
 def candidates(user, today):
@@ -122,6 +140,8 @@ def pregenerate_for(profile, force=False, pause=CALL_PAUSE_S):
         night = _night_id(local)
         calls_key = f'jtitle:calls:{profile.user_id}:{night}'
         fails_key = f'jtitle:fails:{profile.user_id}:{night}'
+        if _cache_get(_pause_key(profile.user_id)):
+            return 0
         calls, fails = _cache_get(calls_key), _cache_get(fails_key)
         settled = timezone.now() - timedelta(minutes=SETTLE_MINUTES)
         for entry in list(candidates(profile.user, local.date())[:LOOKBACK_DAYS * 2]):
@@ -140,6 +160,12 @@ def pregenerate_for(profile, force=False, pause=CALL_PAUSE_S):
             try:
                 got = journal_assist.autofill(profile, entry, mood=False)
             except (ai_tasks.AIProviderError, journal_assist.AutofillError) as e:
+                if _rate_limited(e):
+                    # Not this entry's fault: try it again after the pause.
+                    _cache_set(tried_key, 0)
+                    _cache_set(_pause_key(profile.user_id), 1, BACKLOG_INTERVAL_S)
+                    logger.info('Night journal titles for user %s paused: rate-limited', profile.user_id)
+                    break
                 fails += 1
                 _cache_set(fails_key, fails)
                 logger.warning('Night journal title for user %s (%s) failed: %s',
@@ -157,6 +183,71 @@ def pregenerate_for(profile, force=False, pause=CALL_PAUSE_S):
     return written
 
 
+def backlog_for(profile, pause=BACKLOG_PAUSE_S):
+    """Title this account's untitled days with something written, one at a time,
+    newest first, until none are left or the provider says no. Titles only: notes
+    across the whole history would put AI text on the map for every old day.
+    Returns how many got a title. Raises nothing."""
+    from . import ai_tasks, journal_assist
+    from .models import JournalEntry
+    from .tz_utils import user_timezone
+
+    if not (profile.ai_configured and profile.journal_auto_title):
+        return 0
+    if _cache_get(_pause_key(profile.user_id)):
+        return 0
+    settled = timezone.now() - timedelta(minutes=SETTLE_MINUTES)
+    todo = list(JournalEntry.objects.filter(user=profile.user, title='')
+                .filter(~Q(body='') | ~Q(quick_note='')).order_by('-date')
+                .values_list('pk', flat=True))
+    written = 0
+    called = False
+    for pk in todo:
+        skip_key = f'jtitle:unusable:{pk}'
+        if _cache_get(skip_key):
+            continue
+        # Re-read each one: a title may have been typed since the list was taken.
+        entry = JournalEntry.objects.filter(pk=pk, title='').first()
+        if entry is None or not journal_assist._entry_text(entry):
+            continue
+        if entry.updated_at and entry.updated_at > settled:
+            continue
+        if called and pause:
+            time.sleep(pause)
+        called = True
+        try:
+            with user_timezone(profile.user_id):   # the day's places, in the user's own day
+                got = journal_assist.autofill(profile, entry, mood=False, note=False)
+        except journal_assist.AutofillError as e:
+            _cache_set(skip_key, 1, UNUSABLE_SKIP_S)
+            logger.info('Journal title backlog for user %s (%s) unusable: %s',
+                        profile.user_id, entry.date, e)
+            continue
+        except ai_tasks.AIProviderError as e:
+            if _rate_limited(e):
+                _cache_set(_pause_key(profile.user_id), 1, BACKLOG_INTERVAL_S)
+            logger.info('Journal title backlog for user %s stopped after %s: %s',
+                        profile.user_id, written, e)
+            break
+        except Exception:
+            logger.exception('Journal title backlog for user %s (%s) crashed', profile.user_id, entry.date)
+            break
+        if got.get('title'):
+            written += 1
+    return written
+
+
+def _backlog_due(user_id):
+    """True at most once per BACKLOG_INTERVAL_S per account."""
+    key = f'jtitle:backlog:{user_id}'
+    if _cache_get(key):
+        return False
+    # A minute short of the hour, so the 30-minute sweep doesn't land just
+    # before the key expires and push the run to 90 minutes.
+    _cache_set(key, 1, BACKLOG_INTERVAL_S - 60)
+    return True
+
+
 def _sweep():
     from .models import UserProfile
     profiles = (UserProfile.objects.filter(ai_ask_enabled=True, journal_auto_title=True)
@@ -167,6 +258,8 @@ def _sweep():
             with _user_lock(profile.user_id) as got:
                 if got:
                     pregenerate_for(profile)
+                    if _backlog_due(profile.user_id):
+                        backlog_for(profile)
         except Exception:
             logger.exception('Night journal titling failed for user %s', profile.user_id)
 

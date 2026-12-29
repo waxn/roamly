@@ -269,24 +269,3 @@ def autofill(profile, entry, mood=True, note=True):
     if jot and JournalEntry.objects.filter(pk=entry.pk, quick_note='').update(quick_note=jot):
         out['note'] = jot
     return out
-
-
-def title_untitled(profile, limit=5):
-    """Title the account's untitled days that have something written, newest
-    first, at most `limit` per call (each is a provider call). Returns
-    ({date: title}, how many are still waiting). Needs the AI title toggle."""
-    if not profile.journal_auto_title:
-        return {}, 0
-    from django.db.models import Q
-    todo = (JournalEntry.objects.filter(user=profile.user, title='')
-            .filter(~Q(body='') | ~Q(quick_note='')).order_by('-date'))
-    entries = [e for e in todo[:limit * 3] if _entry_text(e)]
-    done = {}
-    for entry in entries[:limit]:
-        # Titles only: writing notes across the whole history would put AI text
-        # on the map for every old day; notes come from the close and the night run.
-        got = autofill(profile, entry, mood=False, note=False)
-        if got.get('title'):
-            done[entry.date.isoformat()] = got['title']
-    left = max(0, sum(1 for e in todo[:200] if _entry_text(e)) - len(done))
-    return done, left

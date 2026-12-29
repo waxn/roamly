@@ -211,3 +211,76 @@ def test_a_note_cleared_in_the_editor_is_not_refilled(client, user, provider):
     assert jt.pregenerate_for(_profile(user), force=True, pause=0) == 0
     e.refresh_from_db()
     assert e.quick_note == ''
+
+
+# ── Hourly backlog ──
+
+def _settle(user):
+    """Backdate every entry past SETTLE_MINUTES, as if written a while ago."""
+    JournalEntry.objects.filter(user=user).update(updated_at=NIGHT - timedelta(hours=1))
+
+def test_backlog_titles_old_days_one_at_a_time_and_keeps_titles(user, provider):
+    old = _entry(user, _today() - timedelta(days=400))
+    mine = _entry(user, _today() - timedelta(days=300), title='Typed by me')
+    ai = _entry(user, _today() - timedelta(days=200), title='Written by AI earlier')
+    provider.reply = json.dumps({'title': 'Rain and soup', 'note': 'Robot note'})
+    _settle(user)
+    assert jt.backlog_for(_profile(user), pause=0) == 1
+    for e in (old, mine, ai):
+        e.refresh_from_db()
+    assert old.title == 'Rain and soup' and old.quick_note == ''      # titles only, never a note
+    assert mine.title == 'Typed by me' and ai.title == 'Written by AI earlier'
+    assert len(provider.calls) == 1
+
+
+def test_backlog_stops_at_a_429_and_pauses_both_runs(user, provider):
+    for n in range(5, 9):
+        _entry(user, _today() - timedelta(days=n * 10))
+    provider.error = ai_tasks.AIProviderError('slow down', status=429)
+    _settle(user)
+    assert jt.backlog_for(_profile(user), pause=0) == 0
+    assert len(provider.calls) == 1
+    provider.error = None
+    _entry(user, _today() - timedelta(days=1))
+    _settle(user)
+    assert jt.backlog_for(_profile(user), pause=0) == 0                      # paused
+    assert jt.pregenerate_for(_profile(user), force=True, pause=0) == 0      # night run too
+    assert len(provider.calls) == 1
+    cache.delete(jt._pause_key(user.id))                                     # an hour later
+    assert jt.backlog_for(_profile(user), pause=0) == 5
+
+
+def test_backlog_skips_an_unusable_reply_and_goes_on(user, provider, monkeypatch):
+    bad = _entry(user, _today() - timedelta(days=40))
+    good = _entry(user, _today() - timedelta(days=50))
+    replies = iter(['not json', json.dumps({'title': 'Rain and soup'})])
+    monkeypatch.setattr(ai_tasks, '_provider_chat', lambda p, m, tools=None:
+                        {'choices': [{'message': {'content': next(replies)}}]})
+    _settle(user)
+    assert jt.backlog_for(_profile(user), pause=0) == 1
+    bad.refresh_from_db(), good.refresh_from_db()
+    assert bad.title == '' and good.title == 'Rain and soup'
+    assert jt.backlog_for(_profile(user), pause=0) == 0                      # bad one waits
+
+
+def test_night_429_leaves_the_entry_for_later(user, provider):
+    e = _entry(user, _today() - timedelta(days=1))
+    provider.error = ai_tasks.AIProviderError('slow down', status=429)
+    assert jt.pregenerate_for(_profile(user), force=True, pause=0) == 0
+    provider.error = None
+    cache.delete(jt._pause_key(user.id))
+    assert jt.pregenerate_for(_profile(user), force=True, pause=0) == 1
+    e.refresh_from_db()
+    assert e.title == 'Rain and soup'
+
+
+def test_backlog_waits_for_an_entry_being_edited(user, provider):
+    _entry(user, _today() - timedelta(days=30))
+    assert jt.backlog_for(_profile(user), pause=0) == 0
+    _settle(user)
+    assert jt.backlog_for(_profile(user), pause=0) == 1
+
+
+def test_backlog_runs_at_most_hourly(user):
+    assert jt._backlog_due(user.id) is True
+    assert jt._backlog_due(user.id) is False

@@ -527,7 +527,7 @@ html[data-layout="hearth"] {
     var quickEditedThisOpen = false;   // the quick note was touched: the AI leaves it alone
     var currentMood = '', currentFav = false, openSeq = 0;
     var saveTimer = null, refreshTimer = null;
-    var feedEntries = [], feedShown = 12, FEED_STEP = 12, titleBackfillDone = false;
+    var feedEntries = [], feedShown = 12, FEED_STEP = 12;
     var searchActive = false, searchTimer = null, searchSeq = 0;
     var journalSettings = null;
 
@@ -714,7 +714,6 @@ html[data-layout="hearth"] {
         jget('/api/journals/?tz=' + new Date().getTimezoneOffset()).then(function (data) {
             feedEntries = data.entries || [];
             renderFeed();
-            backfillTitles();
         }).catch(function () {
             if (searchActive) return;
             listEl.removeAttribute('aria-busy'); clear(listEl);
@@ -723,28 +722,6 @@ html[data-layout="hearth"] {
     }
     function refreshLists() { loadMonth(); loadRecent(); loadStats(); }
     function refreshSoon() { clearTimeout(refreshTimer); refreshTimer = setTimeout(refreshLists, 1200); }
-
-    // Untitled days with something written get an AI title, a few at a time, once per
-    // page load, and only when the account switched "AI title" on.
-    function backfillTitles() {
-        if (titleBackfillDone || !journalSettings || !journalSettings.ai_available || !journalSettings.auto_title) return;
-        if (!feedEntries.some(function (e) { return !e.title && (e.snippet || String(e.quick_note || '').trim()); })) return;
-        titleBackfillDone = true;
-        function round() {
-            jpost('/api/journals/title-missing/').then(function (r) { return r.ok ? r.json() : null; }).then(function (d) {
-                if (!d) return;
-                var dates = Object.keys(d.titled || {});
-                dates.forEach(function (ds) {
-                    var e = feedEntries.filter(function (x) { return x.date === ds; })[0];
-                    if (e) e.title = d.titled[ds];
-                    if (monthEntries[ds]) monthEntries[ds].title = d.titled[ds];
-                });
-                if (dates.length) renderFeed();
-                if (dates.length && d.remaining > 0) round();
-            }).catch(function () {});
-        }
-        round();
-    }
 
     /* ── Search ── */
     var searchInput = $('jr-search'), searchClear = $('jr-search-clear');
@@ -1172,11 +1149,11 @@ html[data-layout="hearth"] {
         box.addEventListener('change', function () {
             var payload = {}; payload[box.getAttribute('data-setting')] = box.checked;
             jpost('/api/journals/settings/', payload).then(function (r) { if (!r.ok) throw new Error('settings'); return r.json(); }).then(function (s) {
-                journalSettings = s; renderSettings(); backfillTitles();
+                journalSettings = s; renderSettings();
             }).catch(function () { box.checked = !box.checked; toast('Couldn’t save that setting.', 'error'); });
         });
     });
-    jget('/api/journals/settings/').then(function (s) { if (s) { journalSettings = s; renderSettings(); backfillTitles(); } }).catch(function () {});
+    jget('/api/journals/settings/').then(function (s) { if (s) { journalSettings = s; renderSettings(); } }).catch(function () {});
 
     /* ── AI recap (on demand, never stored) ── */
     var recapPanel = $('jr-recap'), recapBody = $('jr-recap-body'), recapSpan = $('jr-recap-span'), recapToggle = $('jr-recap-toggle');

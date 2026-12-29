@@ -40,7 +40,12 @@ from .net_utils import validate_outbound_url, OutboundURLError
 
 
 class AIProviderError(Exception):
-    """A user-facing failure talking to the configured AI provider."""
+    """A user-facing failure talking to the configured AI provider. ``status`` is
+    the provider's HTTP status when it answered with one (429 = rate-limited)."""
+
+    def __init__(self, message, status=None):
+        super().__init__(message)
+        self.status = status
 
 
 # ── Tool schemas (OpenAI function-calling format) ──────────────────────────
@@ -603,7 +608,7 @@ def _raise_for_status(resp):
         return
     detail = _error_message(resp)
     if code == 400 and "tool" in detail.lower():
-        raise AIProviderError(f"This model does not support tool calling (HTTP 400): {detail}")
+        raise AIProviderError(f"This model does not support tool calling (HTTP 400): {detail}", status=400)
     # 403 is not always the key: OpenRouter answers it for a spent key limit or
     # a moderation flag, OpenAI for an unsupported region. The provider's own
     # message says which, so it always goes along.
@@ -619,7 +624,7 @@ def _raise_for_status(resp):
         summary = ("The AI provider returned a server error" if code >= 500
                    else "Unexpected response from the AI provider")
     raise AIProviderError(f"{summary} (HTTP {code}): {detail}" if detail
-                          else f"{summary} (HTTP {code}).")
+                          else f"{summary} (HTTP {code}).", status=code)
 
 
 def _error_message(resp):

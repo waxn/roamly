@@ -227,15 +227,6 @@ def test_api_can_leave_a_cleared_note_alone(client, ai_user, monkeypatch):
     assert e.quick_note == ''
 
 
-def test_backfill_titles_without_writing_notes(ai_user, monkeypatch):
-    _reply(monkeypatch, '{"title": "T", "note": "AI note", "emoji": "😀"}')
-    e = JournalEntry.objects.create(user=ai_user, date=date(2026, 10, 1), body='A day')
-    titled, _ = journal_assist.title_untitled(ai_user.profile)
-    assert titled == {'2026-10-01': 'T'}
-    e.refresh_from_db()
-    assert e.quick_note == ''
-
-
 def test_clean_note_is_one_short_line():
     assert journal_assist._clean_note('  "Walked.\n\nSoup."  ') == 'Walked. Soup'
     long = ' '.join(['harbour'] * 40)
