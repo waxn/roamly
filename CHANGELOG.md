@@ -8,6 +8,20 @@ line, read [docs/upgrading.md](docs/upgrading.md).
 
 ## [Unreleased]
 
+## [1.11.3] - 2026-12-29
+
+### Fixed
+
+- **Approve on my phone looks better and cleans up after itself:** the
+  website now waits on a phone graphic with a two-minute countdown (and Send
+  again when it runs out) instead of a spinner, and says to open the Roamly
+  app, where the request pops up within a couple of seconds (there's no
+  notification). Choosing another way cancels
+  the request, so it disappears from your phone too.
+- **An approval can't go through without your PIN or fingerprint.** A phone
+  could send it with an empty PIN and get "That PIN is not right"; that is
+  now refused outright and doesn't count as a wrong PIN.
+
 ## [1.11.2] - 2026-12-28
 
 ### Fixed
