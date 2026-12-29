@@ -29,6 +29,10 @@ ON_BATTERY = 'MEASUREMENT_REALTIME_BATTERY_MS'
 SCREEN_OFF = 'MEASUREMENT_REALTIME_SCREEN_OFF_BATTERY_MS'
 GPS_TIMER = 'TIMER_GPS_SENSOR'
 RADIO_TIMER = 'TIMER_MOBILE_RADIO_ACTIVE'
+# Android fills this one timer from BatteryStats' per-uid radio time, which is in
+# microseconds, without converting it: read as ms it showed 1,000x too much
+# (over an hour of radio an hour).
+RADIO_TIMER_SCALE = 1 / 1000.0
 WIFI_ACTIVE_KEYS = ('MEASUREMENT_WIFI_RX_MS', 'MEASUREMENT_WIFI_TX_MS')
 WAKELOCKS = 'TIMERS_WAKELOCKS_PARTIAL'
 NET_BYTE_KEYS = ('MEASUREMENT_MOBILE_RX_BYTES', 'MEASUREMENT_MOBILE_TX_BYTES',
@@ -91,6 +95,17 @@ def _timer_ms(s, name, group='t'):
     if isinstance(v, (list, tuple)) and len(v) >= 2 and isinstance(v[1], (int, float)):
         return v[1]
     return None
+
+
+def _radio_ms(s):
+    v = _timer_ms(s, RADIO_TIMER)
+    return v * RADIO_TIMER_SCALE if v is not None else None
+
+
+def _within(ms, limit_ms):
+    """A single timer cannot run longer than the interval it was measured in;
+    one that did is a bad reading, so unknown."""
+    return ms if ms is None or ms <= limit_ms else None
 
 
 def _delta(a, b):
@@ -192,10 +207,13 @@ def build_interval(a, b):
         if off is not None and on_batt > 0:
             iv['screen_off'] = min(1.0, off / on_batt)
         iv['cpu_ms'] = _sum_delta([_measure(a, k) for k in CPU_KEYS], [_measure(b, k) for k in CPU_KEYS])
-        iv['gps_ms'] = _seen_delta(_timer_ms(a, GPS_TIMER), _timer_ms(b, GPS_TIMER))
-        iv['radio_ms'] = _seen_delta(_timer_ms(a, RADIO_TIMER), _timer_ms(b, RADIO_TIMER))
+        # Wakelocks are summed over several that can overlap, so they are not capped.
+        limit = on_batt * 1.05 + 1000
+        iv['gps_ms'] = _within(_seen_delta(_timer_ms(a, GPS_TIMER), _timer_ms(b, GPS_TIMER)), limit)
+        iv['radio_ms'] = _within(_seen_delta(_radio_ms(a), _radio_ms(b)), limit)
         iv['wakelock_ms'] = _seen_delta(_timer_ms(a, WAKELOCKS, 'tm'), _timer_ms(b, WAKELOCKS, 'tm'))
-        iv['wifi_ms'] = _seen_sum([_measure(a, k) for k in WIFI_ACTIVE_KEYS], [_measure(b, k) for k in WIFI_ACTIVE_KEYS])
+        iv['wifi_ms'] = _within(_seen_sum([_measure(a, k) for k in WIFI_ACTIVE_KEYS],
+                                          [_measure(b, k) for k in WIFI_ACTIVE_KEYS]), limit)
         iv['mobile_bytes'] = _seen_sum([_measure(a, k) for k in MOBILE_BYTE_KEYS],
                                         [_measure(b, k) for k in MOBILE_BYTE_KEYS])
         power_keys = sorted(k for k in ((_health(b).get('m') or {})) if k.endswith(POWER_SUFFIX))
@@ -211,7 +229,7 @@ def build_interval(a, b):
         iv['cpu_ms'] = _delta(_app_value(a, 'process_cpu_ms'), _app_value(b, 'process_cpu_ms'))
     reported = {
         'gps': (_timer_ms(a, GPS_TIMER), _timer_ms(b, GPS_TIMER)),
-        'radio': (_timer_ms(a, RADIO_TIMER), _timer_ms(b, RADIO_TIMER)),
+        'radio': (_radio_ms(a), _radio_ms(b)),
         'wakelock': (_timer_ms(a, WAKELOCKS, 'tm'), _timer_ms(b, WAKELOCKS, 'tm')),
         'wifi': tuple(_measure(s, k) for s in (a, b) for k in WIFI_ACTIVE_KEYS),
     }

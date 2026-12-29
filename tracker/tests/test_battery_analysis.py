@@ -34,11 +34,27 @@ def sample(minutes, level, cc_mah, *, settings=SLOW, status='discharging', plugg
                     'MEASUREMENT_SYSTEM_CPU_TIME_MS': 0,
                     'MEASUREMENT_CPU_POWER_MAMS': power_mams,
                 },
-                't': {'TIMER_GPS_SENSOR': [1, gps_ms], 'TIMER_MOBILE_RADIO_ACTIVE': [1, radio_ms]},
+                't': {'TIMER_GPS_SENSOR': [1, gps_ms], 'TIMER_MOBILE_RADIO_ACTIVE': [1, radio_ms * 1000]},
                 'tm': {'TIMERS_WAKELOCKS_PARTIAL': [3, wl_ms, 2]},
             },
         },
     }
+
+
+def test_radio_timer_is_microseconds():
+    # The phone sends the radio timer in µs: 60,000,000 is one minute, not 16 hours.
+    a = sample(0, 80, 3000)
+    b = sample(60, 78, 2900, radio_ms=60000)
+    assert b['app']['health']['t']['TIMER_MOBILE_RADIO_ACTIVE'][1] == 60_000_000
+    assert ba.analyse([a, b])['overall']['app_radio_min_per_h'] == 1.0
+
+
+def test_timer_longer_than_the_interval_is_unknown():
+    # 2 h of GPS in a 1 h interval is a bad reading, and the estimate cannot use it.
+    a = sample(0, 80, 3000)
+    b = sample(60, 78, 2900, gps_ms=2 * 3_600_000)
+    iv, _ = ba.build_interval(a, b)
+    assert iv['gps_ms'] is None and iv['model_mah'] is None
 
 
 def test_one_hour_screen_off_at_one_setting():
