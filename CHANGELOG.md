@@ -8,6 +8,8 @@ line, read [docs/upgrading.md](docs/upgrading.md).
 
 ## [Unreleased]
 
+## [1.11.2] - 2026-12-28
+
 ### Fixed
 
 - **Diagnostics → Battery no longer says Roamly uses more than the whole
