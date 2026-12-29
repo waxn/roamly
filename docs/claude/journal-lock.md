@@ -41,7 +41,9 @@ Each step goes to the user's own activity log (`journal_*` actions in `_OWN_ACTI
 1. A browser POSTs `request/`. This creates a `JournalUnlockRequest`: two-minute expiry, with the requesting session's key hashed.
 2. A daemon thread sends a push: `push_tasks.send_push_to_user(..., data={'type': 'journal_unlock', 'request_id', 'label'})`. It calls `close_old_connections()` when done.
 3. The browser polls `request/<id>/` every 2 s. Only the session that asked can read it. An approval grants **that polling session**, once (`consumed_at`).
-4. Without FCM configured, the app finds the request through `requests/` when it comes to the front.
+4. While the app is in front with the lock on, `MainActivity.watchJournalUnlockRequests` polls `requests/` every 4 s (`repeatOnLifecycle(STARTED)`), so the dialog comes up in real time with or without push; a request that disappears (approved, denied, expired) closes the dialog unless the phone is mid-confirmation (`JournalApprovals.busy`). **The official APK currently has no push at all:** the repo has no `GOOGLE_SERVICES_JSON_BASE64` secret, so CI builds it without Firebase. Notifications with the app closed need that secret plus the matching service account in Admin → Push Notifications.
+5. The browser waits on a phone graphic with a two-minute countdown (`renderPhone`), polling every second. Giving up on it (another way, Not now, closing) POSTs `deny/`, which closes the phone's dialog on its next poll.
+6. Approving never goes out without the phone confirming: an enrolled phone (it holds a device token) uses BiometricPrompt, anything else must type the PIN. The server answers an empty `pin` with 400 `need: "pin"` and doesn't count it toward the lockout. (An approval used to send an empty PIN from a phone whose method wasn't `phone`, which read as "That PIN is not right" with no prompt.)
 
 **Ask.** `ai_tasks.journal_access(profile, unlocked)` returns False (not opted in), True, or `JOURNALS_LOCKED`.
 - While locked, the journal tools stay offered, so the model still calls them. `search_journals`, `read_journal_entry` and `propose_journal_entry` answer `LOCKED_RESULT` without reading anything.
@@ -78,7 +80,7 @@ Each step goes to the user's own activity log (`journal_*` actions in `_OWN_ACTI
   - "Lock journals" asks Phone lock or Roamly PIN.
   - Phone lock with the account lock off asks for the password, then enrolls.
   - Anything that needs an unlocked session opens the unlock panel in a sheet first.
-- **Approve on phone:** `FamilyPushService` routes `type == "journal_unlock"` to `JournalApprovals.notify` (channel `roamly_security`, HIGH, times out after 2 min). The tap extra, or `MainActivity.onResume` finding an open request, fills `JournalApprovals.pending`. `JournalApprovalHost` (in `MainActivity`) shows "Unlock journals on …?", and approving runs this phone's own method.
+- **Approve on phone:** `FamilyPushService` routes `type == "journal_unlock"` to `JournalApprovals.notify` (channel `roamly_security`, HIGH, times out after 2 min). The push (which also fills `JournalApprovals.pending` when the app is open), the tap extra, or the 4 s foreground poll fill `JournalApprovals.pending`. `JournalApprovalHost` (in `MainActivity`) shows "Unlock journals on …?", and approving runs this phone's own method.
 - **Ask:** `AskUiState.journalLocked` opens the unlock panel in a sheet, then `retryAfterUnlock()`.
 
 **Tests:** `tracker/tests/test_journal_lock.py`. **New models/fields ⇒ build + migrate. Mobile change ⇒ rebuild APK + tag.**
