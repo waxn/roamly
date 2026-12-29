@@ -598,31 +598,51 @@ def _provider_chat(profile, messages, tools=None):
 
 
 def _raise_for_status(resp):
-    if resp.status_code in (401, 403):
-        raise AIProviderError("The AI provider rejected the API key.")
-    if resp.status_code == 404:
-        raise AIProviderError("AI model or endpoint not found — check the model name and base URL.")
-    if resp.status_code == 400:
-        msg = _error_message(resp)
-        if "tool" in msg.lower():
-            raise AIProviderError("This model does not support tool calling.")
-        raise AIProviderError(msg or "The AI provider rejected the request.")
-    if resp.status_code >= 500:
-        raise AIProviderError("The AI provider returned a server error. Try again.")
-    if resp.status_code != 200:
-        raise AIProviderError(_error_message(resp) or "Unexpected response from the AI provider.")
+    code = resp.status_code
+    if code == 200:
+        return
+    detail = _error_message(resp)
+    if code == 400 and "tool" in detail.lower():
+        raise AIProviderError(f"This model does not support tool calling (HTTP 400): {detail}")
+    # 403 is not always the key: OpenRouter answers it for a spent key limit or
+    # a moderation flag, OpenAI for an unsupported region. The provider's own
+    # message says which, so it always goes along.
+    summary = {
+        400: "The AI provider rejected the request",
+        401: "The AI provider rejected the API key",
+        402: "The AI provider account is out of credits",
+        403: "The AI provider refused the request",
+        404: "AI model or endpoint not found — check the model name and base URL",
+        429: "The AI provider is rate-limiting this key. Try again shortly",
+    }.get(code)
+    if summary is None:
+        summary = ("The AI provider returned a server error" if code >= 500
+                   else "Unexpected response from the AI provider")
+    raise AIProviderError(f"{summary} (HTTP {code}): {detail}" if detail
+                          else f"{summary} (HTTP {code}).")
 
 
 def _error_message(resp):
     try:
-        err = resp.json().get("error")
-        if isinstance(err, dict):
-            return err.get("message", "")
-        if isinstance(err, str):
-            return err
+        return _error_text(resp.json().get("error"))
     except (ValueError, AttributeError):
-        pass
-    return ""
+        return ""
+
+
+def _error_text(err):
+    """The message out of an OpenAI-style ``error`` value. OpenRouter wraps the
+    upstream provider's own error in ``metadata.raw`` under a generic message
+    ("Provider returned error"), so that is added when present."""
+    if isinstance(err, str):
+        return err.strip()[:300]
+    if not isinstance(err, dict):
+        return ""
+    msg = str(err.get("message") or "").strip()
+    raw = (err.get("metadata") or {}).get("raw") if isinstance(err.get("metadata"), dict) else None
+    if raw:
+        raw = raw if isinstance(raw, str) else json.dumps(raw)
+        msg = f"{msg} — {raw.strip()}" if msg else raw.strip()
+    return msg[:300]
 
 
 # ── Orchestration ──────────────────────────────────────────────────────────

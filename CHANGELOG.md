@@ -8,6 +8,13 @@ line, read [docs/upgrading.md](docs/upgrading.md).
 
 ## [Unreleased]
 
+### Fixed
+
+- **AI errors say what the provider said:** a failed Ask, test connection or
+  recap now shows the HTTP status and the provider's own message (OpenRouter's
+  upstream error included) instead of a fixed line, and a 403 is no longer
+  reported as a rejected API key.
+
 ## [1.11.3] - 2026-12-29
 
 ### Fixed
