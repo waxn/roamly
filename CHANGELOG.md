@@ -16,6 +16,9 @@ line, read [docs/upgrading.md](docs/upgrading.md).
   reported as a rejected API key.
 - **Ask no longer ends in a blank answer** when OpenRouter reports an error
   partway through a streamed reply; the error is shown instead.
+- **Password managers stay out of the AI API key field:** a browser could
+  fill your login password over the saved key, and Save then stored it, so
+  the provider rejected the key. Re-enter your key once if AI stopped working.
 
 ## [1.11.3] - 2026-12-29
 
