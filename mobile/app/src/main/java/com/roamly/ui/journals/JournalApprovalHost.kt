@@ -84,7 +84,7 @@ fun JournalApprovalHost() {
             else vm.lock.approveWithPin(req.id, pin)
             busy = false
             JournalApprovals.busy = false
-            if (fail == null) JournalApprovals.done(context)
+            if (fail == null) JournalApprovals.done()
             else error = fail.message.ifBlank { null }
         }
     }
@@ -92,13 +92,13 @@ fun JournalApprovalHost() {
     AtlasDialog(
         title = "Unlock journals on ${req.label}?",
         icon = if (phone) Icons.Rounded.Fingerprint else Icons.Rounded.Lock,
-        onDismiss = { JournalApprovals.done(context) },
+        onDismiss = { JournalApprovals.done() },
         confirmText = when { !canApprove -> null; phone -> "Confirm it's me"; else -> "Approve" },
         onConfirm = ::approve,
         dismissText = "Deny",
         onDismissAction = {
             scope.launch { vm.lock.deny(req.id) }
-            JournalApprovals.done(context)
+            JournalApprovals.done()
         },
         body = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {

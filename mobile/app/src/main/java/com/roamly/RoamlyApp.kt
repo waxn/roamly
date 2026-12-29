@@ -114,7 +114,8 @@ class RoamlyApp : Application(), Configuration.Provider, ImageLoaderFactory {
         )
         QuickNoteReminder.createChannel(manager)
         com.roamly.notify.AppNotices.createChannel(manager)
-        com.roamly.security.JournalApprovals.createChannel(manager)
+        // 1.58.0–1.58.3 made a channel for unlock requests; they show in the app now.
+        manager.deleteNotificationChannel("roamly_security")
     }
 
     companion object {

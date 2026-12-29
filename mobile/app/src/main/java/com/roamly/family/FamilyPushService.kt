@@ -67,8 +67,7 @@ class FamilyPushService : FirebaseMessagingService() {
             // A browser asking to unlock journals (tracker/journal_lock_views.py).
             val id = message.data["request_id"]?.toIntOrNull() ?: return
             val label = message.data["label"].orEmpty().ifBlank { "A browser" }
-            com.roamly.security.JournalApprovals.notify(this, id, label)
-            // With the app open, the approval dialog comes up at once too.
+            // No notification: with the app open, the approval dialog comes up at once.
             com.roamly.security.JournalApprovals.offer(com.roamly.security.JournalApprovals.Request(id, label))
             return
         }

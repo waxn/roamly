@@ -121,7 +121,7 @@ class MainActivity : FragmentActivity() {
                                     approvals.offer(com.roamly.security.JournalApprovals.Request(it.id, it.label.ifBlank { "a browser" }))
                                 }
                             } else if (open.none { it.id == shown.id } && !approvals.busy) {
-                                approvals.done(this@MainActivity)
+                                approvals.done()
                             }
                         }
                     }
@@ -183,7 +183,6 @@ class MainActivity : FragmentActivity() {
     private fun handleIntent(intent: Intent?) {
         // A home-screen widget was tapped: RoamlyNavHost opens its screen.
         com.roamly.widget.WidgetLaunch.offer(intent)
-        com.roamly.security.JournalApprovals.offer(intent)
         if (intent?.getBooleanExtra(EXTRA_CONFIRM_STOP, false) == true) {
             confirmStop.value = true
         }
@@ -198,6 +197,6 @@ class MainActivity : FragmentActivity() {
     companion object {
         const val ACTION_CONFIRM_STOP = "com.roamly.CONFIRM_STOP"
         const val EXTRA_CONFIRM_STOP = "confirm_stop"
-        private const val UNLOCK_POLL_MS = 4_000L
+        private const val UNLOCK_POLL_MS = 2_000L
     }
 }
