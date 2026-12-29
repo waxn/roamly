@@ -334,3 +334,17 @@ def test_hide_quick_notes_autosaves(client_in, user):
     assert r.status_code == 200 and r.json()['hide_quick_notes'] is True
     user.profile.refresh_from_db()
     assert user.profile.hide_quick_notes is True
+
+
+@mock.patch('tracker.journal_lock_views._push_unlock_request')
+def test_empty_pin_is_refused_without_counting(_push, client_in):
+    _lock(client_in)
+    _post(client_in, '/api/journals/lock/relock/')
+    req_id = _post(client_in, '/api/journals/lock/request/').json()['id']
+    for _ in range(jl.PIN_FAIL_LIMIT + 1):
+        r = _post(client_in, f'/api/journals/lock/request/{req_id}/approve/', {})
+        assert r.status_code == 400 and r.json()['need'] == 'pin'
+        assert _post(client_in, '/api/journals/lock/unlock/', {'pin': ''}).status_code == 400
+    assert JournalUnlockRequest.objects.get(id=req_id).status == 'pending'
+    # None of that counted toward the wrong-PIN lockout.
+    assert _post(client_in, '/api/journals/lock/unlock/', {'pin': PIN}).status_code == 200

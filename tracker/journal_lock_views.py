@@ -192,6 +192,8 @@ def lock_unlock_api(request):
     if jl.pin_locked_out(request.user.id):
         return _bad('Too many wrong PINs. Unlock with your password instead.', 429,
                     need='password')
+    if not str(body.get('pin') or '').strip():
+        return _bad('Enter your journal PIN.', need='pin')
     if jl.check_pin(profile, body.get('pin')):
         jl.grant(request, profile)
         return JsonResponse({'status': 'ok', 'unlocked': True})
@@ -391,6 +393,10 @@ def lock_request_approve_api(request, req_id):
         if jl.pin_locked_out(request.user.id):
             return _bad('Too many wrong PINs. Unlock with your password instead.', 429,
                         need='password')
+        # Never approve on nothing: an approval with neither the phone's token
+        # nor a PIN is a client bug, not a wrong guess.
+        if not str(body.get('pin') or '').strip():
+            return _bad('Confirm with your fingerprint or your journal PIN.', need='pin')
         if not jl.check_pin(profile, body.get('pin')):
             _log_action(request, 'journal_unlock_fail', 'Wrong journal PIN')
             return _bad('That PIN is not right.', 403, need='pin')
