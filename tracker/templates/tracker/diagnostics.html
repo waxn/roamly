@@ -1490,7 +1490,7 @@ function renderBattVersions(d) {
     } else if (!now.enough) {
         verdict = `Still measuring ${esc(now.version)}: ${need(now)} with the screen off so far.`;
     } else {
-        verdict = `${esc(now.version)} is measured. The next version you install is compared with it here.`;
+        verdict = `Nothing to compare ${esc(now.version)} with yet: no earlier version has ${d.min_hours} hours with the screen off at these settings. The next version you install will be compared with ${esc(now.version)}.`;
     }
     const setup = [];
     const st = d.settings || {};
@@ -1499,16 +1499,21 @@ function renderBattVersions(d) {
     if (st.priority) setup.push(`${st.priority} GPS priority`);
     const other = rows.some(r => r.other_hours >= 0.1);
     const ch = (r, k, less) => c && r === now ? battChange(c[k], less) : '';
+    // A version short of the hours gets no figures: a few minutes of data say nothing.
+    const fig = (r, html) => r.enough ? html : '—';
+    const measured = r => r.enough ? `${r.screen_off_hours.toFixed(1)} h`
+        : r.hours < 0.05 && r.other_hours >= 0.1 ? '—<div class="diag-sub">other settings</div>'
+        : `${r.screen_off_hours.toFixed(1)} h<div class="diag-sub">of ${d.min_hours} h needed</div>`;
     const body = rows.map(r => `<tr class="${r.enough ? '' : 'batt-thin'}">
             <td><strong>${esc(r.version)}</strong>${r === now ? ' <span class="diag-sub">latest</span>' : ''}
                 <div class="diag-sub">${esc(days(r))}</div></td>
-            <td class="num">${r.screen_off_hours.toFixed(1)} h${r.enough ? '' : '<div class="diag-sub">too little yet</div>'}</td>
-            <td class="num">${drain(r)}${r.screen_off_mah_per_h != null ? `<div class="diag-sub">${r.screen_off_mah_per_h} mAh/h</div>` : ''}${ch(r, 'drain', true)}</td>
-            <td class="num">${r.roamly_mah_per_h != null ? '≈ ' + bNum(r.roamly_mah_per_h, 'mAh/h') : '—'}${r.roamly_share != null ? `<div class="diag-sub">${Math.round(r.roamly_share * 100)}% of the drain</div>` : ''}${ch(r, 'roamly_mah_per_h', true)}</td>
-            <td class="num">${bNum(r.gps_min_per_h, 'min/h')}${ch(r, 'gps_min_per_h', true)}</td>
-            <td class="num">${bNum(r.cpu_s_per_h, 's/h')}${ch(r, 'cpu_s_per_h', true)}</td>
-            <td class="num">${bNum(r.wakelock_min_per_h, 'min/h')}${ch(r, 'wakelock_min_per_h', true)}</td>
-            <td class="num">${bNum(r.points_per_h == null ? null : Math.round(r.points_per_h), '/h')}${ch(r, 'points_per_h', false)}</td>
+            <td class="num">${measured(r)}</td>
+            <td class="num">${fig(r, `${drain(r)}${r.screen_off_mah_per_h != null ? `<div class="diag-sub">${r.screen_off_mah_per_h} mAh/h</div>` : ''}${ch(r, 'drain', true)}`)}</td>
+            <td class="num">${fig(r, `${r.roamly_mah_per_h != null ? '≈ ' + bNum(r.roamly_mah_per_h, 'mAh/h') : '—'}${ch(r, 'roamly_mah_per_h', true)}`)}</td>
+            <td class="num">${fig(r, bNum(r.gps_min_per_h, 'min/h') + ch(r, 'gps_min_per_h', true))}</td>
+            <td class="num">${fig(r, bNum(r.cpu_s_per_h, 's/h') + ch(r, 'cpu_s_per_h', true))}</td>
+            <td class="num">${fig(r, bNum(r.wakelock_min_per_h, 'min/h') + ch(r, 'wakelock_min_per_h', true))}</td>
+            <td class="num">${fig(r, bNum(r.points_per_h == null ? null : Math.round(r.points_per_h), '/h') + ch(r, 'points_per_h', false))}</td>
         </tr>`).join('');
     return `<div class="card diag-card" style="margin-bottom:1rem;">
         <div class="card-header"><span>By app version</span>
@@ -1517,11 +1522,11 @@ function renderBattVersions(d) {
         <p class="diag-sub batt-versions-note">${setup.length ? `Only normal tracking at your current settings counts: ${esc(setup.join(', '))}.` : 'Only normal tracking at your current settings counts.'}
             ${other ? 'Time with other settings, an activity or Boost is left out.' : ''} A version needs ${d.min_hours} hours unplugged with the screen off.</p>
         <div class="batt-table-wrap"><table class="batt-table">
-            <thead><tr><th>Version</th><th class="num">Measured</th><th class="num" title="The whole phone, screen off">Screen-off drain</th>
-            <th class="num">Roamly itself</th><th class="num">GPS</th><th class="num">CPU</th><th class="num">Kept awake</th><th class="num">Points</th></tr></thead>
+            <thead><tr><th>Version</th><th class="num">Screen off</th><th class="num" title="The whole phone, screen off">Screen-off drain</th>
+            <th class="num" title="Roamly’s own use, estimated">Roamly itself</th><th class="num">GPS</th><th class="num">CPU</th><th class="num">Kept awake</th><th class="num">Points</th></tr></thead>
             <tbody>${body}</tbody></table></div>
-        <div class="diag-sub" style="margin-top:0.5rem;max-width:75ch;line-height:1.5;">Screen-off drain is measured for the whole phone, so other apps can shift it from day to day.
-        Roamly itself is ${d.estimate === 'android' ? 'Android’s own estimate' : 'worked out from its busy time, and can be off by up to 2× either way'}. The percentage in Android’s battery settings is not shown here: apps cannot read it.</div>
+        <div class="diag-sub" style="margin-top:0.5rem;max-width:75ch;line-height:1.5;">Screen-off drain is the whole phone, measured, so other apps move it too. It is the figure to judge a version by.
+        Roamly itself, GPS, CPU, kept awake and points are per hour on battery, screen on or off. Roamly itself is ${d.estimate === 'android' ? 'Android’s own estimate' : 'worked out from Roamly’s GPS, CPU, radio and awake time, and can be off by up to 2× either way'}.</div>
     </div>`;
 }
 function fillBattDevices(devices) {
