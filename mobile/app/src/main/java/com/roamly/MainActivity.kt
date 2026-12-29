@@ -15,6 +15,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import com.roamly.data.local.LocationStore
 import com.roamly.data.prefs.UserPreferences
 import com.roamly.notes.QuickNoteLaunch
@@ -50,6 +51,7 @@ class MainActivity : FragmentActivity() {
         // Only on a fresh launch: a recreated Activity (rotation, sign-out)
         // still carries the original intent and must not reopen the scanner.
         if (savedInstanceState == null) com.roamly.flights.IncomingShare.offer(intent)
+        watchJournalUnlockRequests()
         setContent {
             val prefDarkMode by prefs.darkMode.collectAsState(initial = null)
             val haptics by prefs.hapticsEnabled.collectAsState(initial = true)
@@ -95,6 +97,40 @@ class MainActivity : FragmentActivity() {
         }
     }
 
+    /**
+     * While the app is in front and the journal lock is on, look for a browser
+     * waiting on this phone's approval every few seconds, so the dialog comes
+     * up in real time even when the push is slow or the server has none set
+     * up. A request that went away (approved elsewhere, denied, expired)
+     * closes the dialog.
+     */
+    private fun watchJournalUnlockRequests() {
+        val approvals = com.roamly.security.JournalApprovals
+        lifecycleScope.launch {
+            repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
+                while (true) {
+                    if (!prefs.sessionId.first().isNullOrBlank()) {
+                        if (journalLock.status.value == com.roamly.security.JournalLock.Status.UNKNOWN) journalLock.refresh()
+                        val on = journalLock.status.value == com.roamly.security.JournalLock.Status.LOCKED ||
+                            journalLock.status.value == com.roamly.security.JournalLock.Status.UNLOCKED
+                        if (on) {
+                            val open = journalLock.pendingRequests()
+                            val shown = approvals.pending.value
+                            if (shown == null) {
+                                open.firstOrNull()?.let {
+                                    approvals.offer(com.roamly.security.JournalApprovals.Request(it.id, it.label.ifBlank { "a browser" }))
+                                }
+                            } else if (open.none { it.id == shown.id } && !approvals.busy) {
+                                approvals.done(this@MainActivity)
+                            }
+                        }
+                    }
+                    kotlinx.coroutines.delay(UNLOCK_POLL_MS)
+                }
+            }
+        }
+    }
+
     override fun onStart() {
         super.onStart()
         AppReturns.started()
@@ -126,20 +162,9 @@ class MainActivity : FragmentActivity() {
         // which is enough to start it. A repeat start of a running service is a
         // cheap no-op. (tracking_active is no guide: a killed process never clears it.)
         lifecycleScope.launch { TrackingCoordinator.resumeTrackingIfNeeded(this@MainActivity, prefs) }
-        // A browser waiting for this phone to approve its journal unlock. The
-        // push normally brings it; this covers a server without push set up.
         lifecycleScope.launch {
             if (prefs.sessionId.first().isNullOrBlank()) return@launch
             com.roamly.security.PushRegistration.ensure(this@MainActivity, familyRepository, lifecycleScope)
-            if (journalLock.status.value == com.roamly.security.JournalLock.Status.UNKNOWN) journalLock.refresh()
-            if (journalLock.status.value != com.roamly.security.JournalLock.Status.LOCKED &&
-                journalLock.status.value != com.roamly.security.JournalLock.Status.UNLOCKED) return@launch
-            journalLock.pendingRequests().firstOrNull()?.let {
-                if (com.roamly.security.JournalApprovals.pending.value == null) {
-                    com.roamly.security.JournalApprovals.offer(
-                        com.roamly.security.JournalApprovals.Request(it.id, it.label.ifBlank { "a browser" }))
-                }
-            }
         }
         lifecycleScope.launch {
             if (db.pointDao().unsyncedCount() > 0) {
@@ -173,5 +198,6 @@ class MainActivity : FragmentActivity() {
     companion object {
         const val ACTION_CONFIRM_STOP = "com.roamly.CONFIRM_STOP"
         const val EXTRA_CONFIRM_STOP = "confirm_stop"
+        private const val UNLOCK_POLL_MS = 4_000L
     }
 }

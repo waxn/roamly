@@ -30,6 +30,10 @@ object JournalApprovals {
 
     fun offer(request: Request) { _pending.value = request }
 
+    /** True while this phone is confirming (fingerprint prompt up): the request
+     *  must not be closed under it because a poll no longer lists it. */
+    @Volatile var busy = false
+
     fun done(context: Context) {
         _pending.value?.let { NotificationManagerCompat.from(context).cancel(notificationId(it.id)) }
         _pending.value = null
