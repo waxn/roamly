@@ -152,7 +152,7 @@
         }
         if (phones) {
             if (hasPin && !lockedOut) html += '<div class="rjl-or">or</div>';
-            html += '<button class="rjl-btn rjl-ghost" type="button" data-a="phone">Approve on my phone</button>';
+            html += '<button class="rjl-btn rjl-ghost" type="button" data-a="phone">Approve in the Roamly app</button>';
         }
         html += '<div class="rjl-links">'
             + '<button class="rjl-link" type="button" data-a="password">Use my password</button>'
@@ -222,10 +222,10 @@
     }
 
     async function renderPhone() {
-        card().innerHTML = '<h2 class="rjl-title">Approve on your phone</h2>'
+        card().innerHTML = '<h2 class="rjl-title">Open Roamly on your phone</h2>'
             + '<div class="rjl-wait"><div class="rjl-phone">' + PHONE_SVG + '</div>'
-            + '<p class="rjl-sub">Open Roamly on your phone and confirm it\'s you. '
-            + 'The request shows up in the app within a few seconds.</p>'
+            + '<p class="rjl-sub">The request pops up in the app as soon as it\'s open. '
+            + 'Confirm it\'s you there. There\'s no notification, so open the app yourself.</p>'
             + '<div class="rjl-timer" hidden><div class="rjl-bar"><i></i></div><span class="rjl-left"></span></div>'
             + '<p class="rjl-err" role="alert"></p></div>'
             + '<div class="rjl-links"><button class="rjl-link" type="button" data-a="back">Use another way</button></div>';
