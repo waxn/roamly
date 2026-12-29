@@ -8,6 +8,17 @@ line, read [docs/upgrading.md](docs/upgrading.md).
 
 ## [Unreleased]
 
+### Fixed
+
+- **Diagnostics → Battery no longer says Roamly uses more than the whole
+  phone.** Android reports the mobile radio's time in microseconds, which was
+  read as milliseconds: the radio showed over 1,000 minutes an hour, and
+  Roamly's estimate over 800% of the drain. A timer that claims to run longer
+  than the time measured is now ignored.
+- **The app version comparison is easier to read.** It says plainly when
+  there is nothing to compare with yet, shows screen-off hours against the
+  8 hours needed, and shows no figures for a version with only minutes of data.
+
 ## [1.11.1] - 2026-12-26
 
 The journal lock, made dependable.
