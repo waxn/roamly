@@ -2,7 +2,6 @@ package com.roamly.security
 
 import android.os.Build
 import androidx.fragment.app.FragmentActivity
-import com.roamly.AppReturns
 import com.roamly.data.api.JournalLockBody
 import com.roamly.data.api.JournalLockState
 import com.roamly.data.api.JournalSettingsBody
@@ -14,7 +13,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -31,8 +29,9 @@ import javax.inject.Singleton
  * [METHOD_PHONE] (its own fingerprint/face/screen lock, then a device token
  * the server gave it at enrollment) or [METHOD_PIN] (the account's Roamly PIN,
  * checked by the server). An unlock lives in this app's server session, so the
- * server is the source of truth; the app also locks again when it comes back
- * after [AppReturns.AWAY_MS] in the background, and tells the server so.
+ * server is the source of truth. The app locks again when it is closed (see
+ * [appClosed] and the first [refresh] of a new run), not when it merely goes to
+ * the background; the server still forgets an unlock after 15 idle minutes.
  */
 @Singleton
 class JournalLock @Inject constructor(
@@ -58,10 +57,13 @@ class JournalLock @Inject constructor(
 
     init {
         JournalLockSession.onServerLocked = { markLocked() }
-        // Back after a while in the background: lock again.
-        scope.launch {
-            AppReturns.count.drop(1).collect { if (_status.value == Status.UNLOCKED) lock() }
-        }
+    }
+
+    /** The app was closed (swiped away, backed out of) while the process lives
+     *  on, e.g. for the tracking service, so [refresh]'s new-run relock won't
+     *  come. Lock here instead. */
+    fun appClosed() {
+        if (_status.value == Status.UNLOCKED) lock()
     }
 
     // ── State ──────────────────────────────────────────────────────────────

@@ -47,6 +47,10 @@ class MainActivity : FragmentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        // A fresh Activity in a process that outlived the last one (the tracking
+        // service keeps it) is the app being opened again; onDestroy isn't
+        // guaranteed on a swipe-away, so lock journals here too.
+        if (savedInstanceState == null) journalLock.appClosed()
         handleIntent(intent)
         // Only on a fresh launch: a recreated Activity (rotation, sign-out)
         // still carries the original intent and must not reopen the scanner.
@@ -140,6 +144,12 @@ class MainActivity : FragmentActivity() {
         super.onStop()
         // A rotation isn't leaving the app.
         if (!isChangingConfigurations) AppReturns.stopped()
+    }
+
+    override fun onDestroy() {
+        // Closed, not rotated: journals lock until the next unlock.
+        if (isFinishing) journalLock.appClosed()
+        super.onDestroy()
     }
 
     override fun onResume() {
