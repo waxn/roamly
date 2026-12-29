@@ -185,6 +185,7 @@ def test_password_unlock_needs_totp_when_on(client_in, user):
     _lock(client_in)
     _post(client_in, '/api/journals/lock/relock/')
     profile = user.profile
+    profile.refresh_from_db()   # saving a stale copy would turn the lock back off
     profile.totp_secret = pyotp.random_base32()
     profile.totp_enabled = True
     profile.save()
