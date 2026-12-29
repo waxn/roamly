@@ -8,6 +8,8 @@ line, read [docs/upgrading.md](docs/upgrading.md).
 
 ## [Unreleased]
 
+## [1.12.0] - 2026-12-29
+
 ### Changed
 
 - **Untitled journal days are titled in the background, gently:** once an
