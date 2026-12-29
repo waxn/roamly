@@ -8,6 +8,8 @@ line, read [docs/upgrading.md](docs/upgrading.md).
 
 ## [Unreleased]
 
+## [1.11.4] - 2026-12-29
+
 ### Fixed
 
 - **AI errors say what the provider said:** a failed Ask, test connection or
