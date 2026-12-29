@@ -15,6 +15,9 @@ line, read [docs/upgrading.md](docs/upgrading.md).
   hour as soon as the AI provider answers 429 (rate-limited). Opening Journals
   no longer fires bursts of title requests. Titles you wrote and ones the AI
   wrote before are never replaced, and old days get a title only, no note.
+- **Journals stay unlocked while you switch tabs:** the web page no longer
+  relocks after 30 seconds in a background tab. It locks when you close it,
+  reload it or leave it for another page (and after 15 idle minutes, as before).
 
 ## [1.11.4] - 2026-12-29
 

@@ -8,16 +8,15 @@
 // that locked while open just closes it, so text being typed survives and the
 // user saves again.
 //
-// Like the app, Journals locks again when you leave: the tab hidden for
-// AWAY_MS, or the page closed or left (the server also forgets an unlock after
-// 15 idle minutes).
+// Like the app, Journals locks again when you leave: the page closed,
+// reloaded or left for another page. Switching tabs or windows does not lock it
+// (the server still forgets an unlock after 15 idle minutes).
 (function () {
     'use strict';
     const script = document.currentScript;
     const PAGE = (script && script.dataset.page) || '';
     const LOADED_LOCKED = !!(script && script.dataset.locked);
     const API = '/api/journals/lock/';
-    const AWAY_MS = 30000;
 
     function csrf() {
         const m = document.cookie.match(/(?:^|;\s*)csrftoken=([^;]*)/);
@@ -333,21 +332,7 @@
         });
     }
 
-    let hiddenAt = 0;
-    document.addEventListener('visibilitychange', () => {
-        if (document.visibilityState === 'hidden') { hiddenAt = Date.now(); return; }
-        // Away to approve on the phone (same device): the overlay is still up.
-        if (hiddenAt && Date.now() - hiddenAt >= AWAY_MS && !pending) {
-            hiddenAt = 0;
-            // Lock first, then ask: the overlay reads the state the relock left.
-            nativeFetch(API + 'relock/', {
-                method: 'POST', credentials: 'same-origin',
-                headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrf() }, body: '{}',
-            }).catch(() => {}).then(prompt);
-        }
-        hiddenAt = 0;
-    });
-    // Leaving the page (closing the tab, going elsewhere) locks too.
+    // Leaving the page (closing the tab, reloading, going elsewhere) locks.
     window.addEventListener('pagehide', () => { if (!reloading) relockNow(); });
     // Back/forward cache: the page comes back as it was left, journal text and
     // all, though the server locked it on the way out.
