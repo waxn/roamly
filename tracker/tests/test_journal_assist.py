@@ -71,7 +71,8 @@ def _post(client, url, data=None):
 def test_settings_default_and_partial_save(client, user):
     client.force_login(user)
     s = client.get('/api/journals/settings/').json()
-    assert s == {'auto_title': False, 'auto_mood': False, 'auto_weather': True, 'ai_available': False}
+    assert s == {'auto_title': False, 'auto_mood': False, 'auto_weather': True, 'ai_available': False,
+                 'hide_quick_notes': False, 'lock_enabled': False}
     s = _post(client, '/api/journals/settings/', {'auto_mood': True}).json()
     assert s['auto_mood'] is True and s['auto_title'] is False and s['auto_weather'] is True
 
