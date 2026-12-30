@@ -8,6 +8,8 @@ line, read [docs/upgrading.md](docs/upgrading.md).
 
 ## [Unreleased]
 
+## [1.13.0] - 2026-12-30
+
 ### Added
 
 - **Roamly Wrapped is a full story of your year:** an animated travel map
