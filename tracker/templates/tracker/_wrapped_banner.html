@@ -1,0 +1,18 @@
+{% comment %}
+  "Your year is ready", in December and January (context processor WRAPPED).
+  Hidden until <html class="wrp-fresh"> (base.html), so it goes away for good
+  once this year's Wrapped has been opened, or when it is closed here.
+  Colours in wrapped/shelf.css.
+{% endcomment %}{% if WRAPPED %}{% load static %}<link rel="stylesheet" href="{% static 'tracker/wrapped/shelf.css' %}">
+<aside class="wrp-banner" id="wrp-banner" aria-label="Roamly Wrapped">
+    <svg class="trail" viewBox="0 0 420 80" preserveAspectRatio="xMaxYMid slice" aria-hidden="true"><path d="M-10 74C120 74 200 66 252 62A25 25 0 1 0 250 62C300 60 360 50 430 30"/></svg>
+    <a href="{% url 'tracker:wrapped_year' WRAPPED.year %}"><strong>{{ WRAPPED.year }}</strong><span>Your year in Roamly is ready. <b>Watch your Wrapped</b></span></a>
+    <button type="button" aria-label="Hide this" title="Hide this"><svg viewBox="0 0 14 14" width="14" height="14" aria-hidden="true"><path d="M2 2l10 10M12 2 2 12" stroke="currentColor" stroke-width="2.200" stroke-linecap="round"/></svg></button>
+</aside>
+<script>
+(function () {
+    var b = document.getElementById('wrp-banner'), k = 'roamly_wrapped_hidden';
+    try { if (localStorage.getItem(k) === '{{ WRAPPED.year }}') b.hidden = true; } catch (e) {}
+    b.querySelector('button').addEventListener('click', function () { b.hidden = true; try { localStorage.setItem(k, '{{ WRAPPED.year }}'); } catch (e) {} });
+})();
+</script>{% endif %}

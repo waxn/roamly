@@ -67,6 +67,7 @@ Layout contract (see chronicle.css): --lx-ch-side, --nav-h:0, body padding-left.
             {% if FEATURED_TRIP %}<a class="lx-ch-link{% if u == 'trip_blog' %} is-active{% endif %}" href="{% url 'tracker:trip_blog' FEATURED_TRIP.id %}" data-tip="Trip: {{ FEATURED_TRIP.name }}" title="{{ FEATURED_TRIP.name }}"{% if u == 'trip_blog' %} aria-current="page"{% endif %}>{% include 'tracker/layouts/chronicle/_icon.html' with name='trip' %}<span class="lx-ch-label">Trip: {{ FEATURED_TRIP.name }}</span></a>{% endif %}
             <a class="lx-ch-link{% if u == 'health' or u == 'activities' or u == 'activity_detail' %} is-active{% endif %}" href="{% url 'tracker:health' %}" data-tip="Health"{% if u == 'health' %} aria-current="page"{% endif %}>{% include 'tracker/layouts/chronicle/_icon.html' with name='health' %}<span class="lx-ch-label">Health</span></a>
             <a class="lx-ch-link{% if u == 'stats' %} is-active{% endif %}" href="{% url 'tracker:stats' %}" data-tip="Stats"{% if u == 'stats' %} aria-current="page"{% endif %}>{% include 'tracker/layouts/chronicle/_icon.html' with name='stats' %}<span class="lx-ch-label">Stats</span></a>
+            <a class="lx-ch-link{% if u == 'wrapped' %} is-active{% endif %}" href="{% url 'tracker:wrapped' %}" data-tip="Wrapped"{% if u == 'wrapped' %} aria-current="page"{% endif %}>{% include 'tracker/layouts/chronicle/_icon.html' with name='wrapped' %}<span class="lx-ch-label">Wrapped</span><span class="wrp-new">New</span></a>
         </div>
         <div class="lx-ch-group lx-ch-more{% if u == 'visits' or u == 'achievements' or u == 'flights' or u == 'data' or u == 'cells' or u == 'editor' %} has-active{% endif %}" id="lx-ch-more">
             <button type="button" class="lx-ch-group-toggle" id="lx-ch-more-toggle" aria-expanded="false" aria-controls="lx-ch-more-list"><span>More</span>{% include 'tracker/layouts/chronicle/_icon.html' with name='chevron-down' size=16 %}</button>
@@ -157,6 +158,7 @@ Layout contract (see chronicle.css): --lx-ch-side, --nav-h:0, body padding-left.
             <a class="lx-ch-sheet-link{% if u == 'adventures' or u == 'adventure_edit' or u == 'adventure_plan' %} is-active{% endif %}" href="{% url 'tracker:adventures' %}">Adventures</a>
             <a class="lx-ch-sheet-link{% if u == 'health' or u == 'activities' or u == 'activity_detail' %} is-active{% endif %}" href="{% url 'tracker:health' %}">Health</a>
             <a class="lx-ch-sheet-link{% if u == 'stats' %} is-active{% endif %}" href="{% url 'tracker:stats' %}">Stats</a>
+            <a class="lx-ch-sheet-link{% if u == 'wrapped' %} is-active{% endif %}" href="{% url 'tracker:wrapped' %}">Wrapped<span class="wrp-new">New</span></a>
             {% if FEATURED_TRIP %}<a class="lx-ch-sheet-link{% if u == 'trip_blog' %} is-active{% endif %}" href="{% url 'tracker:trip_blog' FEATURED_TRIP.id %}">Trip<span class="lx-ch-sheet-sub">{{ FEATURED_TRIP.name }}</span></a>{% endif %}
             {% if AI_ASK_ENABLED %}<a class="lx-ch-sheet-link{% if u == 'ask' %} is-active{% endif %}" href="{% url 'tracker:ask' %}">Ask Roamly</a>{% endif %}
         </div>

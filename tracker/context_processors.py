@@ -131,6 +131,7 @@ def custom_js_snippet(request):
     road_provider = ''
     intro_pending = False
     featured_trip = None
+    wrapped_state = None
     user_appearance = None
     user = getattr(request, 'user', None)
     from .layouts import request_layout, shell_template, is_embed
@@ -141,6 +142,11 @@ def custom_js_snippet(request):
             featured_trip = featured_for(user)
         except Exception:
             featured_trip = None
+        try:
+            from .wrapped import nav_state
+            wrapped_state = nav_state(user)
+        except Exception:
+            wrapped_state = None
         profile = getattr(user, 'profile', None)
         is_admin = bool(profile and profile.is_admin)
         # First-run welcome tour (RoamlyIntro) — only unseen for a brand new
@@ -193,6 +199,8 @@ def custom_js_snippet(request):
         'standalone': is_embed(request),
         # The trip blog shown as "Trip" in the nav, {id, name} or None.
         'FEATURED_TRIP': featured_trip,
+        # {'year': y} in December and January, when there is a Wrapped to announce.
+        'WRAPPED': wrapped_state,
         # Footer contact link + form (landing + settings). The form only renders
         # when SMTP is configured; otherwise the link falls back to a mailto:.
         'CONTACT_EMAIL': cfg['contact_email'],

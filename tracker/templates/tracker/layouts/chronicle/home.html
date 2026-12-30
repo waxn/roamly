@@ -515,6 +515,7 @@ html[data-motion="calm"][data-layout="chronicle"] .lx-ch-hm *, html[data-motion=
     })();
     </script>
 
+    {% include 'tracker/_wrapped_banner.html' %}
     <div class="lx-ch-hm-search" id="lx-ch-hm-search">
         <form class="lx-ch-hm-searchbox" action="{% url 'tracker:search' %}" method="get" role="search" id="lx-ch-hm-searchform">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.8-3.8"/></svg>

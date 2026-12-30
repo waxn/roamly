@@ -62,6 +62,10 @@
     </style>
     {% endif %}
     {% if user.is_authenticated and not standalone %}
+    {% if WRAPPED %}
+    {# In season: "New" marks and the banner show until this year's Wrapped has been opened here. #}
+    <script>try { if ((+localStorage.getItem('roamly_wrapped_seen') || 0) < {{ WRAPPED.year }}) document.documentElement.classList.add('wrp-fresh'); } catch (e) {}</script>
+    {% endif %}
     {% if LAYOUT_SHELL %}{% include LAYOUT_SHELL %}{% else %}
     <nav class="navbar">
         <div class="navbar-start">
@@ -79,14 +83,16 @@
                 <li><a href="{% url 'tracker:places' %}" class="{% if request.resolver_match.url_name == 'places' %}active{% endif %}">Places</a></li>
                 <li><a href="{% url 'tracker:health' %}" class="{% if request.resolver_match.url_name == 'health' or request.resolver_match.url_name == 'activities' or request.resolver_match.url_name == 'activity_detail' %}active{% endif %}">Health</a></li>
                 <li><a href="{% url 'tracker:search' %}" class="{% if request.resolver_match.url_name == 'search' %}active{% endif %}">Search</a></li>
+                {% if WRAPPED %}<li><a href="{% url 'tracker:wrapped' %}" class="{% if request.resolver_match.url_name == 'wrapped' %}active{% endif %}">Wrapped<span class="wrp-new">New</span></a></li>{% endif %}
                 {% if AI_ASK_ENABLED %}<li><a href="{% url 'tracker:ask' %}" class="{% if request.resolver_match.url_name == 'ask' %}active{% endif %}">Ask</a></li>{% endif %}
                 <li class="nav-dropdown">
-                    <button type="button" class="navbar-nav-toggle {% if request.resolver_match.url_name == 'stats' or request.resolver_match.url_name == 'visits' or request.resolver_match.url_name == 'data' or request.resolver_match.url_name == 'cells' or request.resolver_match.url_name == 'editor' or request.resolver_match.url_name == 'flights' or request.resolver_match.url_name == 'achievements' %}active{% endif %}" aria-haspopup="true" aria-expanded="false" aria-controls="data-menu">
+                    <button type="button" class="navbar-nav-toggle {% if request.resolver_match.url_name == 'stats' or request.resolver_match.url_name == 'visits' or request.resolver_match.url_name == 'data' or request.resolver_match.url_name == 'cells' or request.resolver_match.url_name == 'editor' or request.resolver_match.url_name == 'flights' or request.resolver_match.url_name == 'achievements' or request.resolver_match.url_name == 'wrapped' and not WRAPPED %}active{% endif %}" aria-haspopup="true" aria-expanded="false" aria-controls="data-menu">
                         Data
                         <svg class="nav-caret" viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
                     </button>
                     <div class="nav-dropdown-menu" id="data-menu" role="menu">
                         <a role="menuitem" href="{% url 'tracker:stats' %}" class="{% if request.resolver_match.url_name == 'stats' %}active{% endif %}">Stats</a>
+                        {% if not WRAPPED %}<a role="menuitem" href="{% url 'tracker:wrapped' %}" class="{% if request.resolver_match.url_name == 'wrapped' %}active{% endif %}">Wrapped</a>{% endif %}
                         <a role="menuitem" href="{% url 'tracker:visits' %}" class="{% if request.resolver_match.url_name == 'visits' %}active{% endif %}">Visits</a>
                         <a role="menuitem" href="{% url 'tracker:achievements' %}" class="{% if request.resolver_match.url_name == 'achievements' %}active{% endif %}">Achievements</a>
                         <a role="menuitem" href="{% url 'tracker:data' %}" class="{% if request.resolver_match.url_name == 'data' %}active{% endif %}">Raw data</a>
@@ -126,6 +132,12 @@
                 <div class="bottom-nav-icon-wrap"><svg viewBox="0 0 24 24"><polygon points="1 6 1 22 8 18 16 22 23 18 23 2 16 6 8 2 1 6"/><line x1="8" y1="2" x2="8" y2="18"/><line x1="16" y1="6" x2="16" y2="22"/></svg></div>
                 map
             </a>
+            {% if WRAPPED %}
+            <a href="{% url 'tracker:wrapped' %}" class="{% if request.resolver_match.url_name == 'wrapped' %}active{% endif %}">
+                <div class="bottom-nav-icon-wrap"><svg viewBox="0 0 24 24"><path d="M2.500 18.500c4 .3 7-.3 9.500-.3M12 18.200c3.500 0 6.500-.6 9.500-2.200"/><circle cx="12" cy="12" r="6.200"/></svg></div>
+                wrapped<span class="wrp-new">New</span>
+            </a>
+            {% endif %}
             {% if FEATURED_TRIP %}
             <a href="{% url 'tracker:trip_blog' FEATURED_TRIP.id %}" class="{% if request.resolver_match.url_name == 'trip_blog' %}active{% endif %}">
                 <div class="bottom-nav-icon-wrap"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg></div>
@@ -140,6 +152,12 @@
                 <div class="bottom-nav-icon-wrap"><svg viewBox="0 0 24 24"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg></div>
                 stats
             </a>
+            {% if not WRAPPED %}
+            <a href="{% url 'tracker:wrapped' %}" class="{% if request.resolver_match.url_name == 'wrapped' %}active{% endif %}">
+                <div class="bottom-nav-icon-wrap"><svg viewBox="0 0 24 24"><path d="M2.500 18.500c4 .3 7-.3 9.500-.3M12 18.200c3.500 0 6.500-.6 9.500-2.200"/><circle cx="12" cy="12" r="6.200"/></svg></div>
+                wrapped
+            </a>
+            {% endif %}
             <a href="{% url 'tracker:visits' %}" class="{% if request.resolver_match.url_name == 'visits' %}active{% endif %}">
                 <div class="bottom-nav-icon-wrap"><svg viewBox="0 0 24 24"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg></div>
                 visits

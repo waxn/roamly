@@ -82,6 +82,16 @@ def test_an_empty_shelf_says_what_to_do(client):
     assert r.status_code == 200 and b'No years yet' in r.content
 
 
+@pytest.mark.parametrize('layout', ['classic', 'chronicle', 'atlas', 'hearth'])
+def test_every_layout_links_to_wrapped(client, user, monkeypatch, layout):
+    _walk(user, datetime(2026, 5, 1, 12, tzinfo=dt_timezone.utc))
+    assert b'href="/wrapped/"' in client.get(f'/stats/?rly_layout={layout}').content
+    _at(monkeypatch, 2026, 12, 3)
+    client.force_login(user)   # the session from June has lapsed
+    body = client.get(f'/stats/?rly_layout={layout}').content
+    assert b'href="/wrapped/"' in body and b'id="wrp-banner"' in body and b'/wrapped/2026/' in body
+
+
 def test_it_is_announced_in_december_and_january_only(user, monkeypatch):
     _walk(user, datetime(2026, 5, 1, 12, tzinfo=dt_timezone.utc))
     assert wrapped.nav_state(user) is None   # June

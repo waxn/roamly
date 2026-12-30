@@ -1490,3 +1490,10 @@
             .rly-progress:not([data-rly-p]) .rly-btn-bar { width: 100%; translate: none; animation: skeleton-pulse 1.6s ease-in-out infinite; }
             .rly-search-expand, .rly-search-expand svg { transition: none; }
         }
+
+        /* Roamly Wrapped: the mark on its nav link while this year's is unopened. */
+        .wrp-new { display: none; }
+        .wrp-fresh .wrp-new { display: inline-block; flex: none; margin-left: 0.4rem; padding: 0.15em 0.45em; border-radius: 4px; background: #ff6a2b; color: #12204a; font-size: 0.6875rem; font-weight: 700; line-height: 1.2; letter-spacing: 0; text-transform: none; }
+        .lx-at-ri .wrp-new, html[data-ch-side="rail"] .lx-ch-link .wrp-new, html[data-hearth-collapsed] .lx-he-link .wrp-new, .bottom-nav .wrp-new { position: absolute; top: 4px; right: 4px; width: 9px; height: 9px; margin: 0; padding: 0; border-radius: 50%; overflow: hidden; text-indent: 20px; }
+        .bottom-nav a, .lx-ch-link, .lx-he-link { position: relative; }
+        .bottom-nav .wrp-new { right: calc(50% - 16px); }
