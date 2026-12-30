@@ -1,4 +1,5 @@
 """Roamly Wrapped (tracker/wrapped.py): the yearly story page, its data API,
+the shelf of years, when it is announced, the trips and photos behind the map,
 and the link the yearly recap email carries to it."""
 from datetime import date, datetime, timedelta, timezone as dt_timezone
 
@@ -7,7 +8,7 @@ from django.core.cache import cache
 from django.utils import timezone
 
 from tracker import email_utils, tz_utils, wrapped
-from tracker.models import Device, JournalEntry, Location, UserProfile
+from tracker.models import Device, Flight, JournalEntry, JournalPhoto, Location, UserProfile
 
 pytestmark = pytest.mark.django_db
 
@@ -50,9 +51,118 @@ def test_default_year_is_last_year_until_december():
     assert wrapped.default_year(date(2026, 12, 3)) == 2026
 
 
+def _at(monkeypatch, *when):
+    monkeypatch.setattr(timezone, 'now', lambda: datetime(*when, tzinfo=dt_timezone.utc))
+    cache.clear()
+
+
 def test_bare_wrapped_url_redirects_to_a_year(client):
     r = client.get('/wrapped/')
     assert r.status_code == 302 and r.url.endswith('/wrapped/2025/')
+
+
+def test_it_is_announced_in_december_and_january_only(user, monkeypatch):
+    _walk(user, datetime(2026, 5, 1, 12, tzinfo=dt_timezone.utc))
+    assert wrapped.nav_state(user) is None   # June
+    _at(monkeypatch, 2026, 12, 3)
+    assert wrapped.nav_state(user) == {'year': 2026}
+    _at(monkeypatch, 2027, 1, 20)
+    assert wrapped.nav_state(user) == {'year': 2026}
+    _at(monkeypatch, 2027, 2, 2)
+    assert wrapped.nav_state(user) is None
+
+
+def test_nobody_without_points_is_told_about_it(user, monkeypatch):
+    _at(monkeypatch, 2026, 12, 3)
+    assert wrapped.nav_state(user) is None
+
+
+def test_an_old_count_is_served_while_a_new_one_runs(client, user, monkeypatch):
+    _walk(user, datetime(2025, 5, 1, 12, tzinfo=dt_timezone.utc))
+    client.get('/api/wrapped/2025/')
+    key = wrapped._key(user.id, 2025)
+    cache.set(key, dict(cache.get(key), at=0), 600)
+    started = []
+    monkeypatch.setattr(wrapped, '_spawn', lambda uid, year: started.append(year))
+    r = client.get('/api/wrapped/2025/')
+    assert r.status_code == 200 and r.json()['points'] == 6
+    assert started == [2025]
+
+
+def _stay(user, day, nights, lat, lon, city, country='Norway'):
+    """A fix every hour for a few days in one place."""
+    dev, _ = Device.objects.get_or_create(user=user, device_id='phone', defaults={'name': 'Phone'})
+    Location.objects.bulk_create([
+        Location(device=dev, latitude=lat + (h % 5) * 1e-4, longitude=lon, accuracy=5.0, city=city, country=country,
+                 timestamp=day + timedelta(hours=h)) for h in range(24 * nights)])
+
+
+def _bergen_trip(user):
+    _stay(user, datetime(2025, 5, 1, tzinfo=dt_timezone.utc), 10, 59.91, 10.75, 'Oslo')
+    _stay(user, datetime(2025, 5, 11, 12, tzinfo=dt_timezone.utc), 3, 60.39, 5.32, 'Bergen')
+    _stay(user, datetime(2025, 5, 14, 18, tzinfo=dt_timezone.utc), 10, 59.91, 10.75, 'Oslo')
+
+
+def test_the_journey_finds_home_and_the_trip_away_from_it(client, user):
+    _bergen_trip(user)
+    j = client.get('/api/wrapped/2025/').json()['journey']
+    assert round(j['home']['lat'], 1) == 59.9
+    assert j['trip_count'] == 1 and j['nights_away'] == 3
+    trip = j['trips'][0]
+    assert trip['title'] == 'Bergen' and trip['nights'] == 3
+    assert trip['legs'] and all(len(leg['c']) >= 2 for leg in trip['legs'])
+    assert 290 < j['furthest']['km'] < 320
+
+
+def test_a_flight_with_tracking_off_still_counts(client, user):
+    _stay(user, datetime(2025, 5, 1, tzinfo=dt_timezone.utc), 10, 59.91, 10.75, 'Oslo')
+    _stay(user, datetime(2025, 5, 20, tzinfo=dt_timezone.utc), 10, 59.91, 10.75, 'Oslo')
+    Flight.objects.create(user=user, date=date(2025, 5, 12), dep_iata='OSL', arr_iata='HND', dep_city='Oslo', arr_city='Tokyo',
+                          dep_lat=60.19, dep_lon=11.10, arr_lat=35.55, arr_lon=139.78, distance_km=8400,
+                          sched_dep=datetime(2025, 5, 12, 10, tzinfo=dt_timezone.utc),
+                          sched_arr=datetime(2025, 5, 12, 23, tzinfo=dt_timezone.utc))
+    body = client.get('/api/wrapped/2025/').json()
+    flown = body['untracked_flown']
+    assert flown > 8000 and body['distance'] >= flown
+    assert body['modes'][0]['mode'] == 'Flying'
+    assert body['months'][4] >= flown
+    assert any(leg['m'] == 'plane' for t in body['journey']['trips'] for leg in t['legs'])
+
+
+def test_a_booked_flight_is_not_flown_yet(client, user):
+    _stay(user, datetime(2026, 5, 1, tzinfo=dt_timezone.utc), 5, 59.91, 10.75, 'Oslo')
+    Flight.objects.create(user=user, date=date(2026, 9, 1), dep_iata='OSL', arr_iata='HND', distance_km=8400,
+                          dep_lat=60.19, dep_lon=11.10, arr_lat=35.55, arr_lon=139.78,
+                          sched_dep=datetime(2026, 9, 1, 10, tzinfo=dt_timezone.utc),
+                          sched_arr=datetime(2026, 9, 1, 23, tzinfo=dt_timezone.utc))
+    body = client.get('/api/wrapped/2026/').json()
+    assert body['flights']['count'] == 0 and body['untracked_flown'] == 0
+    assert not (body['journey'] or {}).get('trips')
+
+
+def test_photos_join_their_trip_and_stay_behind_the_journal_lock(client, user, django_user_model, monkeypatch):
+    from tracker import journal_lock
+    _bergen_trip(user)
+    entry = JournalEntry.objects.create(user=user, date=date(2025, 5, 12), title='Fish market', body='x')
+    JournalPhoto.objects.create(entry=entry, image='journals/a.jpg')
+    other = django_user_model.objects.create_user('other', password='pw-123456')
+    JournalPhoto.objects.create(entry=JournalEntry.objects.create(user=other, date=date(2025, 5, 12)), image='journals/b.jpg')
+
+    body = client.get('/api/wrapped/2025/').json()
+    assert [p['caption'] for p in body['photos']] == ['Fish market']
+    photo = body['photos'][0]
+    assert photo['place'] == 'Bergen' and photo['trip'] == 0 and round(photo['lat'], 1) == 60.4
+
+    monkeypatch.setattr(journal_lock, 'is_unlocked', lambda *a, **k: False)
+    r = client.get('/api/wrapped/2025/')
+    assert r.json()['photos'] == [] and r.json()['photos_locked'] is True
+    assert 'Fish market' not in r.content.decode()
+
+
+def test_driving_is_named():
+    # The app stores 'vehicle' and 'cycle', which used to be shown as those bare words.
+    assert wrapped._mode_label('vehicle') == 'On the road'
+    assert wrapped._mode_label('cycle') == 'Cycling'
 
 
 def test_a_cache_miss_answers_pending_while_the_year_is_counted(client, monkeypatch):

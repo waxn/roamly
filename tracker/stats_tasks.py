@@ -189,6 +189,14 @@ def compute_snapshot(user_id):
                 map_precompute.run(user_id)
             except Exception:
                 logger.exception(f"Map precompute failed for user {user_id}")
+
+            # December and January: have the year's Wrapped counted before it is opened.
+            try:
+                from . import wrapped
+                with user_timezone(user):
+                    wrapped.prewarm(user_id)
+            except Exception:
+                logger.exception(f"Wrapped prewarm failed for user {user_id}")
         except Exception as e:
             logger.exception(f"Stats snapshot failed for user {user_id}")
             StatsSnapshot.objects.filter(pk=snap_id).update(status='error', error=str(e)[:500])
