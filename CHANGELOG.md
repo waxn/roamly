@@ -8,6 +8,32 @@ line, read [docs/upgrading.md](docs/upgrading.md).
 
 ## [Unreleased]
 
+### Added
+
+- **Roamly Wrapped is a full story of your year:** an animated travel map
+  follows your trips across a globe, with a plane, car, bike or boat drawing
+  the line and your photos popping up where they were taken. Around it: a guess
+  at your second town, new towns and passport stamps, your busiest month, day
+  and hour, the places you went back to, flights, steps, journal, a travel type
+  and a picture to save or share.
+- **A page with every year:** `/wrapped/` shows this year's and all earlier
+  ones, each poster drawn from that year's own trips.
+- **Easy to find:** Wrapped is in the menu of every layout. In December and
+  January it is marked as new, with a banner on Overview and Stats until you
+  have opened it.
+
+### Changed
+
+- **Flights with tracking off count in Wrapped:** they are taken from your
+  flight log, so its total can be higher than the one on Stats.
+- **Wrapped opens at once after the first time:** an older count is shown while
+  a new one runs, and in season the nightly job prepares it.
+
+### Fixed
+
+- **Driving and cycling have their own names in Wrapped** instead of showing
+  as "Vehicle" and "Cycle".
+
 ## [1.12.0] - 2026-12-29
 
 ### Changed

@@ -88,7 +88,10 @@ _Read when: Locating which file owns a feature._
 | `tracker/video_tasks.py` | Trip-blog video transcode (ffmpeg → 1080p H.264) + 10-min recovery sweep |
 | `tracker/trip_digest_tasks.py` | Trip blog daily digest email scheduler |
 | `tracker/airports.py` | Lazy lookup over the bundled OurAirports subset (`static/tracker/data/airports.json`, built by `scripts/build_airports.py`) |
-| `tracker/wrapped.py` + `templates/tracker/wrapped.html` | Roamly Wrapped: the animated yearly story page and its background-counted `/api/wrapped/<year>/` (stats.md) |
+| `tracker/wrapped.py` | Roamly Wrapped: counting a year in the background, `/api/wrapped/<year>/`, the shelf, the season (stats.md) |
+| `tracker/wrapped_journey.py`, `tracker/wrapped_photos.py` | Wrapped's trips and legs, and the year's photos |
+| `templates/tracker/wrapped.html` + `static/tracker/wrapped/story.js`, `map.js`, `story.css` | The story player and its animated travel map |
+| `templates/tracker/wrapped_shelf.html`, `_wrapped_banner.html` + `static/tracker/wrapped/shelf.js`, `shelf.css` | The shelf of years and the seasonal banner |
 | `tracker/static/tracker/day-map.js` | `RoamlyDayMap`: the Timeline's day map engine, shared by Timeline and Journals (web-ui.md) |
 | `tracker/static/tracker/base.css`, `base.js`, `base-ui.js` | Shared styles and UI helpers for every `base.html` page (web-ui.md) |
 | `tracker/static/tracker/intro.js` | `RoamlyIntro`: the spotlight welcome tour; steps live in `base.html` (web-ui.md) |
