@@ -56,9 +56,30 @@ def _at(monkeypatch, *when):
     cache.clear()
 
 
-def test_bare_wrapped_url_redirects_to_a_year(client):
+def test_the_shelf_lists_the_years_with_points(client, user):
+    _walk(user, datetime(2023, 5, 1, 12, tzinfo=dt_timezone.utc))
+    _walk(user, datetime(2025, 5, 1, 12, tzinfo=dt_timezone.utc))
+    _walk(user, datetime(2026, 5, 1, 12, tzinfo=dt_timezone.utc))
     r = client.get('/wrapped/')
-    assert r.status_code == 302 and r.url.endswith('/wrapped/2025/')
+    assert r.status_code == 200
+    # 2024 has nothing in it, and 2026 is not over: it joins in December.
+    assert r.context['latest']['year'] == 2025
+    assert [y['year'] for y in r.context['earlier']] == [2023]
+    assert b'/wrapped/2025/' in r.content and b'/wrapped/2023/' in r.content
+
+
+def test_the_shelf_counts_one_missing_year_a_visit(client, user, monkeypatch):
+    started = []
+    monkeypatch.setattr(wrapped, '_spawn', lambda uid, year: started.append(year))
+    for y in (2023, 2024, 2025):
+        _walk(user, datetime(y, 5, 1, 12, tzinfo=dt_timezone.utc))
+    client.get('/wrapped/')
+    assert started == [2025]
+
+
+def test_an_empty_shelf_says_what_to_do(client):
+    r = client.get('/wrapped/')
+    assert r.status_code == 200 and b'No years yet' in r.content
 
 
 def test_it_is_announced_in_december_and_january_only(user, monkeypatch):

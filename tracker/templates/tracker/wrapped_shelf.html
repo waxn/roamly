@@ -1,0 +1,62 @@
+{% extends "tracker/base.html" %}
+{% load static %}
+{% block title %}Wrapped — Roamly{% endblock %}
+{% block robots_meta %}noindex{% endblock %}
+{% block map_css %}<link rel="stylesheet" href="{% static 'tracker/wrapped/shelf.css' %}">{% endblock %}
+{% block map_js %}{% endblock %}
+
+{% comment %}
+  Every year's Wrapped (tracker/wrapped.py, wrapped_shelf_view). The newest is
+  the big one; the others are posters. shelf.js draws each year's own trips
+  across its poster once that year has been counted. See docs/claude/stats.md.
+{% endcomment %}
+
+{% block content %}
+<div class="container wsh" id="wsh">
+    <div class="page-toolbar"><div><h1>Wrapped</h1></div></div>
+    {% if latest %}
+    <section class="wsh-hero wsh-art" data-theme="night" data-year="{{ latest.year }}" aria-labelledby="wsh-latest">
+        <svg class="wsh-lines" aria-hidden="true"></svg>
+        <div class="wsh-hero-text">
+            <h2 id="wsh-latest">Your <span>{{ latest.year }}</span></h2>
+            <p>{% if latest.distance %}<b>{{ latest.distance }} {{ latest.unit }}</b> over {{ latest.days }} day{{ latest.days|pluralize }}{% if latest.countries > 1 %}, in {{ latest.countries }} countries{% endif %}.{% elif latest.now %}Every trip, town and photo from this year, as a story.{% else %}The whole year as a story.{% endif %}{% if latest.now %} Still counting until New Year's Eve.{% endif %}</p>
+            <div class="wsh-actions">
+                <a class="wsh-btn" href="{% url 'tracker:wrapped_year' latest.year %}"><svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M3 1.500 14 8 3 14.500z" fill="currentColor"/></svg>Play {{ latest.year }}</a>
+                {% if latest.trips %}<a class="wsh-btn quiet" href="{% url 'tracker:wrapped_year' latest.year %}?at=map">Just the map</a>{% endif %}
+            </div>
+        </div>
+    </section>
+
+    {% if earlier %}
+    <h2 class="wsh-sub">Earlier years</h2>
+    <ul class="wsh-shelf">
+        {% for y in earlier %}
+        <li>
+            <a class="wsh-poster wsh-art" data-theme="{% cycle 'lake' 'sun' 'sign' 'pink' 'plum' 'sky' 'trail' %}" data-year="{{ y.year }}" href="{% url 'tracker:wrapped_year' y.year %}" aria-label="Play your {{ y.year }}">
+                <svg class="wsh-lines" aria-hidden="true"></svg>
+                <span class="wsh-year">{{ y.year }}</span>
+                <span class="wsh-facts">{% if y.distance %}<b>{{ y.distance }} {{ y.unit }}</b>{% if y.trips %}{{ y.trips|join:", " }}{% else %}{{ y.days }} day{{ y.days|pluralize }} on the move{% endif %}{% else %}Open it to count this year.{% endif %}</span>
+            </a>
+        </li>
+        {% endfor %}
+    </ul>
+    {% endif %}
+    <p class="wsh-next">{{ next_year }} joins the shelf in December {{ next_year }}.</p>
+    {{ lines|json_script:"wsh-data" }}
+    {% else %}
+    <section class="wsh-hero" data-theme="lake">
+        <svg class="wsh-lines" aria-hidden="true"></svg>
+        <div class="wsh-hero-text">
+            <h2>No years yet</h2>
+            <p>Record a few trips and your first Wrapped appears here in December. Importing an older location history fills in the years before.</p>
+            <div class="wsh-actions">
+                <a class="wsh-btn" href="{% url 'tracker:settings' %}#data">Import location history</a>
+                <a class="wsh-btn quiet" href="{% url 'tracker:map' %}">Open the map</a>
+            </div>
+        </div>
+    </section>
+    {% endif %}
+</div>
+{% endblock %}
+
+{% block extra_js %}<script src="{% static 'tracker/wrapped/shelf.js' %}"></script>{% endblock %}

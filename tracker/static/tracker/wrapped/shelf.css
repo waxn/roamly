@@ -1,0 +1,59 @@
+/* Roamly Wrapped, the shelf of years (templates/tracker/wrapped_shelf.html) and
+   the seasonal banner (_wrapped_banner.html). The posters keep the story's flat
+   colours in every app theme; everything around them uses the app's own tokens. */
+@font-face { font-family: 'Fraunces Wrapped'; font-weight: 100 900; font-display: swap; src: url("../fonts/fraunces-latin-var.woff2") format('woff2'); }
+
+.wsh-art, .wsh-hero, .wrp-banner { --display: 'Fraunces Wrapped', Georgia, serif; background: var(--w-bg); color: var(--w-ink); }
+[data-theme="night"].wsh-hero, .wrp-banner { --w-bg: #12204a; --w-ink: #fff; --w-line: #ff6a2b; }
+.wsh-hero[data-theme="lake"], .wsh-poster[data-theme="lake"] { --w-bg: #2465d6; --w-ink: #fff; --w-line: #ffc52e; }
+.wsh-poster[data-theme="sun"] { --w-bg: #ffc52e; --w-ink: #12204a; --w-line: #ff6a2b; }
+.wsh-poster[data-theme="sign"] { --w-bg: #0b6b46; --w-ink: #fff; --w-line: #ffc52e; }
+.wsh-poster[data-theme="pink"] { --w-bg: #ffb9cf; --w-ink: #4a1f5c; --w-line: #ff6a2b; }
+.wsh-poster[data-theme="plum"] { --w-bg: #4a1f5c; --w-ink: #fff; --w-line: #ffb9cf; }
+.wsh-poster[data-theme="sky"] { --w-bg: #bfe3ff; --w-ink: #12204a; --w-line: #ff6a2b; }
+.wsh-poster[data-theme="trail"] { --w-bg: #ff6a2b; --w-ink: #12204a; --w-line: #ffc52e; }
+
+.wsh-lines { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.wsh-lines path { fill: none; stroke: var(--w-line); stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.wsh-lines circle { fill: var(--w-ink); }
+
+.wsh-hero { position: relative; overflow: hidden; display: flex; align-items: flex-end; min-height: clamp(400px, 58vh, 600px); border-radius: var(--r-auto, 0); container-type: inline-size; }
+.wsh-hero-text { position: relative; z-index: 1; padding: clamp(20px, 3.4cqw, 40px); width: 100%; }
+.wsh-hero h2 { margin: 0; color: inherit; font-family: var(--display); font-weight: 800; font-size: clamp(28px, 4.2cqw, 46px); line-height: 1; letter-spacing: -.02em; text-transform: none; }
+.wsh-hero h2 span { display: block; font-weight: 900; font-size: clamp(116px, 23cqw, 260px); line-height: .82; letter-spacing: -.06em; margin: .04em 0 .09em -.035em; font-variant-numeric: lining-nums; }
+.wsh-hero p { margin: 0; max-width: 46ch; font-size: clamp(16px, 1.7cqw, 19px); line-height: 1.45; color: inherit; }
+.wsh-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 20px; }
+.wsh-btn { display: inline-flex; align-items: center; gap: 9px; min-height: 46px; padding: 0 20px; border-radius: 10px; background: var(--w-ink); color: var(--w-bg); font-weight: 700; font-size: 16px; text-decoration: none; }
+.wsh-btn:hover { background: var(--w-line); color: #12204a; }
+.wsh-btn.quiet { background: none; color: var(--w-ink); box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--w-ink) 45%, transparent); }
+.wsh-btn.quiet:hover { box-shadow: inset 0 0 0 2px var(--w-ink); }
+.wsh-btn:focus-visible { outline: 3px solid var(--w-line); outline-offset: 2px; }
+
+.wsh-sub { margin: 2.4rem 0 1rem; font-size: 1.35rem; }
+.wsh-shelf { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 250px), 1fr)); gap: 18px; }
+.wsh-poster { position: relative; overflow: hidden; display: flex; flex-direction: column; justify-content: space-between; aspect-ratio: 4 / 5; padding: 18px 20px; border-radius: var(--r-auto, 0); text-decoration: none; container-type: inline-size; }
+.wsh-poster:hover { color: var(--w-ink); }
+.wsh-poster:focus-visible { outline: 3px solid var(--border-bright, currentColor); outline-offset: 3px; }
+.wsh-year { position: relative; z-index: 1; font-family: var(--display); font-weight: 900; font-size: 42cqw; line-height: .86; letter-spacing: -.06em; margin-left: -.03em; font-variant-numeric: lining-nums; }
+.wsh-facts { position: relative; z-index: 1; font-size: 15px; line-height: 1.35; }
+.wsh-facts b { display: block; font-family: var(--display); font-weight: 800; font-size: 26px; letter-spacing: -.02em; line-height: 1.15; }
+.wsh-next { margin: 1.6rem 0 0; color: var(--text-muted); font-size: 0.9375rem; }
+@media (prefers-reduced-motion: no-preference) {
+    .wsh-lines path { transition: stroke-dashoffset 1800ms cubic-bezier(.45, .1, .25, 1); }
+}
+@media (max-width: 560px) { .wsh-shelf { grid-template-columns: 1fr 1fr; gap: 12px; } .wsh-poster { padding: 13px 14px; } .wsh-facts { font-size: 13.5px; } .wsh-facts b { font-size: 20px; } }
+
+/* ── The banner ────────────────────────────────────────────────────────── */
+.wrp-banner { position: relative; overflow: hidden; display: flex; align-items: center; margin: 0 0 1.25rem; border-radius: var(--r-auto, 0); }
+.wrp-banner[hidden], html:not(.wrp-fresh) .wrp-banner { display: none; }
+.wrp-banner a { position: relative; z-index: 1; flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px 20px; flex-wrap: wrap; padding: 16px 20px; color: inherit; text-decoration: none; }
+.wrp-banner strong { font-family: var(--display); font-weight: 900; font-size: 34px; line-height: 1; letter-spacing: -.035em; }
+.wrp-banner a > span { font-size: 16px; line-height: 1.35; text-shadow: 0 0 6px var(--w-bg), 0 0 6px var(--w-bg); }
+.wrp-banner a > span b { text-decoration: underline; text-underline-offset: 3px; }
+.wrp-banner a:focus-visible { outline: 3px solid var(--w-line); outline-offset: -4px; }
+.wrp-banner svg.trail { position: absolute; right: 0; top: 0; height: 100%; width: 420px; max-width: 60%; }
+.wrp-banner svg.trail path { fill: none; stroke: var(--w-line); stroke-width: 9; stroke-linecap: round; }
+.wrp-banner button { position: relative; z-index: 1; flex: none; width: 44px; height: 44px; margin-right: 8px; border: 0; border-radius: 50%; background: var(--w-bg); color: inherit; cursor: pointer; display: grid; place-items: center; }
+.wrp-banner button:focus-visible { outline: 3px solid var(--w-line); outline-offset: -2px; }
+.lx-ch-hm-top ~ .wrp-banner { margin-top: 1rem; }
+@media (max-width: 720px) { .wrp-banner svg.trail { display: none; } }

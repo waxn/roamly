@@ -40,7 +40,7 @@ urlpatterns = [
     path('map/', views.map_view, name='map'),
     # UI layouts: pages that exist only inside one (tracker/layouts.py)
     path('home/', layout_views.home_view, name='layout_home'),
-    path('wrapped/', wrapped.wrapped_view, name='wrapped'),
+    path('wrapped/', wrapped.wrapped_shelf_view, name='wrapped'),
     path('wrapped/<int:year>/', wrapped.wrapped_view, name='wrapped_year'),
     path('api/wrapped/<int:year>/', wrapped.wrapped_api, name='wrapped_api'),
     path('timeline/', layout_views.timeline_view, name='layout_timeline'),

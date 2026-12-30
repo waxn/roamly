@@ -24,7 +24,7 @@ from datetime import date, datetime, timedelta
 from django.contrib.auth.decorators import login_required
 from django.core.cache import cache
 from django.http import Http404, JsonResponse
-from django.shortcuts import redirect, render
+from django.shortcuts import render
 from django.utils import timezone
 from django.views.decorators.http import require_GET
 
@@ -490,11 +490,67 @@ def nav_state(user):
     return {'year': year} if has_points(user.id, year) else None
 
 
+def _shelf(user):
+    """Every year with points, newest first, with what is known without counting it:
+    the distance and days out from the nightly snapshot, and the rest once that
+    year's Wrapped has been counted."""
+    from .models import Device, Location
+    from .summary_email_tasks import _format_distance
+
+    first = None
+    for dev in Device.objects.filter(user=user).values_list('id', flat=True):
+        ts = (Location.objects.filter(device_id=dev).order_by('timestamp')
+              .values_list('timestamp', flat=True).first())
+        if ts and (first is None or ts < first):
+            first = ts
+    if first is None:
+        return []
+    this = timezone.localdate().year
+    # A year in progress joins the shelf in December, when its Wrapped comes out.
+    newest = default_year()
+    snap = _snapshot_years(user)
+    unit = getattr(getattr(user, 'profile', None), 'distance_unit', '') or ''
+    years = range(newest, max(1990, timezone.localtime(first).year) - 1, -1)
+    cached = cache.get_many([_key(user.id, y) for y in years])
+    out = []
+    for y in years:
+        if not has_points(user.id, y):
+            continue
+        data = (cached.get(_key(user.id, y)) or {}).get('data') or {}
+        row = {'year': y, 'now': y == this}
+        if y in snap:
+            value, label = _format_distance(snap[y]['km'], unit)
+            row.update(distance=f'{round(value):,}', unit=label, days=snap[y]['days'])
+        if data and not data.get('empty'):
+            trips = (data.get('journey') or {}).get('trips') or []
+            row.update(
+                distance=f"{round(data['distance']):,}", unit=data['unit'], days=data['active_days'],
+                countries=data['country_count'], persona=(data.get('persona') or {}).get('title', ''),
+                trips=[t['title'] for t in sorted(trips, key=lambda t: -t['far_km']) if t['title']][:3],
+                lines=[leg['c'] for t in trips for leg in t['legs']])
+        out.append(row)
+    return out
+
+
 @login_required
-def wrapped_view(request, year=None):
+def wrapped_shelf_view(request):
+    shelf = _shelf(request.user)
+    # One uncounted year a visit: its poster has its own routes the next time.
+    missing = next((r['year'] for r in shelf if 'countries' not in r), None)
+    if missing:
+        _kick(request.user.id, missing)
+    return render(request, 'tracker/wrapped_shelf.html', {
+        'latest': shelf[0] if shelf else None,
+        'earlier': shelf[1:],
+        'lines': {str(r['year']): r['lines'] for r in shelf if r.get('lines')},
+        'next_year': default_year() + 1,
+        'in_season': in_season(),
+    })
+
+
+@login_required
+def wrapped_view(request, year):
     from .views import _user_basemaps
-    if year is None:
-        return redirect('tracker:wrapped_year', year=default_year())
     _check_year(year)
     # Satellite for the flight, or whatever this instance offers instead.
     maps = _user_basemaps(request)
