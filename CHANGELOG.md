@@ -8,6 +8,22 @@ line, read [docs/upgrading.md](docs/upgrading.md).
 
 ## [Unreleased]
 
+## [1.13.1] - 2026-12-31
+
+### Changed
+
+- **Setting up a backup server is three clear steps:** Admin panel → Backup
+  server shows what you need first, then one step at a time, and moves on by
+  itself when a step is done. Status rows and settings that mean nothing before
+  a backup server exists are hidden until then.
+
+### Fixed
+
+- **The setup page says why a change to `.env` did nothing:** a
+  `docker-compose.yml` from before this feature doesn't pass the settings on to
+  Roamly. The page now notices and shows the lines to add.
+- **The secret on that page no longer changes every 10 seconds.**
+
 ## [1.13.0] - 2026-12-30
 
 ### Added
