@@ -10,7 +10,7 @@ from django.test import RequestFactory
 from django.utils import timezone
 
 from tracker.ha import crypto, pairclient, pairing, views
-from tracker.models import HANodeConfig
+from tracker.models import HANodeConfig, UserProfile
 
 pytestmark = pytest.mark.django_db
 
@@ -125,3 +125,55 @@ def test_bundle_round_trip_through_seal():
     bundle, *_ = pairing.build_bundle(FORM)
     blob = crypto.seal_bundle('code-123', json.dumps(bundle).encode())
     assert b'the-secret-key' not in blob and base64.b64encode(blob)
+
+
+# ── the setup screen's first step ─────────────────────────────────────────────
+
+@pytest.fixture
+def admin(client, django_user_model):
+    u = django_user_model.objects.create_user('ada', password='x')
+    UserProfile.objects.update_or_create(user=u, defaults={'is_admin': True})
+    client.force_login(u)
+    client.defaults['HTTP_HOST'] = 'example.com'   # the fixture's ALLOWED_HOSTS
+    return client
+
+
+def test_env_check_tells_a_missing_compose_line_from_a_missing_env_line(monkeypatch):
+    # Not listed in docker-compose.yml: the container never gets the variable.
+    monkeypatch.delenv('ROAMLY_HA_ROLE')
+    monkeypatch.delenv('HA_SYNC_SECRET')
+    assert pairing.env_check() == {'role': 'absent', 'secret': 'absent'}
+    # Listed as NAME=${NAME:-} but not in .env: it arrives blank.
+    monkeypatch.setenv('ROAMLY_HA_ROLE', '')
+    monkeypatch.setenv('HA_SYNC_SECRET', '')
+    assert pairing.env_check() == {'role': 'empty', 'secret': 'empty'}
+    monkeypatch.setenv('ROAMLY_HA_ROLE', 'main')
+    monkeypatch.setenv('HA_SYNC_SECRET', 'short')
+    assert pairing.env_check() == {'role': 'wrong', 'secret': 'short'}
+    monkeypatch.setenv('ROAMLY_HA_ROLE', 'primary')
+    monkeypatch.setenv('HA_SYNC_SECRET', 's' * 32)
+    assert pairing.env_check() == {'role': 'ok', 'secret': 'ok'}
+
+
+def test_the_suggested_secret_does_not_change_between_polls(admin, monkeypatch):
+    monkeypatch.delenv('ROAMLY_HA_ROLE')
+    monkeypatch.delenv('HA_SYNC_SECRET')
+    first = admin.get('/api/site/ha/').json()['pairing']
+    second = admin.get('/api/site/ha/').json()['pairing']
+    assert len(first['suggested_secret']) == 64
+    assert first['suggested_secret'] == second['suggested_secret']
+    assert first['env'] == {'role': 'absent', 'secret': 'absent'}
+
+
+def test_no_secret_is_suggested_once_one_arrived(admin, monkeypatch):
+    monkeypatch.delenv('ROAMLY_HA_ROLE')
+    p = admin.get('/api/site/ha/').json()['pairing']
+    assert p['env'] == {'role': 'absent', 'secret': 'ok'} and p['problem']
+    assert p['suggested_secret'] == ''
+
+
+def test_the_setup_screen_renders(admin):
+    page = admin.get('/admin-panel/')
+    assert page.status_code == 200
+    html = page.content.decode()
+    assert all(f'id="ha-step-{n}"' in html for n in (1, 2, 3))

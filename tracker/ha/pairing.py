@@ -58,8 +58,39 @@ class PairingError(Exception):
     pass
 
 
-def suggested_secret():
-    return secrets.token_hex(32)
+_SUGGESTED_KEY = 'ha_suggested_secret'
+
+
+def suggested_secret(session):
+    """A secret for the admin to paste into .env, kept in their session: the
+    page polls, and a number that changed under them every ten seconds looked
+    like the setup was not working."""
+    if not session.get(_SUGGESTED_KEY):
+        session[_SUGGESTED_KEY] = secrets.token_hex(32)
+    return session[_SUGGESTED_KEY]
+
+
+def _env_state(name):
+    """'absent' when the container was never given the variable, 'empty' when it
+    was given a blank one. The two need different fixes: our compose files pass
+    ``NAME=${NAME:-}``, so a value missing from .env arrives blank, while a
+    compose file from before the setting existed doesn't pass it at all and
+    editing .env alone can never help."""
+    if name not in os.environ:
+        return 'absent'
+    return 'set' if os.environ[name].strip() else 'empty'
+
+
+def env_check():
+    """What this server received of the two settings a main server needs:
+    ``role`` is ok, absent, empty or wrong; ``secret`` is ok, absent, empty or
+    short. Never includes the secret itself."""
+    role, secret = _env_state('ROAMLY_HA_ROLE'), _env_state('HA_SYNC_SECRET')
+    if role == 'set':
+        role = 'ok' if config.role() == config.PRIMARY else 'wrong'
+    if secret == 'set':
+        secret = 'ok' if len(config.sync_secret()) >= MIN_SECRET_LEN else 'short'
+    return {'role': role, 'secret': secret}
 
 
 def secret_problem():
@@ -124,7 +155,7 @@ def build_bundle(form):
     main_token = (form.get('main_tunnel_token') or '').strip()
     backup_token = (form.get('backup_tunnel_token') or '').strip()
     if mode == config.CONNECTOR and not main_token:
-        raise PairingError('The tunnel-connector method needs the main tunnel\'s token.')
+        raise PairingError('Fill in this server\'s tunnel token (the main tunnel\'s token, starting with eyJ).')
     for name, tok in (('main tunnel token', main_token), ('backup tunnel token', backup_token)):
         if tok and (len(tok) < 40 or not all(c.isalnum() or c in '-_=+/.' for c in tok)):
             raise PairingError(f'The {name} does not look like a Cloudflare tunnel token '
@@ -141,7 +172,8 @@ def build_bundle(form):
     if mode == config.DNS:
         missing = [k for k in _DNS_ENV if not os.environ.get(k)]
         if missing:
-            raise PairingError('The DNS method needs these in this server\'s .env first: ' + ', '.join(missing))
+            raise PairingError('The DNS method needs these in this server\'s .env first (and listed in its '
+                               'docker-compose.yml): ' + ', '.join(missing))
         env.update({k: os.environ[k] for k in _DNS_ENV})
     pub_host, backup_host, main_host = (urlsplit(x).hostname for x in (public, backup, main))
     env.update({

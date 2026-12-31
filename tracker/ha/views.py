@@ -310,18 +310,22 @@ def _iso(dt):
     return dt.isoformat() if dt else None
 
 
-def _pairing_status():
+def _pairing_status(session):
     from . import pairing
     if config.role() not in (config.PRIMARY, config.OFF):
         return None
+    env = pairing.env_check()
     return {
         'problem': pairing.secret_problem(),
-        'suggested_secret': pairing.suggested_secret(),
+        'env': env,
+        # Only while it is needed: once a good secret arrived, showing another
+        # one would invite replacing it.
+        'suggested_secret': '' if env['secret'] == 'ok' else pairing.suggested_secret(session),
         'open': pairing.status(),
     }
 
 
-def status_payload():
+def status_payload(session):
     from ..models import HANodeConfig
     cfg = HANodeConfig.load()
     return {
@@ -357,7 +361,7 @@ def status_payload():
         'last_peer_seen_at': _iso(cfg.last_peer_seen_at),
         'last_media_sync_at': _iso(cfg.last_media_sync_at),
         'media_stats': cfg.media_stats,
-        'pairing': _pairing_status(),
+        'pairing': _pairing_status(session),
         'connector': {
             'alive': health.connector_alive(cfg),
             'seen_at': _iso(cfg.connector_seen_at),
@@ -416,7 +420,7 @@ def admin_status(request):
             _log_action(request, 'ha_config_save')
         except Exception:
             pass
-    return JsonResponse(status_payload())
+    return JsonResponse(status_payload(request.session))
 
 
 def _background(name, fn, *args, notify=False):
